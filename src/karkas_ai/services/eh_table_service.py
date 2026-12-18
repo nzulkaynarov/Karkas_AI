@@ -534,5 +534,30 @@ def refresh_eh_derived_artifacts(
         approved=False,
     )
     summary["packages_rebuilt"].append(f"PKG_01_Electrical ({ver01})")
+
+    d03_calc = (
+        repo_root / "02_WORK_IN_PROGRESS" / "D03_MEP_HVAC_Plumbing" / "calc_mep_yangibazar.py"
+    )
+    d03_build = (
+        repo_root / "02_WORK_IN_PROGRESS" / "D03_MEP_HVAC_Plumbing" / "build_pkg02_yangibazar.py"
+    )
+    if d03_calc.is_file() and d03_build.is_file():
+        step(95, "Пересчёт отопления и котельной PKG_02_MEP_HVAC...")
+        subprocess.run([sys.executable, str(d03_calc)], cwd=str(repo_root), check=True, timeout=60)
+        subprocess.run(
+            [sys.executable, str(d03_build)], cwd=str(repo_root), check=True, timeout=120
+        )
+        ver02 = _current_draft_version(repo_root, "PKG_02_MEP_HVAC", "v1.0")
+        build_package_pdfs(
+            deliverables_dir=repo_root / "03_DELIVERABLES",
+            archive_dir=repo_root / "99_ARCHIVE",
+            master_context_dir=repo_root / "00_MASTER_CONTEXT",
+            status_base_url=status_base_url,
+            pkg="PKG_02_MEP_HVAC",
+            version=ver02,
+            approved=False,
+        )
+        summary["packages_rebuilt"].append(f"PKG_02_MEP_HVAC ({ver02})")
+
     step(100, "Пересборка завершена")
     return summary

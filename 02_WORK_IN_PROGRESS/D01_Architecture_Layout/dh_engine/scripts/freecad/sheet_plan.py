@@ -74,6 +74,7 @@ INNER_SHARES = (0.3, 0.7, 0.2, 0.8, 0.4, 0.6, 0.15, 0.85, 0.5)
 COL_PAD_MM, CELL_PAD_MM = 2.5, 0.9     # не размер: отступы в правой колонке и в ячейках таблицы
 TYPE_COLS_MM = (25.0, 36.0)  # не размер: ширина первых двух столбцов таблицы типов стен
 BLOCK_MM = 22.0              # не размер: высота блока названия внизу правой колонки
+QR_RESERVE_MM = 25.0         # не размер: нижнее поле правой колонки под QR-штамп пакета
 SWATCH_MM = (7.0, 3.2)       # не размер: образец штриховки в пояснениях
 NOTE_WRAP = 50               # не размер: знаков в строке пояснений
 # не размер: кегли надписей, пункты
@@ -380,7 +381,9 @@ def draw_column(sheet, m, types, statuses, notes):
     for note in notes:
         y = under(put(left, y - CELL_PAD_MM, textwrap.fill(note, NOTE_WRAP))) - CELL_PAD_MM
 
-    yb = bottom + BLOCK_MM
+    qr_top = bottom + QR_RESERVE_MM
+    yb = qr_top + BLOCK_MM
+    sheet.line(sheet.paper(x0, qr_top), sheet.paper(x1, qr_top), SK.LW_FRAME)
     sheet.line(sheet.paper(x0, yb), sheet.paper(x1, yb), SK.LW_FRAME)
     title = put(left, yb - COL_PAD_MM, TITLE, fontsize=FONT_TITLE, fontweight="bold")
     scale = put(left, under(title) - COL_PAD_MM, "Масштаб 1:%d" % SCALE, fontsize=FONT_BLOCK)

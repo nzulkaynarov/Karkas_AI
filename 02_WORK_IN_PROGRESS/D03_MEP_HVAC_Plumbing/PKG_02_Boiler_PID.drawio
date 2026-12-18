@@ -1,0 +1,68 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" type="device">
+  <diagram id="pkg02-pid" name="P&amp;ID Котельная KRK-001 (пом. 6)">
+    <mxGraphModel dx="1420" dy="820" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="gas" value="Ввод газа + Клапан-отсекатель САКЗ&#10;Датчики CH4 / CO [RED ZONE]&#10;Питание от линии 2.02 (ИБП)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="80" y="60" width="290" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="boiler" value="Котёл газовый 28 кВт (пом. 6)&#10;Коаксиальный дымоход + Группа 3 бар&#10;Вентиляция Ø150 + приток [RED ZONE]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="440" y="55" width="340" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="e_gas_blr" value="Газ DN20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="gas" target="boiler">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ups" value="ИБП онлайн 1.5 кВА + АКБ 100 А·ч&#10;Линия 2.01 (ВРУ пом. 5, стена С6)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;strokeColor=#0f172a;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="870" y="65" width="270" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="e_ups_blr" value="230 В (резерв &gt;=4 ч)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#059669;strokeWidth=2;dashed=1;fontSize=10;" edge="1" parent="1" source="ups" target="boiler">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sep" value="Гидрострелка + Распределительный коллектор&#10;Расш. бак 24 л · Грязевик · Подпитка с редуктором" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;strokeColor=#0f172a;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="410" y="215" width="400" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="e_blr_sep" value="Подача/обратка DN32" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="boiler" target="sep">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bkn" value="БКН 150 л (приоритет ГВС)&#10;Бак ГВС 18 л · Рециркуляция ПС-1/ПС-2&#10;14 точек ХВС/ГВС (пом. 2, 7, 8)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;strokeColor=#1d4ed8;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="60" y="365" width="300" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="rad" value="Контур 1: Радиаторы (65/50 °C)&#10;Р-1..Р-5 (6.8 кВт с ПС) · Т22 нижнее" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;fontColor=#92400e;strokeColor=#d97706;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="410" y="365" width="290" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="ufh" value="Контур 2: Смесит. узел ТП (38/31 °C)&#10;ШК-1 (пом. 7): 9 петель · 576 м&#10;Расход 13.34 л/мин · Опрессовка 6 бар" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;fontColor=#92400e;strokeColor=#d97706;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="745" y="365" width="315" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="sb" value="Очередь 2 (План SB): Теплотрасса&#10;Резерв ~13.54 кВт&#10;Гильза Ø110 + PEX 2×25 (28 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;strokeColor=#1d4ed8;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="365" width="280" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="e_blr_bkn" value="Змеевик БКН" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#0284c7;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="boiler" target="bkn">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_sep_rad" value="Прямой насос" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#d97706;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="sep" target="rad">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_sep_ufh" value="3-ходовой клапан" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#d97706;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="sep" target="ufh">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_sep_sb" value="Кран/заглушка Оч.2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1d4ed8;strokeWidth=2;dashed=1;fontSize=10;" edge="1" parent="1" source="sep" target="sb">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="wtr" value="Ввод ХВС ПНД Ø32 (глубина ≥1.0 м)&#10;Счётчик → Фильтр 10BB → Редуктор 3 бар" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;strokeColor=#1d4ed8;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="60" y="525" width="320" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="e_wtr_bkn" value="ХВС" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#0284c7;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="wtr" target="bkn">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sew" value="Канализация К1 (Ø110, i=0.02)&#10;пом. 2 → пом. 7 → трап пом. 6 → септик (юг)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;strokeColor=#0f172a;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="480" y="525" width="420" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="e_bkn_sew" value="Сбросной трап" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#475569;strokeWidth=2;dashed=1;fontSize=10;" edge="1" parent="1" source="bkn" target="sew">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

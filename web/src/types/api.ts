@@ -254,7 +254,7 @@ export interface AiProposalDiff {
 
 export interface AiProposal {
   proposal_id: string;
-  action_type: "update_opening" | "update_circuit" | "create_rfc" | "rebuild_packages";
+  action_type: "update_opening" | "update_circuit" | "update_mep" | "create_rfc" | "rebuild_packages";
   title: string;
   summary_ru: string;
   affected_domains: DomainCode[];

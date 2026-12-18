@@ -1,0 +1,437 @@
+{
+  "object_name": "Дом мечты в Янгибазаре (KRK-001)",
+  "design_t_out_c": -14.0,
+  "ufh_supply_return_c": "38/31",
+  "rad_supply_return_c": "65/50",
+  "boiler_kw": 28.0,
+  "bkn_liters": 150,
+  "total_area_m2": 104.97,
+  "total_heat_loss_kw": 11.16,
+  "total_ufh_kw": 6.52,
+  "total_ufh_loops": 9,
+  "total_ufh_pipe_m": 576,
+  "total_ufh_flow_l_min": 13.34,
+  "max_loop_dp_pa": 9918,
+  "total_radiators_kw": 6.8,
+  "sb_thermal_reserve_kw": 13.54,
+  "water_sewer_points_count": 14,
+  "bom_phase1_usd": 6841.2,
+  "bom_phase2_usd": 602.0,
+  "bom_estimated_usd": 7443.2,
+  "rooms": [
+    {
+      "room_num": 1,
+      "room_name": "Детская",
+      "area_m2": 18.39,
+      "t_in_c": 22.0,
+      "heat_loss_w": 2080,
+      "ufh_power_w": 1280,
+      "aux_type": "Радиатор Р-1",
+      "aux_power_w": 1200,
+      "note": "Окно О1 (низ 500 мм)"
+    },
+    {
+      "room_num": 2,
+      "room_name": "Ванная",
+      "area_m2": 5.38,
+      "t_in_c": 24.0,
+      "heat_loss_w": 640,
+      "ufh_power_w": 480,
+      "aux_type": "ПС-1",
+      "aux_power_w": 500,
+      "note": "ГВС с рециркуляцией"
+    },
+    {
+      "room_num": 3,
+      "room_name": "Мастер-спальня",
+      "area_m2": 14.37,
+      "t_in_c": 22.0,
+      "heat_loss_w": 1720,
+      "ufh_power_w": 920,
+      "aux_type": "Радиатор Р-2",
+      "aux_power_w": 1200,
+      "note": "Окно О4 (низ 500 мм)"
+    },
+    {
+      "room_num": 4,
+      "room_name": "Холл",
+      "area_m2": 2.5,
+      "t_in_c": 22.0,
+      "heat_loss_w": 160,
+      "ufh_power_w": 160,
+      "aux_type": "Транзит ТП",
+      "aux_power_w": 0,
+      "note": "Транзитные линии ТП-1..4"
+    },
+    {
+      "room_num": 5,
+      "room_name": "Гостиная-столовая",
+      "area_m2": 40.49,
+      "t_in_c": 22.0,
+      "heat_loss_w": 3860,
+      "ufh_power_w": 2520,
+      "aux_type": "Радиаторы Р-3, Р-4",
+      "aux_power_w": 2400,
+      "note": "О2 + витраж/вход Д1"
+    },
+    {
+      "room_num": 6,
+      "room_name": "Котельная 28 кВт [RED ZONE]",
+      "area_m2": 5.41,
+      "t_in_c": 18.0,
+      "heat_loss_w": 480,
+      "ufh_power_w": 0,
+      "aux_type": "Обвязка котла / БКН",
+      "aux_power_w": 480,
+      "note": "Без петли ТП под оборудованием"
+    },
+    {
+      "room_num": 7,
+      "room_name": "Душевая и стирка",
+      "area_m2": 4.54,
+      "t_in_c": 24.0,
+      "heat_loss_w": 540,
+      "ufh_power_w": 420,
+      "aux_type": "ПС-2",
+      "aux_power_w": 500,
+      "note": "Коллекторный шкаф ШК-1"
+    },
+    {
+      "room_num": 8,
+      "room_name": "Кухня",
+      "area_m2": 13.89,
+      "t_in_c": 22.0,
+      "heat_loss_w": 1680,
+      "ufh_power_w": 900,
+      "aux_type": "Радиатор Р-5",
+      "aux_power_w": 1000,
+      "note": "[ASSUMPTION: сверить подоконник О8/О9]"
+    }
+  ],
+  "ufh_loops": [
+    {
+      "loop_id": "ТП-1",
+      "room_num": 1,
+      "zone": "пом. 1 Детская (юг, у О1)",
+      "pipe": "PE-Xa/EVOH 16×2.0",
+      "pitch_mm": "150/200",
+      "area_m2": 9.2,
+      "length_m": 64,
+      "power_w": 660,
+      "note": "",
+      "flow_l_min": 1.35,
+      "pressure_drop_pa": 4196
+    },
+    {
+      "loop_id": "ТП-2",
+      "room_num": 1,
+      "zone": "пом. 1 Детская (север)",
+      "pipe": "PE-Xa/EVOH 16×2.0",
+      "pitch_mm": "150/200",
+      "area_m2": 9.2,
+      "length_m": 62,
+      "power_w": 620,
+      "note": "",
+      "flow_l_min": 1.27,
+      "pressure_drop_pa": 3598
+    },
+    {
+      "loop_id": "ТП-3",
+      "room_num": 2,
+      "zone": "пом. 2 Ванная (мокрая зона)",
+      "pipe": "PE-Xa/EVOH 16×2.0",
+      "pitch_mm": "150",
+      "area_m2": 5.4,
+      "length_m": 38,
+      "power_w": 480,
+      "note": "",
+      "flow_l_min": 0.98,
+      "pressure_drop_pa": 2200
+    },
+    {
+      "loop_id": "ТП-4",
+      "room_num": 3,
+      "zone": "пом. 3 Мастер-спальня",
+      "pipe": "PE-Xa/EVOH 16×2.0",
+      "pitch_mm": "150/200",
+      "area_m2": 14.4,
+      "length_m": 78,
+      "power_w": 920,
+      "note": "",
+      "flow_l_min": 1.88,
+      "pressure_drop_pa": 9918
+    },
+    {
+      "loop_id": "ТП-5",
+      "room_num": 5,
+      "zone": "пом. 5 Гостиная (юг, у О2)",
+      "pipe": "PE-Xa/EVOH 16×2.0",
+      "pitch_mm": "150/200",
+      "area_m2": 13.5,
+      "length_m": 76,
+      "power_w": 860,
+      "note": "",
+      "flow_l_min": 1.76,
+      "pressure_drop_pa": 8470
+    },
+    {
+      "loop_id": "ТП-6",
+      "room_num": 5,
+      "zone": "пом. 5 Гостиная (центр)",
+      "pipe": "PE-Xa/EVOH 16×2.0",
+      "pitch_mm": "200",
+      "area_m2": 13.5,
+      "length_m": 74,
+      "power_w": 800,
+      "note": "",
+      "flow_l_min": 1.64,
+      "pressure_drop_pa": 7161
+    },
+    {
+      "loop_id": "ТП-7",
+      "room_num": 5,
+      "zone": "пом. 5 Гостиная (север, у Д1)",
+      "pipe": "PE-Xa/EVOH 16×2.0",
+      "pitch_mm": "150/200",
+      "area_m2": 13.5,
+      "length_m": 78,
+      "power_w": 860,
+      "note": "",
+      "flow_l_min": 1.76,
+      "pressure_drop_pa": 8693
+    },
+    {
+      "loop_id": "ТП-8",
+      "room_num": 7,
+      "zone": "пом. 7 Душевая / стирка",
+      "pipe": "PE-Xa/EVOH 16×2.0",
+      "pitch_mm": "150",
+      "area_m2": 4.5,
+      "length_m": 34,
+      "power_w": 420,
+      "note": "",
+      "flow_l_min": 0.86,
+      "pressure_drop_pa": 2200
+    },
+    {
+      "loop_id": "ТП-9",
+      "room_num": 8,
+      "zone": "пом. 8 Кухня (отступ 600 мм)",
+      "pipe": "PE-Xa/EVOH 16×2.0",
+      "pitch_mm": "150/200",
+      "area_m2": 10.2,
+      "length_m": 72,
+      "power_w": 900,
+      "note": "Не укладывать под шкафами гарнитура",
+      "flow_l_min": 1.84,
+      "pressure_drop_pa": 8770
+    }
+  ],
+  "radiators": [
+    {
+      "rad_id": "Р-1",
+      "room_num": 1,
+      "location": "под окном О1",
+      "kind": "Стальной панельный Т22 300×1200",
+      "power_w": 1200,
+      "connection": "Нижнее",
+      "note": ""
+    },
+    {
+      "rad_id": "Р-2",
+      "room_num": 3,
+      "location": "под окном О4",
+      "kind": "Стальной панельный Т22 300×1200",
+      "power_w": 1200,
+      "connection": "Нижнее",
+      "note": ""
+    },
+    {
+      "rad_id": "Р-3",
+      "room_num": 5,
+      "location": "под окном О2",
+      "kind": "Стальной панельный Т22 300×1400",
+      "power_w": 1400,
+      "connection": "Нижнее",
+      "note": ""
+    },
+    {
+      "rad_id": "Р-4",
+      "room_num": 5,
+      "location": "простенок у О5/Д1",
+      "kind": "Стальной панельный Т22 300×1000",
+      "power_w": 1000,
+      "connection": "Нижнее",
+      "note": ""
+    },
+    {
+      "rad_id": "Р-5",
+      "room_num": 8,
+      "location": "под окном О8",
+      "kind": "Стальной панельный Т22 500×800",
+      "power_w": 1000,
+      "connection": "Нижнее",
+      "note": "[ASSUMPTION: сверить низ О8]"
+    },
+    {
+      "rad_id": "ПС-1",
+      "room_num": 2,
+      "location": "пом. 2 Ванная",
+      "kind": "Полотенцесушитель водяной 500×800",
+      "power_w": 500,
+      "connection": "ГВС рецирк.",
+      "note": ""
+    },
+    {
+      "rad_id": "ПС-2",
+      "room_num": 7,
+      "location": "пом. 7 Душевая",
+      "kind": "Полотенцесушитель водяной 500×800",
+      "power_w": 500,
+      "connection": "ГВС рецирк.",
+      "note": ""
+    }
+  ],
+  "water_sewer_points": [
+    {
+      "point_id": "ВК-01",
+      "room_num": 2,
+      "fixture": "Ванна / смеситель с душем",
+      "cold_pipe": "PEX Ø16",
+      "hot_pipe": "PEX Ø16",
+      "drain_mm": 50,
+      "recirc": true,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-02",
+      "room_num": 2,
+      "fixture": "Раковина с тумбой (пом. 2)",
+      "cold_pipe": "PEX Ø16",
+      "hot_pipe": "PEX Ø16",
+      "drain_mm": 40,
+      "recirc": false,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-03",
+      "room_num": 2,
+      "fixture": "Инсталляция / унитаз (пом. 2)",
+      "cold_pipe": "PEX Ø16",
+      "hot_pipe": "—",
+      "drain_mm": 110,
+      "recirc": false,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-04",
+      "room_num": 2,
+      "fixture": "Гигиенический душ",
+      "cold_pipe": "PEX Ø16",
+      "hot_pipe": "PEX Ø16",
+      "drain_mm": 0,
+      "recirc": false,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-05",
+      "room_num": 6,
+      "fixture": "Ввод ХВС в дом (фильтр, редуктор, счётчик)",
+      "cold_pipe": "ПНД Ø32",
+      "hot_pipe": "—",
+      "drain_mm": 0,
+      "recirc": false,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-06",
+      "room_num": 6,
+      "fixture": "Подпитка котла 28 кВт + БКН",
+      "cold_pipe": "PPR Ø20",
+      "hot_pipe": "PPR Ø25",
+      "drain_mm": 50,
+      "recirc": true,
+      "note": "Сбросной трап"
+    },
+    {
+      "point_id": "ВК-07",
+      "room_num": 7,
+      "fixture": "Душевая в пол (трап сухой затвор)",
+      "cold_pipe": "PEX Ø16",
+      "hot_pipe": "PEX Ø16",
+      "drain_mm": 50,
+      "recirc": true,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-08",
+      "room_num": 7,
+      "fixture": "Унитаз (пом. 7)",
+      "cold_pipe": "PEX Ø16",
+      "hot_pipe": "—",
+      "drain_mm": 110,
+      "recirc": false,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-09",
+      "room_num": 7,
+      "fixture": "Раковина (пом. 7)",
+      "cold_pipe": "PEX Ø16",
+      "hot_pipe": "PEX Ø16",
+      "drain_mm": 40,
+      "recirc": false,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-10",
+      "room_num": 7,
+      "fixture": "Стиральная машина (пом. 7)",
+      "cold_pipe": "PEX Ø16",
+      "hot_pipe": "—",
+      "drain_mm": 40,
+      "recirc": false,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-11",
+      "room_num": 8,
+      "fixture": "Мойка кухни + осмос",
+      "cold_pipe": "PEX Ø16",
+      "hot_pipe": "PEX Ø16",
+      "drain_mm": 50,
+      "recirc": true,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-12",
+      "room_num": 8,
+      "fixture": "Посудомоечная машина",
+      "cold_pipe": "PEX Ø16",
+      "hot_pipe": "—",
+      "drain_mm": 40,
+      "recirc": false,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-13",
+      "room_num": 0,
+      "fixture": "Уличный морозостойкий кран (Веранда)",
+      "cold_pipe": "PEX Ø20",
+      "hot_pipe": "—",
+      "drain_mm": 0,
+      "recirc": false,
+      "note": ""
+    },
+    {
+      "point_id": "ВК-14",
+      "room_num": 0,
+      "fixture": "Выпуск канализации К1 к септику (юг)",
+      "cold_pipe": "—",
+      "hot_pipe": "—",
+      "drain_mm": 110,
+      "recirc": false,
+      "note": "Уклон i=0.02"
+    }
+  ]
+}

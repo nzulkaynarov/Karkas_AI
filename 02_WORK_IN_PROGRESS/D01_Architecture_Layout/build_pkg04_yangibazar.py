@@ -522,7 +522,11 @@ def main() -> None:
     run_dh_pipeline(mode="sheets", repo_root=REPO_ROOT)
 
     DELIV_PKG04.mkdir(parents=True, exist_ok=True)
+    meta_file = DELIV_PKG04 / "package_meta.json"
+    saved_meta = meta_file.read_bytes() if meta_file.is_file() else None
     archive_existing_files(DELIV_PKG04, ARCHIVE_PKG04)
+    if saved_meta is not None:
+        meta_file.write_bytes(saved_meta)
 
     survey_csv = DH_ENGINE / "out" / "survey" / "survey_eh.csv"
     volumes = query_ifc_quantities()

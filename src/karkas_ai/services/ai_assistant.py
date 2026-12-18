@@ -106,6 +106,15 @@ class AiAssistantService:
         except ValueError:
             return {}
 
+    def _load_mep_summary(self) -> dict[str, Any]:
+        summary_path = self._cfg.wip_dir / "D03_MEP_HVAC_Plumbing" / "mep_summary.json"
+        if not summary_path.is_file():
+            return {}
+        try:
+            return json.loads(summary_path.read_text(encoding="utf-8"))
+        except ValueError:
+            return {}
+
     def _detect_proposals(self, message: str) -> list[AiProposal]:
         proposals: list[AiProposal] = []
         text = message.strip()
@@ -263,6 +272,59 @@ class AiAssistantService:
                     )
                     proposals.append(self._store_proposal(prop))
 
+        # Pattern 2b: Update MEP boiler / BKN parameters (e.g., "БКН 200 л" or "котёл 24 кВт")
+        if not proposals and any(kw in lower for kw in ("бкн", "котёл", "котел", "бойлер")):
+            mep = self._load_mep_summary()
+            cur_boiler = float(mep.get("boiler_kw", 28.0))
+            cur_bkn = int(mep.get("bkn_liters", 150))
+            mep_payload: dict[str, Any] = {}
+            mep_diffs: list[AiProposalDiff] = []
+
+            bkn_m = re.search(r"(\d{2,3})\s*л(?:\b|ит)", lower)
+            if bkn_m and any(k in lower for k in ("бкн", "бойлер")):
+                new_bkn = int(bkn_m.group(1))
+                if new_bkn != cur_bkn:
+                    mep_payload["bkn_liters"] = new_bkn
+                    mep_diffs.append(
+                        AiProposalDiff(
+                            field="объём БКН, л",
+                            target="Котельная пом. 6",
+                            before=str(cur_bkn),
+                            after=str(new_bkn),
+                        )
+                    )
+            blr_m = re.search(r"(\d{2,3})\s*квт", lower)
+            if blr_m and any(k in lower for k in ("котёл", "котел")):
+                new_kw = float(blr_m.group(1))
+                if new_kw != cur_boiler:
+                    mep_payload["boiler_kw"] = new_kw
+                    mep_diffs.append(
+                        AiProposalDiff(
+                            field="мощность котла, кВт",
+                            target="Котельная пом. 6",
+                            before=f"{cur_boiler:g}",
+                            after=f"{new_kw:g}",
+                        )
+                    )
+            if mep_diffs:
+                prop = AiProposal(
+                    proposal_id=f"prop-{uuid.uuid4().hex[:8]}",
+                    action_type="update_mep",
+                    title="Обновить оборудование котельной пом. 6 (PKG_02)",
+                    summary_ru=(
+                        "Сохранение параметров в mep_overrides.json, пересчёт баланса "
+                        "тепла/BOM и перевыпуск черновика PKG_02_MEP_HVAC."
+                    ),
+                    affected_domains=[
+                        "D03_MEP_HVAC_Plumbing",
+                        "D02_Electrical_Automation",
+                    ],
+                    red_zone=True,
+                    diffs=mep_diffs,
+                    payload=mep_payload,
+                )
+                proposals.append(self._store_proposal(prop))
+
         # Pattern 3: Create RFC
         if not proposals and any(
             kw in lower for kw in ("rfc", "запрос на правк", "согласовать", "проверить высоту")
@@ -356,11 +418,15 @@ class AiAssistantService:
                 litellm.failure_callback = ["langfuse"]
 
             summary = self._load_electrical_summary()
+            mep = self._load_mep_summary()
             context_brief = (
                 f"Объект: {summary.get('object_name', 'KRK-001')}. "
                 f"Линий EH: {summary.get('eh_circuits_count', 8)} "
                 f"(расч. {summary.get('eh_simultaneous_kw', 9.26)} кВт, "
                 f"перекос {summary.get('eh_unbalance_pct', 8.2)}%). "
+                f"ОВ/ВК EH: котёл {mep.get('boiler_kw', 28)} кВт, "
+                f"БКН {mep.get('bkn_liters', 150)} л, "
+                f"теплопотери {mep.get('total_heat_loss_kw', 11.16)} кВт. "
                 f"Сформировано предложений (Diff): {len(proposals)}."
             )
             if proposals:
@@ -499,6 +565,36 @@ class AiAssistantService:
                 ),
             )
             msg = f"Линия {cid} обновлена в circuit_overrides.json. Запущен перевыпуск PKG_01."
+
+        elif prop.action_type == "update_mep":
+            d03_dir = self._cfg.wip_dir / "D03_MEP_HVAC_Plumbing"
+            d03_dir.mkdir(parents=True, exist_ok=True)
+            ov_path = d03_dir / "mep_overrides.json"
+            current = {}
+            if ov_path.is_file():
+                try:
+                    current = json.loads(ov_path.read_text(encoding="utf-8"))
+                except ValueError:
+                    current = {}
+            for k in ("boiler_kw", "bkn_liters"):
+                if k in prop.payload:
+                    current[k] = prop.payload[k]
+            ov_path.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+            diffs = [d.model_dump() for d in prop.diffs]
+            cfg = self._cfg
+            job = self._jobs.enqueue(
+                kind="rebuild_pkg02",
+                title="Пересчёт PKG_02_MEP_HVAC после правки котельной",
+                fn=lambda cb: refresh_eh_derived_artifacts(
+                    repo_root=cfg.repo_root,
+                    freecad_cmd=cfg.freecad_cmd,
+                    blender_cmd=cfg.blender_cmd,
+                    status_base_url=cfg.status_base_url,
+                    packages_only=True,
+                    progress_cb=cb,
+                ),
+            )
+            msg = "Параметры котельной сохранены в mep_overrides.json. Запущен перевыпуск PKG_02."
 
         elif prop.action_type == "create_rfc":
             rfc = create_rfc(

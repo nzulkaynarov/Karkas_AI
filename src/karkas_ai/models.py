@@ -252,7 +252,9 @@ class AiProposalDiff(BaseModel):
 
 class AiProposal(BaseModel):
     proposal_id: str
-    action_type: Literal["update_opening", "update_circuit", "create_rfc", "rebuild_packages"]
+    action_type: Literal[
+        "update_opening", "update_circuit", "update_mep", "create_rfc", "rebuild_packages"
+    ]
     title: str
     summary_ru: str
     affected_domains: list[DomainCode] = Field(default_factory=list)

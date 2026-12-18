@@ -24,7 +24,9 @@ def _seed_isolated_repo(tmp_path: Path) -> Path:
         "01_BASE_GEOMETRY",
         "02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts/freecad",
         "02_WORK_IN_PROGRESS/D02_Electrical_Automation",
+        "02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing",
         "03_DELIVERABLES/PKG_01_Electrical",
+        "03_DELIVERABLES/PKG_02_MEP_HVAC",
         "99_ARCHIVE/PKG_01_Electrical",
     ):
         (tmp_path / rel).mkdir(parents=True, exist_ok=True)
@@ -68,6 +70,18 @@ def _seed_isolated_repo(tmp_path: Path) -> Path:
         if f.is_file():
             shutil.copy2(f, pkg01_dst / f.name)
 
+    d03_src = REPO_ROOT / "02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing"
+    if (d03_src / "mep_summary.json").is_file():
+        shutil.copy2(
+            d03_src / "mep_summary.json",
+            tmp_path / "02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/mep_summary.json",
+        )
+    pkg02_src = REPO_ROOT / "03_DELIVERABLES/PKG_02_MEP_HVAC"
+    if pkg02_src.is_dir():
+        for f in pkg02_src.iterdir():
+            if f.is_file():
+                shutil.copy2(f, tmp_path / "03_DELIVERABLES/PKG_02_MEP_HVAC" / f.name)
+
     arch_src = REPO_ROOT / "99_ARCHIVE/PKG_01_Electrical"
     if arch_src.is_dir():
         for batch in arch_src.iterdir():
@@ -109,6 +123,10 @@ def test_health_wireviz_bom_and_revision_diff(tmp_path: Path) -> None:
     assert diff["current_version"] == "v1.1"
     assert len(diff["files"]) >= 1
     assert "pdf2takeoff" in diff["pdf2takeoff_cli_hint"]
+
+    bom_mep = client.get("/api/packages/PKG_02_MEP_HVAC/bom-preview").json()
+    assert len(bom_mep["sheets"]) == 3
+    assert bom_mep["sheets"][0]["row_count"] >= 15
 
 
 def test_roomplan_demo_match_and_apply_updates_eh_table(
@@ -186,6 +204,17 @@ def test_ai_chat_proposals_voice_rfc_and_datasheets(
     assert applied_c.status_code == 200
     ov_path = repo / "02_WORK_IN_PROGRESS/D02_Electrical_Automation/circuit_overrides.json"
     assert ov_path.is_file() and "3800" in ov_path.read_text(encoding="utf-8")
+
+    # MEP boiler/BKN override proposal
+    chat_m = client.post("/api/ai/chat", json={"message": "БКН котельной: измени объём на 200 л"})
+    assert chat_m.status_code == 200
+    m_props = chat_m.json()["proposals"]
+    assert len(m_props) == 1 and m_props[0]["action_type"] == "update_mep"
+    assert m_props[0]["red_zone"] is True
+    applied_m = client.post(f"/api/ai/proposals/{m_props[0]['proposal_id']}/apply")
+    assert applied_m.status_code == 200
+    mep_ov = repo / "02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/mep_overrides.json"
+    assert mep_ov.is_file() and "200" in mep_ov.read_text(encoding="utf-8")
 
     # Voice RFC webhook
     rfc = client.post(

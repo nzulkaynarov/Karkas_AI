@@ -5,9 +5,24 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# CAD / 3D backups
+# Frontend
+web/node_modules/
+web/dist/
+
+# CAD / 3D heavy binaries (kept locally on server, excluded from Git)
 *.FCBak
+*.FCStd
 *.blend1
+*.dae
+*.glb
+*.gltf
+*.ifc
+*.stl
+*.step
+*.stp
+*.skp
+*.fbx
+*.obj
 
 # OS files
 .DS_Store

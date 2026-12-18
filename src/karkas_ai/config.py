@@ -1,0 +1,80 @@
+"""Application settings and path resolution for Karkas AI."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+class Settings(BaseSettings):
+    """Runtime settings loaded from environment variables and .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=str(DEFAULT_REPO_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        populate_by_name=True,
+    )
+
+    repo_root: Path = Field(default=DEFAULT_REPO_ROOT, validation_alias="KARKAS_REPO_ROOT")
+    host: str = Field(default="0.0.0.0", validation_alias="KARKAS_HOST")
+    port: int = Field(default=8090, validation_alias="KARKAS_PORT")
+    status_base_url: str = Field(
+        default="http://192.168.88.241:8090/status",
+        validation_alias="DELIVERABLE_STATUS_BASE_URL",
+    )
+    freecad_cmd: Path = Field(
+        default=Path("/data/luna-cad/runtime/freecad/usr/bin/freecadcmd"),
+        validation_alias="KARKAS_FREECAD_CMD",
+    )
+    blender_cmd: Path = Field(
+        default=Path("/data/luna-cad/runtime/blender/blender"),
+        validation_alias="KARKAS_BLENDER_CMD",
+    )
+    litellm_base_url: str = Field(
+        default="http://127.0.0.1:4000",
+        validation_alias="LITELLM_BASE_URL",
+    )
+    langfuse_host: str = Field(
+        default="http://127.0.0.1:3001",
+        validation_alias="LANGFUSE_HOST",
+    )
+    ollama_base_url: str = Field(
+        default="http://127.0.0.1:11434",
+        validation_alias="OLLAMA_BASE_URL",
+    )
+
+    @property
+    def master_context_dir(self) -> Path:
+        return self.repo_root / "00_MASTER_CONTEXT"
+
+    @property
+    def base_geometry_dir(self) -> Path:
+        return self.repo_root / "01_BASE_GEOMETRY"
+
+    @property
+    def wip_dir(self) -> Path:
+        return self.repo_root / "02_WORK_IN_PROGRESS"
+
+    @property
+    def deliverables_dir(self) -> Path:
+        return self.repo_root / "03_DELIVERABLES"
+
+    @property
+    def archive_dir(self) -> Path:
+        return self.repo_root / "99_ARCHIVE"
+
+    @property
+    def web_dist_dir(self) -> Path:
+        return self.repo_root / "web" / "dist"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    return Settings()

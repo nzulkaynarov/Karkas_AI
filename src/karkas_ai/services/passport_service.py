@@ -1,0 +1,131 @@
+"""Service for reading and updating 00_MASTER_CONTEXT/project_passport.md."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from karkas_ai.models import PassportData, PassportUpdateRequest
+
+FIELD_MAP: list[tuple[str, str]] = [
+    ("Object Name", "object_name"),
+    ("Project Code", "project_code"),
+    ("Project Owner / Architect (ГИП)", "owner_name"),
+    ("Site Manager (PM / Прораб)", "site_manager"),
+    ("Location / Region", "location"),
+    ("Building & Engineering Standards", "standards"),
+    ("Structural / Architectural Constraints", "structural_constraints"),
+    ("Utility Limits", "utility_limits"),
+    ("Total Budget Cap", "budget_cap"),
+    ("Procurement / Contingency Reserve", "reserve_pct"),
+    ("Target Packages in Scope", "target_packages"),
+]
+
+LINE_PATTERNS: dict[str, re.Pattern[str]] = {
+    attr: re.compile(rf"^\s*-\s*\*\*{re.escape(label)}:\*\*\s*(.*)$") for label, attr in FIELD_MAP
+}
+
+
+def _clean_value(raw: str) -> str:
+    val = raw.strip()
+    if val.startswith("`") and val.endswith("`") and len(val) >= 2:
+        val = val[1:-1].strip()
+    return val
+
+
+def read_passport(master_context_dir: Path) -> PassportData:
+    """Parse project_passport.md into structured fields and flag TBD/ASSUMPTION values."""
+    passport_path = master_context_dir / "project_passport.md"
+    if not passport_path.is_file():
+        return PassportData(tbd_fields=[attr for _, attr in FIELD_MAP])
+
+    content = passport_path.read_text(encoding="utf-8")
+    values: dict[str, str] = {}
+
+    for line in content.splitlines():
+        for attr, pattern in LINE_PATTERNS.items():
+            match = pattern.match(line)
+            if match:
+                values[attr] = _clean_value(match.group(1))
+                break
+
+    tbd_fields: list[str] = []
+    for _, attr in FIELD_MAP:
+        val = values.get(attr, "")
+        if not val or "[TBD" in val.upper() or "[ASSUMPTION" in val.upper():
+            tbd_fields.append(attr)
+
+    return PassportData(
+        object_name=values.get("object_name", ""),
+        project_code=values.get("project_code", ""),
+        owner_name=values.get("owner_name", ""),
+        site_manager=values.get("site_manager", ""),
+        location=values.get("location", ""),
+        standards=values.get("standards", ""),
+        structural_constraints=values.get("structural_constraints", ""),
+        utility_limits=values.get("utility_limits", ""),
+        budget_cap=values.get("budget_cap", ""),
+        reserve_pct=values.get("reserve_pct", ""),
+        target_packages=values.get("target_packages", ""),
+        tbd_fields=tbd_fields,
+        raw_markdown=content,
+    )
+
+
+def update_passport(master_context_dir: Path, payload: PassportUpdateRequest) -> PassportData:
+    """Update structured fields in project_passport.md while preserving existing sections."""
+    passport_path = master_context_dir / "project_passport.md"
+    master_context_dir.mkdir(parents=True, exist_ok=True)
+
+    if passport_path.is_file():
+        lines = passport_path.read_text(encoding="utf-8").splitlines()
+    else:
+        lines = [
+            "# Project Passport",
+            "",
+            "## 1. Object Name & Identification",
+            "- **Object Name:** [TBD]",
+            "- **Project Code:** [TBD]",
+            "- **Project Owner / Architect (ГИП):** [TBD]",
+            "- **Site Manager (PM / Прораб):** [TBD]",
+            "",
+            "## 2. Location & Applicable Norms",
+            "- **Location / Region:** [TBD]",
+            "- **Building & Engineering Standards:** [TBD]",
+            "",
+            "## 4. Constraints & Boundaries",
+            "- **Structural / Architectural Constraints:** [TBD]",
+            "- **Utility Limits:** [TBD]",
+            "- **Target Packages in Scope:** [TBD]",
+            "",
+            "## 5. Budget Cap & Timeline",
+            "- **Total Budget Cap:** [TBD]",
+            "- **Procurement / Contingency Reserve:** [TBD]",
+        ]
+
+    payload_dict = payload.model_dump()
+    label_by_attr = {attr: label for label, attr in FIELD_MAP}
+    updated_attrs: set[str] = set()
+    new_lines: list[str] = []
+
+    for line in lines:
+        replaced = False
+        for attr, pattern in LINE_PATTERNS.items():
+            if pattern.match(line):
+                val = str(payload_dict.get(attr, "")).strip() or "[TBD]"
+                new_lines.append(f"- **{label_by_attr[attr]}:** {val}")
+                updated_attrs.add(attr)
+                replaced = True
+                break
+        if not replaced:
+            new_lines.append(line)
+
+    missing_attrs = [attr for _, attr in FIELD_MAP if attr not in updated_attrs]
+    if missing_attrs:
+        new_lines.append("")
+        for attr in missing_attrs:
+            val = str(payload_dict.get(attr, "")).strip() or "[TBD]"
+            new_lines.append(f"- **{label_by_attr[attr]}:** {val}")
+
+    passport_path.write_text("\n".join(new_lines).rstrip() + "\n", encoding="utf-8")
+    return read_passport(master_context_dir)

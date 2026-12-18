@@ -30,6 +30,10 @@ class HealthResponse(BaseModel):
     blender_available: bool
     freecad_cmd: str
     blender_cmd: str
+    wireviz_available: bool = False
+    pascal_cli_available: bool = False
+    ai_provider: str = "local_ollama"
+    active_jobs: int = 0
 
 
 class PassportData(BaseModel):
@@ -177,3 +181,216 @@ class QrStatusResponse(BaseModel):
     current_draft_version: str | None = None
     signoff: SignoffRecord | None = None
     latest_pdf_url: str | None = None
+
+
+class JobRecord(BaseModel):
+    id: str
+    kind: str
+    title: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    progress_pct: int = 0
+    step_message: str = ""
+    result: dict[str, Any] | None = None
+    error: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class RebuildJobRequest(BaseModel):
+    target: Literal["all_eh", "packages_only"] = "all_eh"
+
+
+class EhOpeningItem(BaseModel):
+    record_id: str
+    element_name: str | None = None
+    mark: str
+    wall_id: str
+    room_nums: list[int] = Field(default_factory=list)
+    fill_kind: str
+    offset_mm: float
+    width_mm: float
+    height_mm: float
+    sill_mm: float
+    status: str
+    source: str
+    note: str = ""
+
+
+class EhSectionResponse(BaseModel):
+    bounds_mm: list[float]
+    wall_polys: list[dict[str, Any]]
+    openings: list[dict[str, Any]]
+    rooms: list[dict[str, Any]]
+    opening_records: list[EhOpeningItem]
+    status_summary: dict[str, int] = Field(default_factory=dict)
+
+
+class WireVizDiagramItem(BaseModel):
+    stem: str
+    title: str
+    yaml_name: str
+    svg_url: str | None = None
+    bom_rows: list[dict[str, str]] = Field(default_factory=list)
+    error: str | None = None
+
+
+class AiStatusResponse(BaseModel):
+    provider: str
+    model: str
+    litellm_base_url: str
+    ollama_base_url: str
+    langfuse_enabled: bool
+    concurrency_limit: int
+
+
+class AiProposalDiff(BaseModel):
+    field: str
+    target: str
+    before: str
+    after: str
+
+
+class AiProposal(BaseModel):
+    proposal_id: str
+    action_type: Literal["update_opening", "update_circuit", "create_rfc", "rebuild_packages"]
+    title: str
+    summary_ru: str
+    affected_domains: list[DomainCode] = Field(default_factory=list)
+    red_zone: bool = False
+    diffs: list[AiProposalDiff] = Field(default_factory=list)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    applied: bool = False
+
+
+class AiChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class AiChatRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+    history: list[AiChatMessage] = Field(default_factory=list)
+    session_id: str | None = None
+
+
+class AiChatResponse(BaseModel):
+    reply: str
+    provider: str
+    model: str
+    proposals: list[AiProposal] = Field(default_factory=list)
+    llm_used: bool = False
+
+
+class AiApplyResponse(BaseModel):
+    proposal_id: str
+    applied: bool
+    message: str
+    diffs: list[dict[str, Any]] = Field(default_factory=list)
+    job: JobRecord | None = None
+    rfc: RfcItem | None = None
+
+
+class RoomPlanWallSummary(BaseModel):
+    identifier: str
+    length_mm: float
+    height_mm: float
+    thickness_mm: float
+    confidence: str = "medium"
+
+
+class RoomPlanOpeningMatch(BaseModel):
+    scan_id: str
+    kind: Literal["window", "door", "opening"]
+    matched_record_id: str | None = None
+    matched_mark: str | None = None
+    element_name: str | None = None
+    before_width_mm: float | None = None
+    after_width_mm: float
+    delta_width_mm: float | None = None
+    before_height_mm: float | None = None
+    after_height_mm: float
+    delta_height_mm: float | None = None
+    before_sill_mm: float | None = None
+    after_sill_mm: float
+    delta_sill_mm: float | None = None
+    confidence: str = "medium"
+    warning: str = ""
+
+
+class RoomPlanPuzzleReport(BaseModel):
+    scan_id: str
+    filename: str
+    room_num: int | None = None
+    walls_count: int
+    walls: list[RoomPlanWallSummary] = Field(default_factory=list)
+    matches: list[RoomPlanOpeningMatch] = Field(default_factory=list)
+    usdz_saved_name: str | None = None
+    poka_yoke_notice: str
+    created_at: str
+
+
+class RoomPlanApplyRequest(BaseModel):
+    selected_elements: list[str] | None = None
+
+
+class BomCell(BaseModel):
+    value: Any = None
+    display: str = ""
+    has_formula: bool = False
+
+
+class BomSheetPreview(BaseModel):
+    name: str
+    headers: list[str]
+    rows: list[list[BomCell]]
+    row_count: int
+
+
+class BomPreviewResponse(BaseModel):
+    pkg: str
+    file: str
+    sheets: list[BomSheetPreview] = Field(default_factory=list)
+    error: str | None = None
+
+
+class RevisionFileDiff(BaseModel):
+    slot: str
+    current_file: str
+    previous_file: str | None = None
+    current_size_bytes: int
+    previous_size_bytes: int | None = None
+    current_pages: int = 0
+    previous_pages: int | None = None
+    added_lines: list[str] = Field(default_factory=list)
+    removed_lines: list[str] = Field(default_factory=list)
+
+
+class RevisionDiffResponse(BaseModel):
+    pkg: str
+    current_version: str | None = None
+    previous_version: str | None = None
+    files: list[RevisionFileDiff] = Field(default_factory=list)
+    pdf2takeoff_cli_hint: str = ""
+
+
+class DatasheetSearchResult(BaseModel):
+    source: Literal["paperless", "local"]
+    title: str
+    path_or_url: str
+    snippet: str
+    score: float = 0.0
+
+
+class DatasheetSearchResponse(BaseModel):
+    query: str
+    backend: Literal["paperless", "local"]
+    results: list[DatasheetSearchResult] = Field(default_factory=list)
+
+
+class FieldVoiceRfcRequest(BaseModel):
+    transcript: str = Field(..., min_length=2)
+    author: str = Field(default="Мастер (Telegram / голос)")
+    origin_domain: DomainCode = "D01_Architecture_Layout"
+    affected_domains: list[DomainCode] = Field(default_factory=list)
+    red_zone: bool = False
+    photo_url: str | None = None

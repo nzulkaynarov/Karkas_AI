@@ -1,0 +1,87 @@
+metadata:
+  title: "KRK-001 Очередь 1 (EH): Жгут ВРУ + ЩР-2 → ИБП 1.5 кВА → Котёл 28 кВт + САКЗ [RED ZONE]"
+  pn: "KRK-001-D02-WV-01"
+  description: "Клеммные соединения и резервируемые линии 2.01 и 2.02 (стена С6 пом. 5 → котельная пом. 6)"
+
+connectors:
+  XT_VRU:
+    type: "Клеммник DIN (пом. 5, стена С6)"
+    subtype: "ВРУ + ЩР-2 (вне котельной)"
+    pins: [L1_B10, L1_B6, N_UPS, PE]
+    pinlabels: ["2.01 Диф B10A 30мА", "2.02 Авт B6A", "Шина N (ИБП)", "Шина PE (R≤4 Ом)"]
+    notes: "Питание котельной строго от неотключаемой группы"
+
+  UPS_1500:
+    type: "ИБП онлайн 1.5 кВА"
+    subtype: "АКБ 100 А·ч (≥4 ч резерв)"
+    pins: [IN_L, IN_N, PE, OUT_L, OUT_N, OUT_PE]
+    pinlabels: ["Вход L", "Вход N", "PE корпус", "Выход L", "Выход N", "Выход PE"]
+
+  BOILER_28KW:
+    type: "Котёл газовый 28 кВт + БКН"
+    subtype: "пом. 6 Котельная [RED ZONE]"
+    pins: [L, N, PE]
+    pinlabels: ["Фаза L", "Нейтраль N", "Заземление PE"]
+
+  SAKZ_CTRL:
+    type: "Блок САКЗ (CH4 + CO)"
+    subtype: "Автоматика газа [RED ZONE]"
+    pins: [L, N, PE, V_POS, V_NEG]
+    pinlabels: ["Питание L", "Нейтраль N", "PE", "Клапан +", "Клапан -"]
+
+  GAS_VALVE:
+    type: "Клапан-отсекатель газа"
+    subtype: "Нормально закрытый DN20 [RED ZONE]"
+    pins: [V_POS, V_NEG]
+    pinlabels: ["Катушка +", "Катушка -"]
+
+cables:
+  W_201_IN:
+    category: "Линия 2.01 (Ввод ИБП)"
+    type: "ВВГнг(А)-LS 3x1.5"
+    wirecount: 3
+    gauge: 1.5 mm2
+    length: 8 m
+    colors: [BN, BU, GNYE]
+    notes: "ВРУ (пом. 5) → ИБП"
+
+  W_201_OUT:
+    category: "Линия 2.01 (Котёл)"
+    type: "ВВГнг(А)-LS 3x1.5"
+    wirecount: 3
+    gauge: 1.5 mm2
+    length: 4 m
+    colors: [BN, BU, GNYE]
+    notes: "ИБП → Котёл 28 кВт"
+
+  W_202_SAKZ:
+    category: "Линия 2.02 (САКЗ)"
+    type: "ВВГнг(А)-LS 3x1.5"
+    wirecount: 3
+    gauge: 1.5 mm2
+    length: 6 m
+    colors: [BN, BU, GNYE]
+    notes: "Неотключаемая линия от ВРУ через ИБП"
+
+  W_VALVE:
+    category: "Управление клапаном"
+    type: "КВВГнг(А)-LS 2x0.75"
+    wirecount: 2
+    gauge: 0.75 mm2
+    length: 3 m
+    colors: [RD, BK]
+    notes: "Сигнал закрытия газа от САКЗ"
+
+connections:
+  - - XT_VRU: [L1_B10, N_UPS, PE]
+    - W_201_IN: [1-3]
+    - UPS_1500: [IN_L, IN_N, PE]
+  - - UPS_1500: [OUT_L, OUT_N, OUT_PE]
+    - W_201_OUT: [1-3]
+    - BOILER_28KW: [L, N, PE]
+  - - XT_VRU: [L1_B6, N_UPS, PE]
+    - W_202_SAKZ: [1-3]
+    - SAKZ_CTRL: [L, N, PE]
+  - - SAKZ_CTRL: [V_POS, V_NEG]
+    - W_VALVE: [1-2]
+    - GAS_VALVE: [V_POS, V_NEG]

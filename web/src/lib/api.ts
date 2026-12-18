@@ -1,15 +1,26 @@
 import type {
+  AiApplyResponse,
+  AiChatMessage,
+  AiChatResponse,
+  AiStatusResponse,
+  BomPreviewResponse,
   BomVerifyResponse,
+  DatasheetSearchResponse,
   DomainCode,
+  EhSectionResponse,
   GeometryStatusResponse,
   HealthResponse,
   IntakeCategory,
   IntakeFileItem,
+  JobRecord,
   PackageSummary,
   PassportData,
   PassportUpdatePayload,
   QrStatusResponse,
+  RevisionDiffResponse,
   RfcItem,
+  RoomPlanPuzzleReport,
+  WireVizDiagramItem,
 } from "@/types/api";
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
@@ -120,4 +131,51 @@ export const api = {
     }),
   getQrStatus: (pkg: string, version: string) =>
     apiFetch<QrStatusResponse>(`/api/status/${pkg}/${version}`),
+  getEhSection: () => apiFetch<EhSectionResponse>("/api/geometry/eh-section"),
+  listWireViz: () => apiFetch<WireVizDiagramItem[]>("/api/wireviz"),
+  listJobs: () => apiFetch<JobRecord[]>("/api/jobs"),
+  triggerRebuild: (target: "all_eh" | "packages_only" = "all_eh") =>
+    apiFetch<JobRecord>("/api/jobs/rebuild", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target }),
+    }),
+  getAiStatus: () => apiFetch<AiStatusResponse>("/api/ai/status"),
+  aiChat: (message: string, history: AiChatMessage[], sessionId = "karkas-desk") =>
+    apiFetch<AiChatResponse>("/api/ai/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, history, session_id: sessionId }),
+    }),
+  applyAiProposal: (proposalId: string) =>
+    apiFetch<AiApplyResponse>(`/api/ai/proposals/${proposalId}/apply`, {
+      method: "POST",
+    }),
+  uploadLidarScan: (file: File, roomNum: number | null) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (roomNum !== null) {
+      form.append("room_num", String(roomNum));
+    }
+    return apiFetch<RoomPlanPuzzleReport>("/api/lidar/upload", {
+      method: "POST",
+      body: form,
+    });
+  },
+  loadDemoLidar: () =>
+    apiFetch<RoomPlanPuzzleReport>("/api/lidar/demo", {
+      method: "POST",
+    }),
+  applyLidarScan: (scanId: string, selectedElements?: string[]) =>
+    apiFetch<JobRecord>(`/api/lidar/scans/${scanId}/apply`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ selected_elements: selectedElements ?? null }),
+    }),
+  getBomPreview: (pkg: string) =>
+    apiFetch<BomPreviewResponse>(`/api/packages/${pkg}/bom-preview`),
+  getRevisionDiff: (pkg: string) =>
+    apiFetch<RevisionDiffResponse>(`/api/packages/${pkg}/revisions-diff`),
+  searchDatasheets: (q: string) =>
+    apiFetch<DatasheetSearchResponse>(`/api/datasheets/search?q=${encodeURIComponent(q)}`),
 };

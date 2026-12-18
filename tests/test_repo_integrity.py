@@ -44,6 +44,7 @@ REQUIRED_SKILLS = [
     "mep-schematics",
     "deliverable-packager",
     "cross-discipline-audit",
+    "pascal-scene-workflow",
 ]
 
 SECRET_PATTERNS = [
@@ -63,7 +64,7 @@ def test_iso_19650_directories_exist() -> None:
 
 def test_docs_exist_and_non_empty() -> None:
     """Verify source-of-truth docs exist and contain content."""
-    for filename in ("MANIFESTO.md", "CURRENT_CYCLE.md"):
+    for filename in ("MANIFESTO.md", "CURRENT_CYCLE.md", "ECOSYSTEM_INTEGRATION_SPEC.md"):
         doc_path = REPO_ROOT / "docs" / filename
         assert doc_path.is_file(), f"Missing docs/{filename}"
         assert doc_path.stat().st_size > 0, f"docs/{filename} is empty"
@@ -89,6 +90,8 @@ def test_core_root_and_mcp_files_exist() -> None:
         assert "mcpServers" in config
         assert "freecad" in config["mcpServers"]
         assert "blender" in config["mcpServers"]
+        assert "pascal" in config["mcpServers"]
+        assert "pdf2takeoff" in config["mcpServers"]
 
 
 def test_skills_have_valid_frontmatter() -> None:
@@ -325,3 +328,19 @@ def test_verify_bom_valid_and_invalid_workbooks(tmp_path: Path) -> None:
     )
     assert neg_res.returncode != 0
     assert "Negative quantity" in neg_res.stderr
+
+
+def test_wireviz_renders_krk001_harness(tmp_path: Path) -> None:
+    """Verify WireViz renders the KRK-001 boiler UPS harness YAML using bundled Graphviz."""
+    from karkas_ai.services.wireviz_service import render_wireviz_yaml
+
+    yaml_path = (
+        REPO_ROOT
+        / "02_WORK_IN_PROGRESS"
+        / "D02_Electrical_Automation"
+        / "vru_boiler_ups.wireviz.yml"
+    )
+    assert yaml_path.is_file()
+    out = render_wireviz_yaml(yaml_path, out_dir=tmp_path)
+    assert out["svg"].is_file() and out["svg"].stat().st_size > 1000
+    assert out["bom_tsv"].is_file() and out["bom_tsv"].stat().st_size > 50

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntakePage } from "@/pages/IntakePage";
 import { PackagesPage } from "@/pages/PackagesPage";
 import { StatusPage } from "@/pages/StatusPage";
+import { WorkspacePage } from "@/pages/WorkspacePage";
 
 function renderWithQuery(ui: React.ReactElement, initialRoute = "/") {
   const client = new QueryClient({
@@ -181,5 +182,247 @@ describe("Karkas Desk UI", () => {
     });
     expect(screen.getByText("full_house.ifc")).toBeInTheDocument();
     expect(screen.getByText("В базу 3D")).toBeInTheDocument();
+  });
+
+  it("renders WorkspacePage 4-step pipeline and applies AI Copilot diff proposal", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/ai/status")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              provider: "local_ollama",
+              model: "ollama_chat/qwen3:8b",
+              litellm_base_url: "http://127.0.0.1:4000",
+              ollama_base_url: "http://127.0.0.1:11434",
+              langfuse_enabled: false,
+              concurrency_limit: 1,
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes("/api/ai/chat") && init?.method === "POST") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              reply: "Подготовлена карточка правки окна О8.",
+              provider: "local_ollama",
+              model: "ollama_chat/qwen3:8b",
+              llm_used: false,
+              proposals: [
+                {
+                  proposal_id: "prop-test1",
+                  action_type: "update_opening",
+                  title: "Обновить проём О8",
+                  summary_ru: "Запись в eh_table.csv",
+                  affected_domains: ["D01_Architecture_Layout", "D02_Electrical_Automation"],
+                  red_zone: false,
+                  diffs: [
+                    { field: "ширина, мм", target: "О8", before: "1400", after: "1360" },
+                  ],
+                  payload: {},
+                  applied: false,
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes("/api/ai/proposals/prop-test1/apply")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              proposal_id: "prop-test1",
+              applied: true,
+              message: "eh_table.csv обновлён.",
+              diffs: [],
+              job: null,
+              rfc: null,
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes("/api/packages")) {
+        return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+      }
+      if (url.includes("/api/datasheets/search")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ query: "", backend: "local", results: [] }), {
+            status: 200,
+          }),
+        );
+      }
+      if (url.includes("/api/geometry/eh-section")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              bounds_mm: [0, 0, 13000, 10300],
+              wall_polys: [],
+              openings: [],
+              rooms: [],
+              opening_records: [],
+              status_summary: { sketchup: 10, замер: 2 },
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes("/api/passport")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              object_name: "Дом мечты в Янгибазаре",
+              project_code: "KRK-001",
+              owner_name: "Умарбек",
+              site_manager: "",
+              location: "Ташкент",
+              standards: "",
+              structural_constraints: "",
+              utility_limits: "",
+              budget_cap: "",
+              reserve_pct: "",
+              target_packages: "",
+              tbd_fields: [],
+              raw_markdown: "",
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+    });
+
+    renderWithQuery(<WorkspacePage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Паспорт и Очереди")).toBeInTheDocument();
+    });
+    const promptBtns = screen.getAllByText("Окно О8 кухни 1360×1420 низ 860");
+    fireEvent.click(promptBtns[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Обновить проём О8")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText("Применить и обновить"));
+    await waitFor(() => {
+      expect(screen.getByText("Применено")).toBeInTheDocument();
+    });
+  });
+
+  it("loads LiDAR RoomPlan puzzle report on Step 2 with ±20 mm warning", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/lidar/demo")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              scan_id: "lidar-demo1",
+              filename: "sample_roomplan_kitchen_pom8.json",
+              room_num: 8,
+              walls_count: 4,
+              walls: [],
+              matches: [
+                {
+                  scan_id: "w8",
+                  kind: "window",
+                  matched_record_id: "EH_E1_Wall_04_Opening_03",
+                  matched_mark: "О8",
+                  element_name: "EH_E1_Window_08",
+                  before_width_mm: 1400,
+                  after_width_mm: 1360,
+                  delta_width_mm: -40,
+                  before_height_mm: 1300,
+                  after_height_mm: 1420,
+                  delta_height_mm: 120,
+                  before_sill_mm: 900,
+                  after_sill_mm: 860,
+                  delta_sill_mm: -40,
+                  confidence: "high",
+                  warning: "",
+                },
+              ],
+              usdz_saved_name: null,
+              poka_yoke_notice: "LiDAR iPhone (±20 мм): нужен контрольный замер рулеткой для PKG_03.",
+              created_at: "2026-12-19T00:00:00Z",
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes("/api/geometry/eh-section")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              bounds_mm: [0, 0, 13000, 10300],
+              wall_polys: [],
+              openings: [],
+              rooms: [],
+              opening_records: [],
+              status_summary: { sketchup: 10 },
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes("/api/ai/status")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              provider: "local_ollama",
+              model: "ollama_chat/qwen3:8b",
+              litellm_base_url: "http://127.0.0.1:4000",
+              ollama_base_url: "http://127.0.0.1:11434",
+              langfuse_enabled: false,
+              concurrency_limit: 1,
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes("/api/passport")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              object_name: "KRK-001",
+              project_code: "KRK-001",
+              owner_name: "Умарбек",
+              site_manager: "",
+              location: "Янгибазар",
+              standards: "",
+              structural_constraints: "",
+              utility_limits: "",
+              budget_cap: "",
+              reserve_pct: "",
+              target_packages: "",
+              tbd_fields: [],
+              raw_markdown: "",
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes("/api/datasheets/search")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ query: "", backend: "local", results: [] }), {
+            status: 200,
+          }),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+    });
+
+    renderWithQuery(<WorkspacePage />);
+    fireEvent.click(screen.getByText("Обмер LiDAR и 2D/3D"));
+    await waitFor(() => {
+      expect(screen.getByText("Демо-скан Кухни (пом. 8)")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText("Демо-скан Кухни (пом. 8)"));
+    await waitFor(() => {
+      expect(screen.getByText(/±20 мм/)).toBeInTheDocument();
+      expect(screen.getByText("1360 × 1420 / 860")).toBeInTheDocument();
+    });
   });
 });

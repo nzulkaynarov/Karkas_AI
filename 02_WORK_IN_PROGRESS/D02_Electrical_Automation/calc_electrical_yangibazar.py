@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import math
 import shutil
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import openpyxl
@@ -893,10 +893,36 @@ def write_bom_xlsx(target_path: Path) -> None:
     wb.close()
 
 
+def _apply_circuit_overrides() -> None:
+    ov_path = WIP_D02 / "circuit_overrides.json"
+    if not ov_path.is_file():
+        return
+    try:
+        overrides = json.loads(ov_path.read_text(encoding="utf-8"))
+    except ValueError:
+        return
+    if not isinstance(overrides, dict):
+        return
+    for idx, circuit in enumerate(CIRCUITS):
+        patch = overrides.get(circuit.cid)
+        if not isinstance(patch, dict):
+            continue
+        updates: dict[str, object] = {}
+        if "power_w" in patch:
+            updates["power_w"] = float(patch["power_w"])
+        if "phase" in patch:
+            updates["phase"] = str(patch["phase"])
+        if "note" in patch:
+            updates["note"] = str(patch["note"])
+        if updates:
+            CIRCUITS[idx] = replace(circuit, **updates)
+
+
 def main() -> None:
     WIP_D02.mkdir(parents=True, exist_ok=True)
     DELIV_PKG01.mkdir(parents=True, exist_ok=True)
 
+    _apply_circuit_overrides()
     summary = compute_summary()
     summary_path = WIP_D02 / "electrical_summary.json"
     summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")

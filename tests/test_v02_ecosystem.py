@@ -1,0 +1,235 @@
+"""Integration tests for Cycle 2 v0.2 ecosystem services and FastAPI endpoints."""
+
+from __future__ import annotations
+
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from karkas_ai.app import create_app
+from karkas_ai.config import Settings
+from karkas_ai.services.job_queue import JobQueueManager
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _seed_isolated_repo(tmp_path: Path) -> Path:
+    """Create a lightweight isolated repo copy with real eh_table, facts, BOM, and PDFs."""
+    for rel in (
+        "00_MASTER_CONTEXT/inputs_measurements/facts",
+        "00_MASTER_CONTEXT/equipment_datasheets",
+        "01_BASE_GEOMETRY",
+        "02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts/freecad",
+        "02_WORK_IN_PROGRESS/D02_Electrical_Automation",
+        "03_DELIVERABLES/PKG_01_Electrical",
+        "99_ARCHIVE/PKG_01_Electrical",
+    ):
+        (tmp_path / rel).mkdir(parents=True, exist_ok=True)
+
+    shutil.copy2(
+        REPO_ROOT / "00_MASTER_CONTEXT/project_passport.md",
+        tmp_path / "00_MASTER_CONTEXT/project_passport.md",
+    )
+    shutil.copy2(
+        REPO_ROOT / "00_MASTER_CONTEXT/inputs_measurements/facts/sample_roomplan_kitchen_pom8.json",
+        tmp_path / "00_MASTER_CONTEXT/inputs_measurements/facts/sample_roomplan_kitchen_pom8.json",
+    )
+    shutil.copy2(
+        REPO_ROOT / "00_MASTER_CONTEXT/inputs_measurements/facts/brief.md",
+        tmp_path / "00_MASTER_CONTEXT/inputs_measurements/facts/brief.md",
+    )
+
+    dh_src = REPO_ROOT / "02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine"
+    dh_dst = tmp_path / "02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine"
+    shutil.copy2(
+        dh_src / "scripts/freecad/eh_table.csv",
+        dh_dst / "scripts/freecad/eh_table.csv",
+    )
+
+    d02_src = REPO_ROOT / "02_WORK_IN_PROGRESS/D02_Electrical_Automation"
+    d02_dst = tmp_path / "02_WORK_IN_PROGRESS/D02_Electrical_Automation"
+    for name in (
+        "eh_section_1200.json",
+        "electrical_summary.json",
+        "vru_boiler_ups.wireviz.yml",
+        "vru_boiler_ups.wireviz.svg",
+        "vru_boiler_ups.wireviz.bom.tsv",
+    ):
+        src = d02_src / name
+        if src.is_file():
+            shutil.copy2(src, d02_dst / name)
+
+    pkg01_src = REPO_ROOT / "03_DELIVERABLES/PKG_01_Electrical"
+    pkg01_dst = tmp_path / "03_DELIVERABLES/PKG_01_Electrical"
+    for f in pkg01_src.iterdir():
+        if f.is_file():
+            shutil.copy2(f, pkg01_dst / f.name)
+
+    arch_src = REPO_ROOT / "99_ARCHIVE/PKG_01_Electrical"
+    if arch_src.is_dir():
+        for batch in arch_src.iterdir():
+            if batch.is_dir():
+                dst_batch = tmp_path / "99_ARCHIVE/PKG_01_Electrical" / batch.name
+                dst_batch.mkdir(parents=True, exist_ok=True)
+                for f in batch.iterdir():
+                    if f.is_file():
+                        shutil.copy2(f, dst_batch / f.name)
+    return tmp_path
+
+
+def _make_client(repo_root: Path) -> TestClient:
+    cfg = Settings(repo_root=repo_root)
+    return TestClient(create_app(cfg))
+
+
+def test_health_wireviz_bom_and_revision_diff(tmp_path: Path) -> None:
+    repo = _seed_isolated_repo(tmp_path)
+    client = _make_client(repo)
+
+    health = client.get("/api/health").json()
+    assert health["status"] == "ok"
+    assert health["wireviz_available"] is True
+    assert "ai_provider" in health
+
+    wv = client.get("/api/wireviz").json()
+    assert len(wv) == 1
+    assert wv[0]["stem"] == "vru_boiler_ups.wireviz"
+    svg_resp = client.get(wv[0]["svg_url"])
+    assert svg_resp.status_code == 200
+    assert "<svg" in svg_resp.text
+
+    bom = client.get("/api/packages/PKG_01_Electrical/bom-preview").json()
+    assert len(bom["sheets"]) >= 1
+    assert bom["sheets"][0]["row_count"] > 5
+
+    diff = client.get("/api/packages/PKG_01_Electrical/revisions-diff").json()
+    assert diff["current_version"] == "v1.1"
+    assert len(diff["files"]) >= 1
+    assert "pdf2takeoff" in diff["pdf2takeoff_cli_hint"]
+
+
+def test_roomplan_demo_match_and_apply_updates_eh_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _seed_isolated_repo(tmp_path)
+    # Stub heavy checks/rebuilds so unit test runs deterministically in <1s
+    monkeypatch.setattr(
+        "karkas_ai.services.eh_table_service.run_dh_pipeline",
+        lambda mode="check", **kw: {"check_params": 1},
+    )
+    monkeypatch.setattr(
+        "karkas_ai.app.refresh_eh_derived_artifacts",
+        lambda **kw: {"packages_rebuilt": ["PKG_04", "PKG_01"]},
+    )
+
+    client = _make_client(repo)
+    demo = client.post("/api/lidar/demo")
+    assert demo.status_code == 200
+    report = demo.json()
+    assert report["room_num"] == 8
+    assert report["walls_count"] == 4
+    assert any(m["matched_mark"] == "О8" and m["after_width_mm"] == 1360 for m in report["matches"])
+    assert "±20 мм" in report["poka_yoke_notice"]
+
+    apply_resp = client.post(
+        f"/api/lidar/scans/{report['scan_id']}/apply",
+        json={"selected_elements": ["О8"]},
+    )
+    assert apply_resp.status_code == 200
+    job = apply_resp.json()
+    assert job["id"].startswith("job-")
+
+    csv_text = (
+        repo / "02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts/freecad/eh_table.csv"
+    ).read_text(encoding="utf-8")
+    assert "1360" in csv_text
+    assert "iPhone LiDAR RoomPlan" in csv_text
+
+
+def test_ai_chat_proposals_voice_rfc_and_datasheets(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = _seed_isolated_repo(tmp_path)
+    monkeypatch.setattr(
+        "karkas_ai.services.eh_table_service.run_dh_pipeline",
+        lambda mode="check", **kw: {"check_params": 1},
+    )
+    monkeypatch.setattr(
+        "karkas_ai.services.ai_assistant.refresh_eh_derived_artifacts",
+        lambda **kw: {"packages_rebuilt": ["PKG_01"]},
+    )
+
+    client = _make_client(repo)
+
+    # Opening edit proposal
+    chat_op = client.post("/api/ai/chat", json={"message": "Окно О8 кухни 1360×1420 низ 860"})
+    assert chat_op.status_code == 200
+    props = chat_op.json()["proposals"]
+    assert len(props) == 1
+    assert props[0]["action_type"] == "update_opening"
+    assert "D02_Electrical_Automation" in props[0]["affected_domains"]
+
+    applied_op = client.post(f"/api/ai/proposals/{props[0]['proposal_id']}/apply")
+    assert applied_op.status_code == 200
+    assert applied_op.json()["applied"] is True
+
+    # Circuit override proposal
+    chat_c = client.post("/api/ai/chat", json={"message": "Линия 2.03 мощность 3800 Вт"})
+    assert chat_c.status_code == 200
+    c_props = chat_c.json()["proposals"]
+    assert len(c_props) == 1 and c_props[0]["action_type"] == "update_circuit"
+    applied_c = client.post(f"/api/ai/proposals/{c_props[0]['proposal_id']}/apply")
+    assert applied_c.status_code == 200
+    ov_path = repo / "02_WORK_IN_PROGRESS/D02_Electrical_Automation/circuit_overrides.json"
+    assert ov_path.is_file() and "3800" in ov_path.read_text(encoding="utf-8")
+
+    # Voice RFC webhook
+    rfc = client.post(
+        "/api/webhooks/field-voice-rfc",
+        json={
+            "transcript": "Проверить высоту вывода под вытяжку в кухне пом. 8",
+            "red_zone": False,
+        },
+    )
+    assert rfc.status_code == 200
+    assert rfc.json()["title"].startswith("[Голос с объекта]")
+
+    # Local datasheet search fallback
+    ds = client.get("/api/datasheets/search?q=brief").json()
+    assert ds["backend"] == "local"
+    assert len(ds["results"]) >= 1
+
+
+@pytest.mark.asyncio
+async def test_job_queue_enforces_single_concurrency() -> None:
+    queue = JobQueueManager(concurrency=1)
+    active = 0
+    peak = 0
+
+    def slow_job(cb):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        cb(50, "working")
+        time.sleep(0.08)
+        active -= 1
+        return {"ok": True}
+
+    j1 = queue.enqueue("t1", "Task 1", slow_job)
+    j2 = queue.enqueue("t2", "Task 2", slow_job)
+    assert j1.id != j2.id
+
+    import asyncio
+
+    for _ in range(40):
+        if queue.active_count() == 0:
+            break
+        await asyncio.sleep(0.03)
+
+    assert peak == 1
+    assert queue.get_job(j1.id).status == "succeeded"  # type: ignore[union-attr]
+    assert queue.get_job(j2.id).status == "succeeded"  # type: ignore[union-attr]

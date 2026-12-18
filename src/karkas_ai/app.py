@@ -4,31 +4,49 @@ from __future__ import annotations
 
 import html
 import json
+import shutil
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+import httpx
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from karkas_ai.config import Settings, get_settings
 from karkas_ai.models import (
+    AiApplyResponse,
+    AiChatRequest,
+    AiChatResponse,
+    AiStatusResponse,
     ApprovePackageRequest,
+    BomPreviewResponse,
     BomVerifyResponse,
     BuildPackageRequest,
+    DatasheetSearchResponse,
+    DatasheetSearchResult,
     DomainCode,
+    EhSectionResponse,
+    FieldVoiceRfcRequest,
     GeometryImportRequest,
     GeometryStatusResponse,
     HealthResponse,
     IntakeFileItem,
+    JobRecord,
     PackageSummary,
     PassportData,
     PassportUpdateRequest,
     QrStatusResponse,
+    RebuildJobRequest,
+    RevisionDiffResponse,
     RfcItem,
+    RoomPlanApplyRequest,
+    RoomPlanPuzzleReport,
     UpdateRfcStatusRequest,
+    WireVizDiagramItem,
 )
+from karkas_ai.services.ai_assistant import AiAssistantService
 from karkas_ai.services.deliverables_service import (
     PACKAGE_TITLE_MAP,
     approve_package,
@@ -38,6 +56,11 @@ from karkas_ai.services.deliverables_service import (
     list_packages,
     verify_package_bom,
 )
+from karkas_ai.services.eh_table_service import (
+    compute_eh_status_summary,
+    list_eh_openings,
+    refresh_eh_derived_artifacts,
+)
 from karkas_ai.services.intake_service import (
     IntakeCategory,
     list_intake_files,
@@ -45,8 +68,19 @@ from karkas_ai.services.intake_service import (
     sanitize_filename,
     save_intake_file,
 )
+from karkas_ai.services.job_queue import JobQueueManager
 from karkas_ai.services.passport_service import read_passport, update_passport
+from karkas_ai.services.revision_diff_service import (
+    get_package_bom_preview,
+    get_package_revision_diff,
+)
 from karkas_ai.services.rfc_service import create_rfc, list_rfcs, update_rfc_status
+from karkas_ai.services.roomplan_service import (
+    apply_roomplan_scan,
+    load_demo_roomplan,
+    parse_roomplan_upload,
+)
+from karkas_ai.services.wireviz_service import is_wireviz_available, list_wireviz_diagrams
 from scripts.import_base_geometry import BaseGeometryLockError, import_base_geometry
 
 
@@ -106,11 +140,13 @@ def _render_qr_fallback_html(status: QrStatusResponse) -> str:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Construct and configure the Karkas Desk FastAPI application."""
     cfg = settings or get_settings()
+    job_queue = JobQueueManager(concurrency=cfg.job_concurrency)
+    ai_service = AiAssistantService(cfg=cfg, job_queue=job_queue)
 
     app = FastAPI(
         title="Karkas Desk API",
-        version="0.1.0",
-        description="MVP v0.1 engineering workspace over ISO 19650 repository.",
+        version="0.2.0",
+        description="Cycle 2 v0.2 engineering workspace over ISO 19650 repository.",
     )
     app.add_middleware(
         CORSMiddleware,
@@ -130,6 +166,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             blender_available=cfg.blender_cmd.is_file(),
             freecad_cmd=str(cfg.freecad_cmd),
             blender_cmd=str(cfg.blender_cmd),
+            wireviz_available=is_wireviz_available(),
+            pascal_cli_available=shutil.which("npx") is not None,
+            ai_provider=ai_service.get_status().provider,
+            active_jobs=job_queue.active_count(),
         )
 
     @app.get("/api/passport", response_model=PassportData)
@@ -229,6 +269,243 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
         return api_get_geometry()
+
+    @app.get("/api/geometry/eh-section", response_model=EhSectionResponse)
+    def api_get_eh_section() -> EhSectionResponse:
+        section_path = cfg.wip_dir / "D02_Electrical_Automation" / "eh_section_1200.json"
+        if section_path.is_file():
+            data = json.loads(section_path.read_text(encoding="utf-8"))
+        else:
+            data = {
+                "bounds_mm": [0, 0, 13000, 10300],
+                "wall_polys": [],
+                "openings": [],
+                "rooms": [],
+            }
+        return EhSectionResponse(
+            bounds_mm=data.get("bounds_mm", [0, 0, 13000, 10300]),
+            wall_polys=data.get("wall_polys", []),
+            openings=data.get("openings", []),
+            rooms=data.get("rooms", []),
+            opening_records=list_eh_openings(cfg.repo_root),
+            status_summary=compute_eh_status_summary(cfg.repo_root),
+        )
+
+    @app.get("/api/wireviz", response_model=list[WireVizDiagramItem])
+    def api_list_wireviz() -> list[WireVizDiagramItem]:
+        return [WireVizDiagramItem.model_validate(x) for x in list_wireviz_diagrams(cfg.wip_dir)]
+
+    @app.get("/api/wireviz/{stem}.svg")
+    def api_get_wireviz_svg(stem: str) -> FileResponse:
+        try:
+            safe_stem = sanitize_filename(stem)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        d02_dir = (cfg.wip_dir / "D02_Electrical_Automation").resolve()
+        candidate = (d02_dir / f"{safe_stem}.svg").resolve()
+        if candidate.parent != d02_dir or not candidate.is_file():
+            raise HTTPException(status_code=404, detail="WireViz SVG not found.")
+        return FileResponse(candidate, media_type="image/svg+xml", filename=candidate.name)
+
+    @app.get("/api/jobs", response_model=list[JobRecord])
+    def api_list_jobs() -> list[JobRecord]:
+        return job_queue.list_jobs()
+
+    @app.get("/api/jobs/{job_id}", response_model=JobRecord)
+    def api_get_job(job_id: str) -> JobRecord:
+        job = job_queue.get_job(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Job not found.")
+        return job
+
+    @app.post("/api/jobs/rebuild", response_model=JobRecord)
+    async def api_enqueue_rebuild(payload: RebuildJobRequest) -> JobRecord:
+        packages_only = payload.target == "packages_only"
+        title = (
+            "Пересчёт PKG_01_Electrical"
+            if packages_only
+            else "Полная пересборка EH (IFC + 3D + PKG_04 + PKG_01)"
+        )
+        return job_queue.enqueue(
+            kind="rebuild_pkg01" if packages_only else "rebuild_eh",
+            title=title,
+            fn=lambda cb: refresh_eh_derived_artifacts(
+                repo_root=cfg.repo_root,
+                freecad_cmd=cfg.freecad_cmd,
+                blender_cmd=cfg.blender_cmd,
+                status_base_url=cfg.status_base_url,
+                packages_only=packages_only,
+                progress_cb=cb,
+            ),
+        )
+
+    @app.get("/api/ai/status", response_model=AiStatusResponse)
+    def api_ai_status() -> AiStatusResponse:
+        return ai_service.get_status()
+
+    @app.post("/api/ai/chat", response_model=AiChatResponse)
+    async def api_ai_chat(payload: AiChatRequest) -> AiChatResponse:
+        return await ai_service.chat(payload)
+
+    @app.post("/api/ai/proposals/{proposal_id}/apply", response_model=AiApplyResponse)
+    async def api_ai_apply_proposal(proposal_id: str) -> AiApplyResponse:
+        try:
+            return ai_service.apply_proposal(proposal_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/lidar/upload", response_model=RoomPlanPuzzleReport)
+    async def api_lidar_upload(
+        file: Annotated[UploadFile, File()],
+        room_num: Annotated[int | None, Form()] = None,
+    ) -> RoomPlanPuzzleReport:
+        if not file.filename:
+            raise HTTPException(status_code=400, detail="Filename is required.")
+        content = await file.read()
+        try:
+            return parse_roomplan_upload(
+                filename=file.filename,
+                content=content,
+                room_num=room_num,
+                repo_root=cfg.repo_root,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/lidar/demo", response_model=RoomPlanPuzzleReport)
+    def api_lidar_demo() -> RoomPlanPuzzleReport:
+        try:
+            return load_demo_roomplan(cfg.repo_root)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/lidar/scans/{scan_id}/apply", response_model=JobRecord)
+    async def api_lidar_apply(
+        scan_id: str,
+        payload: RoomPlanApplyRequest | None = None,
+    ) -> JobRecord:
+        selected = payload.selected_elements if payload else None
+        try:
+            diffs = apply_roomplan_scan(scan_id, selected, cfg.repo_root)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return job_queue.enqueue(
+            kind="rebuild_eh_lidar",
+            title=f"Пересборка EH по LiDAR ({scan_id}, правок: {len(diffs)})",
+            fn=lambda cb: refresh_eh_derived_artifacts(
+                repo_root=cfg.repo_root,
+                freecad_cmd=cfg.freecad_cmd,
+                blender_cmd=cfg.blender_cmd,
+                status_base_url=cfg.status_base_url,
+                packages_only=False,
+                progress_cb=cb,
+            ),
+        )
+
+    @app.get("/api/packages/{pkg}/bom-preview", response_model=BomPreviewResponse)
+    def api_bom_preview(pkg: str) -> BomPreviewResponse:
+        try:
+            return get_package_bom_preview(cfg.deliverables_dir, pkg)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/packages/{pkg}/revisions-diff", response_model=RevisionDiffResponse)
+    def api_revisions_diff(pkg: str) -> RevisionDiffResponse:
+        try:
+            return get_package_revision_diff(cfg.deliverables_dir, cfg.archive_dir, pkg)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/webhooks/field-voice-rfc", response_model=RfcItem)
+    def api_field_voice_rfc(payload: FieldVoiceRfcRequest) -> RfcItem:
+        affected = payload.affected_domains or [payload.origin_domain]
+        short = payload.transcript.strip()
+        title = f"[Голос с объекта] {short[:64]}{'…' if len(short) > 64 else ''}"
+        return create_rfc(
+            wip_dir=cfg.wip_dir,
+            title=title,
+            description=short,
+            origin_domain=payload.origin_domain,
+            affected_domains=affected,
+            red_zone=payload.red_zone,
+            author=payload.author,
+        )
+
+    @app.get("/api/datasheets/search", response_model=DatasheetSearchResponse)
+    async def api_search_datasheets(
+        q: Annotated[str, Query(min_length=0)] = "",
+    ) -> DatasheetSearchResponse:
+        query = q.strip()
+        if cfg.paperless_url and cfg.paperless_token and query:
+            try:
+                async with httpx.AsyncClient(timeout=8.0) as client:
+                    resp = await client.get(
+                        f"{cfg.paperless_url.rstrip('/')}/api/documents/",
+                        params={"query": query},
+                        headers={"Authorization": f"Token {cfg.paperless_token}"},
+                    )
+                    resp.raise_for_status()
+                    data = resp.json()
+                    results = [
+                        DatasheetSearchResult(
+                            source="paperless",
+                            title=str(doc.get("title") or doc.get("original_file_name") or "PDF"),
+                            path_or_url=f"{cfg.paperless_url.rstrip('/')}/documents/{doc['id']}/details",
+                            snippet=str(doc.get("content") or "")[:240],
+                            score=1.0,
+                        )
+                        for doc in data.get("results", [])[:15]
+                    ]
+                    return DatasheetSearchResponse(
+                        query=query, backend="paperless", results=results
+                    )
+            except Exception:
+                pass
+
+        # Local fallback over equipment_datasheets/ and verified facts/
+        search_roots = [
+            cfg.master_context_dir / "equipment_datasheets",
+            cfg.master_context_dir / "inputs_measurements" / "facts",
+        ]
+        terms = [t for t in query.lower().split() if len(t) >= 2]
+        found: list[DatasheetSearchResult] = []
+        for root in search_roots:
+            if not root.is_dir():
+                continue
+            for item in sorted(root.iterdir()):
+                if not item.is_file() or item.name == ".gitkeep":
+                    continue
+                if item.suffix.lower() in {".md", ".txt", ".json", ".csv"}:
+                    text = item.read_text(encoding="utf-8", errors="ignore")
+                else:
+                    text = item.name
+                hay = f"{item.name}\n{text}".lower()
+                if not terms:
+                    score = 0.5
+                    snippet = text.strip().replace("\n", " ")[:180]
+                else:
+                    hits = sum(hay.count(t) for t in terms)
+                    if hits == 0:
+                        continue
+                    score = float(hits)
+                    pos = next((hay.find(t) for t in terms if hay.find(t) >= 0), 0)
+                    snippet = text[max(0, pos - 60) : pos + 160].replace("\n", " ").strip()
+                rel = str(item.relative_to(cfg.repo_root))
+                found.append(
+                    DatasheetSearchResult(
+                        source="local",
+                        title=item.name,
+                        path_or_url=rel,
+                        snippet=snippet or item.name,
+                        score=score,
+                    )
+                )
+        found.sort(key=lambda r: r.score, reverse=True)
+        return DatasheetSearchResponse(query=query, backend="local", results=found[:20])
 
     @app.get("/api/geometry/files/{subpath:path}")
     def api_get_geometry_file(subpath: str) -> FileResponse:

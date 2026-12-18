@@ -15,6 +15,10 @@ export interface HealthResponse {
   blender_available: boolean;
   freecad_cmd: string;
   blender_cmd: string;
+  wireviz_available?: boolean;
+  pascal_cli_available?: boolean;
+  ai_provider?: string;
+  active_jobs?: number;
 }
 
 export interface PassportData {
@@ -165,4 +169,212 @@ export interface QrStatusResponse {
   current_draft_version: string | null;
   signoff: SignoffRecord | null;
   latest_pdf_url: string | null;
+}
+
+export interface JobRecord {
+  id: string;
+  kind: string;
+  title: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  progress_pct: number;
+  step_message: string;
+  result: Record<string, unknown> | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EhOpeningItem {
+  record_id: string;
+  element_name: string | null;
+  mark: string;
+  wall_id: string;
+  room_nums: number[];
+  fill_kind: string;
+  offset_mm: number;
+  width_mm: number;
+  height_mm: number;
+  sill_mm: number;
+  status: string;
+  source: string;
+  note: string;
+}
+
+export interface EhWallPoly {
+  ext: [number, number][];
+  holes: [number, number][][];
+}
+
+export interface EhSectionOpening {
+  name: string;
+  kind: string;
+  bbox: [number, number, number, number];
+}
+
+export interface EhSectionRoom {
+  num: number;
+  bounds: [number, number, number, number];
+  center: [number, number];
+  area_m2: number;
+}
+
+export interface EhSectionResponse {
+  bounds_mm: number[];
+  wall_polys: EhWallPoly[];
+  openings: EhSectionOpening[];
+  rooms: EhSectionRoom[];
+  opening_records: EhOpeningItem[];
+  status_summary: Record<string, number>;
+}
+
+export interface WireVizDiagramItem {
+  stem: string;
+  title: string;
+  yaml_name: string;
+  svg_url: string | null;
+  bom_rows: Record<string, string>[];
+  error: string | null;
+}
+
+export interface AiStatusResponse {
+  provider: string;
+  model: string;
+  litellm_base_url: string;
+  ollama_base_url: string;
+  langfuse_enabled: boolean;
+  concurrency_limit: number;
+}
+
+export interface AiProposalDiff {
+  field: string;
+  target: string;
+  before: string;
+  after: string;
+}
+
+export interface AiProposal {
+  proposal_id: string;
+  action_type: "update_opening" | "update_circuit" | "create_rfc" | "rebuild_packages";
+  title: string;
+  summary_ru: string;
+  affected_domains: DomainCode[];
+  red_zone: boolean;
+  diffs: AiProposalDiff[];
+  payload: Record<string, unknown>;
+  applied: boolean;
+}
+
+export interface AiChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AiChatResponse {
+  reply: string;
+  provider: string;
+  model: string;
+  proposals: AiProposal[];
+  llm_used: boolean;
+}
+
+export interface AiApplyResponse {
+  proposal_id: string;
+  applied: boolean;
+  message: string;
+  diffs: Record<string, unknown>[];
+  job: JobRecord | null;
+  rfc: RfcItem | null;
+}
+
+export interface RoomPlanWallSummary {
+  identifier: string;
+  length_mm: number;
+  height_mm: number;
+  thickness_mm: number;
+  confidence: string;
+}
+
+export interface RoomPlanOpeningMatch {
+  scan_id: string;
+  kind: "window" | "door" | "opening";
+  matched_record_id: string | null;
+  matched_mark: string | null;
+  element_name: string | null;
+  before_width_mm: number | null;
+  after_width_mm: number;
+  delta_width_mm: number | null;
+  before_height_mm: number | null;
+  after_height_mm: number;
+  delta_height_mm: number | null;
+  before_sill_mm: number | null;
+  after_sill_mm: number;
+  delta_sill_mm: number | null;
+  confidence: string;
+  warning: string;
+}
+
+export interface RoomPlanPuzzleReport {
+  scan_id: string;
+  filename: string;
+  room_num: number | null;
+  walls_count: number;
+  walls: RoomPlanWallSummary[];
+  matches: RoomPlanOpeningMatch[];
+  usdz_saved_name: string | null;
+  poka_yoke_notice: string;
+  created_at: string;
+}
+
+export interface BomCell {
+  value: unknown;
+  display: string;
+  has_formula: boolean;
+}
+
+export interface BomSheetPreview {
+  name: string;
+  headers: string[];
+  rows: BomCell[][];
+  row_count: number;
+}
+
+export interface BomPreviewResponse {
+  pkg: string;
+  file: string;
+  sheets: BomSheetPreview[];
+  error: string | null;
+}
+
+export interface RevisionFileDiff {
+  slot: string;
+  current_file: string;
+  previous_file: string | null;
+  current_size_bytes: number;
+  previous_size_bytes: number | null;
+  current_pages: number;
+  previous_pages: number | null;
+  added_lines: string[];
+  removed_lines: string[];
+}
+
+export interface RevisionDiffResponse {
+  pkg: string;
+  current_version: string | null;
+  previous_version: string | null;
+  files: RevisionFileDiff[];
+  pdf2takeoff_cli_hint: string;
+}
+
+export interface DatasheetSearchResult {
+  source: "paperless" | "local";
+  title: string;
+  path_or_url: string;
+  snippet: string;
+  score: number;
+}
+
+export interface DatasheetSearchResponse {
+  query: string;
+  backend: "paperless" | "local";
+  results: DatasheetSearchResult[];
 }

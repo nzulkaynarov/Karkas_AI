@@ -1,0 +1,78 @@
+# Isolated Ecosystem Services (Cycle 2 — strictly opt-in profiles)
+# Per docs/ECOSYSTEM_INTEGRATION_SPEC.md, GPLv3/AGPL-3.0 services run ONLY in
+# separate Docker containers and talk to Karkas Desk over REST/webhooks/MCP.
+#
+# Usage:
+#   docker compose -f docker/docker-compose.ecosystem.yml --profile paperless up -d
+#   docker compose -f docker/docker-compose.ecosystem.yml --profile field-voice up -d
+
+services:
+  paperless-redis:
+    image: redis:7.4-alpine
+    profiles: ["paperless"]
+    restart: unless-stopped
+    mem_limit: 128m
+    volumes:
+      - paperless_redis_data:/data
+
+  paperless-ngx:
+    image: ghcr.io/paperless-ngx/paperless-ngx:latest
+    profiles: ["paperless"]
+    restart: unless-stopped
+    mem_limit: 1024m
+    depends_on:
+      - paperless-redis
+    ports:
+      - "127.0.0.1:18010:8000"
+    environment:
+      PAPERLESS_REDIS: redis://paperless-redis:6379
+      PAPERLESS_OCR_LANGUAGE: rus+eng
+      PAPERLESS_TIME_ZONE: Asia/Tashkent
+      PAPERLESS_CONSUMER_POLLING: "30"
+    volumes:
+      - ../00_MASTER_CONTEXT/equipment_datasheets:/usr/src/paperless/consume:ro
+      - paperless_data:/usr/src/paperless/data
+      - paperless_media:/usr/src/paperless/media
+
+  faster-whisper:
+    image: fedirz/faster-whisper-server:latest-cpu
+    profiles: ["field-voice"]
+    restart: unless-stopped
+    mem_limit: 1536m
+    ports:
+      - "127.0.0.1:18000:8000"
+    environment:
+      WHISPER__MODEL: Systran/faster-whisper-small
+      WHISPER__INFERENCE_DEVICE: cpu
+    volumes:
+      - whisper_cache:/root/.cache/huggingface
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    profiles: ["field-voice"]
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:15678:5678"
+    environment:
+      GENERIC_TIMEZONE: Asia/Tashkent
+      TZ: Asia/Tashkent
+      N8N_SECURE_COOKIE: "false"
+      KARKAS_WEBHOOK_URL: http://host.docker.internal:8090/api/webhooks/field-voice-rfc
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  # Cycle 3 placeholder (AGPL-3.0 isolated service — do NOT enable until Cycle 3):
+  # docuseal:
+  #   image: docuseal/docuseal:latest
+  #   profiles: ["signoff-cycle3"]
+  #   ports: ["127.0.0.1:18020:3000"]
+
+volumes:
+  paperless_redis_data:
+  paperless_data:
+  paperless_media:
+  whisper_cache:
+  n8n_data:

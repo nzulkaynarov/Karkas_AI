@@ -18,6 +18,8 @@ To prevent hallucination and context rot, this repository uses a **3-layer truth
    - **Progressive Disclosure Rule:** Never load all 14 chapters at once. Read *only* the exact chapter referenced by the active skill.
 3. **`AGENTS.md` (Operational Orchestrator) — EXECUTION CONTRACT.**
    - Defines commands, bootstrap protocol, verification loops, and permission boundaries.
+4. **`docs/ECOSYSTEM_INTEGRATION_SPEC.md` — ECOSYSTEM REFERENCE.**
+   - Defines approved external open-source modules (`Pascal`, `pdf2takeoff`, `WireViz`, `Paperless-ngx`, `DocuSeal`, `n8n + Faster-Whisper`), Boundary Contract, and phased rollout.
 
 **Conflict Rule:** If a capability from `docs/MANIFESTO.md` falls under **Anti-Goals** or **Deferred** in `docs/CURRENT_CYCLE.md`, **implementation is forbidden**. Stop immediately and report the scope conflict to the user.
 
@@ -118,3 +120,4 @@ Generate working Python code:
 - **Electrical / HVAC / Plumbing Schematics:** `skills/mep-schematics/SKILL.md` *(MANIFESTO Ch. 7, 10.3)*
 - **Contractor Packages (PDF + QR + BOM):** `skills/deliverable-packager/SKILL.md` *(MANIFESTO Ch. 7, 10.4–10.5, 14.2)*
 - **Change Impact & RFC Audit:** `skills/cross-discipline-audit/SKILL.md` *(MANIFESTO Ch. 8, 12.1)*
+- **2D/3D Layouts & LiDAR Scan-to-BIM (Pascal):** `skills/pascal-scene-workflow/SKILL.md` *(MANIFESTO Ch. 3.1, 12; ECOSYSTEM_INTEGRATION_SPEC Ch. 2)*

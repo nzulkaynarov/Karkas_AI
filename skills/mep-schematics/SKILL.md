@@ -31,6 +31,10 @@ description: Generate Draw.io XML engineering schematics (Electrical IEC 60617, 
      - `Proc. Eng. (P&ID)` for boiler rooms, manifolds, pumps, 3-way valves, heat exchangers, and ventilation.
      - `Floorplans` / `Network` for socket/switch placement and LAN/PoE topologies.
    - Include circuit IDs, cable/pipe tags, ratings, and cross-references matching the `.xlsx` schedule.
+2b. **WireViz Harness & Terminal Diagrams (`docs/ECOSYSTEM_INTEGRATION_SPEC.md` Ch. 3):**
+   - Author panel terminal blocks, UPS/boiler control wiring, and smart-home cable harnesses as `*.wireviz.yml` inside `02_WORK_IN_PROGRESS/D02_Electrical_Automation/`.
+   - Render deterministic vector diagrams (`.svg`) and harness BOM tables (`.bom.tsv`) via `src/karkas_ai/services/wireviz_service.py` (uses system `dot` or falls back automatically to `/data/luna-cad/runtime/freecad/usr/bin/dot`).
+   - Attach generated SVGs and BOMs to `03_DELIVERABLES/PKG_01_Electrical/`.
 3. **Export Settings (Ch. 10.5):**
    - Export schematics to `PDF` + `SVG` with **Crop** enabled, **Grid** disabled, and vector text preserved.
    - Store working sources in `02_WORK_IN_PROGRESS/D02_Electrical_Automation/` or `D03_MEP_HVAC_Plumbing/`.

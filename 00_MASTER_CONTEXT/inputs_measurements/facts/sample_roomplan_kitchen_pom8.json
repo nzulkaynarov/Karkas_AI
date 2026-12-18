@@ -1,0 +1,62 @@
+{
+  "metadata": {
+    "source": "Apple RoomPlan (iPhone 15 Pro LiDAR — demo scan)",
+    "room_label": "пом. 8 Кухня (EH)",
+    "captured_at": "2026-12-19T00:00:00Z",
+    "units": "meters"
+  },
+  "walls": [
+    {
+      "identifier": "wall-n-kitchen",
+      "dimensions": [2.61, 2.82, 0.42],
+      "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0.0,1.41,-2.66,1],
+      "confidence": "high"
+    },
+    {
+      "identifier": "wall-e-kitchen",
+      "dimensions": [5.32, 2.82, 0.42],
+      "transform": [0,0,1,0, 0,1,0,0, -1,0,0,0, 1.305,1.41,0.0,1],
+      "confidence": "high"
+    },
+    {
+      "identifier": "wall-s-kitchen",
+      "dimensions": [2.61, 2.82, 0.16],
+      "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0.0,1.41,2.66,1],
+      "confidence": "high"
+    },
+    {
+      "identifier": "wall-w-kitchen",
+      "dimensions": [5.32, 2.82, 0.42],
+      "transform": [0,0,1,0, 0,1,0,0, -1,0,0,0, -1.305,1.41,0.0,1],
+      "confidence": "medium"
+    }
+  ],
+  "windows": [
+    {
+      "identifier": "win-o8-east-main",
+      "dimensions": [1.36, 1.42, 0.07],
+      "transform": [0,0,1,0, 0,1,0,0, -1,0,0,0, 1.305,1.57,-1.05,1],
+      "confidence": "high"
+    },
+    {
+      "identifier": "win-o9-east-small",
+      "dimensions": [0.92, 1.38, 0.07],
+      "transform": [0,0,1,0, 0,1,0,0, -1,0,0,0, 1.305,1.54,1.65,1],
+      "confidence": "medium"
+    }
+  ],
+  "doors": [
+    {
+      "identifier": "door-d2-veranda",
+      "dimensions": [0.90, 2.10, 0.07],
+      "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0.12,1.05,-2.66,1],
+      "confidence": "high"
+    },
+    {
+      "identifier": "door-d4-shower",
+      "dimensions": [0.72, 2.08, 0.07],
+      "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, -0.78,1.04,2.66,1],
+      "confidence": "high"
+    }
+  ]
+}

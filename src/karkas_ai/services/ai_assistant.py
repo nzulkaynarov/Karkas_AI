@@ -1,0 +1,545 @@
+"""Server AI Copilot using LiteLLM + optional Langfuse with deterministic tool proposals."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import uuid
+from typing import Any
+
+from karkas_ai.config import Settings
+from karkas_ai.models import (
+    AiApplyResponse,
+    AiChatRequest,
+    AiChatResponse,
+    AiProposal,
+    AiProposalDiff,
+    AiStatusResponse,
+    DomainCode,
+)
+from karkas_ai.services.eh_table_service import (
+    list_eh_openings,
+    refresh_eh_derived_artifacts,
+    resolve_opening_record_id,
+    update_eh_openings,
+)
+from karkas_ai.services.job_queue import JobQueueManager
+from karkas_ai.services.rfc_service import create_rfc
+
+_SYSTEM_PROMPT = (
+    "Ты — ИИ-ГИП (Главный инженер проекта) платформы Karkas Desk для объекта Дом мечты "
+    "в Янгибазаре (KRK-001). Отвечай кратко, по-деловому, строго на русском языке. "
+    "Не выдумывай размеры и расчёты: опирайся только на переданный контекст и предлагаемые "
+    "структурированные правки (Diff). Всегда предупреждай о Красной зоне (газ, котёл 28 кВт, "
+    "САКЗ, заземление R<=4 Ом, УЗО 10 мА, СЭС, сауна/бассейн)."
+)
+
+
+def resolve_ai_route(cfg: Settings) -> dict[str, Any]:
+    """Select active LLM route: LiteLLM Proxy -> direct cloud key -> local Ollama."""
+    if cfg.litellm_api_key:
+        model = cfg.default_llm_model
+        if model.startswith("ollama"):
+            model = f"openai/{model.split('/', 1)[-1]}"
+        return {
+            "provider": "litellm_proxy",
+            "model": model,
+            "api_base": f"{cfg.litellm_base_url.rstrip('/')}/v1",
+            "api_key": cfg.litellm_api_key,
+        }
+    if os.environ.get("GEMINI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY"):
+        return {
+            "provider": "cloud_direct",
+            "model": cfg.cloud_llm_model,
+            "api_base": None,
+            "api_key": None,
+        }
+    return {
+        "provider": "local_ollama",
+        "model": cfg.default_llm_model,
+        "api_base": cfg.ollama_base_url,
+        "api_key": None,
+    }
+
+
+def _langfuse_enabled(cfg: Settings) -> bool:
+    return bool(cfg.langfuse_public_key and cfg.langfuse_secret_key)
+
+
+class AiAssistantService:
+    """Stateful proposal store and deterministic + LLM chat coordinator."""
+
+    def __init__(self, cfg: Settings, job_queue: JobQueueManager) -> None:
+        self._cfg = cfg
+        self._jobs = job_queue
+        self._lock = threading.Lock()
+        self._proposals: dict[str, AiProposal] = {}
+
+    def get_status(self) -> AiStatusResponse:
+        route = resolve_ai_route(self._cfg)
+        return AiStatusResponse(
+            provider=route["provider"],
+            model=route["model"],
+            litellm_base_url=self._cfg.litellm_base_url,
+            ollama_base_url=self._cfg.ollama_base_url,
+            langfuse_enabled=_langfuse_enabled(self._cfg),
+            concurrency_limit=self._jobs.concurrency_limit,
+        )
+
+    def _store_proposal(self, proposal: AiProposal) -> AiProposal:
+        with self._lock:
+            self._proposals[proposal.proposal_id] = proposal
+        return proposal
+
+    def _get_proposal(self, proposal_id: str) -> AiProposal | None:
+        with self._lock:
+            return self._proposals.get(proposal_id)
+
+    def _load_electrical_summary(self) -> dict[str, Any]:
+        summary_path = self._cfg.wip_dir / "D02_Electrical_Automation" / "electrical_summary.json"
+        if not summary_path.is_file():
+            return {}
+        try:
+            return json.loads(summary_path.read_text(encoding="utf-8"))
+        except ValueError:
+            return {}
+
+    def _detect_proposals(self, message: str) -> list[AiProposal]:
+        proposals: list[AiProposal] = []
+        text = message.strip()
+        lower = text.lower()
+
+        # Pattern 1: Update EH opening (e.g., "Окно О8 кухни 1360x1420 низ 860")
+        op_match = re.search(
+            r"(?:\b|[^а-яa-z0-9])([ОODД]\s?[1-9]|Window_0[1-9]|Door_0[1-7])(?:\b|[^0-9])",
+            text,
+            flags=re.IGNORECASE,
+        )
+        if op_match and any(
+            kw in lower
+            for kw in ("мм", "окн", "двер", "высот", "ширин", "низ", "подокон", "×", "x")
+        ):
+            raw_mark = re.sub(r"\s+", "", op_match.group(1)).upper()
+            rec_id = resolve_opening_record_id(self._cfg.repo_root, raw_mark)
+            if rec_id:
+                current_items = {i.record_id: i for i in list_eh_openings(self._cfg.repo_root)}
+                cur = current_items[rec_id]
+                w_val: float | None = None
+                h_val: float | None = None
+                s_val: float | None = None
+
+                pair_match = re.search(r"(\d{3,4})\s*[xх×*]\s*(\d{3,4})", lower)
+                if pair_match:
+                    w_val = float(pair_match.group(1))
+                    h_val = float(pair_match.group(2))
+                mw = re.search(r"ширин\w*\s*[:=]?\s*(\d{3,4})", lower)
+                if mw:
+                    w_val = float(mw.group(1))
+                mh = re.search(r"высот\w*\s*[:=]?\s*(\d{3,4})", lower)
+                if mh:
+                    h_val = float(mh.group(1))
+                ms = re.search(r"(?:низ|подокон\w*)\s*[:=]?\s*(\d{1,4})", lower)
+                if ms:
+                    s_val = float(ms.group(1))
+
+                diffs: list[AiProposalDiff] = []
+                payload: dict[str, Any] = {
+                    "record_id": rec_id,
+                    "element_name": cur.element_name,
+                    "mark": cur.mark,
+                    "status": "замер",
+                    "source": "ИИ-ГИП / Karkas Desk v0.2",
+                    "note": "Уточнено через чат ассистента (сверить перед заказом PKG_03)",
+                }
+                if w_val is not None:
+                    payload["width_mm"] = w_val
+                    diffs.append(
+                        AiProposalDiff(
+                            field="ширина, мм",
+                            target=cur.mark,
+                            before=f"{cur.width_mm:.0f}",
+                            after=f"{w_val:.0f}",
+                        )
+                    )
+                if h_val is not None:
+                    payload["height_mm"] = h_val
+                    diffs.append(
+                        AiProposalDiff(
+                            field="высота, мм",
+                            target=cur.mark,
+                            before=f"{cur.height_mm:.0f}",
+                            after=f"{h_val:.0f}",
+                        )
+                    )
+                if s_val is not None:
+                    payload["sill_mm"] = s_val
+                    diffs.append(
+                        AiProposalDiff(
+                            field="низ / подоконник, мм",
+                            target=cur.mark,
+                            before=f"{cur.sill_mm:.0f}",
+                            after=f"{s_val:.0f}",
+                        )
+                    )
+
+                if diffs:
+                    affected: list[DomainCode] = ["D01_Architecture_Layout"]
+                    if cur.mark in {"О8", "О9", "О7"} or 8 in cur.room_nums:
+                        affected.extend(["D02_Electrical_Automation", "D04_Custom_Fabrication"])
+                    if 6 in cur.room_nums:
+                        affected.append("D03_MEP_HVAC_Plumbing")
+                    prop = AiProposal(
+                        proposal_id=f"prop-{uuid.uuid4().hex[:8]}",
+                        action_type="update_opening",
+                        title=f"Обновить проём {cur.mark} ({rec_id})",
+                        summary_ru=(
+                            "Запись в eh_table.csv (статус → «замер»), проверка 212 правил "
+                            "dh_engine и фоновая пересборка IFC, 3D-превью, PKG_04 и PKG_01."
+                        ),
+                        affected_domains=list(dict.fromkeys(affected)),
+                        red_zone=(6 in cur.room_nums),
+                        diffs=diffs,
+                        payload=payload,
+                    )
+                    proposals.append(self._store_proposal(prop))
+
+        # Pattern 2: Update electrical circuit power or phase (e.g., "линия 2.03 мощность 3800 Вт")
+        cid_match = re.search(r"\b([123]\.0[1-9])\b", text)
+        if cid_match and any(kw in lower for kw in ("лини", "мощност", "вт", "квт", "фаз")):
+            cid = cid_match.group(1)
+            summary = self._load_electrical_summary()
+            circuits = {c["cid"]: c for c in summary.get("circuits", [])}
+            cur_c = circuits.get(cid)
+            if cur_c:
+                new_power: int | None = None
+                new_phase: str | None = None
+                kw_m = re.search(r"(\d+(?:[.,]\d+)?)\s*квт", lower)
+                w_m = re.search(r"(\d{2,5})\s*вт", lower)
+                if kw_m:
+                    new_power = int(round(float(kw_m.group(1).replace(",", ".")) * 1000))
+                elif w_m:
+                    new_power = int(w_m.group(1))
+                ph_m = re.search(r"\b(L[123])\b", text, flags=re.IGNORECASE)
+                if ph_m:
+                    new_phase = ph_m.group(1).upper()
+
+                diffs = []
+                override: dict[str, Any] = {"cid": cid}
+                if new_power is not None and new_power != int(cur_c["power_w"]):
+                    override["power_w"] = new_power
+                    diffs.append(
+                        AiProposalDiff(
+                            field="мощность, Вт",
+                            target=f"Линия {cid}",
+                            before=str(cur_c["power_w"]),
+                            after=str(new_power),
+                        )
+                    )
+                if new_phase is not None and new_phase != cur_c["phase"]:
+                    override["phase"] = new_phase
+                    diffs.append(
+                        AiProposalDiff(
+                            field="фаза",
+                            target=f"Линия {cid}",
+                            before=str(cur_c["phase"]),
+                            after=new_phase,
+                        )
+                    )
+                if diffs:
+                    prop = AiProposal(
+                        proposal_id=f"prop-{uuid.uuid4().hex[:8]}",
+                        action_type="update_circuit",
+                        title=f"Изменить линию {cid} ({cur_c['name']})",
+                        summary_ru=(
+                            "Сохранение переопределения в circuit_overrides.json, пересчёт фазного "
+                            "баланса/BOM и перевыпуск черновика PKG_01_Electrical."
+                        ),
+                        affected_domains=["D02_Electrical_Automation"],
+                        red_zone=bool(cur_c.get("red_zone", False)),
+                        diffs=diffs,
+                        payload=override,
+                    )
+                    proposals.append(self._store_proposal(prop))
+
+        # Pattern 3: Create RFC
+        if not proposals and any(
+            kw in lower for kw in ("rfc", "запрос на правк", "согласовать", "проверить высоту")
+        ):
+            affected_rfc: list[DomainCode] = ["D01_Architecture_Layout"]
+            if any(k in lower for k in ("электр", "розет", "щит", "лини", "узо", "фартук")):
+                affected_rfc.append("D02_Electrical_Automation")
+            if any(k in lower for k in ("котл", "котель", "газ", "сакз", "радиатор", "труб")):
+                affected_rfc.append("D03_MEP_HVAC_Plumbing")
+            if any(k in lower for k in ("кухн", "мебел", "шкаф", "фартук")):
+                affected_rfc.append("D04_Custom_Fabrication")
+            clean_title = re.sub(r"^(создай\s+rfc\s*[:\-–]?\s*)", "", text, flags=re.IGNORECASE)
+            clean_title = (clean_title[:78] + "…") if len(clean_title) > 80 else clean_title
+            red = any(k in lower for k in ("газ", "сакз", "котл", "заземл", "10ма", "бассейн"))
+            prop = AiProposal(
+                proposal_id=f"prop-{uuid.uuid4().hex[:8]}",
+                action_type="create_rfc",
+                title=f"Создать RFC: {clean_title}",
+                summary_ru=(
+                    "Будет зафиксирована карточка междоменного запроса с трассировкой смежников."
+                ),
+                affected_domains=list(dict.fromkeys(affected_rfc)),
+                red_zone=red,
+                diffs=[
+                    AiProposalDiff(
+                        field="новый RFC",
+                        target=", ".join(affected_rfc),
+                        before="—",
+                        after=clean_title,
+                    )
+                ],
+                payload={
+                    "title": clean_title,
+                    "description": text,
+                    "origin_domain": affected_rfc[0],
+                    "affected_domains": affected_rfc,
+                    "red_zone": red,
+                    "author": "ИИ-ГИП (чат)",
+                },
+            )
+            proposals.append(self._store_proposal(prop))
+
+        # Pattern 4: Rebuild packages / drawings
+        if not proposals and any(
+            kw in lower for kw in ("пересобер", "обнови чертеж", "выпусти пакет", "пересчитай")
+        ):
+            target = "packages_only" if "электр" in lower or "pkg_01" in lower else "all_eh"
+            prop = AiProposal(
+                proposal_id=f"prop-{uuid.uuid4().hex[:8]}",
+                action_type="rebuild_packages",
+                title=(
+                    "Пересобрать пакет электрики PKG_01"
+                    if target == "packages_only"
+                    else "Полная пересборка модели EH, PKG_04 и PKG_01"
+                ),
+                summary_ru=(
+                    "Постановка в очередь (concurrency=1) для безопасной пересборки "
+                    "без перегруза сервера."
+                ),
+                affected_domains=[
+                    "D01_Architecture_Layout",
+                    "D02_Electrical_Automation",
+                ],
+                red_zone=False,
+                diffs=[
+                    AiProposalDiff(
+                        field="очередь пересборки",
+                        target=target,
+                        before="текущие файлы",
+                        after="перевыпуск черновиков с QR",
+                    )
+                ],
+                payload={"target": target},
+            )
+            proposals.append(self._store_proposal(prop))
+
+        return proposals
+
+    async def _try_llm_reply(
+        self,
+        request: AiChatRequest,
+        proposals: list[AiProposal],
+    ) -> tuple[str | None, str, str]:
+        route = resolve_ai_route(self._cfg)
+        try:
+            import litellm
+
+            litellm.drop_params = True
+            if _langfuse_enabled(self._cfg):
+                litellm.success_callback = ["langfuse"]
+                litellm.failure_callback = ["langfuse"]
+
+            summary = self._load_electrical_summary()
+            context_brief = (
+                f"Объект: {summary.get('object_name', 'KRK-001')}. "
+                f"Линий EH: {summary.get('eh_circuits_count', 8)} "
+                f"(расч. {summary.get('eh_simultaneous_kw', 9.26)} кВт, "
+                f"перекос {summary.get('eh_unbalance_pct', 8.2)}%). "
+                f"Сформировано предложений (Diff): {len(proposals)}."
+            )
+            if proposals:
+                context_brief += " Предложения: " + "; ".join(p.title for p in proposals)
+
+            messages: list[dict[str, str]] = [
+                {"role": "system", "content": f"{_SYSTEM_PROMPT}\n\nКонтекст:\n{context_brief}"},
+                *[{"role": m.role, "content": m.content} for m in request.history[-6:]],
+                {"role": "user", "content": request.message},
+            ]
+            kwargs: dict[str, Any] = {
+                "model": route["model"],
+                "messages": messages,
+                "temperature": 0.2,
+                "timeout": 20,
+                "num_retries": 0,
+                "metadata": {"session_id": request.session_id or "karkas-desk"},
+            }
+            if route["api_base"]:
+                kwargs["api_base"] = route["api_base"]
+            if route["api_key"]:
+                kwargs["api_key"] = route["api_key"]
+
+            resp = await litellm.acompletion(**kwargs)
+            content = (resp.choices[0].message.content or "").strip()
+            return (content or None), route["provider"], route["model"]
+        except Exception:
+            return None, route["provider"], route["model"]
+
+    async def chat(self, request: AiChatRequest) -> AiChatResponse:
+        """Analyze user request, produce deterministic Diff proposals, and enrich with LLM reply."""
+        proposals = self._detect_proposals(request.message)
+        llm_reply: str | None = None
+        provider = resolve_ai_route(self._cfg)["provider"]
+        model = resolve_ai_route(self._cfg)["model"]
+
+        # Skip blocking external LLM wait when a deterministic edit proposal was matched cleanly
+        if not proposals:
+            llm_reply, provider, model = await self._try_llm_reply(request, proposals)
+
+        if llm_reply:
+            reply = llm_reply
+            llm_used = True
+        elif proposals:
+            titles = ", ".join(f"«{p.title}»" for p in proposals)
+            red_note = (
+                " Внимание: затронута Красная зона — после монтажа обязательна приёмка "
+                "лицензированным инженером."
+                if any(p.red_zone for p in proposals)
+                else ""
+            )
+            reply = (
+                f"Подготовлена карточка правки {titles}. Проверьте таблицу «Было → Станет» "
+                f"и затронутые домены, затем нажмите «Применить и обновить».{red_note}"
+            )
+            llm_used = False
+        else:
+            reply = (
+                f"Запрос принят ({provider}: {model} сейчас недоступен или работает офлайн). "
+                "Для мгновенного формирования Diff-карточки укажите, например: "
+                "«Окно О8 кухни 1360×1420 низ 860», «Линия 2.03 мощность 3800 Вт», "
+                "«Создай RFC: проверить фартук кухни» или «Пересобери чертежи EH»."
+            )
+            llm_used = False
+
+        return AiChatResponse(
+            reply=reply,
+            provider=provider,
+            model=model,
+            proposals=proposals,
+            llm_used=llm_used,
+        )
+
+    def apply_proposal(self, proposal_id: str) -> AiApplyResponse:
+        """Apply a previously proposed Diff and enqueue background rebuild if required."""
+        prop = self._get_proposal(proposal_id)
+        if prop is None:
+            raise FileNotFoundError(f"AI proposal not found: {proposal_id}")
+        if prop.applied:
+            return AiApplyResponse(
+                proposal_id=proposal_id,
+                applied=True,
+                message="Эта правка уже была применена ранее.",
+            )
+
+        diffs: list[dict[str, Any]] = []
+        job = None
+        rfc = None
+
+        if prop.action_type == "update_opening":
+            diffs = update_eh_openings(self._cfg.repo_root, [prop.payload], run_check=True)
+            cfg = self._cfg
+            job = self._jobs.enqueue(
+                kind="rebuild_eh",
+                title=f"Пересборка EH после правки {prop.payload.get('mark', '')}",
+                fn=lambda cb: refresh_eh_derived_artifacts(
+                    repo_root=cfg.repo_root,
+                    freecad_cmd=cfg.freecad_cmd,
+                    blender_cmd=cfg.blender_cmd,
+                    status_base_url=cfg.status_base_url,
+                    packages_only=False,
+                    progress_cb=cb,
+                ),
+            )
+            msg = "eh_table.csv обновлён (212 проверок пройдены). Запущена фоновая пересборка."
+
+        elif prop.action_type == "update_circuit":
+            d02_dir = self._cfg.wip_dir / "D02_Electrical_Automation"
+            d02_dir.mkdir(parents=True, exist_ok=True)
+            ov_path = d02_dir / "circuit_overrides.json"
+            current: dict[str, dict[str, Any]] = {}
+            if ov_path.is_file():
+                try:
+                    current = json.loads(ov_path.read_text(encoding="utf-8"))
+                except ValueError:
+                    current = {}
+            cid = str(prop.payload["cid"])
+            entry = dict(current.get(cid, {}))
+            for k in ("power_w", "phase", "note"):
+                if k in prop.payload:
+                    entry[k] = prop.payload[k]
+            current[cid] = entry
+            ov_path.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+            diffs = [d.model_dump() for d in prop.diffs]
+            cfg = self._cfg
+            job = self._jobs.enqueue(
+                kind="rebuild_pkg01",
+                title=f"Пересчёт PKG_01 после правки линии {cid}",
+                fn=lambda cb: refresh_eh_derived_artifacts(
+                    repo_root=cfg.repo_root,
+                    freecad_cmd=cfg.freecad_cmd,
+                    blender_cmd=cfg.blender_cmd,
+                    status_base_url=cfg.status_base_url,
+                    packages_only=True,
+                    progress_cb=cb,
+                ),
+            )
+            msg = f"Линия {cid} обновлена в circuit_overrides.json. Запущен перевыпуск PKG_01."
+
+        elif prop.action_type == "create_rfc":
+            rfc = create_rfc(
+                wip_dir=self._cfg.wip_dir,
+                title=str(prop.payload["title"]),
+                description=str(prop.payload["description"]),
+                origin_domain=prop.payload["origin_domain"],
+                affected_domains=prop.payload["affected_domains"],
+                red_zone=bool(prop.payload.get("red_zone", False)),
+                author=str(prop.payload.get("author", "ИИ-ГИП (чат)")),
+            )
+            diffs = [d.model_dump() for d in prop.diffs]
+            msg = f"Создана карточка RFC {rfc.id}."
+
+        elif prop.action_type == "rebuild_packages":
+            packages_only = prop.payload.get("target") == "packages_only"
+            cfg = self._cfg
+            job = self._jobs.enqueue(
+                kind="rebuild_eh" if not packages_only else "rebuild_pkg01",
+                title=prop.title,
+                fn=lambda cb: refresh_eh_derived_artifacts(
+                    repo_root=cfg.repo_root,
+                    freecad_cmd=cfg.freecad_cmd,
+                    blender_cmd=cfg.blender_cmd,
+                    status_base_url=cfg.status_base_url,
+                    packages_only=packages_only,
+                    progress_cb=cb,
+                ),
+            )
+            msg = "Пересборка поставлена в фоновую очередь."
+        else:
+            raise ValueError(f"Unsupported proposal action: {prop.action_type}")
+
+        with self._lock:
+            self._proposals[proposal_id] = prop.model_copy(update={"applied": True})
+
+        return AiApplyResponse(
+            proposal_id=proposal_id,
+            applied=True,
+            message=msg,
+            diffs=diffs,
+            job=job,
+            rfc=rfc,
+        )

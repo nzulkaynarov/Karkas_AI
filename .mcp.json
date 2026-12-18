@@ -7,6 +7,14 @@
     "blender": {
       "command": "uvx",
       "args": ["mcp-for-blender"]
+    },
+    "pascal": {
+      "command": "npx",
+      "args": ["--yes", "--package=@pascal-app/cli", "pascal", "mcp", "connect"]
+    },
+    "pdf2takeoff": {
+      "command": "npx",
+      "args": ["--yes", "github:ajflow/pdf2takeoff", "mcp"]
     }
   }
 }

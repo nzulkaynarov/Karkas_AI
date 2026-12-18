@@ -48,6 +48,44 @@ class Settings(BaseSettings):
         default="http://127.0.0.1:11434",
         validation_alias="OLLAMA_BASE_URL",
     )
+    litellm_api_key: str | None = Field(
+        default=None,
+        validation_alias="LITELLM_API_KEY",
+    )
+    default_llm_model: str = Field(
+        default="ollama_chat/qwen3:8b",
+        validation_alias="KARKAS_DEFAULT_LLM_MODEL",
+    )
+    cloud_llm_model: str = Field(
+        default="gemini/gemini-2.5-flash",
+        validation_alias="KARKAS_CLOUD_LLM_MODEL",
+    )
+    embedding_model: str = Field(
+        default="ollama/bge-m3",
+        validation_alias="KARKAS_EMBEDDING_MODEL",
+    )
+    langfuse_public_key: str | None = Field(
+        default=None,
+        validation_alias="LANGFUSE_PUBLIC_KEY",
+    )
+    langfuse_secret_key: str | None = Field(
+        default=None,
+        validation_alias="LANGFUSE_SECRET_KEY",
+    )
+    job_concurrency: int = Field(
+        default=1,
+        validation_alias="KARKAS_JOB_CONCURRENCY",
+        ge=1,
+        le=4,
+    )
+    paperless_url: str | None = Field(
+        default=None,
+        validation_alias="PAPERLESS_URL",
+    )
+    paperless_token: str | None = Field(
+        default=None,
+        validation_alias="PAPERLESS_TOKEN",
+    )
 
     @property
     def master_context_dir(self) -> Path:

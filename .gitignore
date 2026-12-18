@@ -17,6 +17,7 @@ web/dist/
 *.glb
 *.gltf
 *.ifc
+!01_BASE_GEOMETRY/*.ifc
 *.stl
 *.step
 *.stp
@@ -24,6 +25,11 @@ web/dist/
 *.fbx
 *.obj
 *.zip
+
+# Isolated dh_engine transient directories
+02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/out/
+02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/model/
+02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/reference/
 
 # OS files
 .DS_Store

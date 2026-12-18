@@ -34,3 +34,10 @@ description: FreeCAD and Blender MCP engineering workflow enforcing Closed-Loop 
    - CNC / laser cutting: `DXF` (AutoCAD 2018, strictly `1:1`, closed cut contours and bend lines on separate layers; strip frames, stamps, dimensions, text) + `STEP`.
    - Cross-BIM exchange: `IFC` (architecture/construction) or `STEP` (mechanical/fabrication); never hand off `STL`/`OBJ` for engineering.
    - Client visuals: `PNG` (1920x1080) + optional `GLB`.
+
+## Verified FreeCAD 26.3 / IfcOpenShell 0.9 / Blender 5.3 Recipes
+- **IFC import in FreeCAD:** Use `nativeifc.ifc_import.insert(path, doc.Name, strategy=2, shapemode=0, switchwb=False, silent=True)` when avoiding `importers.importIFC` `USE_BREP_DATA` issues.
+- **Deterministic IFCs for Git:** Stabilize `GlobalId` with deterministic UUIDv5 (`ifc_kit.stabilize()`) and set fixed header timestamp (`2000-01-01T00:00:00`). Track dimension provenance via `DH_Status` (`замер | решение | предварительно | sketchup`) and `DH_Source` property sets.
+- **1:50 Vector Floor Plans:** Slice IFC geometry directly via `dh_engine` (`ifc_section.py` + `shapely` + `matplotlib`, invoked via `uv run python scripts/run_dh_engine.py --mode sheets`) for crisp hatched walls, continuous dimension chains, and automated label-overlap verification.
+- **TechDraw Headless Export:** When using FreeCAD `TechDraw`, run with `QT_QPA_PLATFORM=offscreen` and export via SVG/Qt rather than `TechDrawGui.exportPageAsPdf()`.
+- **Blender 5.3 GLB Optimization:** Strip decorative high-poly 3D Warehouse vehicles/props and export Draco-compressed `.glb` (`export_draco_mesh_compression_enable=True`) for fast web `<model-viewer>` loading. Never call Collada (`wm.collada_import`) in Blender 5.3+.

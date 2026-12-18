@@ -55,6 +55,7 @@ export function IntakePage() {
   const [uploadCategory, setUploadCategory] = React.useState<IntakeCategory>("inputs_measurements");
   const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [pendingOverwriteFile, setPendingOverwriteFile] = React.useState<string | null>(null);
+  const [previewMode, setPreviewMode] = React.useState<"estate" | "eh">("eh");
 
   const passportQ = useQuery({ queryKey: ["passport"], queryFn: api.getPassport });
   const filesQ = useQuery({ queryKey: ["intakeFiles"], queryFn: api.listIntakeFiles });
@@ -320,25 +321,77 @@ export function IntakePage() {
                 </div>
               )}
 
-              {geom.preview_glb_url && (
-                <div className="overflow-hidden rounded-xl border border-stone-200 bg-stone-100">
-                  <model-viewer
-                    src={geom.preview_glb_url}
-                    alt="3D модель дома"
-                    camera-controls
-                    shadow-intensity="0.8"
-                    style={{ width: "100%", height: "280px", backgroundColor: "#f5f5f4" }}
-                  />
+              {geom.report?.eh_status_summary && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs">
+                  <span className="font-semibold text-stone-700">Статусы размеров EH:</span>
+                  <Badge variant="green">
+                    Замер: {geom.report.eh_status_summary["замер"] ?? 0}
+                  </Badge>
+                  <Badge variant="blue">
+                    Решение: {geom.report.eh_status_summary["решение"] ?? 0}
+                  </Badge>
+                  <Badge variant="amber">
+                    Предварительно: {geom.report.eh_status_summary["предварительно"] ?? 0}
+                  </Badge>
+                  <Badge variant="red">
+                    SketchUp (нужен обмер): {geom.report.eh_status_summary["sketchup"] ?? 0}
+                  </Badge>
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {(geom.preview_glb_url || geom.preview_eh_glb_url) && (
+                <div className="space-y-2">
+                  {geom.preview_glb_url && geom.preview_eh_glb_url && (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewMode("eh")}
+                        className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                          previewMode === "eh"
+                            ? "border-slate-900 bg-slate-900 text-white"
+                            : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                        }`}
+                      >
+                        Старый дом EH — Очередь 1 ({geom.report?.preview_eh_glb_kb ?? 60} КБ)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewMode("estate")}
+                        className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                          previewMode === "estate"
+                            ? "border-slate-900 bg-slate-900 text-white"
+                            : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                        }`}
+                      >
+                        Вся усадьба ({geom.report?.preview_glb_kb ?? 744} КБ)
+                      </button>
+                    </div>
+                  )}
+                  <div className="overflow-hidden rounded-xl border border-stone-200 bg-stone-100">
+                    <model-viewer
+                      src={
+                        previewMode === "eh" && geom.preview_eh_glb_url
+                          ? geom.preview_eh_glb_url
+                          : (geom.preview_glb_url ?? geom.preview_eh_glb_url ?? "")
+                      }
+                      alt="3D модель объекта"
+                      camera-controls
+                      shadow-intensity="0.8"
+                      style={{ width: "100%", height: "280px", backgroundColor: "#f5f5f4" }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {(
                   [
-                    ["front", "Вид спереди"],
+                    ["plan_e1", "План EH 1:50"],
+                    ["cut_eh", "Срез EH z=1.5м"],
+                    ["iso", "Изометрия участка"],
                     ["top", "План сверху"],
+                    ["front", "Вид спереди"],
                     ["side", "Вид сбоку"],
-                    ["iso", "Изометрия"],
                   ] as const
                 ).map(([key, label]) =>
                   geom.views_urls[key] ? (

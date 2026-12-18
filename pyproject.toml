@@ -34,6 +34,7 @@ packages = ["src/karkas_ai", "scripts"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = ["02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

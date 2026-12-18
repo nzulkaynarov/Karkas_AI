@@ -1,185 +1,161 @@
 <?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net" type="device">
-  <diagram id="pkg01-sld" name="Однолинейная схема KRK-001">
+  <diagram id="pkg01-sld-v11" name="Однолинейная схема KRK-001 (Очередь 1+2)">
     <mxGraphModel dx="1420" dy="820" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="res" value="Ввод РЭС 3Ф 380/220В&#10;ЩУЭ на границе&#10;[ASSUMPTION: ТУ 15–25 кВт]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;strokeColor=#0f172a;fontStyle=1;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="640" y="30" width="280" height="70" as="geometry" />
+        <mxCell id="res" value="ОЧЕРЕДЬ 1: Ввод РЭС 3Ф 380/220В&#10;ЩУЭ на границе въезда&#10;[ASSUMPTION: ТУ 15–25 кВт]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;strokeColor=#0f172a;fontStyle=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="640" y="30" width="300" height="70" as="geometry" />
         </mxCell>
-        <mxCell id="vru" value="ВРУ-Участок (Холл Старого дома)&#10;Ввод C40A 4P + УЗИП Тип 1+2 + 3×РН-63А&#10;Контур заземления R &lt;= 4 Ом [RED ZONE]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;strokeColor=#0f172a;fontStyle=1;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="580" y="140" width="400" height="85" as="geometry" />
+        <mxCell id="vru" value="ОЧЕРЕДЬ 1: ВРУ-Участок (пом. 5 EH, стена С6 вне котельной)&#10;Рубильник 63А 4P + C40A 4P + УЗИП Тип 1+2 + 3×РН-63А&#10;Контур заземления R &lt;= 4 Ом [RED ZONE]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;strokeColor=#0f172a;fontStyle=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="560" y="135" width="460" height="85" as="geometry" />
         </mxCell>
-        <mxCell id="e_res_vru" value="ВБШвнг(А)-LS 5×10 (25 м)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#0f172a;strokeWidth=2;" edge="1" parent="1" source="res" target="vru">
+        <mxCell id="e_res_vru" value="ВБШвнг(А)-LS 5×10 (25 м) в ПНД" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#0f172a;strokeWidth=2;" edge="1" parent="1" source="res" target="vru">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="ses" value="СЭС 3 кВт (7 панелей, Новый дом)&#10;Инвертор + УЗИП DC/AC [RED ZONE]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="1120" y="150" width="260" height="65" as="geometry" />
+        <mxCell id="ses" value="ОЧЕРЕДЬ 2 (ПЛАН): СЭС 3 кВт (кровля NH)&#10;7 панелей + инвертор + УЗИП DC/AC [RED ZONE]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="145" width="290" height="65" as="geometry" />
         </mxCell>
         <mxCell id="e_ses_vru" value="C16A 2P (двунапр.)" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#dc2626;strokeWidth=2;dashed=1;" edge="1" parent="1" source="ses" target="vru">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="p1" value="ЩР-1 (Новый дом, 2 эт.)&#10;Тех. помещение 4.3 м²&#10;Р уст=34.0 кВт | Р расч=23.4 кВт" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;strokeColor=#1d4ed8;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="60" y="290" width="440" height="80" as="geometry" />
+        <mxCell id="p2" value="ОЧЕРЕДЬ 1 (СТРОИТ.): ВРУ + ЩР-2 (EH, строит.)&#10;Стена С6 в пом. 5 (вне пом. 6 Котельная) | ИБП 1.5 кВА&#10;Р уст=17.3 кВт | Р расч=11.87 кВт" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;fontColor=#065f46;strokeColor=#059669;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="60" y="285" width="450" height="82" as="geometry" />
         </mxCell>
-        <mxCell id="e_vru_p1" value="C32A 4P | ВВГнг-LS 5×6 (18 м)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#0f172a;strokeWidth=2;" edge="1" parent="1" source="vru" target="p1">
+        <mxCell id="e_vru_p2" value="Внутренняя шина ВРУ (EH пом. 1–8)" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#059669;strokeWidth=2.5;" edge="1" parent="1" source="vru" target="p2">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="p2" value="ЩР-2 (Старый дом + Котельная)&#10;Холл (вне газовой котельной)&#10;Р уст=14.2 кВт | Р расч=9.3 кВт" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;strokeColor=#1d4ed8;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="580" y="290" width="440" height="80" as="geometry" />
+        <mxCell id="p1" value="ОЧЕРЕДЬ 2 (ПЛАН): ЩР-1 (Новый дом NH)&#10;Тех. помещение 4.3 м² | Гильза ПНД Ø50 заложена сейчас&#10;Р уст=26.5 кВт | Р расч=18.74 кВт" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;strokeColor=#1d4ed8;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="580" y="285" width="450" height="82" as="geometry" />
         </mxCell>
-        <mxCell id="e_vru_p2" value="C25A 4P | ВБШвнг-LS 5×6 (24 м)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#0f172a;strokeWidth=2;" edge="1" parent="1" source="vru" target="p2">
+        <mxCell id="e_vru_p1" value="Резерв C32A 4P | ВБШвнг-LS 5×6 (22 м)" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#1d4ed8;strokeWidth=2;dashed=1;" edge="1" parent="1" source="vru" target="p1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="p3" value="ЩР-3 (Сауна / Бассейн / Двор)&#10;Хозблок 5.9 м²&#10;Р уст=18.3 кВт | Р расч=14.5 кВт" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;strokeColor=#1d4ed8;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="1100" y="290" width="440" height="80" as="geometry" />
+        <mxCell id="p3" value="ОЧЕРЕДЬ 2 (ПЛАН): ЩР-3 (Сауна/Бассейн SB)&#10;Хозблок 5.9 м² | Гильза ПНД Ø50 заложена сейчас&#10;Р уст=17.3 кВт | Р расч=13.75 кВт" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;strokeColor=#1d4ed8;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="285" width="450" height="82" as="geometry" />
         </mxCell>
-        <mxCell id="e_vru_p3" value="C32A 4P | ВБШвнг-LS 5×6 (32 м)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#0f172a;strokeWidth=2;" edge="1" parent="1" source="vru" target="p3">
+        <mxCell id="e_vru_p3" value="Резерв C32A 4P | ВБШвнг-LS 5×6 (28 м)" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#1d4ed8;strokeWidth=2;dashed=1;" edge="1" parent="1" source="vru" target="p3">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_0" value="1.01 [3F] Тепловой насос воздух-вода (наружный + внутренний блок) (5500 Вт)&#10;C16A 3P | УЗО 4P 40A 30мА (Тип A) | ВВГнг(А)-LS 5×2.5 (18 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="60" y="400" width="440" height="46" as="geometry" />
+        <mxCell id="c_0" value="[Оч.1] 2.01 [L1] Газовый котёл 28 кВт + насосы + БКН 150 л (через ИБП 1.5 кВА) (900 Вт)&#10;B10A 1P | Дифавтомат B10 30мА (Тип A) | ВВГнг(А)-LS 3×1.5 (10 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="60" y="395" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_0" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_0">
+        <mxCell id="ec_0" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_0">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_1" value="1.02 [L1] Резервный ТЭН бака 200 л + насосы ТП + конвекторы (2800 Вт)&#10;C16A 1P | Дифавтомат C16 30мА (Тип A) | ВВГнг(А)-LS 3×2.5 (12 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="60" y="454" width="440" height="46" as="geometry" />
+        <mxCell id="c_1" value="[Оч.1] 2.02 [L1] САКЗ: датчик CH4 + датчик CO + клапан-отсекатель газа (100 Вт)&#10;B6A 1P | Неотключаемая линия от ИБП | ВВГнг(А)-LS 3×1.5 (8 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="60" y="449" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_1" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_1">
+        <mxCell id="ec_1" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_2" value="1.03 [L2] Стиральная + сушильная машины (колонна) (3000 Вт)&#10;C16A 1P | Дифавтомат C16 30мА (Тип A) | ВВГнг(А)-LS 3×2.5 (10 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="60" y="508" width="440" height="46" as="geometry" />
+        <mxCell id="c_2" value="[Оч.1] 2.03 [L2] Колонна духовой шкаф + СВЧ (3500 Вт)&#10;C16A 1P | Дифавтомат C16 30мА (Тип A) | ВВГнг(А)-LS 3×2.5 (16 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f0fdf4;fontColor=#1c1917;strokeColor=#059669;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="60" y="503" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_2" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_2">
+        <mxCell id="ec_2" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_2">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_3" value="1.04 [2F(L1+L3)] Варочная панель (индукция, 2 фазы) (7200 Вт)&#10;C25A 2P+N | УЗО 4P 40A 30мА (Тип A) | ВВГнг(А)-LS 4×4.0 (18 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="60" y="562" width="440" height="46" as="geometry" />
+        <mxCell id="c_3" value="[Оч.1] 2.04 [L3] Посудомоечная машина + холодильник + вытяжка + розетки фартука (3400 Вт)&#10;2× C16A 1P | УЗО 2P 40A 30мА (Тип A) | ВВГнг(А)-LS 3×2.5 (28 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f0fdf4;fontColor=#1c1917;strokeColor=#059669;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="60" y="557" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_3" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_3">
+        <mxCell id="ec_3" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_3">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_4" value="1.05 [L3] Духовой шкаф + СВЧ (колонна) (3500 Вт)&#10;C16A 1P | УЗО 2P 40A 30мА (Тип A) | ВВГнг(А)-LS 3×2.5 (18 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="60" y="616" width="440" height="46" as="geometry" />
+        <mxCell id="c_4" value="[Оч.1] 2.05 [L1] Стиральная машина (пом. 7) + розетки санузлов + полотенцесушители (2600 Вт)&#10;2× C16A 1P | УЗО 2P 25A 10мА (Тип A) | ВВГнг(А)-LS 3×2.5 (32 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f0fdf4;fontColor=#1c1917;strokeColor=#059669;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="60" y="611" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_4" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_4">
+        <mxCell id="ec_4" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_4">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_5" value="1.06 [L1] Посудомоечная машина + холодильник + розетки фартука (3200 Вт)&#10;C16A 1P | Дифавтомат C16 30мА (Тип A) | ВВГнг(А)-LS 3×2.5 (22 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="60" y="670" width="440" height="46" as="geometry" />
+        <mxCell id="c_5" value="[Оч.1] 2.06 [L3] Розетки гостиной, столовой, прихожей (у Д1/Д2) (2400 Вт)&#10;C16A 1P | УЗО 2P 40A 30мА | ВВГнг(А)-LS 3×2.5 (38 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f0fdf4;fontColor=#1c1917;strokeColor=#059669;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="60" y="665" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_5" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_5">
+        <mxCell id="ec_5" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_5">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_6" value="1.07 [L2] Розетки 1 этажа + ТВ 75&quot; + внутрипольные конвекторы (2600 Вт)&#10;C16A 1P | УЗО 2P 40A 30мА | ВВГнг(А)-LS 3×2.5 (45 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="60" y="724" width="440" height="46" as="geometry" />
+        <mxCell id="c_6" value="[Оч.1] 2.07 [L2] Розетки жилой зоны (2 шлейфа: Детская 17.8 м², Спальня 15.0 м²) (2400 Вт)&#10;2× C16A 1P | УЗО 2P 40A 30мА | ВВГнг(А)-LS 3×2.5 (48 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f0fdf4;fontColor=#1c1917;strokeColor=#059669;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="60" y="719" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_6" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_6">
+        <mxCell id="ec_6" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_6">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_7" value="1.08 [L3] Розетки 2 этажа (2 шлейфа: Спальня 1–3, Холл) (3000 Вт)&#10;2× C16A 1P | УЗО 2P 40A 30мА | ВВГнг(А)-LS 3×2.5 (75 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="60" y="778" width="440" height="46" as="geometry" />
+        <mxCell id="c_7" value="[Оч.1] 2.08 [L1] Освещение EH, веранды, привод ворот 2.8 м и видеодомофон (2000 Вт)&#10;2× B10A + C10A | УЗО 2P 25A 30мА | ВВГнг(А)-LS 3×1.5 / ВБШвнг 3×2.5 (95 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f0fdf4;fontColor=#1c1917;strokeColor=#059669;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="60" y="773" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_7" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_7">
+        <mxCell id="ec_7" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_7">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_8" value="1.09 [L3] Санузлы (фены, полотенцесушители, зеркала) (2000 Вт)&#10;C16A 1P | Дифавтомат C16 10мА (Тип A) | ВВГнг(А)-LS 3×2.5 (35 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="60" y="832" width="440" height="46" as="geometry" />
+        <mxCell id="c_8" value="[Оч.2] 1.01 [3F] Тепловой насос воздух-вода (наружный + внутренний блок) (5500 Вт)&#10;C16A 3P | УЗО 4P 40A 30мА (Тип A) | ВВГнг(А)-LS 5×2.5 (18 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="580" y="395" width="450" height="46" as="geometry" />
         </mxCell>
         <mxCell id="ec_8" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_8">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_9" value="1.10 [L1] Освещение Новый дом + пергола 6.6×2.2м + балкон (1200 Вт)&#10;2× B10A 1P | УЗО 2P 25A 30мА | ВВГнг(А)-LS 3×1.5 (95 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="60" y="886" width="440" height="46" as="geometry" />
+        <mxCell id="c_9" value="[Оч.2] 1.02 [L1] ТЭН бака 200 л + насосы ТП + внутрипольные конвекторы (2800 Вт)&#10;C16A 1P | Дифавтомат C16 30мА (Тип A) | ВВГнг(А)-LS 3×2.5 (14 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="580" y="449" width="450" height="46" as="geometry" />
         </mxCell>
         <mxCell id="ec_9" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_9">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_10" value="1.11 [L3] СЭС 7 панелей (~3 кВт) — ввод инвертора в ВРУ (генерация) (0 Вт)&#10;C16A 2P (двунапр.) | УЗИП DC/AC + УЗО 30мА Тип A | ВВГнг(А)-LS 3×4.0 (20 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="60" y="940" width="440" height="46" as="geometry" />
+        <mxCell id="c_10" value="[Оч.2] 1.03 [L2] Стиральная + сушильная машины (колонна) (3000 Вт)&#10;C16A 1P | Дифавтомат C16 30мА (Тип A) | ВВГнг(А)-LS 3×2.5 (12 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="580" y="503" width="450" height="46" as="geometry" />
         </mxCell>
         <mxCell id="ec_10" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_10">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_11" value="2.01 [L1] Газовый котёл 28 кВт + насосы + БКН (через ИБП 1.5 кВА) (900 Вт)&#10;B10A 1P | Дифавтомат B10 30мА (Тип A) | ВВГнг(А)-LS 3×1.5 (12 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="580" y="400" width="440" height="46" as="geometry" />
+        <mxCell id="c_11" value="[Оч.2] 1.04 [2F(L1+L3)] Варочная панель (индукция, 2 фазы) на полуострове (7200 Вт)&#10;C25A 2P+N | УЗО 4P 40A 30мА (Тип A) | ВВГнг(А)-LS 4×4.0 (18 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="580" y="557" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_11" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_11">
+        <mxCell id="ec_11" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_11">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_12" value="2.02 [L1] САКЗ: датчик газа CH4 + датчик CO + клапан-отсекатель (100 Вт)&#10;B6A 1P | Питание от ИБП (неотключаемая) | ВВГнг(А)-LS 3×1.5 (10 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="580" y="454" width="440" height="46" as="geometry" />
+        <mxCell id="c_12" value="[Оч.2] 1.05 [L2] Духовой шкаф + холодильник + ПММ + ТВ 75&quot; + розетки (4200 Вт)&#10;2× C16A 1P | УЗО 2P 40A 30мА (Тип A) | ВВГнг(А)-LS 3×2.5 (36 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="580" y="611" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_12" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_12">
+        <mxCell id="ec_12" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_12">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_13" value="2.03 [L2] Духовка + СВЧ (колонна) + посудомойка (3800 Вт)&#10;C20A 1P | Дифавтомат C20 30мА (Тип A) | ВВГнг(А)-LS 3×2.5 (24 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="580" y="508" width="440" height="46" as="geometry" />
+        <mxCell id="c_13" value="[Оч.2] 1.06 [L3] Розетки 2 этажа, санузлы (10 мА), освещение + пергола 6.6×2.2 м (3800 Вт)&#10;B10A + 2× C16A | УЗО 30мА + Диф 10мА | ВВГнг(А)-LS 3×2.5 / 3×1.5 (95 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="580" y="665" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_13" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_13">
+        <mxCell id="ec_13" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_13">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_14" value="2.04 [L3] Розетки кухни, холодильник, вытяжка, гостиная (2800 Вт)&#10;C16A 1P | УЗО 2P 40A 30мА | ВВГнг(А)-LS 3×2.5 (35 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="580" y="562" width="440" height="46" as="geometry" />
+        <mxCell id="c_14" value="[Оч.2] 1.07 [L3] СЭС 7 панелей (~3 кВт) — ввод инвертора в ВРУ (генерация) (0 Вт)&#10;C16A 2P (двунапр.) | УЗИП DC/AC + УЗО 30мА Тип A | ВВГнг(А)-LS 3×4.0 (20 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="580" y="719" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_14" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_14">
+        <mxCell id="ec_14" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p1" target="c_14">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_15" value="2.05 [L2] Стиральная машина + розетка душевой (2400 Вт)&#10;C16A 1P | Дифавтомат C16 10мА (Тип A) | ВВГнг(А)-LS 3×2.5 (18 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="580" y="616" width="440" height="46" as="geometry" />
+        <mxCell id="c_15" value="[Оч.2] 3.01 [3F] Электрокаменка сауны (7.5 кВт, 3 фазы) (7500 Вт)&#10;C16A 3P | УЗО 4P 40A 30мА (Тип A) | SiHF / РКГМ 5×2.5 (14 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="395" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_15" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_15">
+        <mxCell id="ec_15" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p3" target="c_15">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_16" value="2.06 [L2] Розетки спальни и детской (2 группы) (2400 Вт)&#10;2× C16A 1P | УЗО 2P 40A 30мА | ВВГнг(А)-LS 3×2.5 (55 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="580" y="670" width="440" height="46" as="geometry" />
+        <mxCell id="c_16" value="[Оч.2] 3.02 [L1] Фильтр-насос, УФ/дозация, ролета бассейна 3.5×7.0 м (1900 Вт)&#10;C16A 1P | УЗО 2P 25A 10мА (Тип A) | ВВГнг(А)-LS 3×2.5 (16 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="449" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_16" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_16">
+        <mxCell id="ec_16" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p3" target="c_16">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_17" value="2.07 [L3] Освещение Старого дома + веранда + розетки веранды (1800 Вт)&#10;B10A + C16A | УЗО 2P 40A 30мА | ВВГнг(А)-LS 3×1.5 / 3×2.5 (65 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="580" y="724" width="440" height="46" as="geometry" />
+        <mxCell id="c_17" value="[Оч.2] 3.03 [L2] Тепловой насос бассейна (резерв подключения) (3500 Вт)&#10;C20A 1P | Дифавтомат C20 30мА (Тип A) | ВВГнг(А)-LS 3×4.0 (12 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="503" width="450" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="ec_17" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_17">
+        <mxCell id="ec_17" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p3" target="c_17">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_18" value="3.01 [3F] Электрокаменка сауны (7.5 кВт, 3 фазы) (7500 Вт)&#10;C16A 3P | УЗО 4P 40A 30мА (Тип A) | SiHF / РКГМ 5×2.5 (14 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="1100" y="400" width="440" height="46" as="geometry" />
+        <mxCell id="c_18" value="[Оч.2] 3.04 [L3] Мини-кухня сауны + розетки + свет 12/24В парной (2000 Вт)&#10;B10A + C16A | УЗО 2P 25A 10мА | ВВГнг(А)-LS 3×2.5 (28 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="557" width="450" height="46" as="geometry" />
         </mxCell>
         <mxCell id="ec_18" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p3" target="c_18">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_19" value="3.02 [L1] Фильтр-насос, УФ/дозация, ролета бассейна 3.5×7.0 м (1900 Вт)&#10;C16A 1P | УЗО 2P 25A 10мА (Тип A) | ВВГнг(А)-LS 3×2.5 (16 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="1100" y="454" width="440" height="46" as="geometry" />
+        <mxCell id="c_19" value="[Оч.2] 3.05 [L1] Холодильник, розетки столешницы, свет павильона и садовые столбики (2400 Вт)&#10;B10A + C16A | Дифавтомат C16 30мА (IP65) | ВБШвнг(А)-LS 3×2.5 (42 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="611" width="450" height="46" as="geometry" />
         </mxCell>
         <mxCell id="ec_19" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p3" target="c_19">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="c_20" value="3.03 [L2] Тепловой насос бассейна (резерв подключения) (3500 Вт)&#10;C20A 1P | Дифавтомат C20 30мА (Тип A) | ВВГнг(А)-LS 3×4.0 (12 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="1100" y="508" width="440" height="46" as="geometry" />
-        </mxCell>
-        <mxCell id="ec_20" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p3" target="c_20">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="c_21" value="3.04 [L3] Мини-кухня сауны + розетки + свет 12/24В парной (2000 Вт)&#10;B10A + C16A | УЗО 2P 25A 10мА | ВВГнг(А)-LS 3×2.5 (28 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="1100" y="562" width="440" height="46" as="geometry" />
-        </mxCell>
-        <mxCell id="ec_21" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p3" target="c_21">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="c_22" value="3.05 [L1] Холодильник, розетки столешницы, свет и вытяжка мангала (2200 Вт)&#10;B10A + C16A | Дифавтомат C16 30мА (IP65) | ВБШвнг(А)-LS 3×2.5 (22 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="1100" y="616" width="440" height="46" as="geometry" />
-        </mxCell>
-        <mxCell id="ec_22" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p3" target="c_22">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="c_23" value="3.06 [L3] Привод ворот 2.8м + видеодомофон + садовые столбики 0.7м (1200 Вт)&#10;B10A + C10A | Дифавтомат C16 30мА | ВБШвнг(А)-LS 3×2.5 (48 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
-          <mxGeometry x="1100" y="670" width="440" height="46" as="geometry" />
-        </mxCell>
-        <mxCell id="ec_23" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p3" target="c_23">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>

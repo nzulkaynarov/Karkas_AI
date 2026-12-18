@@ -77,6 +77,9 @@ export interface GeometryReport {
   source_format: string;
   imported_at: string;
   archived_previous_count: number;
+  preview_glb_kb?: number;
+  preview_eh_glb_kb?: number;
+  eh_status_summary?: Record<string, number>;
 }
 
 export interface GeometryStatusResponse {
@@ -85,6 +88,7 @@ export interface GeometryStatusResponse {
   report: GeometryReport | null;
   views_urls: Record<string, string>;
   preview_glb_url: string | null;
+  preview_eh_glb_url?: string | null;
 }
 
 export interface MandatorySlotStatus {

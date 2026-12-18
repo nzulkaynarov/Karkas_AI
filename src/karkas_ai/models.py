@@ -83,6 +83,7 @@ class GeometryStatusResponse(BaseModel):
     report: dict[str, Any] | None = None
     views_urls: dict[str, str] = Field(default_factory=dict)
     preview_glb_url: str | None = None
+    preview_eh_glb_url: str | None = None
 
 
 class MandatorySlotStatus(BaseModel):

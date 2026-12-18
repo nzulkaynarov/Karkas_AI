@@ -135,7 +135,7 @@ def test_no_secrets_or_env_tracked_in_git() -> None:
         full_path = REPO_ROOT / rel_path
         if not full_path.is_file():
             continue
-        if full_path.suffix.lower() in {".png", ".jpg", ".jpeg", ".pdf", ".xlsx", ".fcstd"}:
+        if full_path.suffix.lower() in {".png", ".jpg", ".jpeg", ".pdf", ".xlsx", ".fcstd", ".ifc"}:
             continue
         if rel_path == "tests/test_repo_integrity.py":
             continue

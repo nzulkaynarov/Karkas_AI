@@ -1,0 +1,43 @@
+{
+  "objects_count": 1,
+  "shapes_count": 0,
+  "meshes_count": 1,
+  "solids_count": 0,
+  "step_exported": false,
+  "render_mesh_facets": 730924,
+  "bbox_mm": {
+    "x": 30640.2,
+    "y": 30410.0,
+    "z": 8341.0,
+    "min": [
+      -340.2,
+      -2008.0,
+      -0.0
+    ],
+    "max": [
+      30300.0,
+      28402.0,
+      8341.0
+    ]
+  },
+  "volume_m3": 0.0,
+  "area_m2": 8214.93,
+  "source_file": "План дома - янгибазар.glb",
+  "source_format": "GLB",
+  "imported_at": "2026-12-18T13:03:05.462309+00:00",
+  "archived_previous_count": 0,
+  "fcstd_file": "base_shell.FCStd",
+  "step_file": null,
+  "preview_glb": "preview.glb",
+  "views": [
+    "views/front.png",
+    "views/top.png",
+    "views/side.png",
+    "views/iso.png"
+  ],
+  "blender_bounds_mm": {
+    "x": 30640.2,
+    "y": 30410.0,
+    "z": 8341.0
+  }
+}

@@ -180,12 +180,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 report = None
 
         views_urls = {
-            name.replace(".png", ""): f"/api/geometry/files/views/{name}"
-            for name in ("front.png", "top.png", "side.png", "iso.png")
+            name.rsplit(".", 1)[0]: f"/api/geometry/files/views/{name}"
+            for name in ("front.png", "top.png", "side.png", "iso.png", "cut_eh.jpg", "plan_e1.png")
             if (base_dir / "views" / name).is_file()
         }
         preview_glb = (
             "/api/geometry/files/preview.glb" if (base_dir / "preview.glb").is_file() else None
+        )
+        preview_eh_glb = (
+            "/api/geometry/files/preview_eh.glb"
+            if (base_dir / "preview_eh.glb").is_file()
+            else None
         )
         return GeometryStatusResponse(
             imported=fcstd.is_file() or report is not None,
@@ -193,6 +198,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             report=report,
             views_urls=views_urls,
             preview_glb_url=preview_glb,
+            preview_eh_glb_url=preview_eh_glb,
         )
 
     @app.post("/api/geometry/import", response_model=GeometryStatusResponse)

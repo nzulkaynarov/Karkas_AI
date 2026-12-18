@@ -1,18 +1,19 @@
 {
-  "objects_count": 1,
-  "shapes_count": 0,
-  "meshes_count": 1,
-  "solids_count": 0,
+  "objects_count": 763,
+  "eh_objects_count": 67,
+  "shapes_count": 67,
+  "meshes_count": 750,
+  "solids_count": 148,
   "step_exported": false,
-  "render_mesh_facets": 730924,
+  "render_mesh_facets": 35953,
   "bbox_mm": {
     "x": 30640.2,
     "y": 30410.0,
-    "z": 8341.0,
+    "z": 8340.8,
     "min": [
-      -340.2,
+      -340.0,
       -2008.0,
-      -0.0
+      0.0
     ],
     "max": [
       30300.0,
@@ -20,24 +21,39 @@
       8341.0
     ]
   },
+  "eh_bbox_mm": {
+    "x": 13000.0,
+    "y": 10300.0,
+    "z": 6750.0
+  },
   "volume_m3": 0.0,
   "area_m2": 8214.93,
-  "source_file": "План дома - янгибазар.glb",
-  "source_format": "GLB",
-  "imported_at": "2026-12-18T13:03:05.462309+00:00",
-  "archived_previous_count": 0,
+  "source_file": "yangibazar.ifc + dream_home.ifc",
+  "source_format": "IFC4",
+  "imported_at": "2026-12-18T16:21:26.956474+00:00",
+  "archived_previous_count": 6,
   "fcstd_file": "base_shell.FCStd",
   "step_file": null,
   "preview_glb": "preview.glb",
+  "preview_glb_kb": 744.4,
+  "preview_eh_glb": "preview_eh.glb",
+  "preview_eh_glb_kb": 60.5,
+  "eh_status_summary": {
+    "sketchup": 326,
+    "предварительно": 278,
+    "решение": 141
+  },
   "views": [
     "views/front.png",
     "views/top.png",
     "views/side.png",
-    "views/iso.png"
+    "views/iso.png",
+    "views/cut_eh.jpg",
+    "views/plan_e1.png"
   ],
   "blender_bounds_mm": {
     "x": 30640.2,
     "y": 30410.0,
-    "z": 8341.0
+    "z": 8340.8
   }
 }

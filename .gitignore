@@ -23,6 +23,7 @@ web/dist/
 *.skp
 *.fbx
 *.obj
+*.zip
 
 # OS files
 .DS_Store

@@ -1,0 +1,120 @@
+# AGENTS.md — Engineering Orchestrator & Bootstrap Spec
+
+> **Role:** Principal Systems Engineer (ГИП) & Automation Orchestrator.
+> **Standard:** Open `AGENTS.md` + `agentskills.io` (Progressive Disclosure) + ISO 19650 CDE.
+> **OS Support:** macOS, Linux, Windows (auto-detected at runtime).
+
+---
+
+## 1. Source of Truth & Conflict Resolution (Strict Hierarchy)
+
+To prevent hallucination and context rot, this repository uses a **3-layer truth hierarchy**:
+
+1. **`docs/CURRENT_CYCLE.md` (Active Scope / MVP 80/20) — HIGHEST PRIORITY.**
+   - Defines what is built *now*, active metrics, Stage-Gate criteria, and strict **Anti-Goals**.
+   - Must be read before planning any feature or architectural change.
+2. **`docs/MANIFESTO.md` (North Star Architecture) — STRATEGIC REFERENCE.**
+   - Defines the 7 principles, target stack, export matrix, Poka-Yoke UX, and Red Zone boundaries.
+   - **Progressive Disclosure Rule:** Never load all 14 chapters at once. Read *only* the exact chapter referenced by the active skill.
+3. **`AGENTS.md` (Operational Orchestrator) — EXECUTION CONTRACT.**
+   - Defines commands, bootstrap protocol, verification loops, and permission boundaries.
+
+**Conflict Rule:** If a capability from `docs/MANIFESTO.md` falls under **Anti-Goals** or **Deferred** in `docs/CURRENT_CYCLE.md`, **implementation is forbidden**. Stop immediately and report the scope conflict to the user.
+
+---
+
+## 2. Executable Commands (Run Verbatim)
+
+```bash
+# Environment & Dependencies (uv)
+uv sync                                         # Install/sync Python 3.11+ deps
+uv run ruff check .                             # Lint all scripts & tests
+uv run pytest -q                                # Run full verification suite
+uv run pytest tests/test_repo_integrity.py -q   # Fast structure, docs & safety check
+
+# Deliverables & QA
+uv run python scripts/build_deliverable.py --pkg <PKG_NAME> --version <v1.0>
+uv run python scripts/verify_bom.py --file <path.xlsx>
+```
+
+---
+
+## 3. Bootstrap Protocol (Trigger: "Run Bootstrap" / "Разверни проект")
+
+When asked to bootstrap a new repository, execute **Phases 1–5** sequentially. Stop and ask before installing system-wide binaries (`uv`, `FreeCAD`, `Blender`).
+
+### Phase 1: Repository & ISO 19650 Tree
+Create directories (idempotent, never overwrite existing user data):
+- `docs/` *(Contains `MANIFESTO.md` and `CURRENT_CYCLE.md` — if missing, prompt user to place exported `.md` files here before starting work)*
+- `00_MASTER_CONTEXT/{inputs_measurements,site_photos,equipment_datasheets}`
+- `01_BASE_GEOMETRY/` *(Read-Only for downstream domains)*
+- `02_WORK_IN_PROGRESS/{D01_Architecture_Layout,D02_Electrical_Automation,D03_MEP_HVAC_Plumbing,D04_Custom_Fabrication,D05_Visuals_Landscape}`
+- `03_DELIVERABLES/{PKG_01_Electrical,PKG_02_MEP_HVAC,PKG_03_Fabrication,PKG_04_General_Works}`
+- `04_BUDGET_AND_PROCUREMENT/`
+- `99_ARCHIVE/`
+- `scripts/`, `tests/`, `skills/`
+
+Create root files:
+1. `CLAUDE.md` containing only `@AGENTS.md` (cross-tool bridge for Claude Code).
+2. `.gitignore` ignoring `.venv/`, `__pycache__/`, `.pytest_cache/`, `*.FCBak`, `*.blend1`, `.DS_Store`, `Thumbs.db`, `.env`.
+3. `00_MASTER_CONTEXT/project_passport.md` (template: Object Name, Location/Norms, Inputs, Constraints, Budget Cap).
+4. `pyproject.toml` (`uv`-compatible, Python `>=3.11`, deps: `ezdxf`, `openpyxl`, `pandas`, `pypdf`, `qrcode[pil]`, `weasyprint`; dev deps: `pytest`, `ruff`).
+
+### Phase 2: Cross-Platform MCP Configuration
+Detect OS (`uname -s` / Windows PowerShell) and generate `.mcp.json` (and `.cursor/mcp.json` symlink/copy):
+- **macOS / Linux:** use `"command": "uvx"` for `freecad-mcp` and `mcp-for-blender`.
+- **Windows:** default to `"command": "cmd", "args": ["/c", "uvx", ...]` with a commented fallback using signed `"py", "-m"` for Smart App Control environments.
+- Never hardcode absolute user paths or secrets in MCP configs.
+
+### Phase 3: Modular Agent Skills (`agentskills.io` Standard)
+Scaffold 4 portable skills under `skills/<skill-name>/SKILL.md` (YAML frontmatter `name`, `description` + concise steps + targeted chapter pointers to `docs/MANIFESTO.md`):
+1. `skills/cad-closed-loop/SKILL.md` — FreeCAD/Blender MCP workflow enforcing **Closed-Loop Verification** (Bounding Box + 3 orthogonal & 1 isometric screenshots; `Restricted Mode`; zero Computer Use in CAD). *Ref: `docs/MANIFESTO.md` Ch. 2.2, 3.1, 10.5.*
+2. `skills/mep-schematics/SKILL.md` — Draw.io XML generation (`Electrical IEC 60617`, `P&ID`, `Rack`) + Python load/hydraulics scripts outputting `.xlsx` with live formulas. *Ref: `docs/MANIFESTO.md` Ch. 7 (Steps 2–3), 10.3.*
+3. `skills/deliverable-packager/SKILL.md` — Builds `03_DELIVERABLES/PKG_XX/` with 4 mandatory files: `01_TZ_and_RFQ.pdf`, `02_Drawings.pdf` (with version QR-code & `ЧЕРНОВИК` watermark if unapproved), `03_Schematics_Bindings.pdf`, `04_BOM_Spec.xlsx`. *Ref: `docs/MANIFESTO.md` Ch. 7 (Step 5), 10.4–10.5, 14.2.*
+4. `skills/cross-discipline-audit/SKILL.md` — Mandatory impact analysis across `D01`–`D05`, RFC generation before modifying shared interfaces, and Red Zone checks. *Ref: `docs/MANIFESTO.md` Ch. 8, 12.1.*
+
+### Phase 4: Executable Scripts & Verification Tests
+Generate working Python code:
+1. `scripts/build_deliverable.py` — CLI tool that stamps PDFs with version + QR-code (status/version URL) + optional `ЧЕРНОВИК — НЕ ДЛЯ ПРОИЗВОДСТВА` watermark, and archives previous versions to `99_ARCHIVE/`.
+2. `scripts/verify_bom.py` — Validates `.xlsx` BOMs (no `#REF!`/`#VALUE!`, live `SUM` formulas present, zero negative quantities).
+3. `tests/test_repo_integrity.py` — Pytest suite verifying:
+   - All ISO 19650 directories and `docs/` exist.
+   - `docs/MANIFESTO.md` and `docs/CURRENT_CYCLE.md` exist and are non-empty.
+   - `AGENTS.md`, `CLAUDE.md`, `project_passport.md`, and all 4 `SKILL.md` files exist with valid frontmatter.
+   - No secrets/API keys or `.env` files are tracked in Git.
+   - `scripts/build_deliverable.py` and `scripts/verify_bom.py` pass dry-run tests.
+
+### Phase 5: Finalize & Self-Test
+1. Run `git init` (if not initialized) and `uv sync`.
+2. Run `uv run ruff check . && uv run pytest -q`.
+3. Fix any lint/test failures until 100% green.
+4. Output a concise readiness report + next-step prompt for the user.
+
+---
+
+## 4. Standing Engineering Rules (Always Active)
+
+- **Units:** Lengths strictly in `mm`, areas in `m²`, volumes in `m³`, power in `W/kW`, pressure in `bar/Pa`.
+- **No Silent Assumptions:** Missing dimensions, norms, or datasheet specs must be requested from the user or explicitly tagged `[ASSUMPTION]`.
+- **Base Geometry Lock:** Never edit `01_BASE_GEOMETRY/*` from downstream domains (`D02`–`D05`); reference as external link only.
+- **Cross-Discipline First:** Before editing any shared point (outlets, plumbing, openings), list impacts on `D01`–`D05` and wait for user approval.
+- **Red Zone (Human Sign-Off Mandatory):** Never certify structural/seismic calculations, gas systems, or final electrical safety (short-circuit/earthing). Flag them for licensed engineers.
+
+---
+
+## 5. Permission Boundaries
+
+| Tier | Allowed Actions |
+| :--- | :--- |
+| **Autonomous (Do Freely)** | Read context, run Python calculations, run `pytest`/`ruff`, draft files in `02_WORK_IN_PROGRESS/`, generate screenshots/checks. |
+| **Ask First (Require Approval)** | Modify `01_BASE_GEOMETRY/`, publish to `03_DELIVERABLES/`, install system packages, run `git push`, delete/archive files. |
+| **Never Touch (Hard Block)** | Implement features forbidden by `docs/CURRENT_CYCLE.md`, commit credentials/tokens, run Computer Use (mouse clicks) inside CAD, overwrite approved deliverables without archiving to `99_ARCHIVE/`. |
+
+---
+
+## 6. Skills Index (Load On Demand)
+
+- **3D/2D CAD & Visuals:** `skills/cad-closed-loop/SKILL.md` *(MANIFESTO Ch. 2.2, 3.1, 10.5)*
+- **Electrical / HVAC / Plumbing Schematics:** `skills/mep-schematics/SKILL.md` *(MANIFESTO Ch. 7, 10.3)*
+- **Contractor Packages (PDF + QR + BOM):** `skills/deliverable-packager/SKILL.md` *(MANIFESTO Ch. 7, 10.4–10.5, 14.2)*
+- **Change Impact & RFC Audit:** `skills/cross-discipline-audit/SKILL.md` *(MANIFESTO Ch. 8, 12.1)*

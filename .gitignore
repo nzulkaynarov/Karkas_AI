@@ -1,0 +1,19 @@
+# Python & uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# CAD / 3D backups
+*.FCBak
+*.blend1
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Secrets & local environment
+.env
+.env.*
+!.env.example

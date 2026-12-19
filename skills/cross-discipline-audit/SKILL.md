@@ -37,5 +37,7 @@ description: Mandatory impact analysis across domains D01-D05, RFC generation pr
    - If triggered, mark `[RED ZONE — LICENSED ENGINEER SIGN-OFF REQUIRED]` and refuse to certify.
 3. **Draft RFC Summary:**
    - Include: `RFC ID`, `Origin Domain`, `Proposed Change`, `Affected Domains (D01–D05)`, `Updated Inputs/Datasheets`, `Red Zone Status`, `Deliverables to Re-issue & Archive`, and `Approval Prompt`.
-4. **Post-Approval Sequence (Ch. 7, Step 6):**
-   - Wait for human approval -> Git commit -> Update source files -> Archive superseded packages to `99_ARCHIVE/` -> Release new versioned package with `Changelog`.
+4. **Post-Approval Sequence & Karkas Desk v0.2 Automation (Ch. 7, Step 6):**
+   - Record cross-discipline requests in `02_WORK_IN_PROGRESS/rfc_register.json` (via `POST /api/rfcs`, field voice webhook, or `AiAssistantService` Diff cards in `Karkas Desk v0.2`).
+   - Run closed-loop rebuild via `refresh_eh_derived_artifacts()` so changes propagate across `dream_home.ifc`, `PKG_01`–`PKG_04`, `STEP/DXF 1:1`, and `04_BUDGET_AND_PROCUREMENT/Master_Budget_KRK001.xlsx` (archiving superseded versions to `99_ARCHIVE/`).
+   - Wait for human approval before transitioning any package from `ЧЕРНОВИК` to `УТВЕРЖДЕНО` or certifying `Red Zone` nodes.

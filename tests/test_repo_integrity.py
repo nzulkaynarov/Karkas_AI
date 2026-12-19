@@ -64,7 +64,12 @@ def test_iso_19650_directories_exist() -> None:
 
 def test_docs_exist_and_non_empty() -> None:
     """Verify source-of-truth docs exist and contain content."""
-    for filename in ("MANIFESTO.md", "CURRENT_CYCLE.md", "ECOSYSTEM_INTEGRATION_SPEC.md"):
+    for filename in (
+        "MANIFESTO.md",
+        "CURRENT_CYCLE.md",
+        "ECOSYSTEM_INTEGRATION_SPEC.md",
+        "PROJECT_MEMORY.md",
+    ):
         doc_path = REPO_ROOT / "docs" / filename
         assert doc_path.is_file(), f"Missing docs/{filename}"
         assert doc_path.stat().st_size > 0, f"docs/{filename} is empty"
@@ -83,6 +88,14 @@ def test_core_root_and_mcp_files_exist() -> None:
     assert claude_md.is_file() and claude_md.read_text(encoding="utf-8").strip() == "@AGENTS.md"
     assert passport.is_file() and passport.stat().st_size > 0
     assert gitignore.is_file()
+    assert (REPO_ROOT / "README.md").is_file() and (REPO_ROOT / "README.md").stat().st_size > 0
+    assert (REPO_ROOT / ".env.example").is_file()
+    assert (REPO_ROOT / "deploy" / "systemd" / "karkas-desk.service").is_file()
+
+    skills_manifest = REPO_ROOT / ".agents" / "skills.json"
+    assert skills_manifest.is_file()
+    skills_cfg = json.loads(skills_manifest.read_text(encoding="utf-8"))
+    assert any(entry.get("path") == "skills" for entry in skills_cfg.get("entries", []))
 
     for mcp_path in (mcp_json, cursor_mcp):
         assert mcp_path.exists(), f"Missing MCP config: {mcp_path}"

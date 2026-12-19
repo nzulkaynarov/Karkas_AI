@@ -20,7 +20,7 @@
 ## 3. Inputs & Source Materials
 - **Measurements & Plans (`00_MASTER_CONTEXT/inputs_measurements/`):** `План дома - янгибазар.pdf`, `План дома - янгибазар.dxf`, `План дома - янгибазар.ifc`, `План дома - янгибазар.dae`, `План дома - янгибазар.glb`, папка фактов `facts/` (`brief.md`, `eh_model.md`, `eh_table_seed.md`, `reference_inventory.md`, `reference_conversion.md`)
 - **Site Photos (`00_MASTER_CONTEXT/site_photos/`):** `[TBD — ожидаются актуальные фото стройплощадки и обмеры EH по PKG_04]`
-- **Equipment Datasheets (`00_MASTER_CONTEXT/equipment_datasheets/`):** `[TBD — загрузить PDF-паспорта: газовый котёл 28 кВт, БКН 150 л, ТН воздух-вода, СЭС инвертор 3 кВт, электрокаменка 7.5 кВт, фильтр/насос бассейна]`
+- **Equipment Datasheets (`00_MASTER_CONTEXT/equipment_datasheets/`):** `KRK001_Ref_Boiler28kW_BKN150L_DRAFT.pdf` (`[ASSUMPTION / РЕФЕРЕНС]`, проиндексирован в `ollama/bge-m3` RRF). `[TBD — заменить/дополнить официальными PDF-паспортами: газовый котёл 28 кВт, БКН 150 л, ТН воздух-вода, СЭС инвертор 3 кВт, электрокаменка 7.5 кВт, фильтр/насос бассейна]`
 - **Base Geometry (`01_BASE_GEOMETRY/`):** `yangibazar.ifc` (1.83 МБ, 763 эл. усадьбы), `dream_home.ifc` (466 КБ, параметрический B-rep `EH` со статусами `DH_Status`), `base_shell.FCStd` (142 КБ), `preview.glb` (762 КБ), `preview_eh.glb`
 
 ## 4. Constraints & Boundaries
@@ -34,9 +34,9 @@
 - **Target Packages in Scope:** `PKG_04_General_Works`, `PKG_01_Electrical`, `PKG_03_Fabrication`, `PKG_02_MEP_HVAC`
 
 ## 5. Budget Cap & Timeline
-- **Total Budget Cap:** `[TBD — уточнить бюджетный лимит по Очереди 1 (EH) и Очереди 2 в USD/UZS]`
+- **Total Budget Cap:** `[TBD владельцем]` (расчётная база по `04_BUDGET_AND_PROCUREMENT/Master_Budget_KRK001.xlsx`: прямые затраты Оч.1 EH `$34,251.75` + Оч.2 План `$3,183.00` = `$37,434.75`; с резервом 15% (`$5,615.21`) = **`$43,049.96`** `[ASSUMPTION — материалы и изделия без СМР, доставки и НДС; проёмы OP-* исключены из PKG_04 во избежание двойного счёта с PKG_03]`)
 - **Procurement / Contingency Reserve:** 15%
 - **Target Milestone Dates:**
   - Intake Complete: `2026-12-18`
-  - Pilot Package Release (`v1.0`): `2026-12-18`
-  - Site Sign-Off: `[TBD — после натурного обмера EH]`
+  - Pilot Package Release (`v1.0`/`v1.1` Drafts): `2026-12-19` (`4/4`: `PKG_01 v1.1`, `PKG_02 v1.0`, `PKG_03 v1.0`, `PKG_04 v1.1` + `D05 1080p`)
+  - Site Sign-Off: `[TBD — после натурного обмера EH и приёмки Red Zone]`

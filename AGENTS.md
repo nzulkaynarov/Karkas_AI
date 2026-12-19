@@ -20,6 +20,8 @@ To prevent hallucination and context rot, this repository uses a **3-layer truth
    - Defines commands, bootstrap protocol, verification loops, and permission boundaries.
 4. **`docs/ECOSYSTEM_INTEGRATION_SPEC.md` — ECOSYSTEM REFERENCE.**
    - Defines approved external open-source modules (`Pascal`, `pdf2takeoff`, `WireViz`, `Paperless-ngx`, `DocuSeal`, `n8n + Faster-Whisper`), Boundary Contract, and phased rollout.
+5. **`docs/PROJECT_MEMORY.md` — OPERATIONAL MEMORY & ARCHITECTURE LEDGER.**
+   - Records verified milestones, host CAD/AI runtime paths, package/budget snapshots, and standing owner rules across all agents.
 
 **Conflict Rule:** If a capability from `docs/MANIFESTO.md` falls under **Anti-Goals** or **Deferred** in `docs/CURRENT_CYCLE.md`, **implementation is forbidden**. Stop immediately and report the scope conflict to the user.
 
@@ -30,14 +32,33 @@ To prevent hallucination and context rot, this repository uses a **3-layer truth
 ```bash
 # Environment & Dependencies (uv)
 uv sync                                         # Install/sync Python 3.11+ deps
+uv run ruff format --check .                    # Check Python formatting
 uv run ruff check .                             # Lint all scripts & tests
 uv run pytest -q                                # Run full verification suite
 uv run pytest tests/test_repo_integrity.py -q   # Fast structure, docs & safety check
 
-# Deliverables & QA
+# Deliverables, Master Budget & QA
 uv run python scripts/build_deliverable.py --pkg <PKG_NAME> --version <v1.0>
 uv run python scripts/verify_bom.py --file <path.xlsx>
+uv run python scripts/build_master_budget.py
+
+# Frontend & E2E (Playwright)
+pnpm --dir web typecheck && pnpm --dir web test && pnpm --dir web build
+pnpm --dir web test:e2e
+
+# Persistent Service (systemd --user)
+systemctl --user status karkas-desk.service --no-pager
+systemctl --user restart karkas-desk.service
 ```
+
+### 2b. Verified Host Runtimes (Linux Server — Do Not Duplicate)
+- **Karkas Desk Portal:** `systemd --user karkas-desk.service` (`0.0.0.0:8090`, Tailscale `http://100.65.202.127:8090`, LAN `http://192.168.88.241:8090`, `Linger=yes`).
+- **FreeCAD B-rep / STEP (`26.3.0`):** `/data/luna-cad/runtime/freecad/usr/bin/freecadcmd <script.py>` (`Part`, `Mesh`).
+- **`dh_engine` (`Python 3.13.18`):** `/data/luna-cad/runtime/freecad/usr/bin/python` via `scripts/run_dh_engine.py` (`ifcopenshell`, `shapely`, `matplotlib`).
+- **Graphviz `dot` (`WireViz`):** `/data/luna-cad/runtime/freecad/usr/bin/dot`.
+- **Blender `5.3` headless:** `/data/luna-cad/runtime/blender/blender -b --factory-startup`.
+- **Local Ollama (`http://127.0.0.1:11434`, SSD `/data/ollama/models`):** `ollama_chat/qwen2.5-coder:7b` (chat) and `ollama/bge-m3` (1024-dim RAG embeddings), always routed via `litellm`.
+- **Playwright Chromium Cache:** `/home/umarbek/.cache/ms-playwright/chromium-1140/chrome-linux/chrome` (`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`).
 
 ---
 
@@ -99,7 +120,7 @@ Generate working Python code:
 - **Units:** Lengths strictly in `mm`, areas in `m²`, volumes in `m³`, power in `W/kW`, pressure in `bar/Pa`.
 - **No Silent Assumptions:** Missing dimensions, norms, or datasheet specs must be requested from the user or explicitly tagged `[ASSUMPTION]`.
 - **Base Geometry Lock:** Never edit `01_BASE_GEOMETRY/*` from downstream domains (`D02`–`D05`); reference as external link only.
-- **Cross-Discipline First:** Before editing any shared point (outlets, plumbing, openings), list impacts on `D01`–`D05` and wait for user approval.
+- **Cross-Discipline First:** Before editing any shared point (outlets, plumbing, openings), compute and report impacts across `D01`–`D05` (autonomously under Owner Pre-Approval for drafts, always preserving `Base Geometry Lock` and `Red Zone` flags).
 - **Red Zone (Human Sign-Off Mandatory):** Never certify structural/seismic calculations, gas systems, or final electrical safety (short-circuit/earthing). Flag them for licensed engineers.
 
 ---
@@ -108,11 +129,11 @@ Generate working Python code:
 
 | Tier | Allowed Actions |
 | :--- | :--- |
-| **Autonomous (Do Freely)** | Read context, run Python calculations, run `pytest`/`ruff`, draft files in `02_WORK_IN_PROGRESS/`, generate screenshots/checks. |
-| **Ask First (Require Approval)** | Modify `01_BASE_GEOMETRY/`, publish to `03_DELIVERABLES/`, install system packages, run `git push`, delete/archive files. |
+| **Autonomous (Do Freely)** | Read context, run Python calculations, run `pytest`/`ruff`/`Playwright`, draft in `02_WORK_IN_PROGRESS/`, build **draft** packages (`ЧЕРНОВИК`) into `03_DELIVERABLES/`, archive superseded drafts to `99_ARCHIVE/`, and `git push origin main` (per Owner Pre-Approval `2026-12-19`). |
+| **Ask First (Require Approval)** | Modify `01_BASE_GEOMETRY/` (`Base Geometry Lock`), switch packages to `УТВЕРЖДЕНО` (`--approved` human Sign-Off), certify `Red Zone` nodes, install system-wide binaries. |
 | **Never Touch (Hard Block)** | Implement features forbidden by `docs/CURRENT_CYCLE.md`, commit credentials/tokens, run Computer Use (mouse clicks) inside CAD, overwrite approved deliverables without archiving to `99_ARCHIVE/`. |
 
-> **Owner Pre-Approval Active (2026-12-19):** Draft builds into `03_DELIVERABLES/`, archiving to `99_ARCHIVE/`, and `git push origin main` are pre-approved for autonomous execution. `Base Geometry Lock` (`01_BASE_GEOMETRY/`), Poka-Yoke `ЧЕРНОВИК` watermarks, and `Red Zone` human sign-off remain strictly enforced.
+> **Owner Pre-Approval Active (2026-12-19):** Draft builds into `03_DELIVERABLES/`, archiving to `99_ARCHIVE/`, and `git push origin main` are pre-approved for autonomous execution without pausing for confirmation. `Base Geometry Lock` (`01_BASE_GEOMETRY/`), Poka-Yoke `ЧЕРНОВИК` watermarks, `[ASSUMPTION]` tags, and `Red Zone` human sign-off remain strictly enforced.
 
 ---
 

@@ -34,4 +34,4 @@ description: Pascal Editor/CLI/MCP workflow for 2D/3D building layouts, Scan-to-
    - Upload `CapturedRoom.json` / `.usdz` / `.zip` via Karkas Desk Step 2 (`/api/lidar/upload`).
    - Review the `SketchUp → LiDAR (Δ мм)` table and verify every opening change carries the `±20 мм` Poka-Yoke notice (tape-measure verification is required before releasing `PKG_03_Fabrication` orders).
 3. **Closed-Loop Sync:**
-   - Accepted room/opening changes persist into `eh_table.csv` (`статус="замер"`, `источник="iPhone LiDAR RoomPlan (...)"`), pass all `dh_engine` invariant checks, and rebuild `dream_home.ifc`, `preview_eh.glb`, and contractor packages (`PKG_04`, `PKG_01`).
+   - Accepted room/opening changes persist into `eh_table.csv` (`статус="замер"`, `источник="iPhone LiDAR RoomPlan (...)"`), pass all `dh_engine` invariant checks, and rebuild `dream_home.ifc`, `preview_eh.glb`, all 4 contractor packages (`PKG_04`, `PKG_01`, `PKG_02`, `PKG_03` including `STEP`/`DXF 1:1`), and `04_BUDGET_AND_PROCUREMENT/Master_Budget_KRK001.xlsx`.

@@ -1,4 +1,4 @@
-"""FastAPI application for Karkas Desk (MVP v0.1)."""
+"""FastAPI application for Karkas Desk (Cycle 2 v0.2)."""
 
 from __future__ import annotations
 

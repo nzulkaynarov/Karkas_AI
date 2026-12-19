@@ -13,7 +13,8 @@ description: Assemble standardized contractor packages under 03_DELIVERABLES/PKG
   - **Ch. 14.2** — Poka-Yoke controls (traffic-light status, `ЧЕРНОВИК` watermark, QR version check).
 
 ## Permission Gate
-- **Ask First:** Publishing into `03_DELIVERABLES/` or archiving previous releases into `99_ARCHIVE/` requires explicit user approval. Never overwrite an approved deliverable without archiving the prior version first.
+- **Autonomous Drafts (Owner Pre-Approval `2026-12-19`):** Draft (`ЧЕРНОВИК`) builds into `03_DELIVERABLES/` and archiving superseded drafts into `99_ARCHIVE/` are pre-approved autonomously.
+- **Human Sign-Off Required:** Switching any deliverable to **`УТВЕРЖДЕНО`** (`--approved`, Green status) strictly requires explicit human Poka-Yoke confirmation. Never overwrite an approved deliverable without archiving the prior version first.
 
 ## Mandatory 4-File Package Structure (`03_DELIVERABLES/PKG_XX/`)
 Every contractor package must contain these 4 standardized files:
@@ -35,5 +36,6 @@ Every contractor package must contain these 4 standardized files:
      uv run python scripts/build_deliverable.py --pkg <PKG_NAME> --version <v1.0>
      ```
    - Verify the script archives any prior version in `03_DELIVERABLES/<PKG_NAME>/` into `99_ARCHIVE/<PKG_NAME>/` and records a short `Changelog`.
-4. **Final Quality Check:**
-   - Confirm all 4 files exist, PDF pages include readable version + QR-code, XLSX fits to 1 page wide when exported to PDF, and `uv run pytest tests/test_repo_integrity.py -q` passes.
+4. **Refresh Master Budget & Final Quality Check:**
+   - Whenever any package BOM changes, run `uv run python scripts/build_master_budget.py` and verify `04_BUDGET_AND_PROCUREMENT/Master_Budget_KRK001.xlsx` with `verify_bom.py`.
+   - Confirm all 4 files exist, PDF pages include readable version + QR-code without stamp overlap (`≥ 25 mm` bottom reserve), XLSX fits to 1 page wide when exported to PDF, and `uv run pytest tests/test_repo_integrity.py -q` passes.

@@ -25,8 +25,11 @@ def _seed_isolated_repo(tmp_path: Path) -> Path:
         "02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts/freecad",
         "02_WORK_IN_PROGRESS/D02_Electrical_Automation",
         "02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing",
+        "02_WORK_IN_PROGRESS/D04_Custom_Fabrication",
         "03_DELIVERABLES/PKG_01_Electrical",
         "03_DELIVERABLES/PKG_02_MEP_HVAC",
+        "03_DELIVERABLES/PKG_03_Fabrication",
+        "04_BUDGET_AND_PROCUREMENT",
         "99_ARCHIVE/PKG_01_Electrical",
     ):
         (tmp_path / rel).mkdir(parents=True, exist_ok=True)
@@ -82,6 +85,25 @@ def _seed_isolated_repo(tmp_path: Path) -> Path:
             if f.is_file():
                 shutil.copy2(f, tmp_path / "03_DELIVERABLES/PKG_02_MEP_HVAC" / f.name)
 
+    d04_src = REPO_ROOT / "02_WORK_IN_PROGRESS/D04_Custom_Fabrication"
+    if (d04_src / "fabrication_summary.json").is_file():
+        shutil.copy2(
+            d04_src / "fabrication_summary.json",
+            tmp_path / "02_WORK_IN_PROGRESS/D04_Custom_Fabrication/fabrication_summary.json",
+        )
+    pkg03_src = REPO_ROOT / "03_DELIVERABLES/PKG_03_Fabrication"
+    if pkg03_src.is_dir():
+        for f in pkg03_src.iterdir():
+            if f.is_file():
+                shutil.copy2(f, tmp_path / "03_DELIVERABLES/PKG_03_Fabrication" / f.name)
+
+    budget_src = REPO_ROOT / "04_BUDGET_AND_PROCUREMENT"
+    if budget_src.is_dir():
+        for name in ("budget_summary.json", "Master_Budget_KRK001.xlsx"):
+            src = budget_src / name
+            if src.is_file():
+                shutil.copy2(src, tmp_path / "04_BUDGET_AND_PROCUREMENT" / name)
+
     arch_src = REPO_ROOT / "99_ARCHIVE/PKG_01_Electrical"
     if arch_src.is_dir():
         for batch in arch_src.iterdir():
@@ -127,6 +149,15 @@ def test_health_wireviz_bom_and_revision_diff(tmp_path: Path) -> None:
     bom_mep = client.get("/api/packages/PKG_02_MEP_HVAC/bom-preview").json()
     assert len(bom_mep["sheets"]) == 3
     assert bom_mep["sheets"][0]["row_count"] >= 15
+
+    bom_fab = client.get("/api/packages/PKG_03_Fabrication/bom-preview").json()
+    assert len(bom_fab["sheets"]) == 3
+    assert bom_fab["sheets"][0]["row_count"] >= 10
+
+    budget = client.get("/api/budget").json()
+    assert budget["packages_total"] == 4
+    assert budget["grand_total_usd"] > budget["subtotal_usd"] > 0
+    assert client.get("/api/budget/xlsx").status_code == 200
 
 
 def test_roomplan_demo_match_and_apply_updates_eh_table(
@@ -215,6 +246,16 @@ def test_ai_chat_proposals_voice_rfc_and_datasheets(
     assert applied_m.status_code == 200
     mep_ov = repo / "02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/mep_overrides.json"
     assert mep_ov.is_file() and "200" in mep_ov.read_text(encoding="utf-8")
+
+    # Fabrication kitchen override proposal
+    chat_f = client.post("/api/ai/chat", json={"message": "Кухня пом. 8: длина гарнитура 3800 мм"})
+    assert chat_f.status_code == 200
+    f_props = chat_f.json()["proposals"]
+    assert len(f_props) == 1 and f_props[0]["action_type"] == "update_fabrication"
+    applied_f = client.post(f"/api/ai/proposals/{f_props[0]['proposal_id']}/apply")
+    assert applied_f.status_code == 200
+    fab_ov = repo / "02_WORK_IN_PROGRESS/D04_Custom_Fabrication/fabrication_overrides.json"
+    assert fab_ov.is_file() and "3800" in fab_ov.read_text(encoding="utf-8")
 
     # Voice RFC webhook
     rfc = client.post(

@@ -253,7 +253,12 @@ class AiProposalDiff(BaseModel):
 class AiProposal(BaseModel):
     proposal_id: str
     action_type: Literal[
-        "update_opening", "update_circuit", "update_mep", "create_rfc", "rebuild_packages"
+        "update_opening",
+        "update_circuit",
+        "update_mep",
+        "update_fabrication",
+        "create_rfc",
+        "rebuild_packages",
     ]
     title: str
     summary_ru: str
@@ -396,3 +401,35 @@ class FieldVoiceRfcRequest(BaseModel):
     affected_domains: list[DomainCode] = Field(default_factory=list)
     red_zone: bool = False
     photo_url: str | None = None
+
+
+class MasterBudgetPackageRow(BaseModel):
+    pkg: str
+    title: str
+    version: str | None = None
+    completeness_pct: int = 0
+    status_label: str = ""
+    phase1_usd: float = 0.0
+    phase2_usd: float = 0.0
+    total_usd: float = 0.0
+    risk_note: str = ""
+
+
+class MasterBudgetResponse(BaseModel):
+    object_name: str = "KRK-001"
+    generated_at: str = ""
+    contingency_pct: int = 15
+    packages_complete: int = 0
+    packages_total: int = 4
+    subtotal_phase1_usd: float = 0.0
+    subtotal_phase2_usd: float = 0.0
+    subtotal_usd: float = 0.0
+    reserve_phase1_usd: float = 0.0
+    reserve_phase2_usd: float = 0.0
+    reserve_usd: float = 0.0
+    grand_total_phase1_usd: float = 0.0
+    grand_total_phase2_usd: float = 0.0
+    grand_total_usd: float = 0.0
+    pkg04_excluded_openings_usd: float = 0.0
+    xlsx_file: str = "Master_Budget_KRK001.xlsx"
+    packages: list[MasterBudgetPackageRow] = Field(default_factory=list)

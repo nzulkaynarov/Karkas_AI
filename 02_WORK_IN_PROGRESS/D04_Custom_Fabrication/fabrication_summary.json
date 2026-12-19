@@ -1,0 +1,501 @@
+{
+  "object_name": "Дом мечты в Янгибазаре (KRK-001)",
+  "kitchen_length_mm": 3600,
+  "countertop_length_mm": 3000,
+  "countertop_height_mm": 900,
+  "veranda_glazing_m2": 18.5,
+  "room8_width_mm": 2608.5,
+  "room8_length_mm": 5325.0,
+  "room8_area_m2": 13.89,
+  "room2_area_m2": 5.38,
+  "room6_area_m2": 5.41,
+  "room8_clearance_ok": true,
+  "o8_sill_mm": 900,
+  "countertop_vs_o8_delta_mm": 0,
+  "o8_warning": "Внимание: столешница (900 мм) вровень с низом О8 — сверить узел подоконника!",
+  "openings_total": 16,
+  "openings_measured": 0,
+  "openings_assumption": 16,
+  "windows_area_m2": 19.98,
+  "ext_glass_doors_area_m2": 4.83,
+  "km1_dims_mm": {
+    "width_mm": 720,
+    "depth_mm": 160,
+    "height_mm": 680,
+    "sheet_mm": 2.0
+  },
+  "bom_phase1_usd": 12085.05,
+  "bom_phase2_usd": 310.0,
+  "bom_estimated_usd": 12395.05,
+  "openings": [
+    {
+      "record_id": "EH_E1_Wall_01_Opening_01",
+      "mark": "О1",
+      "element_name": "EH_E1_Window_01",
+      "rooms": "пом. 1",
+      "room_nums": [
+        1
+      ],
+      "fill_kind": "окно",
+      "width_mm": 2400,
+      "height_mm": 1700,
+      "sill_mm": 500,
+      "area_m2": 4.08,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "разрыв стены в срезе"
+    },
+    {
+      "record_id": "EH_E1_Wall_01_Opening_02",
+      "mark": "О2",
+      "element_name": "EH_E1_Window_02",
+      "rooms": "пом. 5",
+      "room_nums": [
+        5
+      ],
+      "fill_kind": "окно",
+      "width_mm": 2400,
+      "height_mm": 1700,
+      "sill_mm": 500,
+      "area_m2": 4.08,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "разрыв стены в срезе"
+    },
+    {
+      "record_id": "EH_E1_Wall_01_Opening_03",
+      "mark": "О3",
+      "element_name": "EH_E1_Window_03",
+      "rooms": "пом. 6",
+      "room_nums": [
+        6
+      ],
+      "fill_kind": "окно",
+      "width_mm": 1200,
+      "height_mm": 1700,
+      "sill_mm": 500,
+      "area_m2": 2.04,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "разрыв стены в срезе"
+    },
+    {
+      "record_id": "EH_E1_Wall_02_Opening_01",
+      "mark": "О4",
+      "element_name": "EH_E1_Window_04",
+      "rooms": "пом. 3",
+      "room_nums": [
+        3
+      ],
+      "fill_kind": "окно",
+      "width_mm": 2400,
+      "height_mm": 1700,
+      "sill_mm": 500,
+      "area_m2": 4.08,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "разрыв стены в срезе"
+    },
+    {
+      "record_id": "EH_E1_Wall_02_Opening_03",
+      "mark": "О5",
+      "element_name": "EH_E1_Window_05",
+      "rooms": "пом. 5",
+      "room_nums": [
+        5
+      ],
+      "fill_kind": "окно",
+      "width_mm": 1050,
+      "height_mm": 1700,
+      "sill_mm": 500,
+      "area_m2": 1.78,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "разрыв стены в срезе"
+    },
+    {
+      "record_id": "EH_E1_Wall_03_Opening_01",
+      "mark": "О6",
+      "element_name": "EH_E1_Window_06",
+      "rooms": "пом. 2",
+      "room_nums": [
+        2
+      ],
+      "fill_kind": "окно",
+      "width_mm": 700,
+      "height_mm": 500,
+      "sill_mm": 1735,
+      "area_m2": 0.35,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "по блоку окна"
+    },
+    {
+      "record_id": "EH_E1_Wall_04_Opening_02",
+      "mark": "О7",
+      "element_name": "EH_E1_Window_07",
+      "rooms": "пом. 7",
+      "room_nums": [
+        7
+      ],
+      "fill_kind": "окно",
+      "width_mm": 750,
+      "height_mm": 700,
+      "sill_mm": 1500,
+      "area_m2": 0.53,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "по блоку окна"
+    },
+    {
+      "record_id": "EH_E1_Wall_04_Opening_03",
+      "mark": "О8",
+      "element_name": "EH_E1_Window_08",
+      "rooms": "пом. 8",
+      "room_nums": [
+        8
+      ],
+      "fill_kind": "окно",
+      "width_mm": 1400,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "area_m2": 1.82,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "по блоку окна"
+    },
+    {
+      "record_id": "EH_E1_Wall_04_Opening_04",
+      "mark": "О9",
+      "element_name": "EH_E1_Window_09",
+      "rooms": "пом. 8",
+      "room_nums": [
+        8
+      ],
+      "fill_kind": "окно",
+      "width_mm": 900,
+      "height_mm": 1360,
+      "sill_mm": 840,
+      "area_m2": 1.22,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "по блоку окна"
+    },
+    {
+      "record_id": "EH_E1_Wall_02_Opening_02",
+      "mark": "Д1",
+      "element_name": "EH_E1_Door_01",
+      "rooms": "пом. 5",
+      "room_nums": [
+        5
+      ],
+      "fill_kind": "входная группа",
+      "width_mm": 1400,
+      "height_mm": 2100,
+      "sill_mm": 0,
+      "area_m2": 2.94,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "разрыв стены в срезе"
+    },
+    {
+      "record_id": "EH_E1_Wall_02_Opening_04",
+      "mark": "Д2",
+      "element_name": "EH_E1_Door_02",
+      "rooms": "пом. 8",
+      "room_nums": [
+        8
+      ],
+      "fill_kind": "входная группа",
+      "width_mm": 900,
+      "height_mm": 2100,
+      "sill_mm": 0,
+      "area_m2": 1.89,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "разрыв стены в срезе"
+    },
+    {
+      "record_id": "EH_E1_Wall_04_Opening_01",
+      "mark": "Д3",
+      "element_name": "EH_E1_Door_03",
+      "rooms": "пом. 6",
+      "room_nums": [
+        6
+      ],
+      "fill_kind": "дверь наружная",
+      "width_mm": 900,
+      "height_mm": 2100,
+      "sill_mm": 0,
+      "area_m2": 1.89,
+      "status": "sketchup",
+      "gate_label": "RED ZONE · ЗАМЕР + решётка ≥250 см²",
+      "note": "разрыв стены в срезе"
+    },
+    {
+      "record_id": "EH_E1_Partition_02_Opening_01",
+      "mark": "Д4",
+      "element_name": "EH_E1_Door_04",
+      "rooms": "пом. 7, пом. 8",
+      "room_nums": [
+        7,
+        8
+      ],
+      "fill_kind": "дверь межкомнатная",
+      "width_mm": 700,
+      "height_mm": 2100,
+      "sill_mm": 0,
+      "area_m2": 1.47,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "разрыв стены в срезе"
+    },
+    {
+      "record_id": "EH_E1_Partition_03_Opening_01",
+      "mark": "Д5",
+      "element_name": "EH_E1_Door_05",
+      "rooms": "пом. 1, пом. 4",
+      "room_nums": [
+        1,
+        4
+      ],
+      "fill_kind": "дверь межкомнатная",
+      "width_mm": 900,
+      "height_mm": 2100,
+      "sill_mm": 0,
+      "area_m2": 1.89,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "разрыв стены в срезе"
+    },
+    {
+      "record_id": "EH_E1_Partition_04_Opening_01",
+      "mark": "Д6",
+      "element_name": "EH_E1_Door_06",
+      "rooms": "пом. 2, пом. 3",
+      "room_nums": [
+        2,
+        3
+      ],
+      "fill_kind": "дверь межкомнатная",
+      "width_mm": 800,
+      "height_mm": 2100,
+      "sill_mm": 0,
+      "area_m2": 1.68,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "разрыв стены в срезе"
+    },
+    {
+      "record_id": "EH_E1_Partition_04_Opening_02",
+      "mark": "Д7",
+      "element_name": "EH_E1_Door_07",
+      "rooms": "пом. 3, пом. 4",
+      "room_nums": [
+        3,
+        4
+      ],
+      "fill_kind": "дверь межкомнатная",
+      "width_mm": 900,
+      "height_mm": 2100,
+      "sill_mm": 0,
+      "area_m2": 1.89,
+      "status": "sketchup",
+      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
+      "note": "разрыв стены в срезе"
+    }
+  ],
+  "kitchen_modules": [
+    {
+      "code": "КХ-П1",
+      "name": "Пенал под холодильник / встроенную технику",
+      "width_mm": 600,
+      "depth_mm": 600,
+      "height_mm": 2220,
+      "qty": 1,
+      "mass_kg": 72,
+      "binding": "Линия 2.05 (холодильник)"
+    },
+    {
+      "code": "КХ-Н1",
+      "name": "Тумба под мойку + система осмоса (вырез под ВК-11)",
+      "width_mm": 800,
+      "depth_mm": 580,
+      "height_mm": 762,
+      "qty": 1,
+      "mass_kg": 34,
+      "binding": "ВК-11 (ХВС/ГВС/К1 Ø50)"
+    },
+    {
+      "code": "КХ-Н2",
+      "name": "Фасад и ниша посудомоечной машины 600 мм",
+      "width_mm": 600,
+      "depth_mm": 580,
+      "height_mm": 762,
+      "qty": 1,
+      "mass_kg": 18,
+      "binding": "ВК-12 + Линия 2.05"
+    },
+    {
+      "code": "КХ-Н3",
+      "name": "Модуль выдвижных ящиков (3 шт., Blum Tandembox)",
+      "width_mm": 600,
+      "depth_mm": 580,
+      "height_mm": 762,
+      "qty": 1,
+      "mass_kg": 44,
+      "binding": "Фартук: розетки 2.04 (H=1100)"
+    },
+    {
+      "code": "КХ-Н4",
+      "name": "Тумба под духовой шкаф и варочную панель",
+      "width_mm": 600,
+      "depth_mm": 580,
+      "height_mm": 762,
+      "qty": 1,
+      "mass_kg": 38,
+      "binding": "Линия 2.03 (варка/духовка)"
+    },
+    {
+      "code": "КХ-Н5",
+      "name": "Бутылочница / доборная секция (выравнивание длины)",
+      "width_mm": 400,
+      "depth_mm": 580,
+      "height_mm": 762,
+      "qty": 1,
+      "mass_kg": 19,
+      "binding": "Компенсация стены пом. 8"
+    },
+    {
+      "code": "КХ-СТ",
+      "name": "Столешница кварц/compact-HPL 38 мм (ЧПУ вырезы)",
+      "width_mm": 3000,
+      "depth_mm": 600,
+      "height_mm": 38,
+      "qty": 1,
+      "mass_kg": 82,
+      "binding": "H=900 мм · DXF 1:1"
+    },
+    {
+      "code": "КХ-В1",
+      "name": "Верхние навесные шкафы (единый блок + вытяжка)",
+      "width_mm": 3000,
+      "depth_mm": 340,
+      "height_mm": 820,
+      "qty": 1,
+      "mass_kg": 68,
+      "binding": "Вытяжка H=2050 мм · 2.04"
+    },
+    {
+      "code": "КМ-1",
+      "name": "Стальной защитный кожух коллектора ШК-1 (S=2.0 мм)",
+      "width_mm": 720,
+      "depth_mm": 160,
+      "height_mm": 680,
+      "qty": 1,
+      "mass_kg": 16,
+      "binding": "пом. 7 / ШК-1 · STEP + DXF 1:1"
+    }
+  ],
+  "bom_items": [
+    {
+      "phase": "Оч.1 EH",
+      "sku": "WIN-AL-RAL7024",
+      "name": "Окна О1–О9: алюминий с терморазрывом RAL 7024, 2-кам. Low-E",
+      "unit": "м²",
+      "qty": 19.98,
+      "price_usd": 145.0,
+      "note": "Уточнить после замера (eh_table.csv → замер) [ASSUMPTION]"
+    },
+    {
+      "phase": "Оч.1 EH",
+      "sku": "DOOR-EXT-TH",
+      "name": "Входные двери термо-стеклопакет Д1 (1400×2100) + Д2 (900×2100)",
+      "unit": "м²",
+      "qty": 4.83,
+      "price_usd": 195.0,
+      "note": "Веранда + кухня; сверить порог чистого пола [ASSUMPTION]"
+    },
+    {
+      "phase": "Оч.1 EH",
+      "sku": "DOOR-BLR-D3",
+      "name": "Дверь техническая утеплённая котельной Д3 (900×2100, вент. ≥250 см²)",
+      "unit": "компл.",
+      "qty": 1.0,
+      "price_usd": 420.0,
+      "note": "[RED ZONE] пом. 6 котельная: приток горения + доводчик"
+    },
+    {
+      "phase": "Оч.1 EH",
+      "sku": "DOOR-INT-4",
+      "name": "Межкомнатные влагостойкие двери Д4–Д7 (скрытые петли, магн. замок)",
+      "unit": "компл.",
+      "qty": 4.0,
+      "price_usd": 240.0,
+      "note": "Сверить сторону открывания на объекте [ASSUMPTION]"
+    },
+    {
+      "phase": "Оч.1 EH",
+      "sku": "VER-SLIDE-VG1",
+      "name": "Раздвижное алюминиевое остекление веранды ВГ-1 (27.3 м²)",
+      "unit": "м²",
+      "qty": 18.5,
+      "price_usd": 135.0,
+      "note": "[ASSUMPTION — обмер проёмов веранды]"
+    },
+    {
+      "phase": "Оч.1 EH",
+      "sku": "CAB-KH1-EH",
+      "name": "Кухонный гарнитур КХ-1 (3600 мм, МДФ эмаль/Egger, Blum)",
+      "unit": "п.м.",
+      "qty": 3.6,
+      "price_usd": 680.0,
+      "note": "пом. 8 (вдоль стены Wall_06), отступ ТП-9 = 600 мм"
+    },
+    {
+      "phase": "Оч.1 EH",
+      "sku": "TOP-KH1-CNC",
+      "name": "Столешница КХ-1-СТ кварц/HPL (3000 мм, вырезы ЧПУ)",
+      "unit": "п.м.",
+      "qty": 3.0,
+      "price_usd": 290.0,
+      "note": "Вырезы мойка ВК-11, смеситель Ø35, варка 2.03 (DXF 1:1)"
+    },
+    {
+      "phase": "Оч.1 EH",
+      "sku": "VAN-MV1-P2",
+      "name": "Тумба влагостойкая + зеркальный шкаф МВ-1 (пом. 2 Ванная)",
+      "unit": "компл.",
+      "qty": 1.0,
+      "price_usd": 540.0,
+      "note": "Учёт вывода ВК-02 и розетки IP44"
+    },
+    {
+      "phase": "Оч.1 EH",
+      "sku": "MTL-KM1-SHROUD",
+      "name": "Кожух защитный стальной КМ-1 (ШК-1, S=2.0 мм, RAL 7024, лазер+гиб)",
+      "unit": "компл.",
+      "qty": 1.0,
+      "price_usd": 165.0,
+      "note": "Производство по KM1_Collector_Shroud.step + DXF 1:1"
+    },
+    {
+      "phase": "Оч.1 EH",
+      "sku": "WIN-SILLS-TRIM",
+      "name": "Комплект подоконников, отливов и пароизоляционных лент (О1–О9)",
+      "unit": "п.м.",
+      "qty": 19.2,
+      "price_usd": 18.0,
+      "note": "Суммарная длина подоконных узлов EH [ASSUMPTION]"
+    },
+    {
+      "phase": "Оч.2 План",
+      "sku": "EMB-SB-ANCHOR",
+      "name": "Закладные стальные пластины и термоанкеры остекления SB (Очередь 2)",
+      "unit": "компл.",
+      "qty": 1.0,
+      "price_usd": 310.0,
+      "note": "[ASSUMPTION: Очередь 2 — резерв под сауну/террасу]"
+    }
+  ]
+}

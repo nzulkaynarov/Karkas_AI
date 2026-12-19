@@ -559,5 +559,44 @@ def refresh_eh_derived_artifacts(
         )
         summary["packages_rebuilt"].append(f"PKG_02_MEP_HVAC ({ver02})")
 
+    d04_calc = (
+        repo_root
+        / "02_WORK_IN_PROGRESS"
+        / "D04_Custom_Fabrication"
+        / "calc_fabrication_yangibazar.py"
+    )
+    d04_cad = repo_root / "02_WORK_IN_PROGRESS" / "D04_Custom_Fabrication" / "build_cad_pkg03.py"
+    d04_build = (
+        repo_root / "02_WORK_IN_PROGRESS" / "D04_Custom_Fabrication" / "build_pkg03_yangibazar.py"
+    )
+    if d04_calc.is_file() and d04_build.is_file():
+        step(97, "Пересчёт кухни, проёмов и ЧПУ-файлов PKG_03_Fabrication...")
+        subprocess.run([sys.executable, str(d04_calc)], cwd=str(repo_root), check=True, timeout=60)
+        if d04_cad.is_file() and freecad_cmd.is_file() and blender_cmd.is_file():
+            subprocess.run(
+                [sys.executable, str(d04_cad)], cwd=str(repo_root), check=True, timeout=180
+            )
+        subprocess.run(
+            [sys.executable, str(d04_build)], cwd=str(repo_root), check=True, timeout=120
+        )
+        ver03 = _current_draft_version(repo_root, "PKG_03_Fabrication", "v1.0")
+        build_package_pdfs(
+            deliverables_dir=repo_root / "03_DELIVERABLES",
+            archive_dir=repo_root / "99_ARCHIVE",
+            master_context_dir=repo_root / "00_MASTER_CONTEXT",
+            status_base_url=status_base_url,
+            pkg="PKG_03_Fabrication",
+            version=ver03,
+            approved=False,
+        )
+        summary["packages_rebuilt"].append(f"PKG_03_Fabrication ({ver03})")
+
+    budget_script = repo_root / "scripts" / "build_master_budget.py"
+    if budget_script.is_file():
+        step(99, "Пересчёт сводной сметы 04_BUDGET_AND_PROCUREMENT...")
+        from scripts.build_master_budget import build_master_budget
+
+        build_master_budget(repo_root)
+
     step(100, "Пересборка завершена")
     return summary

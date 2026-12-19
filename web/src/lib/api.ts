@@ -13,6 +13,7 @@ import type {
   IntakeCategory,
   IntakeFileItem,
   JobRecord,
+  MasterBudgetResponse,
   PackageSummary,
   PassportData,
   PassportUpdatePayload,
@@ -178,4 +179,5 @@ export const api = {
     apiFetch<RevisionDiffResponse>(`/api/packages/${pkg}/revisions-diff`),
   searchDatasheets: (q: string) =>
     apiFetch<DatasheetSearchResponse>(`/api/datasheets/search?q=${encodeURIComponent(q)}`),
+  getBudget: () => apiFetch<MasterBudgetResponse>("/api/budget"),
 };

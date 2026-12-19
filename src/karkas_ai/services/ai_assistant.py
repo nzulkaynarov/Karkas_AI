@@ -115,6 +115,24 @@ class AiAssistantService:
         except ValueError:
             return {}
 
+    def _load_fabrication_summary(self) -> dict[str, Any]:
+        summary_path = self._cfg.wip_dir / "D04_Custom_Fabrication" / "fabrication_summary.json"
+        if not summary_path.is_file():
+            return {}
+        try:
+            return json.loads(summary_path.read_text(encoding="utf-8"))
+        except ValueError:
+            return {}
+
+    def _load_budget_summary(self) -> dict[str, Any]:
+        summary_path = self._cfg.repo_root / "04_BUDGET_AND_PROCUREMENT" / "budget_summary.json"
+        if not summary_path.is_file():
+            return {}
+        try:
+            return json.loads(summary_path.read_text(encoding="utf-8"))
+        except ValueError:
+            return {}
+
     def _detect_proposals(self, message: str) -> list[AiProposal]:
         proposals: list[AiProposal] = []
         text = message.strip()
@@ -325,6 +343,60 @@ class AiAssistantService:
                 )
                 proposals.append(self._store_proposal(prop))
 
+        # Pattern 2c: Update PKG_03 fabrication parameters (kitchen length / countertop height)
+        if not proposals and any(kw in lower for kw in ("кухн", "гарнитур", "столешниц")):
+            fab = self._load_fabrication_summary()
+            cur_len = int(fab.get("kitchen_length_mm", 3600))
+            cur_top = int(fab.get("countertop_height_mm", 900))
+            fab_payload: dict[str, Any] = {}
+            fab_diffs: list[AiProposalDiff] = []
+
+            len_m = re.search(r"(?:длин\w*|гарнитур\w*)[^0-9]{0,12}(\d{4})", lower)
+            if len_m:
+                new_len = max(2400, min(4800, int(len_m.group(1))))
+                if new_len != cur_len:
+                    fab_payload["kitchen_length_mm"] = new_len
+                    fab_diffs.append(
+                        AiProposalDiff(
+                            field="длина гарнитура, мм",
+                            target="Кухня КХ-1 (пом. 8)",
+                            before=str(cur_len),
+                            after=str(new_len),
+                        )
+                    )
+            top_m = re.search(r"(?:столешниц\w*|высот\w*)[^0-9]{0,12}(\d{3})", lower)
+            if top_m and "столешниц" in lower:
+                new_top = max(820, min(950, int(top_m.group(1))))
+                if new_top != cur_top:
+                    fab_payload["countertop_height_mm"] = new_top
+                    fab_diffs.append(
+                        AiProposalDiff(
+                            field="высота столешницы, мм",
+                            target="Кухня КХ-1 (пом. 8)",
+                            before=str(cur_top),
+                            after=str(new_top),
+                        )
+                    )
+            if fab_diffs:
+                prop = AiProposal(
+                    proposal_id=f"prop-{uuid.uuid4().hex[:8]}",
+                    action_type="update_fabrication",
+                    title="Обновить параметры кухни КХ-1 (PKG_03)",
+                    summary_ru=(
+                        "Сохранение параметров в fabrication_overrides.json, пересчёт модулей/BOM, "
+                        "перевыпуск STEP/DXF 1:1 и черновика PKG_03_Fabrication."
+                    ),
+                    affected_domains=[
+                        "D04_Custom_Fabrication",
+                        "D02_Electrical_Automation",
+                        "D03_MEP_HVAC_Plumbing",
+                    ],
+                    red_zone=False,
+                    diffs=fab_diffs,
+                    payload=fab_payload,
+                )
+                proposals.append(self._store_proposal(prop))
+
         # Pattern 3: Create RFC
         if not proposals and any(
             kw in lower for kw in ("rfc", "запрос на правк", "согласовать", "проверить высоту")
@@ -419,14 +491,25 @@ class AiAssistantService:
 
             summary = self._load_electrical_summary()
             mep = self._load_mep_summary()
+            fab = self._load_fabrication_summary()
+            budget = self._load_budget_summary()
             context_brief = (
                 f"Объект: {summary.get('object_name', 'KRK-001')}. "
+                f"Готово пакетов: {budget.get('packages_complete', 4)}/"
+                f"{budget.get('packages_total', 4)}. "
                 f"Линий EH: {summary.get('eh_circuits_count', 8)} "
                 f"(расч. {summary.get('eh_simultaneous_kw', 9.26)} кВт, "
                 f"перекос {summary.get('eh_unbalance_pct', 8.2)}%). "
                 f"ОВ/ВК EH: котёл {mep.get('boiler_kw', 28)} кВт, "
                 f"БКН {mep.get('bkn_liters', 150)} л, "
                 f"теплопотери {mep.get('total_heat_loss_kw', 11.16)} кВт. "
+                f"PKG_03: кухня КХ-1 {fab.get('kitchen_length_mm', 3600)} мм, "
+                f"столешница {fab.get('countertop_height_mm', 900)} мм, "
+                f"замерено проёмов {fab.get('openings_measured', 0)}/"
+                f"{fab.get('openings_total', 16)}. "
+                f"Сводная смета с резервом 15%: ${budget.get('grand_total_usd', 0):,.2f} "
+                f"(Оч.1 ${budget.get('subtotal_phase1_usd', 0):,.2f}, "
+                f"Оч.2 ${budget.get('subtotal_phase2_usd', 0):,.2f}). "
                 f"Сформировано предложений (Diff): {len(proposals)}."
             )
             if proposals:
@@ -441,7 +524,8 @@ class AiAssistantService:
                 "model": route["model"],
                 "messages": messages,
                 "temperature": 0.2,
-                "timeout": 20,
+                "max_tokens": 220,
+                "timeout": 45,
                 "num_retries": 0,
                 "metadata": {"session_id": request.session_id or "karkas-desk"},
             }
@@ -452,6 +536,7 @@ class AiAssistantService:
 
             resp = await litellm.acompletion(**kwargs)
             content = (resp.choices[0].message.content or "").strip()
+            content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
             return (content or None), route["provider"], route["model"]
         except Exception:
             return None, route["provider"], route["model"]
@@ -595,6 +680,39 @@ class AiAssistantService:
                 ),
             )
             msg = "Параметры котельной сохранены в mep_overrides.json. Запущен перевыпуск PKG_02."
+
+        elif prop.action_type == "update_fabrication":
+            d04_dir = self._cfg.wip_dir / "D04_Custom_Fabrication"
+            d04_dir.mkdir(parents=True, exist_ok=True)
+            ov_path = d04_dir / "fabrication_overrides.json"
+            current = {}
+            if ov_path.is_file():
+                try:
+                    current = json.loads(ov_path.read_text(encoding="utf-8"))
+                except ValueError:
+                    current = {}
+            for k in ("kitchen_length_mm", "countertop_height_mm", "veranda_glazing_m2"):
+                if k in prop.payload:
+                    current[k] = prop.payload[k]
+            ov_path.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+            diffs = [d.model_dump() for d in prop.diffs]
+            cfg = self._cfg
+            job = self._jobs.enqueue(
+                kind="rebuild_pkg03",
+                title="Пересчёт PKG_03_Fabrication после правки кухни КХ-1",
+                fn=lambda cb: refresh_eh_derived_artifacts(
+                    repo_root=cfg.repo_root,
+                    freecad_cmd=cfg.freecad_cmd,
+                    blender_cmd=cfg.blender_cmd,
+                    status_base_url=cfg.status_base_url,
+                    packages_only=True,
+                    progress_cb=cb,
+                ),
+            )
+            msg = (
+                "Параметры кухни сохранены в fabrication_overrides.json. "
+                "Запущен перевыпуск STEP/DXF и PKG_03."
+            )
 
         elif prop.action_type == "create_rfc":
             rfc = create_rfc(

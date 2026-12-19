@@ -9,7 +9,8 @@
 - **Project Code:** KRK-001
 - **Project Owner / Architect (ГИП):** Нурбек
 - **Site Manager (PM / Прораб):** Камилла
-- **Active Cycle:** `MVP v0.1` (see `docs/CURRENT_CYCLE.md`)
+- **Active Cycle:** `Цикл 2 — v0.2` (see `docs/CURRENT_CYCLE.md`)
+- **Standing Owner Directive (2026-12-19):** Автономный выпуск черновиков пакетов (`03_DELIVERABLES/`), архивация (`99_ARCHIVE/`) и `git push` предварительно одобрены владельцем без промежуточных запросов (финальный статус `УТВЕРЖДЕНО` и приёмка `Red Zone` остаются за человеком).
 
 ## 2. Location & Applicable Norms
 - **Location / Region:** Узбекистан, Ташкентская область, посёлок Янгибазар (высокая сейсмичность, резко континентальный климат)

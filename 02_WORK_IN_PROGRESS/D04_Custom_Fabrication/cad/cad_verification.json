@@ -1,0 +1,51 @@
+{
+  "kh1_bbox_mm": {
+    "x": 3600.0,
+    "y": 600.0,
+    "z": 2220.0,
+    "min": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "max": [
+      3600.0,
+      600.0,
+      2220.0
+    ]
+  },
+  "kh1_volume_m3": 3.2052,
+  "km1_bbox_mm": {
+    "x": 720.0,
+    "y": 160.0,
+    "z": 680.0,
+    "min": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "max": [
+      720.0,
+      160.0,
+      680.0
+    ]
+  },
+  "km1_volume_cm3": 1811.55,
+  "room8_clearance_ok": true,
+  "step_files": [
+    "KH1_Kitchen_Assembly.step",
+    "KM1_Collector_Shroud.step"
+  ],
+  "dxf_files": [
+    "KM1_FlatPattern_1to1.dxf",
+    "KH1_Countertop_Cutouts_1to1.dxf"
+  ],
+  "preview_glb": "preview_kh1.glb",
+  "views_generated": [
+    "front.png",
+    "top.png",
+    "side.png",
+    "iso.png"
+  ],
+  "dxf_standard": "AutoCAD R2018 ($INSUNITS=4 mm, 1:1, CUT_OUTER/CUT_INNER/BEND_LINES)"
+}

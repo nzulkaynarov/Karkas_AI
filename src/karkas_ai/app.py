@@ -34,6 +34,7 @@ from karkas_ai.models import (
     HealthResponse,
     IntakeFileItem,
     JobRecord,
+    MasterBudgetResponse,
     PackageSummary,
     PassportData,
     PassportUpdateRequest,
@@ -81,6 +82,7 @@ from karkas_ai.services.roomplan_service import (
     parse_roomplan_upload,
 )
 from karkas_ai.services.wireviz_service import is_wireviz_available, list_wireviz_diagrams
+from scripts.build_master_budget import build_master_budget
 from scripts.import_base_geometry import BaseGeometryLockError, import_base_geometry
 
 
@@ -609,6 +611,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/budget", response_model=MasterBudgetResponse)
+    def api_get_budget() -> MasterBudgetResponse:
+        summary_path = cfg.repo_root / "04_BUDGET_AND_PROCUREMENT" / "budget_summary.json"
+        if summary_path.is_file():
+            try:
+                raw = json.loads(summary_path.read_text(encoding="utf-8"))
+                return MasterBudgetResponse.model_validate(raw)
+            except (OSError, ValueError):
+                pass
+        return MasterBudgetResponse.model_validate(build_master_budget(cfg.repo_root))
+
+    @app.get("/api/budget/xlsx")
+    def api_download_budget_xlsx() -> FileResponse:
+        xlsx_path = cfg.repo_root / "04_BUDGET_AND_PROCUREMENT" / "Master_Budget_KRK001.xlsx"
+        if not xlsx_path.is_file():
+            build_master_budget(cfg.repo_root)
+        if not xlsx_path.is_file():
+            raise HTTPException(status_code=404, detail="Master budget workbook not found.")
+        return FileResponse(xlsx_path, filename=xlsx_path.name)
 
     @app.get("/api/packages/{pkg}/files/{filename}")
     def api_download_package_file(pkg: str, filename: str) -> FileResponse:

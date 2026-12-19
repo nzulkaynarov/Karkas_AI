@@ -53,7 +53,7 @@ class Settings(BaseSettings):
         validation_alias="LITELLM_API_KEY",
     )
     default_llm_model: str = Field(
-        default="ollama_chat/qwen3:8b",
+        default="ollama_chat/qwen2.5-coder:7b",
         validation_alias="KARKAS_DEFAULT_LLM_MODEL",
     )
     cloud_llm_model: str = Field(

@@ -73,11 +73,17 @@ export function WorkspacePage() {
     queryFn: () => api.searchDatasheets(datasheetQuery),
     enabled: step === 1,
   });
+  const budgetQ = useQuery({
+    queryKey: ["budget"],
+    queryFn: api.getBudget,
+    enabled: step === 1,
+  });
 
   const refreshWorkspace = () => {
     void queryClient.invalidateQueries({ queryKey: ["geometry"] });
     void queryClient.invalidateQueries({ queryKey: ["eh-section"] });
     void queryClient.invalidateQueries({ queryKey: ["packages"] });
+    void queryClient.invalidateQueries({ queryKey: ["budget"] });
     void queryClient.invalidateQueries({ queryKey: ["bom-preview"] });
     void queryClient.invalidateQueries({ queryKey: ["rev-diff"] });
     void queryClient.invalidateQueries({ queryKey: ["rfcs"] });
@@ -259,6 +265,65 @@ export function WorkspacePage() {
                 </div>
               </div>
             </Card>
+
+            {budgetQ.data && Array.isArray(budgetQ.data.packages) && (
+              <Card className="p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-stone-900">
+                      Сводная смета 04_BUDGET_AND_PROCUREMENT (Оч.1 + Оч.2 + резерв {budgetQ.data.contingency_pct ?? 15}%)
+                    </h2>
+                    <p className="text-xs text-stone-500">
+                      Прямые затраты: ${(budgetQ.data.subtotal_usd ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })} ·
+                      Резерв: ${(budgetQ.data.reserve_usd ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })} ·
+                      Итого: <strong>${(budgetQ.data.grand_total_usd ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</strong>
+                      {(budgetQ.data.pkg04_excluded_openings_usd ?? 0) > 0
+                        ? ` (проёмы OP-* $${budgetQ.data.pkg04_excluded_openings_usd.toLocaleString("en-US", { minimumFractionDigits: 2 })} исключены из PKG_04 — учтены в PKG_03)`
+                        : ""}
+                    </p>
+                  </div>
+                  <a href="/api/budget/xlsx" download={budgetQ.data.xlsx_file}>
+                    <Button size="sm" variant="outline">
+                      <FileSpreadsheet className="size-3.5" />
+                      Скачать {budgetQ.data.xlsx_file}
+                    </Button>
+                  </a>
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-stone-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-stone-50 text-stone-600">
+                      <tr>
+                        <th className="px-2.5 py-2">Пакет</th>
+                        <th className="px-2.5 py-2">Версия</th>
+                        <th className="px-2.5 py-2 text-right">Оч.1 EH, $</th>
+                        <th className="px-2.5 py-2 text-right">Оч.2 План, $</th>
+                        <th className="px-2.5 py-2 text-right">Итого, $</th>
+                        <th className="px-2.5 py-2 text-right">Полнота</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {budgetQ.data.packages.map((bp) => (
+                        <tr key={bp.pkg} className="border-t border-stone-100">
+                          <td className="px-2.5 py-1.5 font-semibold text-stone-900">
+                            {bp.pkg}
+                            <div className="text-[11px] font-normal text-stone-500">{bp.title}</div>
+                          </td>
+                          <td className="px-2.5 py-1.5">{bp.version || "—"}</td>
+                          <td className="px-2.5 py-1.5 text-right">{bp.phase1_usd.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+                          <td className="px-2.5 py-1.5 text-right">{bp.phase2_usd.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+                          <td className="px-2.5 py-1.5 text-right font-semibold">{bp.total_usd.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+                          <td className="px-2.5 py-1.5 text-right">
+                            <Badge variant={bp.completeness_pct === 100 ? "green" : "amber"}>
+                              {bp.completeness_pct}%
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
 
             <Card className="p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">

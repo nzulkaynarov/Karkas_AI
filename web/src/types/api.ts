@@ -254,7 +254,13 @@ export interface AiProposalDiff {
 
 export interface AiProposal {
   proposal_id: string;
-  action_type: "update_opening" | "update_circuit" | "update_mep" | "create_rfc" | "rebuild_packages";
+  action_type:
+    | "update_opening"
+    | "update_circuit"
+    | "update_mep"
+    | "update_fabrication"
+    | "create_rfc"
+    | "rebuild_packages";
   title: string;
   summary_ru: string;
   affected_domains: DomainCode[];
@@ -377,4 +383,36 @@ export interface DatasheetSearchResponse {
   query: string;
   backend: "paperless" | "local";
   results: DatasheetSearchResult[];
+}
+
+export interface MasterBudgetPackageRow {
+  pkg: string;
+  title: string;
+  version: string | null;
+  completeness_pct: number;
+  status_label: string;
+  phase1_usd: number;
+  phase2_usd: number;
+  total_usd: number;
+  risk_note: string;
+}
+
+export interface MasterBudgetResponse {
+  object_name: string;
+  generated_at: string;
+  contingency_pct: number;
+  packages_complete: number;
+  packages_total: number;
+  subtotal_phase1_usd: number;
+  subtotal_phase2_usd: number;
+  subtotal_usd: number;
+  reserve_phase1_usd: number;
+  reserve_phase2_usd: number;
+  reserve_usd: number;
+  grand_total_phase1_usd: number;
+  grand_total_phase2_usd: number;
+  grand_total_usd: number;
+  pkg04_excluded_openings_usd: number;
+  xlsx_file: string;
+  packages: MasterBudgetPackageRow[];
 }

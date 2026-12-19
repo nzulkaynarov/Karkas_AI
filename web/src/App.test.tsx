@@ -245,6 +245,44 @@ describe("Karkas Desk UI", () => {
           ),
         );
       }
+      if (url.includes("/api/budget")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              object_name: "KRK-001",
+              generated_at: "2026-12-19T00:00:00Z",
+              contingency_pct: 15,
+              packages_complete: 4,
+              packages_total: 4,
+              subtotal_phase1_usd: 34251.75,
+              subtotal_phase2_usd: 3183.0,
+              subtotal_usd: 37434.75,
+              reserve_phase1_usd: 5137.76,
+              reserve_phase2_usd: 477.45,
+              reserve_usd: 5615.21,
+              grand_total_phase1_usd: 39389.51,
+              grand_total_phase2_usd: 3660.45,
+              grand_total_usd: 43049.96,
+              pkg04_excluded_openings_usd: 6130.0,
+              xlsx_file: "Master_Budget_KRK001.xlsx",
+              packages: [
+                {
+                  pkg: "PKG_03_Fabrication",
+                  title: "Кухня и проёмы",
+                  version: "v1.0",
+                  completeness_pct: 100,
+                  status_label: "ЧЕРНОВИК (v1.0)",
+                  phase1_usd: 12085.05,
+                  phase2_usd: 310.0,
+                  total_usd: 12395.05,
+                  risk_note: "",
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+        );
+      }
       if (url.includes("/api/packages")) {
         return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
       }
@@ -299,6 +337,7 @@ describe("Karkas Desk UI", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Паспорт и Очереди")).toBeInTheDocument();
+      expect(screen.getByText(/43,049\.96/)).toBeInTheDocument();
     });
     const promptBtns = screen.getAllByText("Окно О8 кухни 1360×1420 низ 860");
     fireEvent.click(promptBtns[0]);

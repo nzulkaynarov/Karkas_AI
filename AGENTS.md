@@ -112,6 +112,8 @@ Generate working Python code:
 | **Ask First (Require Approval)** | Modify `01_BASE_GEOMETRY/`, publish to `03_DELIVERABLES/`, install system packages, run `git push`, delete/archive files. |
 | **Never Touch (Hard Block)** | Implement features forbidden by `docs/CURRENT_CYCLE.md`, commit credentials/tokens, run Computer Use (mouse clicks) inside CAD, overwrite approved deliverables without archiving to `99_ARCHIVE/`. |
 
+> **Owner Pre-Approval Active (2026-12-19):** Draft builds into `03_DELIVERABLES/`, archiving to `99_ARCHIVE/`, and `git push origin main` are pre-approved for autonomous execution. `Base Geometry Lock` (`01_BASE_GEOMETRY/`), Poka-Yoke `ЧЕРНОВИК` watermarks, and `Red Zone` human sign-off remain strictly enforced.
+
 ---
 
 ## 6. Skills Index (Load On Demand)

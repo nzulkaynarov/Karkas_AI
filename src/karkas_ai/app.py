@@ -8,7 +8,6 @@ import shutil
 from pathlib import Path
 from typing import Annotated
 
-import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
@@ -25,7 +24,6 @@ from karkas_ai.models import (
     BomVerifyResponse,
     BuildPackageRequest,
     DatasheetSearchResponse,
-    DatasheetSearchResult,
     DomainCode,
     EhSectionResponse,
     FieldVoiceRfcRequest,
@@ -45,9 +43,14 @@ from karkas_ai.models import (
     RoomPlanApplyRequest,
     RoomPlanPuzzleReport,
     UpdateRfcStatusRequest,
+    VisualRenderItem,
     WireVizDiagramItem,
 )
 from karkas_ai.services.ai_assistant import AiAssistantService
+from karkas_ai.services.datasheet_rag_service import (
+    invalidate_datasheet_cache,
+    search_datasheets_hybrid,
+)
 from karkas_ai.services.deliverables_service import (
     PACKAGE_TITLE_MAP,
     approve_package,
@@ -195,7 +198,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Filename is required.")
         content = await file.read()
         try:
-            return save_intake_file(cfg.master_context_dir, category, file.filename, content)
+            item = save_intake_file(cfg.master_context_dir, category, file.filename, content)
+            if category == "equipment_datasheets":
+                invalidate_datasheet_cache(cfg)
+            return item
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -437,77 +443,53 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             author=payload.author,
         )
 
+    @app.get("/api/visuals", response_model=list[VisualRenderItem])
+    def api_list_visuals() -> list[VisualRenderItem]:
+        d05_dir = cfg.wip_dir / "D05_Visuals_Landscape"
+        renders_dir = d05_dir / "renders"
+        manifest_path = d05_dir / "visuals_manifest.json"
+        if not manifest_path.is_file():
+            return []
+        try:
+            raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        items: list[VisualRenderItem] = []
+        for entry in raw:
+            fname = str(entry.get("filename") or "")
+            fpath = renders_dir / fname
+            if not fname or not fpath.is_file():
+                continue
+            items.append(
+                VisualRenderItem(
+                    id=str(entry.get("id") or fname),
+                    filename=fname,
+                    title=str(entry.get("title") or fname),
+                    subtitle=str(entry.get("subtitle") or ""),
+                    resolution=str(entry.get("resolution") or "1920x1080"),
+                    size_bytes=fpath.stat().st_size,
+                    image_url=f"/api/visuals/files/{fname}",
+                )
+            )
+        return items
+
+    @app.get("/api/visuals/files/{filename}")
+    def api_get_visual_file(filename: str) -> FileResponse:
+        try:
+            safe_name = sanitize_filename(filename)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        renders_dir = (cfg.wip_dir / "D05_Visuals_Landscape" / "renders").resolve()
+        candidate = (renders_dir / safe_name).resolve()
+        if candidate.parent != renders_dir or not candidate.is_file():
+            raise HTTPException(status_code=404, detail="Visual render not found.")
+        return FileResponse(candidate, filename=candidate.name)
+
     @app.get("/api/datasheets/search", response_model=DatasheetSearchResponse)
     async def api_search_datasheets(
         q: Annotated[str, Query(min_length=0)] = "",
     ) -> DatasheetSearchResponse:
-        query = q.strip()
-        if cfg.paperless_url and cfg.paperless_token and query:
-            try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
-                    resp = await client.get(
-                        f"{cfg.paperless_url.rstrip('/')}/api/documents/",
-                        params={"query": query},
-                        headers={"Authorization": f"Token {cfg.paperless_token}"},
-                    )
-                    resp.raise_for_status()
-                    data = resp.json()
-                    results = [
-                        DatasheetSearchResult(
-                            source="paperless",
-                            title=str(doc.get("title") or doc.get("original_file_name") or "PDF"),
-                            path_or_url=f"{cfg.paperless_url.rstrip('/')}/documents/{doc['id']}/details",
-                            snippet=str(doc.get("content") or "")[:240],
-                            score=1.0,
-                        )
-                        for doc in data.get("results", [])[:15]
-                    ]
-                    return DatasheetSearchResponse(
-                        query=query, backend="paperless", results=results
-                    )
-            except Exception:
-                pass
-
-        # Local fallback over equipment_datasheets/ and verified facts/
-        search_roots = [
-            cfg.master_context_dir / "equipment_datasheets",
-            cfg.master_context_dir / "inputs_measurements" / "facts",
-        ]
-        terms = [t for t in query.lower().split() if len(t) >= 2]
-        found: list[DatasheetSearchResult] = []
-        for root in search_roots:
-            if not root.is_dir():
-                continue
-            for item in sorted(root.iterdir()):
-                if not item.is_file() or item.name == ".gitkeep":
-                    continue
-                if item.suffix.lower() in {".md", ".txt", ".json", ".csv"}:
-                    text = item.read_text(encoding="utf-8", errors="ignore")
-                else:
-                    text = item.name
-                hay = f"{item.name}\n{text}".lower()
-                if not terms:
-                    score = 0.5
-                    snippet = text.strip().replace("\n", " ")[:180]
-                else:
-                    hits = sum(hay.count(t) for t in terms)
-                    if hits == 0:
-                        continue
-                    score = float(hits)
-                    pos = next((hay.find(t) for t in terms if hay.find(t) >= 0), 0)
-                    snippet = text[max(0, pos - 60) : pos + 160].replace("\n", " ").strip()
-                rel = str(item.relative_to(cfg.repo_root))
-                found.append(
-                    DatasheetSearchResult(
-                        source="local",
-                        title=item.name,
-                        path_or_url=rel,
-                        snippet=snippet or item.name,
-                        score=score,
-                    )
-                )
-        found.sort(key=lambda r: r.score, reverse=True)
-        return DatasheetSearchResponse(query=query, backend="local", results=found[:20])
+        return await search_datasheets_hybrid(cfg, q)
 
     @app.get("/api/geometry/files/{subpath:path}")
     def api_get_geometry_file(subpath: str) -> FileResponse:

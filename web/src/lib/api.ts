@@ -21,6 +21,7 @@ import type {
   RevisionDiffResponse,
   RfcItem,
   RoomPlanPuzzleReport,
+  VisualRenderItem,
   WireVizDiagramItem,
 } from "@/types/api";
 
@@ -180,4 +181,5 @@ export const api = {
   searchDatasheets: (q: string) =>
     apiFetch<DatasheetSearchResponse>(`/api/datasheets/search?q=${encodeURIComponent(q)}`),
   getBudget: () => apiFetch<MasterBudgetResponse>("/api/budget"),
+  listVisuals: () => apiFetch<VisualRenderItem[]>("/api/visuals"),
 };

@@ -48,6 +48,14 @@ class Settings(BaseSettings):
         default="http://127.0.0.1:11434",
         validation_alias="OLLAMA_BASE_URL",
     )
+    docling_serve_url: str = Field(
+        default="http://192.168.192.2:5001",
+        validation_alias="DOCLING_SERVE_URL",
+    )
+    docling_api_key: str | None = Field(
+        default=None,
+        validation_alias="DOCLING_API_KEY",
+    )
     litellm_api_key: str | None = Field(
         default=None,
         validation_alias="LITELLM_API_KEY",

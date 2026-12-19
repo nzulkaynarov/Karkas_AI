@@ -78,6 +78,11 @@ export function WorkspacePage() {
     queryFn: api.getBudget,
     enabled: step === 1,
   });
+  const visualsQ = useQuery({
+    queryKey: ["visuals"],
+    queryFn: api.listVisuals,
+    enabled: step === 2,
+  });
 
   const refreshWorkspace = () => {
     void queryClient.invalidateQueries({ queryKey: ["geometry"] });
@@ -330,7 +335,12 @@ export function WorkspacePage() {
                 <div>
                   <h2 className="text-base font-bold text-stone-900">Поиск по паспортам оборудования и фактам</h2>
                   <p className="text-xs text-stone-500">
-                    Источник: {datasheetsQ.data?.backend === "paperless" ? "Paperless-ngx OCR" : "Локальный архив equipment_datasheets/ + facts/"}
+                    Источник:{" "}
+                    {datasheetsQ.data?.backend === "paperless"
+                      ? "Paperless-ngx OCR"
+                      : datasheetsQ.data?.backend === "docling_bge_m3"
+                        ? "Docling / Ollama bge-m3 (RRF)"
+                        : "Локальный архив equipment_datasheets/ + facts/"}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -390,6 +400,42 @@ export function WorkspacePage() {
                 onSelectRoom={setSelectedRoom}
               />
             </Card>
+
+            {(visualsQ.data ?? []).length > 0 && (
+              <Card className="p-4 space-y-3">
+                <div>
+                  <h2 className="text-base font-bold text-stone-900">
+                    Визуализация и Генплан D05_Visuals_Landscape (Blender 1920×1080)
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    Чистовые рендеры из 01_BASE_GEOMETRY/ (Read-Only): нажмите на кадр для открытия в полном размере
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  {(visualsQ.data ?? []).map((v) => (
+                    <a
+                      key={v.id}
+                      href={v.image_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="group overflow-hidden rounded-lg border border-stone-200 bg-stone-50 transition-colors hover:border-slate-400"
+                    >
+                      <img
+                        src={v.image_url}
+                        alt={v.title}
+                        className="aspect-video w-full object-cover"
+                      />
+                      <div className="p-2.5">
+                        <div className="text-xs font-bold text-stone-900 group-hover:text-sky-700">
+                          {v.title}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-stone-500">{v.subtitle}</div>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </Card>
+            )}
 
             {/* iPhone LiDAR RoomPlan Intake */}
             <Card className="p-4 space-y-3">

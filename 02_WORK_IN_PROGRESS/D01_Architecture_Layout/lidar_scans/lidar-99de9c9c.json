@@ -1,0 +1,113 @@
+{
+  "scan_id": "lidar-99de9c9c",
+  "filename": "sample_roomplan_kitchen_pom8.json",
+  "room_num": 8,
+  "walls_count": 4,
+  "walls": [
+    {
+      "identifier": "wall-n-kitchen",
+      "length_mm": 2610.0,
+      "height_mm": 2820.0,
+      "thickness_mm": 420.0,
+      "confidence": "high"
+    },
+    {
+      "identifier": "wall-e-kitchen",
+      "length_mm": 5320.0,
+      "height_mm": 2820.0,
+      "thickness_mm": 420.0,
+      "confidence": "high"
+    },
+    {
+      "identifier": "wall-s-kitchen",
+      "length_mm": 2610.0,
+      "height_mm": 2820.0,
+      "thickness_mm": 160.0,
+      "confidence": "high"
+    },
+    {
+      "identifier": "wall-w-kitchen",
+      "length_mm": 5320.0,
+      "height_mm": 2820.0,
+      "thickness_mm": 420.0,
+      "confidence": "medium"
+    }
+  ],
+  "matches": [
+    {
+      "scan_id": "win-o8-east-main",
+      "kind": "window",
+      "matched_record_id": "EH_E1_Wall_04_Opening_03",
+      "matched_mark": "О8",
+      "element_name": "EH_E1_Window_08",
+      "before_width_mm": 1400.0,
+      "after_width_mm": 1360.0,
+      "delta_width_mm": -40.0,
+      "before_height_mm": 1300.0,
+      "after_height_mm": 1420.0,
+      "delta_height_mm": 120.0,
+      "before_sill_mm": 900.0,
+      "after_sill_mm": 860.0,
+      "delta_sill_mm": -40.0,
+      "confidence": "high",
+      "warning": ""
+    },
+    {
+      "scan_id": "win-o9-east-small",
+      "kind": "window",
+      "matched_record_id": "EH_E1_Wall_04_Opening_04",
+      "matched_mark": "О9",
+      "element_name": "EH_E1_Window_09",
+      "before_width_mm": 900.0,
+      "after_width_mm": 920.0,
+      "delta_width_mm": 20.0,
+      "before_height_mm": 1360.0,
+      "after_height_mm": 1380.0,
+      "delta_height_mm": 20.0,
+      "before_sill_mm": 840.0,
+      "after_sill_mm": 850.0,
+      "delta_sill_mm": 10.0,
+      "confidence": "medium",
+      "warning": ""
+    },
+    {
+      "scan_id": "door-d2-veranda",
+      "kind": "door",
+      "matched_record_id": "EH_E1_Wall_02_Opening_04",
+      "matched_mark": "Д2",
+      "element_name": "EH_E1_Door_02",
+      "before_width_mm": 900.0,
+      "after_width_mm": 900.0,
+      "delta_width_mm": 0.0,
+      "before_height_mm": 2100.0,
+      "after_height_mm": 2100.0,
+      "delta_height_mm": 0.0,
+      "before_sill_mm": 0.0,
+      "after_sill_mm": 0.0,
+      "delta_sill_mm": 0.0,
+      "confidence": "high",
+      "warning": ""
+    },
+    {
+      "scan_id": "door-d4-shower",
+      "kind": "door",
+      "matched_record_id": "EH_E1_Partition_02_Opening_01",
+      "matched_mark": "Д4",
+      "element_name": "EH_E1_Door_04",
+      "before_width_mm": 700.0,
+      "after_width_mm": 720.0,
+      "delta_width_mm": 20.0,
+      "before_height_mm": 2100.0,
+      "after_height_mm": 2080.0,
+      "delta_height_mm": -20.0,
+      "before_sill_mm": 0.0,
+      "after_sill_mm": 0.0,
+      "delta_sill_mm": 0.0,
+      "confidence": "high",
+      "warning": ""
+    }
+  ],
+  "usdz_saved_name": null,
+  "poka_yoke_notice": "LiDAR iPhone (±20 мм): точность достаточна для планировки, PKG_01 (электрика), PKG_02 (ОВ/ВК) и PKG_04 (общестрой). Перед заказом окон и мебели в цех (PKG_03) обязателен контрольный замер лазерной рулеткой.",
+  "created_at": "2026-12-19T04:20:19.279060+00:00"
+}

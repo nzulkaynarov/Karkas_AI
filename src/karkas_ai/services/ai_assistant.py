@@ -19,6 +19,7 @@ from karkas_ai.models import (
     AiStatusResponse,
     DomainCode,
 )
+from karkas_ai.services.datasheet_rag_service import search_datasheets_hybrid
 from karkas_ai.services.eh_table_service import (
     list_eh_openings,
     refresh_eh_derived_artifacts,
@@ -514,6 +515,16 @@ class AiAssistantService:
             )
             if proposals:
                 context_brief += " Предложения: " + "; ".join(p.title for p in proposals)
+
+            try:
+                rag = await search_datasheets_hybrid(self._cfg, request.message, limit=2)
+                if rag.results:
+                    rag_snips = " | ".join(
+                        f"{item.title}: {item.snippet[:160]}" for item in rag.results[:2]
+                    )
+                    context_brief += f"\nФрагменты паспортов/фактов ({rag.backend}): {rag_snips}"
+            except Exception:
+                pass
 
             messages: list[dict[str, str]] = [
                 {"role": "system", "content": f"{_SYSTEM_PROMPT}\n\nКонтекст:\n{context_brief}"},

@@ -8,6 +8,11 @@ __pycache__/
 # Frontend
 web/node_modules/
 web/dist/
+web/test-results/
+web/playwright-report/
+
+# Transient RAG embedding cache
+.datasheet_rag_cache.json
 
 # CAD / 3D heavy binaries (kept locally on server, excluded from Git)
 *.FCBak

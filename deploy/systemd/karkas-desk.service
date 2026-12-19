@@ -1,0 +1,14 @@
+[Unit]
+Description=Karkas Desk v0.2 Engineering Portal (FastAPI + React SPA)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/umarbek/projects/Karkas_AI
+Environment="PATH=/home/umarbek/.local/bin:/home/umarbek/.cargo/bin:/data/luna-cad/runtime/freecad/usr/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/home/umarbek/projects/Karkas_AI/scripts/start_desk.sh
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

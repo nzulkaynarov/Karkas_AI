@@ -372,7 +372,7 @@ export interface RevisionDiffResponse {
 }
 
 export interface DatasheetSearchResult {
-  source: "paperless" | "local";
+  source: "paperless" | "docling_bge_m3" | "local";
   title: string;
   path_or_url: string;
   snippet: string;
@@ -381,8 +381,18 @@ export interface DatasheetSearchResult {
 
 export interface DatasheetSearchResponse {
   query: string;
-  backend: "paperless" | "local";
+  backend: "paperless" | "docling_bge_m3" | "local";
   results: DatasheetSearchResult[];
+}
+
+export interface VisualRenderItem {
+  id: string;
+  filename: string;
+  title: string;
+  subtitle: string;
+  resolution: string;
+  size_bytes: number;
+  image_url: string;
 }
 
 export interface MasterBudgetPackageRow {

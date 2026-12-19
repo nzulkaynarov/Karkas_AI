@@ -381,7 +381,7 @@ class RevisionDiffResponse(BaseModel):
 
 
 class DatasheetSearchResult(BaseModel):
-    source: Literal["paperless", "local"]
+    source: Literal["paperless", "docling_bge_m3", "local"]
     title: str
     path_or_url: str
     snippet: str
@@ -390,8 +390,18 @@ class DatasheetSearchResult(BaseModel):
 
 class DatasheetSearchResponse(BaseModel):
     query: str
-    backend: Literal["paperless", "local"]
+    backend: Literal["paperless", "docling_bge_m3", "local"]
     results: list[DatasheetSearchResult] = Field(default_factory=list)
+
+
+class VisualRenderItem(BaseModel):
+    id: str
+    filename: str
+    title: str
+    subtitle: str
+    resolution: str = "1920x1080"
+    size_bytes: int = 0
+    image_url: str
 
 
 class FieldVoiceRfcRequest(BaseModel):

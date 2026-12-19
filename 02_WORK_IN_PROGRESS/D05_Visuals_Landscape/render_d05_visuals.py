@@ -1,0 +1,305 @@
+"""Generate 1920x1080 presentation renders for D05_Visuals_Landscape via headless Blender 5.3.
+
+Reads 01_BASE_GEOMETRY/preview.glb and 01_BASE_GEOMETRY/preview_eh.glb strictly read-only.
+Outputs into 02_WORK_IN_PROGRESS/D05_Visuals_Landscape/renders/:
+  - 01_estate_aerial_1080p.png (Full Yangibazar estate south-east aerial perspective)
+  - 02_eh_veranda_courtyard_1080p.png (Courtyard view of Old House EH + Veranda +Y)
+  - 03_site_masterplan_1080p.png (Orthographic top-down masterplan with insolation shadows)
+  - ../visuals_manifest.json
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+BASE_DIR = REPO_ROOT / "01_BASE_GEOMETRY"
+WIP_D05 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D05_Visuals_Landscape"
+RENDERS_DIR = WIP_D05 / "renders"
+MANIFEST_PATH = WIP_D05 / "visuals_manifest.json"
+DEFAULT_BLENDER_CMD = Path("/data/luna-cad/runtime/blender/blender")
+
+
+def _blender_worker(cfg_path: Path) -> None:
+    import math
+
+    import bpy
+    from mathutils import Vector
+
+    cfg: dict[str, Any] = json.loads(cfg_path.read_text(encoding="utf-8"))
+    renders_dir = Path(cfg["renders_dir"])
+    renders_dir.mkdir(parents=True, exist_ok=True)
+    preview_glb = Path(cfg["preview_glb"])
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(preview_glb))
+
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    if not meshes:
+        raise RuntimeError(f"No meshes imported from {preview_glb}")
+
+    # Log estate bounding box in Blender world meters
+    min_pt = Vector((float("inf"), float("inf"), float("inf")))
+    max_pt = Vector((float("-inf"), float("-inf"), float("-inf")))
+    for obj in meshes:
+        for corner in obj.bound_box:
+            wp = obj.matrix_world @ Vector(corner)
+            min_pt.x = min(min_pt.x, wp.x)
+            min_pt.y = min(min_pt.y, wp.y)
+            min_pt.z = min(min_pt.z, wp.z)
+            max_pt.x = max(max_pt.x, wp.x)
+            max_pt.y = max(max_pt.y, wp.y)
+            max_pt.z = max(max_pt.z, wp.z)
+
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE"
+    scene.render.resolution_x = 1920
+    scene.render.resolution_y = 1080
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.view_settings.view_transform = "Standard"
+
+    # Soft daylight sky world
+    world = bpy.data.worlds.new("D05DaylightWorld")
+    scene.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    if bg is not None:
+        bg.inputs[0].default_value = (0.91, 0.94, 0.97, 1.0)
+        bg.inputs[1].default_value = 0.85
+
+    def add_sun(name: str, rot_deg: tuple[float, float, float], energy: float) -> None:
+        ld = bpy.data.lights.new(name=name, type="SUN")
+        ld.energy = energy
+        lo = bpy.data.objects.new(name=name, object_data=ld)
+        lo.rotation_euler = tuple(math.radians(a) for a in rot_deg)
+        scene.collection.objects.link(lo)
+
+    add_sun("KeySun", (50.0, 15.0, 35.0), 3.2)
+    add_sun("FillSun", (-42.0, -20.0, -130.0), 1.4)
+
+    cam_data = bpy.data.cameras.new("D05Camera")
+    cam_obj = bpy.data.objects.new("D05Camera", cam_data)
+    scene.collection.objects.link(cam_obj)
+    scene.camera = cam_obj
+
+    cx = (min_pt.x + max_pt.x) * 0.5
+    cy = (min_pt.y + max_pt.y) * 0.5
+
+    shots = [
+        {
+            "filename": "01_estate_aerial_1080p.png",
+            "cam": (42.0, -21.0, 25.0),
+            "target": (15.0, 12.8, 2.2),
+            "ortho": False,
+            "lens": 36.0,
+            "ortho_scale": 0.0,
+        },
+        {
+            "filename": "03_site_masterplan_1080p.png",
+            "cam": (cx, cy, 48.0),
+            "target": (cx, cy, 0.0),
+            "ortho": True,
+            "lens": 35.0,
+            "ortho_scale": 58.0,
+        },
+    ]
+
+    for shot in shots:
+        cam_obj.location = Vector(shot["cam"])
+        aim = Vector(shot["target"]) - cam_obj.location
+        cam_obj.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
+        cam_data.clip_start = 0.1
+        cam_data.clip_end = 300.0
+        if shot["ortho"]:
+            cam_data.type = "ORTHO"
+            cam_data.ortho_scale = float(shot["ortho_scale"])
+        else:
+            cam_data.type = "PERSP"
+            cam_data.lens = float(shot["lens"])
+        scene.render.filepath = str(renders_dir / shot["filename"])
+        bpy.ops.render.render(write_still=True)
+
+    # Render Shot 2 from preview_eh.glb (unobstructed portrait of Phase 1 Old House EH)
+    eh_glb = Path(cfg["preview_eh_glb"])
+    if eh_glb.is_file():
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=str(eh_glb))
+        eh_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+        emin = Vector((float("inf"), float("inf"), float("inf")))
+        emax = Vector((float("-inf"), float("-inf"), float("-inf")))
+        for obj in eh_meshes:
+            for corner in obj.bound_box:
+                wp = obj.matrix_world @ Vector(corner)
+                emin.x, emin.y, emin.z = min(emin.x, wp.x), min(emin.y, wp.y), min(emin.z, wp.z)
+                emax.x, emax.y, emax.z = max(emax.x, wp.x), max(emax.y, wp.y), max(emax.z, wp.z)
+        ecenter = (emin + emax) * 0.5
+        esize = emax - emin
+        ediag = max(esize.length, 1.0)
+
+        eh_scene = bpy.context.scene
+        eh_scene.render.engine = "BLENDER_EEVEE"
+        eh_scene.render.resolution_x = 1920
+        eh_scene.render.resolution_y = 1080
+        eh_scene.render.resolution_percentage = 100
+        eh_scene.render.image_settings.file_format = "PNG"
+        eh_scene.view_settings.view_transform = "Standard"
+        eh_world = bpy.data.worlds.new("D05EhWorld")
+        eh_scene.world = eh_world
+        eh_world.use_nodes = True
+        ebg = eh_world.node_tree.nodes.get("Background")
+        if ebg is not None:
+            ebg.inputs[0].default_value = (0.91, 0.94, 0.97, 1.0)
+            ebg.inputs[1].default_value = 0.85
+        for nm, rdeg, en in (
+            ("KeySunEH", (52.0, 14.0, 38.0), 3.0),
+            ("FillSunEH", (-42.0, -20.0, -135.0), 1.5),
+        ):
+            ld = bpy.data.lights.new(name=nm, type="SUN")
+            ld.energy = en
+            lo = bpy.data.objects.new(name=nm, object_data=ld)
+            lo.rotation_euler = tuple(math.radians(a) for a in rdeg)
+            eh_scene.collection.objects.link(lo)
+        ecam_d = bpy.data.cameras.new("D05EhCam")
+        ecam_o = bpy.data.objects.new("D05EhCam", ecam_d)
+        eh_scene.collection.objects.link(ecam_o)
+        eh_scene.camera = ecam_o
+        ecam_d.type = "PERSP"
+        ecam_d.lens = 38.0
+        ecam_d.clip_start = 0.1
+        ecam_d.clip_end = 250.0
+        ecam_o.location = ecenter + Vector((0.85, 1.05, 0.62)).normalized() * (ediag * 1.45)
+        ecam_o.rotation_euler = (ecenter - ecam_o.location).to_track_quat("-Z", "Y").to_euler()
+        eh_scene.render.filepath = str(renders_dir / "02_eh_veranda_courtyard_1080p.png")
+        bpy.ops.render.render(write_still=True)
+
+    summary = {
+        "meshes_count": len(meshes),
+        "bounds_m": {
+            "x": round(max_pt.x - min_pt.x, 2),
+            "y": round(max_pt.y - min_pt.y, 2),
+            "z": round(max_pt.z - min_pt.z, 2),
+            "min": [round(min_pt.x, 2), round(min_pt.y, 2), round(min_pt.z, 2)],
+            "max": [round(max_pt.x, 2), round(max_pt.y, 2), round(max_pt.z, 2)],
+        },
+        "rendered": [
+            "01_estate_aerial_1080p.png",
+            "02_eh_veranda_courtyard_1080p.png",
+            "03_site_masterplan_1080p.png",
+        ],
+    }
+    print("D05_RENDER_SUMMARY:" + json.dumps(summary))
+
+
+def render_d05_visuals() -> list[dict[str, Any]]:
+    blender_cmd = Path(os.environ.get("KARKAS_BLENDER_CMD", str(DEFAULT_BLENDER_CMD)))
+    if not blender_cmd.is_file():
+        raise FileNotFoundError(f"Blender binary not found: {blender_cmd}")
+    preview_glb = BASE_DIR / "preview.glb"
+    if not preview_glb.is_file():
+        raise FileNotFoundError(f"Base geometry preview.glb not found: {preview_glb}")
+
+    preview_eh_glb = BASE_DIR / "preview_eh.glb"
+    RENDERS_DIR.mkdir(parents=True, exist_ok=True)
+    cfg = {
+        "preview_glb": str(preview_glb.resolve()),
+        "preview_eh_glb": str(preview_eh_glb.resolve()),
+        "renders_dir": str(RENDERS_DIR.resolve()),
+    }
+    with tempfile.TemporaryDirectory(prefix="karkas_d05_") as tmpdir:
+        cfg_path = Path(tmpdir) / "d05_cfg.json"
+        cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+        proc = subprocess.run(
+            [
+                str(blender_cmd),
+                "-b",
+                "--factory-startup",
+                "--python",
+                str(Path(__file__).resolve()),
+                "--",
+                "--blender-worker",
+                "--config",
+                str(cfg_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=240,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"Blender D05 render failed (rc={proc.returncode}):\n"
+                f"{(proc.stdout + proc.stderr)[-1200:]}"
+            )
+        meta_line = next(
+            (ln for ln in proc.stdout.splitlines() if ln.startswith("D05_RENDER_SUMMARY:")),
+            None,
+        )
+        if not meta_line:
+            raise RuntimeError("Blender finished without D05_RENDER_SUMMARY output.")
+        meta = json.loads(meta_line.split("D05_RENDER_SUMMARY:", 1)[1].strip())
+
+    specs = [
+        (
+            "estate-aerial",
+            "01_estate_aerial_1080p.png",
+            "Общий вид усадьбы KRK-001",
+            "Юго-восточная перспектива (Оч.1 EH + концепт Оч.2 NH/SB/Бассейн)",
+        ),
+        (
+            "eh-veranda-courtyard",
+            "02_eh_veranda_courtyard_1080p.png",
+            "Двор, Старый дом EH и веранда",
+            "Ракурс Очереди 1 (стена +Y, входные двери Д1/Д2, остекление ВГ-1)",
+        ),
+        (
+            "site-masterplan",
+            "03_site_masterplan_1080p.png",
+            "Генплан участка и инсоляция",
+            "Ортогональный вид сверху (30.6 × 30.4 м, тени от дневного солнца)",
+        ),
+    ]
+    now = datetime.now(tz=UTC).isoformat()
+    items: list[dict[str, Any]] = []
+    for rid, filename, title, subtitle in specs:
+        fpath = RENDERS_DIR / filename
+        items.append(
+            {
+                "id": rid,
+                "filename": filename,
+                "title": title,
+                "subtitle": subtitle,
+                "resolution": "1920x1080",
+                "size_bytes": fpath.stat().st_size if fpath.is_file() else 0,
+                "rendered_at": now,
+                "bounds_m": meta["bounds_m"],
+                "assumption_note": (
+                    "[ASSUMPTION] Рендер выполнен по облегчённой модели "
+                    "01_BASE_GEOMETRY/preview.glb (59 материалов); постройки Оч.2 показаны концептуально."
+                ),
+            }
+        )
+
+    MANIFEST_PATH.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    return items
+
+
+def main() -> int:
+    if "--blender-worker" in sys.argv:
+        idx = sys.argv.index("--config")
+        _blender_worker(Path(sys.argv[idx + 1]))
+        return 0
+    items = render_d05_visuals()
+    print(f"[D05 RENDERS OK] count={len(items)} sizes={[i['size_bytes'] for i in items]}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

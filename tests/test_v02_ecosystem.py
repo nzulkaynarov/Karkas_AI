@@ -26,6 +26,7 @@ def _seed_isolated_repo(tmp_path: Path) -> Path:
         "02_WORK_IN_PROGRESS/D02_Electrical_Automation",
         "02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing",
         "02_WORK_IN_PROGRESS/D04_Custom_Fabrication",
+        "02_WORK_IN_PROGRESS/D05_Visuals_Landscape/renders",
         "03_DELIVERABLES/PKG_01_Electrical",
         "03_DELIVERABLES/PKG_02_MEP_HVAC",
         "03_DELIVERABLES/PKG_03_Fabrication",
@@ -104,6 +105,20 @@ def _seed_isolated_repo(tmp_path: Path) -> Path:
             if src.is_file():
                 shutil.copy2(src, tmp_path / "04_BUDGET_AND_PROCUREMENT" / name)
 
+    d05_src = REPO_ROOT / "02_WORK_IN_PROGRESS/D05_Visuals_Landscape"
+    if (d05_src / "visuals_manifest.json").is_file():
+        shutil.copy2(
+            d05_src / "visuals_manifest.json",
+            tmp_path / "02_WORK_IN_PROGRESS/D05_Visuals_Landscape/visuals_manifest.json",
+        )
+        renders_src = d05_src / "renders"
+        if renders_src.is_dir():
+            for png in renders_src.glob("*.png"):
+                shutil.copy2(
+                    png,
+                    tmp_path / "02_WORK_IN_PROGRESS/D05_Visuals_Landscape/renders" / png.name,
+                )
+
     arch_src = REPO_ROOT / "99_ARCHIVE/PKG_01_Electrical"
     if arch_src.is_dir():
         for batch in arch_src.iterdir():
@@ -117,7 +132,11 @@ def _seed_isolated_repo(tmp_path: Path) -> Path:
 
 
 def _make_client(repo_root: Path) -> TestClient:
-    cfg = Settings(repo_root=repo_root)
+    cfg = Settings(
+        repo_root=repo_root,
+        docling_serve_url="http://127.0.0.1:9",
+        ollama_base_url="http://127.0.0.1:9",
+    )
     return TestClient(create_app(cfg))
 
 
@@ -158,6 +177,12 @@ def test_health_wireviz_bom_and_revision_diff(tmp_path: Path) -> None:
     assert budget["packages_total"] == 4
     assert budget["grand_total_usd"] > budget["subtotal_usd"] > 0
     assert client.get("/api/budget/xlsx").status_code == 200
+
+    visuals = client.get("/api/visuals").json()
+    assert len(visuals) == 3
+    first_img = client.get(visuals[0]["image_url"])
+    assert first_img.status_code == 200
+    assert first_img.headers["content-type"].startswith("image/png")
 
 
 def test_roomplan_demo_match_and_apply_updates_eh_table(

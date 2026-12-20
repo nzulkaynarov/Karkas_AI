@@ -7,7 +7,9 @@ Run by the Karkas Desk photo job (services/photo_render.py):
 
 Inputs come from the furnish page: `scene.glb` is the Pascal editor export of the scene as
 shown (house, furniture, site context), `camera.json` the camera of the shot as three.js
-holds it (Y-up: position, quaternion x/y/z/w, vertical fov in degrees, resolution).
+holds it (Y-up: position, quaternion x/y/z/w, vertical fov in degrees, resolution), plus what
+the page hides: `hidden_ids` (editor node ids; the export stamps each node's `extras.pascalId`,
+which Blender keeps as a custom property) and `section` (the editor's section plane).
 
 Quality presets (render settings, not project rules; override with flags):
 - fast: EEVEE with ray tracing on the GPU (RX 580 via Mesa), seconds per frame;
@@ -143,6 +145,53 @@ def setup_engine(scene: bpy.types.Scene, engine: str, samples: int) -> None:
             eevee.use_fast_gi = True
 
 
+def hide_nodes(scene: bpy.types.Scene, hidden_ids: list[str]) -> int:
+    """Leave out of the render the nodes the page hides (by layer), with everything under them."""
+    wanted = set(hidden_ids)
+    count = 0
+    for obj in scene.objects:
+        if obj.get("pascalId") in wanted:
+            for part in (obj, *obj.children_recursive):
+                part.hide_render = True
+            count += 1
+    return count
+
+
+# Editor (glTF, Y-up) axis -> (Blender axis index, sign) after the importer's Y-up -> Z-up turn.
+_SECTION_AXES = {"x": (0, 1.0), "y": (2, 1.0), "z": (1, -1.0)}
+
+
+def cut_section(scene: bpy.types.Scene, section: dict) -> int:
+    """The editor's section plane: keep the side below `position` (above when flipped)."""
+    import bmesh  # type: ignore[import-not-found]
+
+    index, sign = _SECTION_AXES[section["axis"]]
+    normal = Vector((0.0, 0.0, 0.0))
+    normal[index] = sign * (-1.0 if section.get("flipped") else 1.0)
+    point = Vector((0.0, 0.0, 0.0))
+    point[index] = sign * float(section["position"])
+    cut = 0
+    for obj in scene.objects:
+        if obj.type != "MESH" or obj.hide_render:
+            continue
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+        inverse = obj.matrix_world.inverted()
+        local_point = inverse @ point
+        # a plane normal goes world -> local with the transpose of the 3x3 part
+        local_normal = (obj.matrix_world.to_3x3().transposed() @ normal).normalized()
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        geom = [*bm.verts, *bm.edges, *bm.faces]
+        bmesh.ops.bisect_plane(
+            bm, geom=geom, plane_co=local_point, plane_no=local_normal, clear_outer=True
+        )
+        bm.to_mesh(obj.data)
+        bm.free()
+        cut += 1
+    return cut
+
+
 def main() -> None:
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     args = parse_args(argv)
@@ -154,6 +203,9 @@ def main() -> None:
     started = time.time()
     bpy.ops.import_scene.gltf(filepath=args.scene)
     scene = bpy.context.scene
+    hidden = hide_nodes(scene, camera.get("hidden_ids") or [])
+    if camera.get("section"):
+        cut_section(scene, camera["section"])
     setup_world(scene, args.sun_elevation, args.sun_azimuth)
     add_ground(scene)
     setup_camera(scene, camera)
@@ -170,6 +222,7 @@ def main() -> None:
                 "load_seconds": round(loaded - started, 1),
                 "render_seconds": round(time.time() - loaded, 1),
                 "objects": len(scene.objects),
+                "hidden_nodes": hidden,
             }
         )
     )

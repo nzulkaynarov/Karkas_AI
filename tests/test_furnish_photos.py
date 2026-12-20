@@ -103,6 +103,8 @@ def test_failed_render_keeps_blender_message(tmp_path: Path) -> None:
         ({"camera": {"position": [0, 1]}}, "позиция"),
         ({"camera": CAMERA | {"fov": 200}}, "угол"),
         ({"camera": CAMERA | {"resolution": {"w": 99999, "h": 10}}}, "размер"),
+        ({"camera": CAMERA | {"hidden_ids": ["wall 1; rm"]}}, "Скрытые"),
+        ({"camera": CAMERA | {"section": {"enabled": True, "axis": "w"}}}, "Сечение"),
     ],
 )
 def test_bad_requests_are_refused(tmp_path: Path, overrides: dict, message: str) -> None:
@@ -150,3 +152,19 @@ def test_api_foreman_requests_guest_views(tmp_path: Path) -> None:
     assert not (tmp_path / "01_BASE_GEOMETRY").exists() or not os.listdir(
         tmp_path / "01_BASE_GEOMETRY"
     )
+
+
+def test_hidden_layers_and_section_go_to_blender(tmp_path: Path) -> None:
+    wip = tmp_path / "02_WORK_IN_PROGRESS"
+    section = {"enabled": True, "axis": "y", "position": 2.0, "flipped": False}
+    record = _create(
+        wip, camera=CAMERA | {"hidden_ids": ["wall_0firsjj1umxt1w"], "section": section}
+    )
+    folder = wip / "D05_Visuals_Landscape" / "furnish_photos" / record["id"]
+    stored = json.loads((folder / "camera.json").read_text(encoding="utf-8"))
+    assert stored["hidden_ids"] == ["wall_0firsjj1umxt1w"]
+    assert stored["section"] == section
+    # a section switched off is not sent at all
+    off = _create(wip, camera=CAMERA | {"section": section | {"enabled": False}})
+    off_folder = wip / "D05_Visuals_Landscape" / "furnish_photos" / off["id"]
+    assert json.loads((off_folder / "camera.json").read_text(encoding="utf-8"))["section"] is None

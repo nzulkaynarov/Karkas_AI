@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -183,6 +183,35 @@ ProposalStatus = Literal["pending", "returned", "rejected", "applying", "applied
 ProposalField = Literal["width_mm", "height_mm", "sill_mm"]
 
 
+Vec3 = Annotated[list[float], Field(min_length=3, max_length=3)]
+
+
+class SceneCamera(BaseModel):
+    """A 3D view in the furnish editor's frame (metres, y up), as `camera-controls:apply-pose`."""
+
+    position: Vec3
+    target: Vec3
+    fov: float | None = Field(default=None, gt=0, lt=180)
+    projection: Literal["perspective", "orthographic"] = "perspective"
+
+
+class SceneTarget(BaseModel):
+    """An element pointed at in the 3D scene (editor node id, kind and readable name)."""
+
+    id: str = Field(max_length=120)
+    type: str = Field(max_length=60)
+    name: str = Field(default="", max_length=200)
+
+
+class IssueScenePoint(BaseModel):
+    """A point in the furnish 3D scene where an issue was raised, and the view it was seen from."""
+
+    point: Vec3 | None = None
+    camera: SceneCamera
+    targets: list[SceneTarget] = Field(default_factory=list, max_length=24)
+    variant: str | None = Field(default=None, max_length=60)
+
+
 class IssueLocation(BaseModel):
     """Where an issue lives: a room, an element mark, a plan point and/or a sheet point."""
 
@@ -195,6 +224,8 @@ class IssueLocation(BaseModel):
     sheet_page: int | None = None
     sheet_x: float | None = Field(default=None, ge=0.0, le=1.0)
     sheet_y: float | None = Field(default=None, ge=0.0, le=1.0)
+    #: A pin in the furnish 3D scene, with the view to reopen it from.
+    scene: IssueScenePoint | None = None
 
 
 class IssueAttachment(BaseModel):
@@ -361,6 +392,8 @@ class EhSectionResponse(BaseModel):
     bounds_mm: list[float]
     wall_polys: list[dict[str, Any]]
     openings: list[dict[str, Any]]
+    # openings with no window or door (open passages): name, wall, bbox
+    passages: list[dict[str, Any]] = Field(default_factory=list)
     rooms: list[dict[str, Any]]
     opening_records: list[EhOpeningItem]
     status_summary: dict[str, int] = Field(default_factory=dict)
@@ -398,6 +431,40 @@ class FurnishingIndex(BaseModel):
     base_ifc_sha256: str | None
     assets_mirror: bool
     variants: list[FurnishingVariantSummary]
+
+
+class SectionCut(BaseModel):
+    """The editor's section plane: `position` in metres along `axis` (y up)."""
+
+    enabled: bool = False
+    axis: Literal["x", "y", "z"] = "y"
+    position: float = Field(default=0.0, ge=-1000, le=1000)
+    flipped: bool = False
+
+
+class FurnishViewSettings(BaseModel):
+    """What a saved view restores on the furnish page."""
+
+    camera: SceneCamera
+    hidden_layers: list[
+        Literal[
+            "site", "walls", "openings", "floors", "furniture", "sanitary", "electrical", "climate"
+        ]
+    ] = Field(default_factory=list)
+    wall_mode: Literal["up", "cutaway", "down", "translucent"] = "up"
+    section: SectionCut = Field(default_factory=SectionCut)
+    view_mode: Literal["3d", "2d", "split"] = "3d"
+    show_zones: bool = False
+
+
+class FurnishView(BaseModel):
+    id: str
+    name: str
+    settings: FurnishViewSettings
+    has_thumbnail: bool = False
+    created_by: str
+    created_role: str
+    created_at: str
 
 
 class FurnishPhoto(BaseModel):

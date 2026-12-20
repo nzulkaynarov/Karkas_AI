@@ -20,12 +20,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from karkas_ai.models import SectionCut
+
 PHOTO_DIR = Path("D05_Visuals_Landscape") / "furnish_photos"
 QUALITIES = ("fast", "high")
 Quality = Literal["fast", "high"]
 _ID_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
 _GLB_MAGIC = b"glTF"
 _RESULT_PREFIX = "PHOTO_RESULT "
+_NODE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,120}$")
+MAX_HIDDEN_IDS = 20000
 
 
 class PhotoError(ValueError):
@@ -84,11 +88,27 @@ def _validate_camera(camera: dict[str, Any]) -> dict[str, Any]:
     fov = camera.get("fov")
     if fov is not None and not (isinstance(fov, int | float) and 5 <= fov <= 150):
         raise PhotoError("Камера: угол обзора от 5° до 150°.")
+    hidden = camera.get("hidden_ids") or []
+    if not (
+        isinstance(hidden, list)
+        and len(hidden) <= MAX_HIDDEN_IDS
+        and all(isinstance(v, str) and _NODE_ID_RE.match(v) for v in hidden)
+    ):
+        raise PhotoError("Скрытые слои: нужен список узлов редактора.")
+    section = camera.get("section")
+    if section is not None:
+        try:
+            section = SectionCut.model_validate(section).model_dump()
+        except ValueError as exc:
+            raise PhotoError("Сечение: неверные параметры.") from exc
     return {
         "position": position,
         "quaternion": quaternion or [0, 0, 0, 1],
         "fov": fov or 50,
         "resolution": {"w": w, "h": h},
+        # what the page hides (editor node ids, GLB extras.pascalId) and its section cut
+        "hidden_ids": hidden,
+        "section": section if section and section["enabled"] else None,
     }
 
 

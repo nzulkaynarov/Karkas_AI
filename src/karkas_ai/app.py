@@ -39,6 +39,8 @@ from karkas_ai.models import (
     FurnishingVariant,
     FurnishingVariantSummary,
     FurnishPhoto,
+    FurnishView,
+    FurnishViewSettings,
     GeometryImportRequest,
     GeometryStatusResponse,
     HealthResponse,
@@ -65,7 +67,7 @@ from karkas_ai.models import (
     VisualRenderItem,
     WireVizDiagramItem,
 )
-from karkas_ai.services import furnishing_service, issue_store, photo_render
+from karkas_ai.services import furnish_views, furnishing_service, issue_store, photo_render
 from karkas_ai.services.activity_service import list_activity
 from karkas_ai.services.ai_assistant import AiAssistantService, BaseGeometryConfirmationRequired
 from karkas_ai.services.assistant_drafts import draft_from_issue_text
@@ -435,6 +437,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             bounds_mm=data.get("bounds_mm", [0, 0, 13000, 10300]),
             wall_polys=data.get("wall_polys", []),
             openings=data.get("openings", []),
+            passages=data.get("passages", []),
             rooms=data.get("rooms", []),
             opening_records=list_eh_openings(cfg.repo_root),
             status_summary=compute_eh_status_summary(cfg.repo_root),
@@ -763,6 +766,56 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ),
         )
         return FurnishPhoto(**record, job_id=job.id)
+
+    @app.get("/api/furnish-views", response_model=list[FurnishView])
+    def api_furnish_views() -> list[FurnishView]:
+        return furnish_views.list_views(cfg.wip_dir)
+
+    @app.post("/api/furnish-views", response_model=FurnishView, status_code=201)
+    async def api_furnish_view_create(
+        request: Request,
+        name: Annotated[str, Form()],
+        settings: Annotated[str, Form()],
+        thumbnail: Annotated[UploadFile | None, File()] = None,
+    ) -> FurnishView:
+        """Save the current view of the furnish page under a name (ГИП, прораб)."""
+        principal = _principal(request)
+        try:
+            parsed = FurnishViewSettings.model_validate_json(settings)
+            return furnish_views.create_view(
+                cfg.wip_dir,
+                name=name,
+                settings=parsed,
+                thumbnail=await thumbnail.read() if thumbnail is not None else None,
+                created_by=principal.name,
+                created_role=principal.role,
+            )
+        except (ValueError, furnish_views.ViewError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/furnish-views/{view_id}/thumbnail.png")
+    def api_furnish_view_thumbnail(view_id: str) -> FileResponse:
+        try:
+            return FileResponse(furnish_views.view_thumbnail(cfg.wip_dir, view_id))
+        except furnish_views.ViewError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except furnish_views.ViewNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Миниатюры нет.") from exc
+
+    @app.delete("/api/furnish-views/{view_id}", status_code=204)
+    def api_furnish_view_delete(request: Request, view_id: str) -> Response:
+        principal = _principal(request)
+        try:
+            furnish_views.delete_view(
+                cfg.wip_dir, view_id, by_name=principal.name, by_role=principal.role
+            )
+        except furnish_views.ViewError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except furnish_views.ViewNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Вид не найден.") from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return Response(status_code=204)
 
     @app.get("/api/furnish-photos/{photo_id}", response_model=FurnishPhoto)
     def api_furnish_photo(photo_id: str) -> FurnishPhoto:

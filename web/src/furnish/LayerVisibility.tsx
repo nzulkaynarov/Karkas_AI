@@ -20,6 +20,10 @@ export const layerStore = {
     hiddenLayers = next;
     for (const l of listeners) l();
   },
+  set(layers: Iterable<LayerId>): void {
+    hiddenLayers = new Set(layers);
+    for (const l of listeners) l();
+  },
   subscribe(listener: Listener): () => void {
     listeners.add(listener);
     return () => void listeners.delete(listener);

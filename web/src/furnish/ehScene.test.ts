@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { adaptEhScene, addSpawn, alongWall, applyPlates, keepLevels, type SceneGraphLike } from "./ehScene";
+import { adaptEhScene, addPassages, addSpawn, alongWall, applyPlates, keepLevels, type SceneGraphLike } from "./ehScene";
 import { rectangleCorners } from "./ifcPlates";
 import type { EhOpeningItem } from "@/types/api";
 
@@ -185,3 +185,60 @@ describe("adaptEhScene", () => {
     expect(addSpawn(s, "Нет такой")).toBeNull();
   });
 });
+
+describe("addPassages", () => {
+  const record = (over: Partial<EhOpeningItem>): EhOpeningItem => ({
+    record_id: "EH_E1_Wall_05_Opening_01",
+    element_name: null,
+    mark: "ПР-05",
+    wall_id: "EH_E1_Wall_05",
+    room_nums: [],
+    fill_kind: "нет",
+    offset_mm: 4536,
+    width_mm: 1152,
+    height_mm: 2220,
+    sill_mm: 0,
+    status: "замер",
+    source: "",
+    note: "",
+    ...over,
+  });
+
+  function withPassageWall(): SceneGraphLike {
+    const s = scene();
+    s.nodes.wall_5 = {
+      id: "wall_5",
+      type: "wall",
+      name: "EH_E1_Wall_05",
+      parentId: "level",
+      start: [18.256, -0.42],
+      end: [18.256, -9.948],
+      children: [],
+    };
+    s.nodes.door = { id: "door", type: "door", name: "EH_E1_Door_05", openingKind: "door", handle: true };
+    return s;
+  }
+  const plan = {
+    openings: [],
+    passages: [{ name: "EH_E1_Wall_05_Opening_01", kind: "IfcOpeningElement", wall: "EH_E1_Wall_05", bbox: [18041, 4956, 18471, 6108] as [number, number, number, number] }],
+    opening_records: [record({})],
+  };
+
+  it("cuts an arch with no door into its wall as the editor's passage", () => {
+    const s = withPassageWall();
+    expect(addPassages(s, plan)).toEqual(["EH_E1_Wall_05_Opening_01"]);
+    const node = s.nodes.door_eh_eh_e1_wall_05_opening_01;
+    expect(node).toMatchObject({ type: "door", openingKind: "opening", wallId: "wall_5", parentId: "wall_5", handle: false, width: 1.152, height: 2.22 });
+    // centre of the plan box, measured along the wall from its start: 5.532 - 0.42
+    expect((node.position as number[])[0]).toBeCloseTo(5.112, 3);
+    expect((node.position as number[])[1]).toBeCloseTo(1.11, 3);
+    expect(s.nodes.wall_5.children).toContain(node.id);
+  });
+
+  it("adds a passage once, so saved variants can be upgraded on load", () => {
+    const s = withPassageWall();
+    addPassages(s, plan);
+    expect(addPassages(s, plan)).toEqual([]);
+  });
+});
+

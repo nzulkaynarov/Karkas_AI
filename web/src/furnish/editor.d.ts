@@ -51,7 +51,11 @@ declare module "@pascal-app/editor" {
   }
 
   /** The item catalog browser (furniture, sanitary, lights); placing an item arms the item tool. */
-  export const ItemsPanel: ComponentType<{ showSourceFilter?: boolean; showTagFilters?: boolean }>;
+  export const ItemsPanel: ComponentType<{
+    items?: CatalogItem[];
+    showSourceFilter?: boolean;
+    showTagFilters?: boolean;
+  }>;
   export function showSidebarPanel(id: string): void;
   export const Editor: ComponentType<EditorProps>;
 

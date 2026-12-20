@@ -495,6 +495,30 @@
       ]
     }
   ],
+  "passages": [
+    {
+      "name": "EH_E1_Wall_05_Opening_01",
+      "kind": "IfcOpeningElement",
+      "wall": "EH_E1_Wall_05",
+      "bbox": [
+        18041.0,
+        4956.0,
+        18471.0,
+        6108.0
+      ]
+    },
+    {
+      "name": "EH_E1_Wall_06_Opening_01",
+      "kind": "IfcOpeningElement",
+      "wall": "EH_E1_Wall_06",
+      "bbox": [
+        22853.0,
+        4985.0,
+        23283.0,
+        6053.0
+      ]
+    }
+  ],
   "rooms": [
     {
       "num": 1,

@@ -9,12 +9,15 @@
  *   (`/api/geometry/eh-section`) and the opening table give the true place and sill;
  * - a wall whose body it cannot read as an extrusion (Partition_05) comes in as a mesh;
  * - slabs and ceilings: it keeps only the first rectangle of each, centred on the origin
- *   (`applyPlates` puts every rectangle back from the IFC, read by ifcPlates.ts).
+ *   (`applyPlates` puts every rectangle back from the IFC, read by ifcPlates.ts);
+ * - openings with no window or door (an arch between rooms) it drops, so the wall comes in
+ *   solid; `addPassages` puts them back as the editor's own passage (a door node with
+ *   `openingKind: "opening"`: a cut in the wall, no leaf, no frame).
  *
  * Coordinates: Pascal plan point [x, z] = model point (x, -y) in metres.
  */
 
-import type { EhOpeningItem, EhSectionOpening } from "@/types/api";
+import type { EhOpeningItem, EhSectionOpening, EhSectionPassage } from "@/types/api";
 
 export interface SceneNode {
   id: string;
@@ -34,6 +37,7 @@ export interface SceneGraphLike {
 
 export interface EhPlanData {
   openings: EhSectionOpening[];
+  passages?: EhSectionPassage[];
   opening_records: EhOpeningItem[];
 }
 
@@ -308,4 +312,51 @@ export function adaptEhScene(scene: SceneGraphLike, plan: EhPlanData): AdaptRepo
     report.openingsPlaced += 1;
   }
   return report;
+}
+
+/**
+ * Open passages of the plan (openings with no window or door) as the editor's passage: a
+ * door node with `openingKind: "opening"` on its wall, placed by the plan section and sized by
+ * the opening table. Idempotent (a passage already there is kept), so saved variants made
+ * before passages came in get them on load. Returns the names of the passages added.
+ */
+export function addPassages(scene: SceneGraphLike, plan: EhPlanData): string[] {
+  const nodes = scene.nodes;
+  const template = Object.values(nodes).find((n) => n.type === "door");
+  const present = new Set(Object.values(nodes).map((n) => n.name));
+  const records = new Map(plan.opening_records.map((r) => [r.record_id, r]));
+  const added: string[] = [];
+  for (const passage of plan.passages ?? []) {
+    if (!template || present.has(passage.name) || !passage.wall) continue;
+    const wall = Object.values(nodes).find((n) => n.type === "wall" && n.name === passage.wall);
+    const record = records.get(passage.name);
+    if (!wall || !record) continue;
+    const [x0, y0, x1, y1] = passage.bbox;
+    const centre: Vec2 = [(x0 + x1) / 2000, -(y0 + y1) / 2000];
+    const width = record.width_mm / 1000;
+    const height = record.height_mm / 1000;
+    const id = `door_eh_${passage.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+    nodes[id] = {
+      ...template,
+      id,
+      name: passage.name,
+      parentId: wall.id,
+      wallId: wall.id,
+      children: [],
+      metadata: { ifcType: "IFCOPENINGELEMENT", mark: record.mark, passage: true },
+      position: [round(alongWall(wall.start as Vec2, wall.end as Vec2, centre)), round(record.sill_mm / 1000 + height / 2), 0],
+      rotation: [0, 0, 0],
+      width: round(width),
+      height: round(height),
+      openingKind: "opening",
+      openingShape: "rectangle",
+      threshold: false,
+      handle: false,
+      doorCloser: false,
+      panicBar: false,
+    };
+    wall.children = [...(wall.children ?? []), id];
+    added.push(passage.name);
+  }
+  return added;
 }

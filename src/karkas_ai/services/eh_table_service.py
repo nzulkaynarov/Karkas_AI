@@ -334,6 +334,26 @@ for elem in wins + doors:
         "bbox": [round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)],
     })
 
+# Openings with no window or door (arches, open passages): their own geometry, and the wall
+# they cut. A separate key: `openings` stays the windows and doors the packages count.
+passages = []
+for op in f.by_type("IfcOpeningElement"):
+    if op.HasFillings:
+        continue
+    bs = S.bodies(f, [op])
+    if not bs:
+        continue
+    pts = np.concatenate([b.tri.reshape(-1, 3) for b in bs], axis=0)
+    x0, y0 = float(pts[:, 0].min()), float(pts[:, 1].min())
+    x1, y1 = float(pts[:, 0].max()), float(pts[:, 1].max())
+    hosts = [r.RelatingBuildingElement.Name for r in op.VoidsElements]
+    passages.append({
+        "name": op.Name,
+        "kind": op.is_a(),
+        "wall": hosts[0] if hosts else None,
+        "bbox": [round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)],
+    })
+
 records, _ = T.load("EH")
 twalls, _ = T.resolve(records, "EH", WT.wall_thickness)
 # Room names live in the IFC (IfcSpace.LongName, from the project passport)
@@ -354,6 +374,7 @@ data = {
     "bounds_mm": [round(v, 1) for v in b],
     "wall_polys": polys,
     "openings": openings,
+    "passages": passages,
     "rooms": rooms,
 }
 with open(out_json, "w", encoding="utf-8") as fh:

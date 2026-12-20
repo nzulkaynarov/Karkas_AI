@@ -30,6 +30,7 @@ from karkas_ai.models import (
     IssueLocation,
     IssueParty,
     IssueProposal,
+    IssueScenePoint,
     IssueStatus,
     IssueSummary,
     ProposalChange,
@@ -133,6 +134,9 @@ _MIGRATIONS: tuple[str, ...] = (
     """
     ALTER TABLE issues ADD COLUMN client_id TEXT;
     CREATE UNIQUE INDEX ux_issues_client_id ON issues(client_id) WHERE client_id IS NOT NULL;
+    """,
+    """
+    ALTER TABLE issues ADD COLUMN scene_point TEXT;
     """,
 )
 
@@ -292,6 +296,9 @@ def _location(row: sqlite3.Row) -> IssueLocation:
         sheet_page=row["sheet_page"],
         sheet_x=row["sheet_x"],
         sheet_y=row["sheet_y"],
+        scene=(
+            IssueScenePoint.model_validate_json(row["scene_point"]) if row["scene_point"] else None
+        ),
     )
 
 
@@ -454,8 +461,8 @@ def create_issue(
             """INSERT INTO issues (title, description, status, ball_party, author_name,
                    author_role, origin_domain, affected_domains, red_zone, room_num,
                    element_mark, plan_x_mm, plan_y_mm, sheet_pkg, sheet_file, sheet_page,
-                   sheet_x, sheet_y, created_at, updated_at, client_id)
-               VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   sheet_x, sheet_y, created_at, updated_at, client_id, scene_point)
+               VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 title,
                 description.strip(),
@@ -477,6 +484,7 @@ def create_issue(
                 now,
                 now,
                 client_id,
+                loc.scene.model_dump_json() if loc.scene else None,
             ),
         )
         issue_id = int(cur.lastrowid or 0)

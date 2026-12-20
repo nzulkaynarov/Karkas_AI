@@ -185,8 +185,11 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page.getByText("Кухня", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
     // The catalog is served from the local mirror.
     // (opens once the 3D scene has loaded: slow on the software renderer)
-    await expect(page.getByText("Bathroom", { exact: true })).toBeVisible({ timeout: 90_000 });
-    await page.getByText("Bathroom", { exact: true }).click();
+    // (the editor speaks Russian: Pascal's catalog translated, registered as the "ru" locale)
+    // (the category button's name also carries its picture's alt text: match the label)
+    const bathroom = page.locator("button").filter({ hasText: /^Ванная$/ }).first();
+    await expect(bathroom).toBeVisible({ timeout: 90_000 });
+    await bathroom.click();
     const toilet = page.locator('img[src*="/pascal-assets/items/system/toilet/"]').first();
     await expect(toilet).toBeVisible();
     expect(await toilet.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
@@ -202,7 +205,13 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(siteLayer).not.toBeChecked();
     await siteLayer.check();
     // Read-only for the foreman: no building tools, nothing saved.
-    await expect(page.getByRole("button", { name: "Select" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Выбрать" })).toHaveCount(0);
+    // Issues pinned in 3D: the foreman may raise one (not sent here: it would add live data).
+    await page.locator("button:has(svg.lucide-map-pin)").first().click();
+    await expect(page.getByRole("button", { name: "Поставить метку" })).toBeVisible();
+    // Saved views of the team open for everyone; the foreman may save one.
+    await page.locator("button:has(svg.lucide-bookmark)").first().click();
+    await expect(page.getByPlaceholder(/Ванная — для сантехника/)).toBeVisible();
     expect(saves).toEqual([]);
     expect(external).toEqual([]);
   });

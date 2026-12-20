@@ -1,19 +1,30 @@
-import { emitter, useScene } from "@pascal-app/core";
+import { registerCompiledMessages, useScene } from "@pascal-app/core";
 import { convertIfcToPascal } from "@pascal-app/ifc-converter";
 import { Editor, ItemsPanel, type SceneGraph, showSidebarPanel, useEditor } from "@pascal-app/editor";
-import { Camera, Footprints, Layers, Plane, Sofa } from "lucide-react";
+import { Bookmark, Camera, Footprints, Layers, MapPin, Plane, Sofa } from "lucide-react";
+import { useViewer } from "@pascal-app/viewer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { api, ApiError } from "@/lib/api";
 import type { AuthMe, FurnishingVariantSummary, FurnishPhoto } from "@/types/api";
 
-import { adaptEhScene, addSpawn, applyPlates, keepLevels } from "./ehScene";
+import { captureFrame, onFrameCaptured } from "./capture";
+import { russianCatalog } from "./catalogRu";
+import { adaptEhScene, addPassages, addSpawn, applyPlates, keepLevels } from "./ehScene";
+import pascalRu from "./i18n/pascal-ru.json";
 import { readPlates } from "./ifcPlates";
 import { photoCamera } from "./photo";
-import { LayerVisibility } from "./LayerVisibility";
+import { IssuePins, pinStore } from "./issuePins";
+import { IssuesPanel } from "./IssuesPanel";
+import { hiddenNodeIds, type LayerNode } from "./layers";
+import { LayerVisibility, layerStore } from "./LayerVisibility";
 import { addSiteContext, readSiteMeshes, stripSiteContext } from "./siteContext";
 import { ViewPanel } from "./ViewPanel";
+import { setViewRights, ViewsPanel } from "./ViewsPanel";
+
+// Russian for the whole editor: Pascal's own message catalog, translated (3962 messages).
+registerCompiledMessages("ru", "", pascalRu as unknown as Parameters<typeof registerCompiledMessages>[2]);
 
 /** One variant for now; the API already keeps several (`/api/furnishing/{slug}`). */
 const VARIANT = { slug: "main", name: "Основной" };
@@ -21,19 +32,6 @@ const WASM = "/pascal-assets/web-ifc/";
 const PROJECT_ID = "krk-001-eh";
 /** Photo frame: Full HD 16:9, the editor's standard capture. */
 const PHOTO_SIZE = { w: 1920, h: 1080 };
-
-/**
- * Shoot the view as it is (orbit camera, or the walk camera after P frees the cursor).
- * The editor's thumbnail generator answers through `onThumbnailCapture` with the camera;
- * its capture-mode overlay exists only in the v2 layout, and the catalog needs v1.
- */
-function shootPhoto(): void {
-  emitter.emit("camera-controls:generate-thumbnail", {
-    projectId: PROJECT_ID,
-    captureMode: "standard",
-    standardSize: PHOTO_SIZE,
-  });
-}
 /** The furnished building; the rest of the plot comes from the site model as context. */
 const FURNISHED_BUILDING = "EH";
 
@@ -53,7 +51,7 @@ const ITEMS_PANEL = {
   id: "karkas-items",
   icon: <Sofa className="h-4 w-4" aria-hidden="true" />,
   label: "Предметы",
-  component: () => <ItemsPanel showSourceFilter={false} showTagFilters={false} />,
+  component: () => <ItemsPanel items={russianCatalog()} showSourceFilter={false} showTagFilters={false} />,
 };
 
 /** View settings: layers by trade, walls, section cut, 2D plan. Open to every role. */
@@ -62,6 +60,22 @@ const VIEW_PANEL = {
   icon: <Layers className="h-4 w-4" aria-hidden="true" />,
   label: "Вид",
   component: ViewPanel,
+};
+
+/** Saved views of the team: camera + view settings under a name. */
+const VIEWS_PANEL = {
+  id: "karkas-views",
+  icon: <Bookmark className="h-4 w-4" aria-hidden="true" />,
+  label: "Виды",
+  component: ViewsPanel,
+};
+
+/** Issues pinned in 3D, in the portal's tracker. */
+const ISSUES_PANEL = {
+  id: "karkas-issues",
+  icon: <MapPin className="h-4 w-4" aria-hidden="true" />,
+  label: "Замечания",
+  component: IssuesPanel,
 };
 
 /**
@@ -100,6 +114,7 @@ async function baseScene(onProgress: (text: string) => void): Promise<SceneGraph
   keepLevels(graph, ["EH_E1"]);
   applyPlates(graph, plates);
   adaptEhScene(graph, section);
+  addPassages(graph, section);
   addSpawn(graph, "Гостиная-столовая");
   return graph;
 }
@@ -136,6 +151,8 @@ export function FurnishApp() {
       .then((user) => {
         canSave.current = !user.auth_enabled || user.role === "gip";
         canPhoto.current = !user.auth_enabled || user.role === "gip" || user.role === "foreman";
+        setViewRights(canPhoto.current, user.name, user.role);
+        pinStore.update({ canCreate: !user.auth_enabled || user.role !== "guest" });
         setMe(user);
       })
       .catch(() => setMe(null));
@@ -156,6 +173,8 @@ export function FurnishApp() {
         setSaved(variant);
         // (variants saved before the site context came in never hold it; strip anyway)
         scene = stripSiteContext(variant.scene as SceneGraph & Parameters<typeof stripSiteContext>[0]);
+        // (variants saved before open passages came in hold those walls solid)
+        addPassages(scene as SceneGraph & Parameters<typeof addPassages>[0], await api.getEhSection());
       } else {
         scene = await baseScene(setStatus);
       }
@@ -196,10 +215,12 @@ export function FurnishApp() {
     };
   }, [me, pending]);
 
-  /** Shutter in capture mode: the scene as shown and the camera go to Blender on the server. */
-  const onThumbnailCapture = useCallback(async (_preview: Blob, shot: Parameters<typeof photoCamera>[0]) => {
+  /** «Фото»: the frame's camera, the scene as exported and what the page hides go to Blender. */
+  const shootPhoto = useCallback(async () => {
     if (!canPhoto.current) return;
     try {
+      setPhotoNote("Снимаю вид…");
+      const { shot } = await captureFrame(PHOTO_SIZE);
       setPhotoNote("Готовлю сцену для Blender…");
       // (the walk start marker is an editor helper, not part of the house)
       const exported = await useEditor.getState().modelExport?.("glb", {
@@ -207,8 +228,21 @@ export function FurnishApp() {
         excludedNodeTypes: ["spawn"],
       });
       if (!exported) throw new Error("Редактор не выдал сцену.");
+      // The export holds every node; Blender leaves out the hidden layers and cuts the section.
+      const nodes = useScene.getState().nodes as unknown as Record<string, LayerNode>;
+      const viewer = useViewer.getState();
+      const camera = {
+        ...photoCamera(shot),
+        hidden_ids: [...hiddenNodeIds(nodes, layerStore.get())],
+        section: {
+          enabled: viewer.sectionEnabled,
+          axis: viewer.sectionAxis,
+          position: viewer.sectionPosition,
+          flipped: viewer.sectionFlipped,
+        },
+      };
       setPhotoNote("Отправляю на сервер…");
-      const photo = await api.requestFurnishPhoto(exported.blob, photoCamera(shot), qualityRef.current, VARIANT.slug);
+      const photo = await api.requestFurnishPhoto(exported.blob, camera, qualityRef.current, VARIANT.slug);
       setPhotos((list) => [photo, ...list.filter((p) => p.id !== photo.id)]);
       setPhotoNote("");
     } catch (exc) {
@@ -274,7 +308,7 @@ export function FurnishApp() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={shootPhoto}
+              onClick={() => void shootPhoto()}
               className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-2.5 py-1.5 font-medium text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2"
             >
               <Camera className="h-3.5 w-3.5" aria-hidden="true" />
@@ -297,7 +331,7 @@ export function FurnishApp() {
           </div>
           <p className="text-muted-foreground">
             Выберите вид и нажмите «Фото»: Blender на сервере отрисует его реалистично. На прогулке сначала P — освободить
-            курсор. Скрытые слои и сечение на фото пока не учитываются.
+            курсор. Скрытые слои и сечение на фото тоже не попадут.
           </p>
           {photoNote && <p role="status">{photoNote}</p>}
         </div>
@@ -352,9 +386,15 @@ export function FurnishApp() {
       sidebarTop={panel}
       onLoad={onLoad}
       onSave={onSave}
-      extraSidebarPanels={[ITEMS_PANEL, VIEW_PANEL]}
-      viewerSceneSlot={<LayerVisibility />}
-      onThumbnailCapture={onThumbnailCapture}
+      locale="ru"
+      extraSidebarPanels={[ITEMS_PANEL, VIEW_PANEL, VIEWS_PANEL, ISSUES_PANEL]}
+      viewerSceneSlot={
+        <>
+          <LayerVisibility />
+          <IssuePins />
+        </>
+      }
+      onThumbnailCapture={onFrameCaptured}
       // Open in the building phase with the catalog shown.
       onLoaderChange={(visible) => {
         if (visible) return;

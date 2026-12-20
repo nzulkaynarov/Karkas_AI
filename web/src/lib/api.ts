@@ -13,6 +13,8 @@ import type {
   EhSectionResponse,
   FurnishingIndex,
   FurnishPhoto,
+  FurnishView,
+  FurnishViewSettings,
   PhotoCamera,
   FurnishingVariant,
   FurnishingVariantSummary,
@@ -199,6 +201,15 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   furnishPhotos: () => apiFetch<FurnishPhoto[]>("/api/furnish-photos"),
+  furnishViews: () => apiFetch<FurnishView[]>("/api/furnish-views"),
+  saveFurnishView: (name: string, settings: FurnishViewSettings, thumbnail: Blob | null) => {
+    const form = new FormData();
+    form.append("name", name);
+    form.append("settings", JSON.stringify(settings));
+    if (thumbnail) form.append("thumbnail", thumbnail, "view.png");
+    return apiFetch<FurnishView>("/api/furnish-views", { method: "POST", body: form });
+  },
+  deleteFurnishView: (id: string) => apiFetch<void>(`/api/furnish-views/${id}`, { method: "DELETE" }),
   requestFurnishPhoto: (scene: Blob, camera: PhotoCamera, quality: FurnishPhoto["quality"], variant: string) => {
     const form = new FormData();
     form.append("scene", scene, "scene.glb");

@@ -201,6 +201,53 @@ export interface IssueLocation {
   sheet_page: number | null;
   sheet_x: number | null;
   sheet_y: number | null;
+  /** A pin in the furnish 3D scene, with the view to reopen it from. */
+  scene?: IssueScenePoint | null;
+}
+
+export type Vec3 = [number, number, number];
+
+/** A 3D view in the furnish editor's frame (metres, y up), as `camera-controls:apply-pose`. */
+export interface SceneCamera {
+  position: Vec3;
+  target: Vec3;
+  fov?: number | null;
+  projection?: "perspective" | "orthographic";
+}
+
+export interface IssueScenePoint {
+  point: Vec3 | null;
+  camera: SceneCamera;
+  targets: { id: string; type: string; name: string }[];
+  variant?: string | null;
+}
+
+export type LayerKey = "site" | "walls" | "openings" | "floors" | "furniture" | "sanitary" | "electrical" | "climate";
+
+export interface SectionCut {
+  enabled: boolean;
+  axis: "x" | "y" | "z";
+  position: number;
+  flipped: boolean;
+}
+
+export interface FurnishViewSettings {
+  camera: SceneCamera;
+  hidden_layers: LayerKey[];
+  wall_mode: "up" | "cutaway" | "down" | "translucent";
+  section: SectionCut;
+  view_mode: "3d" | "2d" | "split";
+  show_zones: boolean;
+}
+
+export interface FurnishView {
+  id: string;
+  name: string;
+  settings: FurnishViewSettings;
+  has_thumbnail: boolean;
+  created_by: string;
+  created_role: string;
+  created_at: string;
 }
 
 export interface IssueParty {
@@ -305,6 +352,14 @@ export interface EhSectionOpening {
   bbox: [number, number, number, number];
 }
 
+/** An opening with no window or door (an open passage): its wall and plan box, mm. */
+export interface EhSectionPassage {
+  name: string;
+  kind: string;
+  wall: string | null;
+  bbox: [number, number, number, number];
+}
+
 export interface EhSectionRoom {
   num: number;
   bounds: [number, number, number, number];
@@ -340,6 +395,10 @@ export interface PhotoCamera {
   quaternion: [number, number, number, number];
   fov: number;
   resolution: { w: number; h: number };
+  /** Editor node ids the page hides (by layer): Blender leaves them out. */
+  hidden_ids?: string[];
+  /** The page's section cut: Blender cuts the scene the same way. */
+  section?: SectionCut;
 }
 
 /** A realistic photo of the furnish scene rendered by Blender (D05 draft). */
@@ -373,6 +432,7 @@ export interface EhSectionResponse {
   bounds_mm: number[];
   wall_polys: EhWallPoly[];
   openings: EhSectionOpening[];
+  passages?: EhSectionPassage[];
   rooms: EhSectionRoom[];
   opening_records: EhOpeningItem[];
   status_summary: Record<string, number>;

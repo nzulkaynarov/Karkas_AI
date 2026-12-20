@@ -168,6 +168,53 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
   });
 });
 
+test.describe("Karkas Desk on a phone (foreman on site)", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+
+  test.beforeEach(async ({ page }) => {
+    await login(page);
+  });
+
+  test("Plan tab: room panel, element card and an issue queued without signal", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    const tabs = page.getByRole("navigation", { name: "Разделы" }).last();
+    await tabs.getByRole("link", { name: "План" }).click();
+    await expect(page).toHaveURL(/\/plan$/);
+    await expect(page.getByRole("heading", { name: "План дома" })).toBeVisible();
+
+    await page.locator("svg text", { hasText: "пом. 8" }).click();
+    await expect(page.getByRole("heading", { name: "Кухня, пом. 8" })).toBeVisible();
+    await page.getByRole("button", { name: /Проёмы и размеры/ }).click();
+    await page.getByRole("button", { name: /^О8/ }).click();
+    const card = page.getByRole("dialog");
+    await expect(card.getByRole("heading", { name: "Окно О8" })).toBeVisible();
+    await card.getByRole("button", { name: "Оставить замечание" }).click();
+
+    const sheet = page.getByRole("dialog").last();
+    await expect(sheet).toContainText("О8");
+    await expect(sheet.getByRole("button", { name: "Снять фото" })).toBeVisible();
+    await sheet.getByLabel(/что не так/i).fill("[E2E] без связи");
+
+    await context.setOffline(true);
+    await sheet.getByRole("button", { name: "Отправить" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Ждут отправки" })).toBeVisible();
+
+    // Clear the device queue before the network returns, so nothing reaches the live store.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const req = indexedDB.deleteDatabase("karkas-outbox");
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        }),
+    );
+    await context.setOffline(false);
+  });
+});
+
 test.describe("Karkas Desk public access (no login)", () => {
   test("Workspace requires login", async ({ page }) => {
     await page.goto("/");

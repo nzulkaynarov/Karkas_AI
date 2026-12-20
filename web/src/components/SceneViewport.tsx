@@ -2,28 +2,19 @@ import "@google/model-viewer";
 
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Box, Compass, Layers, MapPinPlus, Smartphone } from "lucide-react";
-import React, { Suspense, useMemo, useRef, useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import {
-  ISSUE_PIN_COLOR,
-  ISSUE_STATUS_LABEL,
-  NewIssueSheet,
-  isActiveIssue,
-} from "@/components/issues";
+import { ISSUE_PIN_COLOR, NewIssueSheet } from "@/components/issues";
+import { PlanView, activePins, elementLocation } from "@/components/PlanView";
 import { ElementCard } from "@/components/ElementCard";
 import { Badge, Button } from "@/components/ui";
 import { api } from "@/lib/api";
-import { ROOM_LABELS } from "@/lib/rooms";
 import type {
   EhSectionResponse,
   GeometryStatusResponse,
   IssueLocation,
-  IssueSummary,
 } from "@/types/api";
-
-/** Openings (and rooms, for taps inside walls) closer than this are taken as the place. */
-const OPENING_SNAP_MM = 700;
 
 const LazyPascalCanvas = React.lazy(() => import("@/components/PascalWebGpuCanvas"));
 
@@ -49,66 +40,6 @@ class ViewerErrorBoundary extends React.Component<
 }
 
 
-function polyToPath(poly: { ext: [number, number][]; holes: [number, number][][] }): string {
-  const ring = (pts: [number, number][]) => {
-    if (!pts.length) return "";
-    return `M ${pts[0][0]} ${-pts[0][1]} ` + pts.slice(1).map((p) => `L ${p[0]} ${-p[1]}`).join(" ") + " Z";
-  };
-  return [ring(poly.ext), ...(poly.holes || []).map(ring)].filter(Boolean).join(" ");
-}
-
-type Opening = EhSectionResponse["openings"][number];
-
-function openingMark(op: Opening): string {
-  const num = op.name.split("_").pop()?.replace(/^0/, "") ?? "";
-  return op.kind === "IfcWindow" ? `О${num}` : `Д${num}`;
-}
-
-function openingCenter(op: Opening): [number, number] {
-  const [x0, y0, x1, y1] = op.bbox;
-  return [(x0 + x1) / 2, (y0 + y1) / 2];
-}
-
-/** Resolves a tapped plan point (model mm) to room + nearest opening. */
-function locateOnPlan(section: EhSectionResponse, x: number, y: number): Partial<IssueLocation> {
-  // A tap inside a wall (e.g. on a window) belongs to the closest room within snap range.
-  let room: { num: number; dist: number } | null = null;
-  for (const rm of section.rooms) {
-    const [x0, y0, x1, y1] = rm.bounds;
-    const dist = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
-    if (dist <= OPENING_SNAP_MM && (!room || dist < room.dist)) room = { num: rm.num, dist };
-  }
-  let nearest: { mark: string; dist: number } | null = null;
-  for (const op of section.openings) {
-    const [cx, cy] = openingCenter(op);
-    const dist = Math.hypot(cx - x, cy - y);
-    if (dist <= OPENING_SNAP_MM && (!nearest || dist < nearest.dist)) {
-      nearest = { mark: openingMark(op), dist };
-    }
-  }
-  return {
-    room_num: room?.num ?? null,
-    element_mark: nearest?.mark ?? null,
-    plan_x_mm: Math.round(x),
-    plan_y_mm: Math.round(y),
-  };
-}
-
-/** Where to draw an issue pin: its own point, else its element, else its room centre. */
-function pinPosition(issue: IssueSummary, section: EhSectionResponse): [number, number] | null {
-  const loc = issue.location;
-  if (loc.plan_x_mm != null && loc.plan_y_mm != null) return [loc.plan_x_mm, loc.plan_y_mm];
-  if (loc.element_mark) {
-    const op = section.openings.find((o) => openingMark(o) === loc.element_mark);
-    if (op) return openingCenter(op);
-  }
-  if (loc.room_num != null) {
-    const room = section.rooms.find((rm) => rm.num === loc.room_num);
-    if (room) return [room.center[0], room.center[1]];
-  }
-  return null;
-}
-
 interface SceneViewportProps {
   geometry?: GeometryStatusResponse;
   ehSection?: EhSectionResponse;
@@ -131,7 +62,6 @@ export function SceneViewport({
   onSelectElement,
 }: SceneViewportProps) {
   const navigate = useNavigate();
-  const svgRef = useRef<SVGSVGElement>(null);
   const [placing, setPlacing] = useState(false);
   const [draftLocation, setDraftLocation] = useState<Partial<IssueLocation> | null>(null);
   const issuesQ = useQuery({ queryKey: ["issues"], queryFn: () => api.listIssues() });
@@ -149,49 +79,9 @@ export function SceneViewport({
       ? geometry.preview_eh_glb_url
       : geometry?.preview_glb_url ?? null;
 
-  const openingStatusMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const rec of ehSection?.opening_records ?? []) {
-      if (rec.element_name) {
-        map.set(rec.element_name, rec.status);
-      }
-    }
-    return map;
-  }, [ehSection]);
-
-  const pins = useMemo(() => {
-    if (!ehSection) return [];
-    return (issuesQ.data ?? [])
-      .filter((issue) => isActiveIssue(issue) || issue.id === highlightIssueId)
-      .flatMap((issue) => {
-        const pos = pinPosition(issue, ehSection);
-        return pos ? [{ issue, x: pos[0], y: pos[1] }] : [];
-      });
-  }, [issuesQ.data, ehSection, highlightIssueId]);
-
+  const pins = activePins(ehSection, issuesQ.data ?? [], highlightIssueId);
   const selectedRecord =
     ehSection?.opening_records.find((rec) => rec.mark === selectedElement) ?? null;
-
-  function newIssueForElement(mark: string) {
-    const op = ehSection?.openings.find((o) => openingMark(o) === mark);
-    const rec = ehSection?.opening_records.find((r) => r.mark === mark);
-    const [x, y] = op ? openingCenter(op) : [null, null];
-    setDraftLocation({
-      room_num: rec?.room_nums[0] ?? null,
-      element_mark: mark,
-      plan_x_mm: x,
-      plan_y_mm: y,
-    });
-  }
-
-  function handlePlanClick(e: React.MouseEvent<SVGSVGElement>) {
-    if (!placing || !ehSection || !svgRef.current) return;
-    const ctm = svgRef.current.getScreenCTM();
-    if (!ctm) return;
-    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
-    setDraftLocation(locateOnPlan(ehSection, pt.x, -pt.y));
-    setPlacing(false);
-  }
 
   return (
     <div className="space-y-3">
@@ -275,8 +165,8 @@ export function SceneViewport({
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
                 <span>
                   Нажмите на помещение, чтобы отфильтровать таблицу, на проём — чтобы открыть его карточку ·{" "}
-                  <span className="font-semibold text-amber-700">оранжевые</span> — sketchup,{" "}
-                  <span className="font-semibold text-emerald-700">зелёные</span> — замер
+                  <span className="font-semibold text-emerald-700">зелёные</span> — размеры проверены,{" "}
+                  <span className="font-semibold text-amber-700">пунктир</span> — ещё не обмерено
                 </span>
                 {selectedRoom !== null && (
                   <button
@@ -288,173 +178,26 @@ export function SceneViewport({
                   </button>
                 )}
               </div>
-              <svg
-                ref={svgRef}
-                viewBox="12200 -11400 15200 12400"
-                className={`h-[380px] w-full rounded-lg bg-stone-50 ${placing ? "cursor-crosshair ring-2 ring-slate-900" : ""}`}
-                role="img"
-                aria-label="Интерактивный план Старого дома EH"
-                onClick={handlePlanClick}
-              >
-                {ehSection.rooms.map((rm) => {
-                  const [x0, y0, x1, y1] = rm.bounds;
-                  const active = selectedRoom === rm.num;
-                  return (
-                    <g
-                      key={rm.num}
-                      className="cursor-pointer"
-                      onClick={() => {
-                        if (!placing) onSelectRoom(active ? null : rm.num);
-                      }}
-                    >
-                      <rect
-                        x={x0}
-                        y={-y1}
-                        width={x1 - x0}
-                        height={y1 - y0}
-                        fill={active ? "#dbeafe" : rm.num === 6 ? "#fef2f2" : "#f8fafc"}
-                        stroke={active ? "#1d4ed8" : "#cbd5e1"}
-                        strokeWidth={active ? 55 : 18}
-                      />
-                      <text
-                        x={rm.center[0]}
-                        y={-rm.center[1] - 120}
-                        textAnchor="middle"
-                        fontSize={rm.num === 4 || rm.num === 6 || rm.num === 7 ? 200 : 250}
-                        fontWeight="bold"
-                        fill="#0f172a"
-                      >
-                        {`пом. ${rm.num}`}
-                      </text>
-                      <text
-                        x={rm.center[0]}
-                        y={-rm.center[1] + 150}
-                        textAnchor="middle"
-                        fontSize={rm.num === 4 || rm.num === 6 || rm.num === 7 ? 150 : 180}
-                        fill="#475569"
-                      >
-                        {`${ROOM_LABELS[rm.num] ?? ""} · ${rm.area_m2} м²`}
-                      </text>
-                    </g>
-                  );
-                })}
-                {ehSection.wall_polys.map((poly, idx) => (
-                  <path
-                    key={idx}
-                    d={polyToPath(poly)}
-                    fill="#cbd5e1"
-                    fillRule="evenodd"
-                    stroke="#334155"
-                    strokeWidth={28}
-                  />
-                ))}
-                {ehSection.openings.map((op) => {
-                  const [x0, y0, x1, y1] = op.bbox;
-                  const cx = (x0 + x1) / 2;
-                  const cy = (y0 + y1) / 2;
-                  const w = Math.max(x1 - x0, 260);
-                  const h = Math.max(y1 - y0, 260);
-                  const status = openingStatusMap.get(op.name) ?? "sketchup";
-                  const mark = openingMark(op);
-                  const fill =
-                    status === "замер"
-                      ? "#a7f3d0"
-                      : op.kind === "IfcWindow"
-                        ? "#fde68a"
-                        : "#fed7aa";
-                  const stroke =
-                    status === "замер"
-                      ? "#047857"
-                      : op.kind === "IfcWindow"
-                        ? "#b45309"
-                        : "#c2410c";
-                  const selected = selectedElement === mark;
-                  return (
-                    <g
-                      key={op.name}
-                      className={placing || !onSelectElement ? undefined : "cursor-pointer"}
-                      onClick={(e) => {
-                        if (placing || !onSelectElement) return;
-                        e.stopPropagation();
-                        onSelectElement(mark);
-                      }}
-                    >
-                      <title>{`${mark}: открыть карточку`}</title>
-                      {selected && (
-                        <rect
-                          x={cx - w / 2 - 120}
-                          y={-(cy + h / 2) - 120}
-                          width={w + 240}
-                          height={h + 240}
-                          fill="none"
-                          stroke="#0f172a"
-                          strokeWidth={45}
-                        />
-                      )}
-                      <rect
-                        x={cx - w / 2}
-                        y={-(cy + h / 2)}
-                        width={w}
-                        height={h}
-                        fill={fill}
-                        stroke={stroke}
-                        strokeWidth={26}
-                      />
-                      <text
-                        x={cx}
-                        y={-cy + 55}
-                        textAnchor="middle"
-                        fontSize={165}
-                        fontWeight="bold"
-                        fill={stroke}
-                      >
-                        {mark}
-                      </text>
-                    </g>
-                  );
-                })}
-                {pins.map(({ issue, x, y }) => {
-                  const highlighted = issue.id === highlightIssueId;
-                  return (
-                    <g
-                      key={issue.id}
-                      className={placing ? "pointer-events-none" : "cursor-pointer"}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(`/issues/${issue.id}`);
-                      }}
-                    >
-                      <title>{`${issue.number} ${issue.title} — ${ISSUE_STATUS_LABEL[issue.status]}`}</title>
-                      {highlighted && (
-                        <circle cx={x} cy={-y} r={420} fill="none" stroke="#0f172a" strokeWidth={50} />
-                      )}
-                      <circle
-                        cx={x}
-                        cy={-y}
-                        r={250}
-                        fill={ISSUE_PIN_COLOR[issue.status]}
-                        stroke="#ffffff"
-                        strokeWidth={50}
-                      />
-                      <text
-                        x={x}
-                        y={-y + 80}
-                        textAnchor="middle"
-                        fontSize={220}
-                        fontWeight="bold"
-                        fill="#ffffff"
-                      >
-                        {issue.id}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
+              <PlanView
+                section={ehSection}
+                issues={issuesQ.data ?? []}
+                selectedRoom={selectedRoom}
+                selectedElement={selectedElement}
+                highlightIssueId={highlightIssueId}
+                placing={placing}
+                onRoomClick={(num) => onSelectRoom(selectedRoom === num ? null : num)}
+                onOpeningClick={onSelectElement ? (mark) => onSelectElement(mark) : undefined}
+                onPinClick={(issue) => navigate(`/issues/${issue.id}`)}
+                onPlace={(loc) => {
+                  setDraftLocation(loc);
+                  setPlacing(false);
+                }}
+              />
               <ElementCard
                 record={selectedRecord}
                 issues={issuesQ.data ?? []}
                 onClose={() => onSelectElement?.(null)}
-                onNewIssue={(rec) => newIssueForElement(rec.mark)}
+                onNewIssue={(rec) => setDraftLocation(elementLocation(ehSection, rec.mark))}
               />
               <NewIssueSheet
                 open={draftLocation !== null}

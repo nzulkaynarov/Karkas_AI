@@ -130,6 +130,10 @@ _MIGRATIONS: tuple[str, ...] = (
     CREATE INDEX ix_issue_proposals_issue ON issue_proposals(issue_id);
     CREATE INDEX ix_issue_proposals_status ON issue_proposals(status);
     """,
+    """
+    ALTER TABLE issues ADD COLUMN client_id TEXT;
+    CREATE UNIQUE INDEX ux_issues_client_id ON issues(client_id) WHERE client_id IS NOT NULL;
+    """,
 )
 
 # Proposals in these states block a new one on the same issue.
@@ -421,9 +425,22 @@ def create_issue(
     affected_domains: list[str] | None = None,
     red_zone: bool = False,
     attachments: list[tuple[str, str, bytes]] | None = None,
+    client_id: str | None = None,
 ) -> IssueDetail:
-    """Open a new issue; its ball goes to `ball`, else to the ГИП."""
+    """Open a new issue; its ball goes to `ball`, else to the ГИП.
+
+    `client_id` is generated on the device; a retry of the same submission (e.g. from
+    the offline outbox after a lost response) returns the issue created the first time.
+    """
     title = title.strip()
+    client_id = (client_id or "").strip()[:64] or None
+    if client_id:
+        with _connect(wip_dir) as conn:
+            existing = conn.execute(
+                "SELECT id FROM issues WHERE client_id = ?", (client_id,)
+            ).fetchone()
+        if existing:
+            return get_issue(wip_dir, int(existing["id"]), principal)
     if not title:
         raise IssueValidationError("Issue title must not be empty.")
     ball_key = ball or "role:gip"
@@ -437,8 +454,8 @@ def create_issue(
             """INSERT INTO issues (title, description, status, ball_party, author_name,
                    author_role, origin_domain, affected_domains, red_zone, room_num,
                    element_mark, plan_x_mm, plan_y_mm, sheet_pkg, sheet_file, sheet_page,
-                   sheet_x, sheet_y, created_at, updated_at)
-               VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   sheet_x, sheet_y, created_at, updated_at, client_id)
+               VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 title,
                 description.strip(),
@@ -459,6 +476,7 @@ def create_issue(
                 loc.sheet_y,
                 now,
                 now,
+                client_id,
             ),
         )
         issue_id = int(cur.lastrowid or 0)

@@ -239,3 +239,20 @@ def test_issue_http_api_and_role_parity(tmp_path: Path) -> None:
     # The legacy RFC list shows the same record.
     rfcs = client.get("/api/rfcs", headers=_bearer(GUEST_TOKEN)).json()
     assert rfcs[0]["id"] == f"RFC-{body['id']:03d}"
+
+
+def test_retry_with_same_client_id_does_not_duplicate(tmp_path: Path) -> None:
+    wip = _wip(tmp_path)
+    first = issue_store.create_issue(wip, FOREMAN, title="Без связи", client_id="dev-1")
+    again = issue_store.create_issue(
+        wip,
+        FOREMAN,
+        title="Без связи",
+        client_id="dev-1",
+        attachments=[("a.png", "image/png", PNG_BYTES)],
+    )
+    assert again.id == first.id
+    assert again.attachment_count == 0  # the retry adds nothing
+    other = issue_store.create_issue(wip, FOREMAN, title="Другое", client_id="dev-2")
+    assert other.id != first.id
+    assert len(issue_store.list_issues(wip)) == 2

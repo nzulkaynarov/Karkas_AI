@@ -13,6 +13,7 @@ import {
 import { Button, Card, cn } from "@/components/ui";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
+import { useIsPhone } from "@/lib/useIsPhone";
 import type { ActivityItem, IssueSummary, RoomPlanPuzzleReport } from "@/types/api";
 
 /** iPhone LiDAR accuracy stated on every scan report (±20 mm); larger deltas are real. */
@@ -82,6 +83,7 @@ export function TodayPage() {
   const [creating, setCreating] = useState(false);
   const canWrite = hasRole(user, "foreman");
   const isGip = hasRole(user, "gip");
+  const phone = useIsPhone();
 
   const passportQ = useQuery({ queryKey: ["passport"], queryFn: api.getPassport });
   const issuesQ = useQuery({ queryKey: ["issues"], queryFn: () => api.listIssues() });
@@ -106,7 +108,7 @@ export function TodayPage() {
       title: `${shown}${rest} — размеры предварительные`,
       meta: "Нужен замер рулеткой или сканером",
       action: "Показать на плане",
-      to: "/model?step=2",
+      to: phone ? "/plan" : "/model?step=2",
       tone: "survey",
     });
   }
@@ -131,10 +133,10 @@ export function TodayPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            to="/model"
+            to={phone ? "/plan" : "/model"}
             className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-900 hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
           >
-            <Box className="size-4" /> Открыть модель
+            <Box className="size-4" /> {phone ? "Открыть план" : "Открыть модель"}
           </Link>
           {canWrite && (
             <Button className="min-h-[44px]" onClick={() => setCreating(true)}>

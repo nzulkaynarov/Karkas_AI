@@ -4,6 +4,7 @@ import { type FormEvent, useCallback, useId, useRef, useState } from "react";
 
 import { Button, Input, Sheet, Textarea, cn } from "@/components/ui";
 import { api } from "@/lib/api";
+import { isNetworkError, newClientId, outboxAvailable, queueIssue } from "@/lib/outbox";
 import { useDictation } from "@/lib/useDictation";
 import type { IssueDetail, IssueLocation, IssueParty, IssueStatus, IssueSummary } from "@/types/api";
 
@@ -109,6 +110,13 @@ export function AttachmentPicker({
   onChange: (files: File[]) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  // Touch devices get a direct camera button; desktops keep the file picker only.
+  const touch = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+  const add = (list: FileList | null) => {
+    const picked = Array.from(list ?? []);
+    if (picked.length) onChange([...files, ...picked]);
+  };
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
@@ -137,15 +145,35 @@ export function AttachmentPicker({
         className="sr-only"
         aria-label="Добавить фото или файл"
         onChange={(e) => {
-          const picked = Array.from(e.target.files ?? []);
-          if (picked.length) onChange([...files, ...picked]);
+          add(e.target.files);
           e.target.value = "";
         }}
       />
-      <Button type="button" variant="outline" onClick={() => inputRef.current?.click()}>
-        <Camera className="size-4" />
-        Фото или файл
-      </Button>
+      <input
+        ref={cameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="sr-only"
+        aria-label="Снять фото камерой"
+        tabIndex={-1}
+        onChange={(e) => {
+          add(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <div className="flex flex-wrap gap-2">
+        {touch && (
+          <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => cameraRef.current?.click()}>
+            <Camera className="size-4" />
+            Снять фото
+          </Button>
+        )}
+        <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => inputRef.current?.click()}>
+          {!touch && <Camera className="size-4" />}
+          {touch ? "Из галереи или файл" : "Фото или файл"}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -177,22 +205,39 @@ export function NewIssueSheet({
   );
   const dictation = useDictation(appendPhrase);
 
+  // One id per submission: a retry (or the offline outbox) never creates a duplicate.
+  const [clientId, setClientId] = useState(newClientId);
+
   const createMut = useMutation({
-    mutationFn: () =>
-      api.createIssue({
+    // Run even when the browser reports offline: the failure is what routes it to the outbox.
+    networkMode: "always",
+    mutationFn: async (): Promise<{ issue: IssueDetail | null }> => {
+      const payload = {
         title: title.trim() || description.trim().slice(0, 80),
         description,
         ball,
         location,
         files,
-      }),
-    onSuccess: (issue) => {
-      void qc.invalidateQueries({ queryKey: ["issues"] });
-      void qc.invalidateQueries({ queryKey: ["rfcs"] });
+        clientId,
+      };
+      try {
+        return { issue: await api.createIssue(payload) };
+      } catch (err) {
+        if (!isNetworkError(err) || !outboxAvailable()) throw err;
+        await queueIssue({ ...payload, createdAt: new Date().toISOString() });
+        return { issue: null };
+      }
+    },
+    onSuccess: ({ issue }) => {
       setTitle("");
       setDescription("");
       setFiles([]);
-      onCreated?.(issue);
+      setClientId(newClientId());
+      if (issue) {
+        void qc.invalidateQueries({ queryKey: ["issues"] });
+        void qc.invalidateQueries({ queryKey: ["rfcs"] });
+        onCreated?.(issue);
+      }
       onClose();
     },
   });
@@ -259,6 +304,11 @@ export function NewIssueSheet({
         <Button type="submit" className="w-full min-h-[48px]" loading={createMut.isPending} disabled={!canSubmit}>
           Отправить
         </Button>
+        {outboxAvailable() && (
+          <p className="text-center text-xs text-stone-600">
+            Без связи замечание сохранится на этом устройстве и уйдёт, когда появится сеть.
+          </p>
+        )}
       </form>
     </Sheet>
   );

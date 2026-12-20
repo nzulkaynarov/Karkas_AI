@@ -153,9 +153,12 @@ export const api = {
     affectedDomains?: DomainCode[];
     redZone?: boolean;
     files?: File[];
+    /** Device-generated id: a retried submission returns the issue created first time. */
+    clientId?: string;
   }) => {
     const form = new FormData();
     form.append("title", payload.title);
+    if (payload.clientId) form.append("client_id", payload.clientId);
     form.append("description", payload.description ?? "");
     if (payload.ball) form.append("ball", payload.ball);
     if (payload.originDomain) form.append("origin_domain", payload.originDomain);

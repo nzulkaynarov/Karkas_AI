@@ -1,16 +1,28 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Box, CalendarCheck, FolderCheck, Layers, Loader2, LogOut, MessageSquareWarning } from "lucide-react";
+import {
+  Box,
+  CalendarCheck,
+  FolderCheck,
+  Layers,
+  Loader2,
+  LogOut,
+  Map as MapIcon,
+  MessageSquareWarning,
+} from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 
 import { Badge, Button } from "@/components/ui";
 import { ApiError, api, UNAUTHORIZED_EVENT } from "@/lib/api";
 import { AuthContext, type AuthState, hasRole, useAuth } from "@/lib/auth";
+import { discardIssue } from "@/lib/outbox";
+import { useOutbox } from "@/lib/useOutbox";
 import { IntakePage } from "@/pages/IntakePage";
 import { IssuePage } from "@/pages/IssuePage";
 import { IssuesPage } from "@/pages/IssuesPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { PackagesPage } from "@/pages/PackagesPage";
+import { PlanPage } from "@/pages/PlanPage";
 import { StatusPage } from "@/pages/StatusPage";
 import { TodayPage } from "@/pages/TodayPage";
 import { WorkspacePage } from "@/pages/WorkspacePage";
@@ -121,11 +133,24 @@ function ShellLayout() {
     }
   }, [activeJob, qc]);
 
+  const issuesQ = useQuery({ queryKey: ["issues"], queryFn: () => api.listIssues() });
+  const myMoves = (issuesQ.data ?? []).filter(
+    (i) => i.ball_is_mine && (i.status === "open" || i.status === "proposed"),
+  ).length;
+  const outbox = useOutbox();
+
   const navItems = [
     { to: "/", label: "Сегодня", icon: CalendarCheck },
     { to: "/model", label: "Модель", icon: Box },
     { to: "/documents", label: "Документы", icon: FolderCheck },
-    { to: "/issues", label: "Замечания", icon: MessageSquareWarning },
+    { to: "/issues", label: "Замечания", icon: MessageSquareWarning, count: myMoves },
+  ];
+  // Phones: the site plan replaces the desktop model workspace.
+  const phoneNavItems = [
+    navItems[0],
+    { to: "/plan", label: "План", icon: MapIcon },
+    navItems[2],
+    navItems[3],
   ];
   const tools = [
     ["FreeCAD", healthQ.data?.freecad_available],
@@ -135,12 +160,11 @@ function ShellLayout() {
   ] as const;
   const toolsReady = tools.filter(([, ok]) => ok).length;
 
-
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900">
       {!isQrRoute && (
         <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur">
-          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
             <div className="flex items-center gap-3">
               <div className="flex size-9 items-center justify-center rounded-xl bg-slate-900 text-white">
                 <Layers className="size-5" />
@@ -148,25 +172,21 @@ function ShellLayout() {
               <span className="text-base font-bold tracking-tight text-stone-900">Karkas Desk</span>
             </div>
 
-            <nav
-              aria-label="Разделы"
-              className="order-last flex w-full items-center gap-1 overflow-x-auto lg:order-none lg:w-auto"
-            >
-              {navItems.map(({ to, label, icon: Icon }) => (
+            <nav aria-label="Разделы" className="hidden items-center gap-1 md:flex">
+              {navItems.map(({ to, label, icon: Icon, count }) => (
                 <NavLink
                   key={to}
                   to={to}
                   end={to === "/"}
                   className={({ isActive }) =>
-                    `inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[13px] font-medium transition-colors sm:px-3 sm:text-sm lg:flex-none ${
-                      isActive
-                        ? "bg-slate-900 text-white"
-                        : "text-stone-700 hover:bg-stone-100"
+                    `inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors ${
+                      isActive ? "bg-slate-900 text-white" : "text-stone-700 hover:bg-stone-100"
                     }`
                   }
                 >
-                  <Icon className="hidden size-4 sm:block" aria-hidden="true" />
+                  <Icon className="size-4" aria-hidden="true" />
                   {label}
+                  {count ? <CountDot count={count} /> : null}
                 </NavLink>
               ))}
             </nav>
@@ -202,13 +222,15 @@ function ShellLayout() {
               </div>
             )}
           </div>
+          <OutboxBanner outbox={outbox} />
         </header>
       )}
 
-      <main className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6">
+      <main className="mx-auto max-w-[1600px] px-4 pb-28 pt-5 sm:px-6 md:pb-5">
         <Routes>
           <Route path="/" element={<TodayPage />} />
           <Route path="/model" element={<WorkspacePage />} />
+          <Route path="/plan" element={<PlanPage />} />
           <Route path="/intake" element={<IntakePage />} />
           <Route path="/documents" element={<PackagesPage />} />
           <Route path="/issues" element={<IssuesPage />} />
@@ -218,6 +240,78 @@ function ShellLayout() {
           <Route path="/status/:pkg/:version" element={<StatusPage />} />
         </Routes>
       </main>
+
+      {!isQrRoute && (
+        <nav
+          aria-label="Разделы"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          {phoneNavItems.map(({ to, label, icon: Icon, count }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === "/"}
+              className={({ isActive }) =>
+                `relative flex min-h-[60px] flex-col items-center justify-center gap-0.5 text-xs font-medium ${
+                  isActive ? "text-slate-900" : "text-stone-500"
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <Icon className={`size-5 ${isActive ? "stroke-[2.5]" : ""}`} aria-hidden="true" />
+                  <span className={isActive ? "font-bold" : ""}>{label}</span>
+                  {count ? (
+                    <span className="absolute right-[calc(50%-22px)] top-1.5">
+                      <CountDot count={count} />
+                    </span>
+                  ) : null}
+                </>
+              )}
+            </NavLink>
+          ))}
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function CountDot({ count }: { count: number }) {
+  return (
+    <span
+      className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-orange-700 px-1.5 text-[11px] font-bold leading-5 text-white"
+      aria-label={`ваш ход: ${count}`}
+    >
+      {count}
+    </span>
+  );
+}
+
+function OutboxBanner({ outbox }: { outbox: ReturnType<typeof useOutbox> }) {
+  if (outbox.items.length === 0) return null;
+  return (
+    <div className="border-t border-amber-200 bg-amber-50" role="status">
+      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm text-amber-950 sm:px-6">
+        {outbox.waiting > 0 && (
+          <>
+            <span>
+              Ждут отправки с этого устройства: <strong>{outbox.waiting}</strong>. Уйдут, когда
+              появится связь.
+            </span>
+            <Button size="sm" variant="outline" onClick={() => void outbox.flush()}>
+              Отправить сейчас
+            </Button>
+          </>
+        )}
+        {outbox.failed.map((item) => (
+          <span key={item.clientId} className="flex flex-wrap items-center gap-2">
+            Не отправлено «{item.title}»: {item.error}
+            <Button size="sm" variant="outline" onClick={() => void discardIssue(item.clientId)}>
+              Удалить
+            </Button>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

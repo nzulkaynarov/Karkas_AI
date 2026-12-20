@@ -24,9 +24,6 @@
     "paths": {
       "@/*": [
         "./src/*"
-      ],
-      "@pascal-app/editor": [
-        "./src/furnish/editor.d.ts"
       ]
     }
   },

@@ -50,14 +50,10 @@ Thumbs.db
 
 # Issue store (SQLite + attachments): runtime field data, backed up separately
 02_WORK_IN_PROGRESS/issues/
-# Furnish photos rendered on request (scene, camera, PNG): live service data, like issues
+# Photos of the Pascal model rendered on request (scene, camera, PNG): live service data
 02_WORK_IN_PROGRESS/D05_Visuals_Landscape/furnish_photos/
-# Saved views of the furnish page (camera, view settings, thumbnail): live service data
-02_WORK_IN_PROGRESS/D01_Architecture_Layout/furnishing/views/
 # Bundled RoomPlan demo, re-parsed on every "load demo" (incl. E2E runs)
 02_WORK_IN_PROGRESS/D01_Architecture_Layout/lidar_scans/lidar-00000000.json
 .cache/
-web/dist-server/
-02_WORK_IN_PROGRESS/D01_Architecture_Layout/furnishing/base/
 # The plot around the EH for the Pascal project (scripts/build_pascal_context.py): derived, live
 02_WORK_IN_PROGRESS/D01_Architecture_Layout/pascal/

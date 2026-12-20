@@ -1,6 +1,6 @@
-"""Engineering takeoff of a furnishing variant, computed on the server.
+"""Engineering takeoff of the master Pascal project, computed on the server.
 
-Reads what people placed in the furnish editor — Pascal's own engineering runs (drain and vent
+Reads what the ГИП placed in the Pascal editor — Pascal's own engineering runs (drain and vent
 pipes, traps and fittings, ducts, fittings and registers, HVAC units, refrigerant lines) and
 catalog devices (sockets, lights, sanitary fixtures, AC units) — and sums it by trade:
 run lengths along their paths, counts of everything else.
@@ -18,7 +18,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-CATALOG_DIR = Path("web") / "src" / "furnish" / "catalog"
+CATALOG_DIR = Path("src") / "karkas_ai" / "pascal_catalog"
 INCH_MM = 25.4
 
 TRADES = {
@@ -142,7 +142,7 @@ def _row(node: dict[str, Any]) -> tuple[str, str, str, str, float] | None:
 
 
 def compute_takeoff(repo_root: Path, scene: dict[str, Any]) -> dict[str, Any]:
-    """Sum a variant's placed nodes by trade; `scene` is the stored variant scene."""
+    """Sum a scene's placed nodes by trade; `scene` is a Pascal scene graph ({nodes, ...})."""
     names: dict[str, str] = _catalog(repo_root, "item-names-ru.json")
     trades: list[dict[str, Any]] = _catalog(repo_root, "item-trades.json")
     sums: dict[tuple[str, str, str, str], float] = defaultdict(float)

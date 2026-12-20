@@ -1,7 +1,7 @@
 """HTTPS for the portal on the local network, with certificates made by `openssl`.
 
-The furnish editor needs a secure page (https): over plain http on a network address the
-browser withholds what Pascal needs and the 3D scene stays empty. With no public domain for
+The Pascal editor and viewer need a secure page (https): over plain http on a network address
+the browser withholds what Pascal needs and the 3D scene stays empty. With no public domain for
 a trusted certificate, the server keeps its own small certificate authority: one CA (10
 years) signs a server certificate for every address the portal is reached by (LAN IP,
 Tailscale IP and name, localhost). Installing `ca.crt` once on a device makes the browser

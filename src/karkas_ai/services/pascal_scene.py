@@ -1,0 +1,195 @@
+"""The master Pascal project, read on the server: its scene, a GLB of it, views to photograph.
+
+Pascal is the master of the layout (karkas-pascal.service, loopback). The portal reads it:
+- `fetch_scene`: the scene graph from Pascal's own scene API;
+- `export_glb`: a GLB made by the stock editor's own "Export GLB", in headless Chromium
+  (web/scripts/pascal-export-glb.cjs) — the browser-only exporter, run on the server;
+- `photo_views`: cameras for Blender photos, derived from the scene itself (its lot, its
+  building, its rooms), so nothing about the house is written here.
+"""
+
+from __future__ import annotations
+
+import math
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+#: Picture size of a photo (16:9 Full HD), and a person's eye height for street and room views.
+PHOTO_RESOLUTION = {"w": 1920, "h": 1080}
+EYE_HEIGHT_M = 1.6
+
+
+class PascalSceneError(RuntimeError):
+    """The Pascal project could not be read or exported."""
+
+
+def fetch_scene(upstream: str, project: str) -> dict[str, Any]:
+    """The project's scene graph ({nodes, rootNodeIds, ...}) as Pascal stores it."""
+    try:
+        reply = httpx.get(f"{upstream}/api/scenes/{project}", timeout=30)
+    except httpx.HTTPError as exc:
+        raise PascalSceneError("Редактор Pascal не отвечает (karkas-pascal.service).") from exc
+    if reply.status_code == 404:
+        raise PascalSceneError(f"В Pascal нет проекта «{project}».")
+    reply.raise_for_status()
+    data = reply.json()
+    graph = data.get("graph") if isinstance(data.get("graph"), dict) else data
+    if not isinstance(graph.get("nodes"), dict):
+        raise PascalSceneError("Pascal вернул сцену без узлов.")
+    return graph
+
+
+def resolve_node(node_cmd: Path | None = None) -> Path | None:
+    """The configured Node, else the one on PATH, else the newest under ~/.nvm."""
+    if node_cmd is not None and str(node_cmd) not in ("", "."):
+        return node_cmd if node_cmd.is_file() else None
+    found = shutil.which("node")
+    if found:
+        return Path(found)
+    nvm = Path.home() / ".nvm" / "versions" / "node"
+    candidates = sorted(
+        (p for p in nvm.glob("*/bin/node") if p.is_file()),
+        key=lambda p: [
+            int(x) if x.isdigit() else 0 for x in p.parent.parent.name.lstrip("v").split(".")
+        ],
+    )
+    return candidates[-1] if candidates else None
+
+
+def export_glb(
+    repo_root: Path, upstream: str, project: str, *, node_cmd: Path | None, timeout_s: int
+) -> bytes:
+    """The project as the stock editor exports it (GLB), made in headless Chromium."""
+    node = resolve_node(node_cmd)
+    if node is None:
+        raise PascalSceneError("Нет Node.js на сервере: укажите KARKAS_NODE_CMD.")
+    script = repo_root / "web" / "scripts" / "pascal-export-glb.cjs"
+    with tempfile.TemporaryDirectory(prefix="karkas_pascal_glb_") as tmp:
+        out = Path(tmp) / "scene.glb"
+        try:
+            proc = subprocess.run(
+                [str(node), str(script), upstream, project, str(out)],
+                cwd=repo_root / "web",
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise PascalSceneError(f"Выгрузка GLB из Pascal дольше {timeout_s} с.") from exc
+        if proc.returncode != 0 or not out.is_file():
+            detail = (proc.stderr or proc.stdout).strip()[-400:]
+            raise PascalSceneError(f"Pascal не выгрузил GLB: {detail}")
+        return out.read_bytes()
+
+
+def _look_at(eye: list[float], target: list[float]) -> list[float]:
+    """Rotation [x, y, z, w] of a camera at `eye` looking at `target`, Y up (three.js)."""
+    z = [eye[i] - target[i] for i in range(3)]
+    zl = math.hypot(*z) or 1.0
+    z = [v / zl for v in z]
+    x = [z[2], 0.0, -z[0]]  # up × z
+    xl = math.hypot(*x)
+    x = [v / xl for v in x] if xl else [1.0, 0.0, 0.0]
+    y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]]
+    m00, m10, m20 = x
+    m01, m11, m21 = y
+    m02, m12, m22 = z
+    trace = m00 + m11 + m22
+    if trace > 0:
+        s = 0.5 / math.sqrt(trace + 1)
+        return [(m21 - m12) * s, (m02 - m20) * s, (m10 - m01) * s, 0.25 / s]
+    if m00 > m11 and m00 > m22:
+        s = 2 * math.sqrt(1 + m00 - m11 - m22)
+        return [0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s]
+    if m11 > m22:
+        s = 2 * math.sqrt(1 + m11 - m00 - m22)
+        return [(m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s]
+    s = 2 * math.sqrt(1 + m22 - m00 - m11)
+    return [(m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s]
+
+
+def _camera(eye: list[float], target: list[float], fov: float) -> dict[str, Any]:
+    return {
+        "position": [round(v, 3) for v in eye],
+        "quaternion": [round(v, 6) for v in _look_at(eye, target)],
+        "fov": fov,
+        "resolution": dict(PHOTO_RESOLUTION),
+    }
+
+
+def _bounds(points: list[list[float]]) -> tuple[float, float, float, float]:
+    xs = [p[0] for p in points]
+    zs = [p[1] for p in points]
+    return min(xs), min(zs), max(xs), max(zs)
+
+
+def photo_views(graph: dict[str, Any]) -> list[dict[str, Any]]:
+    """Cameras for photos of the scene: the plot from the air, the house from the street,
+    and each room from inside. Pascal frame: metres, x east, z south, y up."""
+    nodes: dict[str, Any] = graph["nodes"]
+    levels = [n for n in nodes.values() if n.get("type") == "level"]
+    walls = [n for n in nodes.values() if n.get("type") == "wall"]
+    if not walls:
+        return []
+    ends = [w["start"] for w in walls] + [w["end"] for w in walls]
+    bx0, bz0, bx1, bz1 = _bounds(ends)
+    top = sum(float(lv.get("height") or 0) for lv in levels) or 3.0
+    centre = [(bx0 + bx1) / 2, top / 2, (bz0 + bz1) / 2]
+    site = next((n for n in nodes.values() if n.get("type") == "site"), None)
+    points = ((site or {}).get("polygon") or {}).get("points") or ends
+    sx0, sz0, sx1, sz1 = _bounds(points)
+    span = max(sx1 - sx0, sz1 - sz0)
+
+    views: list[dict[str, Any]] = []
+    for view_id, label, dx, dz in (
+        ("aerial-sw", "Участок с воздуха, с юго-запада", -1, 1),
+        ("aerial-ne", "Участок с воздуха, с северо-востока", 1, -1),
+    ):
+        eye = [centre[0] + dx * 0.75 * span, 0.7 * span, centre[2] + dz * 0.75 * span]
+        views.append({"id": view_id, "label": label, "camera": _camera(eye, centre, 45)})
+    depth = bz1 - bz0
+    eye = [centre[0], EYE_HEIGHT_M, bz1 + 1.4 * depth]
+    views.append(
+        {
+            "id": "street-s",
+            "label": "Дом с юга, с высоты глаз",
+            "camera": _camera(eye, [centre[0], top / 2, bz1], 50),
+        }
+    )
+
+    floor = {
+        n.get("parentId"): float(n.get("elevation") or 0)
+        for n in nodes.values()
+        if n.get("type") == "slab" and n.get("plateRole") == "base"
+    }
+    for zone in nodes.values():
+        polygon = zone.get("polygon") if zone.get("type") == "zone" else None
+        if not polygon or len(polygon) < 3 or zone.get("spaceRole", "room") != "room":
+            continue
+        cx = sum(p[0] for p in polygon) / len(polygon)
+        cz = sum(p[1] for p in polygon) / len(polygon)
+        # stand a step in from the corner farthest from the centre, look across the room
+        corner = max(polygon, key=lambda p: math.hypot(p[0] - cx, p[1] - cz))
+        reach = math.hypot(corner[0] - cx, corner[1] - cz) or 1.0
+        step = min(0.5, 0.25 * reach) / reach
+        base = floor.get(zone.get("parentId"), 0.0)
+        eye = [
+            corner[0] + (cx - corner[0]) * step,
+            base + EYE_HEIGHT_M,
+            corner[1] + (cz - corner[1]) * step,
+        ]
+        target = [2 * cx - eye[0], base + 1.2, 2 * cz - eye[2]]
+        views.append(
+            {
+                "id": f"room-{zone['id']}",
+                "label": f"Внутри: {zone.get('name') or 'помещение'}",
+                "camera": _camera(eye, target, 75),
+            }
+        )
+    return views

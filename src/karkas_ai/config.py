@@ -120,22 +120,23 @@ class Settings(BaseSettings):
         validation_alias="KARKAS_AUTH_TOKENS",
         description="Semicolon-separated 'role:Name:token' entries (roles: guest, foreman, gip).",
     )
-    pascal_assets_mirror: Path | None = Field(
-        default=None,
-        validation_alias="KARKAS_PASCAL_ASSETS_DIR",
-        description="Local mirror of Pascal editor assets (scripts/mirror_pascal_assets.py).",
-    )
     photo_render_timeout_s: int = Field(
         default=900,
         validation_alias="KARKAS_PHOTO_RENDER_TIMEOUT_S",
         ge=30,
         description="Upper bound for one Blender photo render (scripts/render_furnish_photo.py).",
     )
+    pascal_export_timeout_s: int = Field(
+        default=300,
+        validation_alias="KARKAS_PASCAL_EXPORT_TIMEOUT_S",
+        ge=30,
+        description="Upper bound for one headless GLB export of the Pascal project.",
+    )
     photo_max_scene_mb: int = Field(
         default=300,
         validation_alias="KARKAS_PHOTO_MAX_SCENE_MB",
         ge=1,
-        description="Largest scene GLB the furnish page may send for a photo.",
+        description="Largest scene GLB a photo job may render.",
     )
     auth_disabled: bool = Field(
         default=False,
@@ -145,10 +146,6 @@ class Settings(BaseSettings):
 
     def tls_hosts_list(self) -> list[str]:
         return [h.strip() for h in self.tls_hosts.split(",") if h.strip()]
-
-    @property
-    def pascal_assets_dir(self) -> Path:
-        return self.pascal_assets_mirror or self.repo_root / ".cache" / "pascal-assets"
 
     @property
     def master_context_dir(self) -> Path:

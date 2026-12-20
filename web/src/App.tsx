@@ -85,7 +85,7 @@ function AuthGate() {
     return (
       <LoginPage
         onLoggedIn={(me) => {
-          // Sent here from a page outside the portal (the furnish editor): go back to it.
+          // Sent here from a page outside the portal (the Pascal gateway): go back to it.
           const next = new URLSearchParams(window.location.search).get("next");
           if (next?.startsWith("/") && !next.startsWith("//")) {
             window.location.assign(next);

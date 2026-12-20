@@ -1,13 +1,14 @@
 import "@google/model-viewer";
 
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Box, Compass, Layers, MapPinPlus, Smartphone, Sofa } from "lucide-react";
+import { AlertTriangle, Box, Compass, Layers, MapPinPlus, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { ISSUE_PIN_COLOR, NewIssueSheet } from "@/components/issues";
 import { PlanView, activePins, elementLocation } from "@/components/PlanView";
 import { ElementCard } from "@/components/ElementCard";
+import { PascalWorkPanel } from "@/components/PascalWorkPanel";
 import { Button } from "@/components/ui";
 import { api } from "@/lib/api";
 import type {
@@ -43,8 +44,6 @@ export function SceneViewport({
   const [placing, setPlacing] = useState(false);
   const [draftLocation, setDraftLocation] = useState<Partial<IssueLocation> | null>(null);
   const issuesQ = useQuery({ queryKey: ["issues"], queryFn: () => api.listIssues() });
-  const furnishQ = useQuery({ queryKey: ["furnishing"], queryFn: () => api.furnishingIndex() });
-  const furnishHref = furnishPageUrl(furnishQ.data?.secure_url ?? null, furnishQ.data?.https_port ?? null);
   const pascalQ = useQuery({ queryKey: ["pascal"], queryFn: () => api.pascal() });
   const pascalHref = pascalUrl(pascalQ.data ?? null, pascalQ.data?.can_edit ? "editor" : "viewer");
   const [scope, setScope] = useState<"eh" | "site">("eh");
@@ -132,14 +131,6 @@ export function SceneViewport({
                     {pascalQ.data?.can_edit ? "Редактор Pascal" : "3D-модель"}
                   </a>
                 )}
-                {/* Full page load: the furnish editor is a separate entry (furnish.html). */}
-                <a
-                  href={furnishHref}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-sm font-medium text-stone-900 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
-                >
-                  <Sofa className="size-3.5" aria-hidden="true" />
-                  Обставить
-                </a>
                 {pins.length > 0 && (
                   <span className="text-xs text-stone-600">
                     Замечаний на плане: {pins.length} ·{" "}
@@ -203,7 +194,12 @@ export function SceneViewport({
         </div>
       )}
 
-      {mode === "pascal" && <PascalViewerPane access={pascalQ.data ?? null} />}
+      {mode === "pascal" && (
+        <div className="space-y-4">
+          <PascalViewerPane access={pascalQ.data ?? null} />
+          <PascalWorkPanel />
+        </div>
+      )}
 
       {mode === "mobile" && (
         activeGlb ? (
@@ -235,17 +231,6 @@ function MobileGlbViewer({ glbUrl }: { glbUrl: string }) {
       </div>
     </div>
   );
-}
-
-/**
- * The furnish editor builds the house only on a secure page: from a plain-http portal on a
- * network address go straight to the https one (the login cookie is shared across ports).
- */
-function furnishPageUrl(secureUrl: string | null, httpsPort: number | null): string {
-  if (window.isSecureContext) return "/furnish";
-  if (secureUrl) return `${secureUrl.replace(/\/$/, "")}/furnish`;
-  if (httpsPort) return `https://${window.location.hostname}:${httpsPort}/furnish`;
-  return "/furnish";
 }
 
 /**

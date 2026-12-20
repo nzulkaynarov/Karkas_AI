@@ -1,4 +1,4 @@
-"""Engineering takeoff of a furnishing variant: summed on the server by trade."""
+"""Engineering takeoff of the master Pascal project: summed on the server by trade."""
 
 from __future__ import annotations
 
@@ -6,23 +6,22 @@ import shutil
 from io import BytesIO
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
-from karkas_ai.services import furnish_takeoff, furnishing_service
+from karkas_ai.services import furnish_takeoff, pascal_scene
 from tests.test_furnish_photos import GUEST_TOKEN, TOKENS
 
 REPO = Path(__file__).resolve().parents[1]
 GUEST = {"Authorization": f"Bearer {GUEST_TOKEN}"}
 
-# As the editor saves it: an overlay of placed nodes (two pipe runs, a fitting, a trap, a duct,
+# Placed nodes as Pascal keeps them (two pipe runs, a fitting, a trap, a duct,
 # a register, two sockets, a sofa).
 SCENE = {
-    "format": "karkas-furnish-overlay/1",
     "rootNodeIds": [],
-    "anchors": {},
     "nodes": {
         "p1": {
             "id": "p1",
@@ -92,24 +91,30 @@ def test_runs_are_measured_along_their_path_and_devices_counted() -> None:
     assert rows[("furniture", "Диван", "")] == 1
 
 
-def test_takeoff_api_and_draft_workbook(tmp_path: Path) -> None:
+def test_takeoff_api_and_draft_workbook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     shutil.copytree(REPO / furnish_takeoff.CATALOG_DIR, tmp_path / furnish_takeoff.CATALOG_DIR)
-    wip = tmp_path / "02_WORK_IN_PROGRESS"
-    furnishing_service.save_variant(
-        wip, tmp_path / "01_BASE_GEOMETRY", "main", name="Основной", scene=SCENE, saved_by="ГИП"
-    )
+    monkeypatch.setattr(pascal_scene, "fetch_scene", lambda upstream, project: SCENE)
     with TestClient(create_app(Settings(repo_root=tmp_path, auth_tokens=TOKENS))) as client:
-        res = client.get("/api/furnishing/main/takeoff", headers=GUEST)
+        res = client.get("/api/pascal/takeoff", headers=GUEST)
         assert res.status_code == 200, res.text
         body = res.json()
-        assert body["variant"] == "Основной"
+        assert body["project"] == "yangibazar"
         assert any(a.startswith("[ASSUMPTION]") for a in body["assumptions"])
-        assert client.get("/api/furnishing/none/takeoff", headers=GUEST).status_code == 404
 
-        xlsx = client.get("/api/furnishing/main/takeoff.xlsx", headers=GUEST)
+        xlsx = client.get("/api/pascal/takeoff.xlsx", headers=GUEST)
         assert xlsx.status_code == 200
     ws = load_workbook(BytesIO(xlsx.content)).active
     assert ws["A1"].value == "ЧЕРНОВИК — НЕ ДЛЯ ПРОИЗВОДСТВА"
     values = [c.value for row in ws.iter_rows() for c in row if c.value is not None]
     assert "Канализационная труба" in values and 8.5 in values
     assert any(isinstance(v, str) and v.startswith("[ASSUMPTION]") for v in values)
+
+
+def test_takeoff_says_when_pascal_is_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def down(upstream: str, project: str) -> dict:
+        raise pascal_scene.PascalSceneError("Редактор Pascal не отвечает.")
+
+    monkeypatch.setattr(pascal_scene, "fetch_scene", down)
+    with TestClient(create_app(Settings(repo_root=tmp_path, auth_tokens=TOKENS))) as client:
+        res = client.get("/api/pascal/takeoff", headers=GUEST)
+    assert res.status_code == 503 and "Pascal" in res.json()["detail"]

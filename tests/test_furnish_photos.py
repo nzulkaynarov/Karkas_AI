@@ -1,4 +1,4 @@
-"""Furnish photos: the scene and camera are stored as a D05 draft and rendered by Blender."""
+"""Model photos: the scene and camera are stored as a D05 draft and rendered by Blender."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
-from karkas_ai.services import photo_render
+from karkas_ai.services import pascal_scene, photo_render
 from tests.test_proposals import FOREMAN_TOKEN, GIP_TOKEN
 
 GUEST_TOKEN = "guest-token-0123456789abcdef01"
@@ -118,31 +118,68 @@ def test_photo_ids_are_checked(tmp_path: Path) -> None:
         photo_render.get_photo(tmp_path, "../../etc")
 
 
-def test_api_foreman_requests_guest_views(tmp_path: Path) -> None:
+# A master scene as Pascal's scene API returns it: one level, a closed room, the lot.
+MASTER = {
+    "rootNodeIds": ["site"],
+    "nodes": {
+        "site": {
+            "id": "site",
+            "type": "site",
+            "polygon": {"type": "polygon", "points": [[0, 0], [30, 0], [30, 20], [0, 20]]},
+        },
+        "lvl": {"id": "lvl", "type": "level", "height": 3.08},
+        "plate": {
+            "id": "plate",
+            "type": "slab",
+            "parentId": "lvl",
+            "plateRole": "base",
+            "elevation": 0.5,
+        },
+        **{
+            f"w{i}": {"id": f"w{i}", "type": "wall", "start": a, "end": b}
+            for i, (a, b) in enumerate(
+                [([10, 5], [20, 5]), ([20, 5], [20, 12]), ([20, 12], [10, 12]), ([10, 12], [10, 5])]
+            )
+        },
+        "z1": {
+            "id": "z1",
+            "type": "zone",
+            "parentId": "lvl",
+            "name": "Кухня",
+            "polygon": [[10, 5], [20, 5], [20, 12], [10, 12]],
+        },
+    },
+}
+
+
+def test_api_photo_of_the_master_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "02_WORK_IN_PROGRESS").mkdir()
     settings = Settings(repo_root=tmp_path, auth_tokens=TOKENS, blender_cmd=_fake_blender(tmp_path))
+    monkeypatch.setattr(pascal_scene, "fetch_scene", lambda upstream, project: MASTER)
+    monkeypatch.setattr(pascal_scene, "export_glb", lambda *a, **k: GLB)
     foreman = {"Authorization": f"Bearer {FOREMAN_TOKEN}"}
     guest = {"Authorization": f"Bearer {GUEST_TOKEN}"}
-    form = {"camera": json.dumps(CAMERA), "quality": "fast"}
-    files = {"scene": ("scene.glb", GLB, "model/gltf-binary")}
     with TestClient(create_app(settings)) as client:
-        assert (
-            client.post("/api/furnish-photos", data=form, files=files, headers=guest).status_code
-            == 403
-        )
-        bad = client.post("/api/furnish-photos", data={"camera": "{"}, files=files, headers=foreman)
-        assert bad.status_code == 400
+        views = client.get("/api/pascal/views", headers=guest).json()
+        assert [v["id"] for v in views][:3] == ["aerial-sw", "aerial-ne", "street-s"]
+        assert views[-1] == {"id": "room-z1", "label": "Внутри: Кухня"}
 
-        res = client.post("/api/furnish-photos", data=form, files=files, headers=foreman)
+        request = {"view": "room-z1", "quality": "fast"}
+        assert client.post("/api/pascal/photos", json=request, headers=guest).status_code == 403
+        missing = client.post("/api/pascal/photos", json={"view": "nope"}, headers=foreman)
+        assert missing.status_code == 404
+
+        res = client.post("/api/pascal/photos", json=request, headers=foreman)
         assert res.status_code == 202, res.text
-        photo = res.json()
-        assert photo["requested_by"] == "Прораб" and photo["job_id"]
-
+        job = res.json()
         deadline = time.monotonic() + 20
-        while photo["status"] in {"queued", "rendering"} and time.monotonic() < deadline:
+        while job["status"] not in {"succeeded", "failed"} and time.monotonic() < deadline:
             time.sleep(0.1)
-            photo = client.get(f"/api/furnish-photos/{photo['id']}", headers=guest).json()
-        assert photo["status"] == "done", photo
+            job = client.get(f"/api/jobs/{job['id']}", headers=guest).json()
+        assert job["status"] == "succeeded", job
+        photo = job["result"]
+        assert photo["status"] == "done" and photo["requested_by"] == "Прораб"
+        assert photo["variant"] == "Внутри: Кухня"
         image = client.get(f"/api/furnish-photos/{photo['id']}/photo.png", headers=guest)
         assert image.status_code == 200 and image.headers["content-type"] == "image/png"
         assert [p["id"] for p in client.get("/api/furnish-photos", headers=guest).json()] == [

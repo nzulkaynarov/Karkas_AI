@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import logging
 import shutil
-import subprocess
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -35,13 +36,7 @@ from karkas_ai.models import (
     DomainCode,
     EhSectionResponse,
     FieldVoiceRfcRequest,
-    FurnishingIndex,
-    FurnishingSaveRequest,
-    FurnishingVariant,
-    FurnishingVariantSummary,
     FurnishPhoto,
-    FurnishView,
-    FurnishViewSettings,
     GeometryImportRequest,
     GeometryStatusResponse,
     HealthResponse,
@@ -55,6 +50,8 @@ from karkas_ai.models import (
     MasterBudgetResponse,
     PackageSummary,
     PascalAccess,
+    PascalPhotoRequest,
+    PascalPhotoView,
     PassportData,
     PassportUpdateRequest,
     ProposalDecisionRequest,
@@ -70,11 +67,9 @@ from karkas_ai.models import (
     WireVizDiagramItem,
 )
 from karkas_ai.services import (
-    furnish_base,
     furnish_takeoff,
-    furnish_views,
-    furnishing_service,
     issue_store,
+    pascal_scene,
     photo_render,
 )
 from karkas_ai.services.activity_service import list_activity
@@ -722,6 +717,82 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             portal_https_port=cfg.https_port,
         )
 
+    def _master_scene() -> dict[str, Any]:
+        try:
+            return pascal_scene.fetch_scene(cfg.pascal_upstream, cfg.pascal_project)
+        except pascal_scene.PascalSceneError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @app.get("/api/pascal/takeoff")
+    def api_pascal_takeoff() -> dict[str, Any]:
+        """Takeoff of the master Pascal project by trade (computed on the server)."""
+        return {
+            "project": cfg.pascal_project,
+            **furnish_takeoff.compute_takeoff(cfg.repo_root, _master_scene()),
+        }
+
+    @app.get("/api/pascal/takeoff.xlsx")
+    def api_pascal_takeoff_xlsx() -> Response:
+        takeoff = furnish_takeoff.compute_takeoff(cfg.repo_root, _master_scene())
+        body = furnish_takeoff.takeoff_workbook(
+            takeoff, variant=cfg.pascal_project, saved_at=datetime.now(UTC).isoformat()
+        )
+        return Response(
+            content=body,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f'attachment; filename="takeoff_{cfg.pascal_project}.xlsx"'
+            },
+        )
+
+    @app.get("/api/pascal/views", response_model=list[PascalPhotoView])
+    def api_pascal_views() -> list[PascalPhotoView]:
+        """Views of the master project to photograph: the plot, the house, each room."""
+        return [
+            PascalPhotoView(id=v["id"], label=v["label"])
+            for v in pascal_scene.photo_views(_master_scene())
+        ]
+
+    @app.post("/api/pascal/photos", response_model=JobRecord, status_code=202)
+    async def api_pascal_photo(payload: PascalPhotoRequest, request: Request) -> JobRecord:
+        """Queue a Blender photo of the master project from one of its views (a D05 draft):
+        the stock editor exports the scene (headless), then Blender renders it."""
+        scene = await asyncio.to_thread(_master_scene)
+        views = {v["id"]: v for v in pascal_scene.photo_views(scene)}
+        view = views.get(payload.view)
+        if view is None:
+            raise HTTPException(status_code=404, detail="Такого вида в модели нет.")
+        who = _principal(request).name
+
+        def run(progress: Callable[[int, str], None]) -> dict[str, Any]:
+            progress(5, "Pascal выгружает модель (GLB)")
+            glb = pascal_scene.export_glb(
+                cfg.repo_root,
+                cfg.pascal_upstream,
+                cfg.pascal_project,
+                node_cmd=cfg.node_cmd,
+                timeout_s=cfg.pascal_export_timeout_s,
+            )
+            record = photo_render.create_photo(
+                cfg.wip_dir,
+                scene_glb=glb,
+                camera=view["camera"],
+                quality=payload.quality,
+                variant=view["label"],
+                requested_by=who,
+                max_scene_bytes=cfg.photo_max_scene_mb * 1024 * 1024,
+            )
+            return photo_render.render_photo(
+                cfg.wip_dir,
+                record["id"],
+                blender_cmd=cfg.blender_cmd,
+                script=cfg.repo_root / "scripts" / "render_furnish_photo.py",
+                timeout_s=cfg.photo_render_timeout_s,
+                progress=progress,
+            )
+
+        return job_queue.enqueue(kind="pascal_photo", title=f"Фото: {view['label']}", fn=run)
+
     @app.get("/go/pascal/{path:path}", include_in_schema=False)
     def go_pascal(path: str, request: Request) -> RedirectResponse:
         """Back to the Pascal editor after signing in (its gateway is on another port)."""
@@ -741,197 +812,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ca, media_type="application/x-x509-ca-cert", filename="karkas-desk-ca.crt"
         )
 
-    @app.get("/api/furnish-base")
-    def api_furnish_base() -> Response:
-        """The furnish scene for the current models (built on the server, gzipped JSON)."""
-        try:
-            packed = furnish_base.ensure_furnish_base(cfg.repo_root, cfg.node_cmd)
-        except (furnish_base.FurnishBaseError, subprocess.TimeoutExpired) as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-        return Response(
-            content=packed.read_bytes(),
-            media_type="application/json",
-            headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"},
-        )
-
-    @app.get("/api/furnish-probe")
-    def api_furnish_probe() -> FileResponse:
-        """Trial scene: EH built by Pascal's own commands from the measurement table.
-
-        A draft for comparing with the current scene (`/furnish?probe=1`, view only): Pascal's
-        `author_scene` run on the payload of `scripts/eh_table_to_pascal.py`; kept outside Git.
-        """
-        probe = cfg.wip_dir / "D01_Architecture_Layout" / "furnishing" / "probe" / "scene.json"
-        if not probe.is_file():
-            raise HTTPException(status_code=404, detail="Пробная сцена ещё не собрана.")
-        return FileResponse(
-            probe, media_type="application/json", headers={"Cache-Control": "no-store"}
-        )
-
-    def _variant_or_404(slug: str) -> dict[str, Any]:
-        try:
-            return furnishing_service.get_variant(cfg.wip_dir, cfg.base_geometry_dir, slug)
-        except furnishing_service.FurnishingError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except furnishing_service.FurnishingNotFoundError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    @app.get("/api/furnishing/{slug}/takeoff")
-    def api_furnishing_takeoff(slug: str) -> dict[str, Any]:
-        """Engineering takeoff of a saved variant, by trade (computed on the server)."""
-        data = _variant_or_404(slug)
-        takeoff = furnish_takeoff.compute_takeoff(cfg.repo_root, data["scene"])
-        return {"variant": data["name"], "saved_at": data["saved_at"], **takeoff}
-
-    @app.get("/api/furnishing/{slug}/takeoff.xlsx")
-    def api_furnishing_takeoff_xlsx(slug: str) -> Response:
-        data = _variant_or_404(slug)
-        takeoff = furnish_takeoff.compute_takeoff(cfg.repo_root, data["scene"])
-        body = furnish_takeoff.takeoff_workbook(
-            takeoff, variant=data["name"], saved_at=data["saved_at"]
-        )
-        return Response(
-            content=body,
-            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f'attachment; filename="takeoff_{slug}.xlsx"'},
-        )
-
-    @app.get("/api/furnishing", response_model=FurnishingIndex)
-    def api_furnishing_index() -> FurnishingIndex:
-        return FurnishingIndex(
-            base_ifc_sha256=furnishing_service.base_model_hash(cfg.base_geometry_dir),
-            assets_mirror=(cfg.pascal_assets_dir / "manifest.json").is_file(),
-            secure_url=cfg.secure_url,
-            https_port=cfg.https_port,
-            variants=[
-                FurnishingVariantSummary(**v)
-                for v in furnishing_service.list_variants(cfg.wip_dir, cfg.base_geometry_dir)
-            ],
-        )
-
-    @app.get("/api/furnishing/{slug}", response_model=FurnishingVariant)
-    def api_furnishing_get(slug: str) -> FurnishingVariant:
-        try:
-            data = furnishing_service.get_variant(cfg.wip_dir, cfg.base_geometry_dir, slug)
-        except furnishing_service.FurnishingError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except furnishing_service.FurnishingNotFoundError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        return FurnishingVariant(**data)
-
-    @app.put("/api/furnishing/{slug}", response_model=FurnishingVariantSummary)
-    def api_furnishing_save(
-        slug: str, payload: FurnishingSaveRequest, request: Request
-    ) -> FurnishingVariantSummary:
-        """Save a furnishing variant (a draft in 02_WORK_IN_PROGRESS; never the base model)."""
-        try:
-            summary = furnishing_service.save_variant(
-                cfg.wip_dir,
-                cfg.base_geometry_dir,
-                slug,
-                name=payload.name,
-                scene=payload.scene,
-                saved_by=_principal(request).name,
-            )
-        except furnishing_service.FurnishingError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return FurnishingVariantSummary(**summary)
-
     @app.get("/api/furnish-photos", response_model=list[FurnishPhoto])
     def api_furnish_photos() -> list[FurnishPhoto]:
         return [FurnishPhoto(**p) for p in photo_render.list_photos(cfg.wip_dir)]
-
-    @app.post("/api/furnish-photos", response_model=FurnishPhoto, status_code=202)
-    async def api_furnish_photo_request(
-        request: Request,
-        scene: Annotated[UploadFile, File()],
-        camera: Annotated[str, Form()],
-        quality: Annotated[str, Form()] = "fast",
-        variant: Annotated[str, Form()] = "main",
-    ) -> FurnishPhoto:
-        """Queue a Blender photo of the scene as the furnish page shows it (a D05 draft)."""
-        try:
-            camera_data = json.loads(camera)
-        except json.JSONDecodeError as exc:
-            raise HTTPException(status_code=400, detail="Камера: неверный JSON.") from exc
-        if not isinstance(camera_data, dict):
-            raise HTTPException(status_code=400, detail="Камера: нужен объект.")
-        try:
-            record = photo_render.create_photo(
-                cfg.wip_dir,
-                scene_glb=await scene.read(),
-                camera=camera_data,
-                quality=quality,
-                variant=variant,
-                requested_by=_principal(request).name,
-                max_scene_bytes=cfg.photo_max_scene_mb * 1024 * 1024,
-            )
-        except photo_render.PhotoError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        photo_id = record["id"]
-        job = job_queue.enqueue(
-            kind="furnish_photo",
-            title=f"Фото сцены «Обставить» ({photo_id})",
-            fn=lambda cb: photo_render.render_photo(
-                cfg.wip_dir,
-                photo_id,
-                blender_cmd=cfg.blender_cmd,
-                script=cfg.repo_root / "scripts" / "render_furnish_photo.py",
-                timeout_s=cfg.photo_render_timeout_s,
-                progress=cb,
-            ),
-        )
-        return FurnishPhoto(**record, job_id=job.id)
-
-    @app.get("/api/furnish-views", response_model=list[FurnishView])
-    def api_furnish_views() -> list[FurnishView]:
-        return furnish_views.list_views(cfg.wip_dir)
-
-    @app.post("/api/furnish-views", response_model=FurnishView, status_code=201)
-    async def api_furnish_view_create(
-        request: Request,
-        name: Annotated[str, Form()],
-        settings: Annotated[str, Form()],
-        thumbnail: Annotated[UploadFile | None, File()] = None,
-    ) -> FurnishView:
-        """Save the current view of the furnish page under a name (ГИП, прораб)."""
-        principal = _principal(request)
-        try:
-            parsed = FurnishViewSettings.model_validate_json(settings)
-            return furnish_views.create_view(
-                cfg.wip_dir,
-                name=name,
-                settings=parsed,
-                thumbnail=await thumbnail.read() if thumbnail is not None else None,
-                created_by=principal.name,
-                created_role=principal.role,
-            )
-        except (ValueError, furnish_views.ViewError) as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    @app.get("/api/furnish-views/{view_id}/thumbnail.png")
-    def api_furnish_view_thumbnail(view_id: str) -> FileResponse:
-        try:
-            return FileResponse(furnish_views.view_thumbnail(cfg.wip_dir, view_id))
-        except furnish_views.ViewError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except furnish_views.ViewNotFoundError as exc:
-            raise HTTPException(status_code=404, detail="Миниатюры нет.") from exc
-
-    @app.delete("/api/furnish-views/{view_id}", status_code=204)
-    def api_furnish_view_delete(request: Request, view_id: str) -> Response:
-        principal = _principal(request)
-        try:
-            furnish_views.delete_view(
-                cfg.wip_dir, view_id, by_name=principal.name, by_role=principal.role
-            )
-        except furnish_views.ViewError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except furnish_views.ViewNotFoundError as exc:
-            raise HTTPException(status_code=404, detail="Вид не найден.") from exc
-        except PermissionError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
-        return Response(status_code=204)
 
     @app.get("/api/furnish-photos/{photo_id}", response_model=FurnishPhoto)
     def api_furnish_photo(photo_id: str) -> FurnishPhoto:
@@ -1381,21 +1264,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     assets_dir = web_dist / "assets"
     if assets_dir.is_dir():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
-    # Public vendor assets of the Pascal editor (catalog models, icons, decoders), mirrored
-    # locally by scripts/mirror_pascal_assets.py so the editor needs no external CDN.
-    pascal_assets = cfg.pascal_assets_dir
-    if pascal_assets.is_dir():
-        app.mount("/pascal-assets", StaticFiles(directory=str(pascal_assets)), name="pascal-assets")
-        if (pascal_assets / "icons").is_dir():
-            # The editor asks for its UI icons at the site root (/icons/*.webp).
-            app.mount("/icons", StaticFiles(directory=str(pascal_assets / "icons")), name="icons")
 
-    @app.get("/furnish", response_model=None)
-    def furnish_page() -> FileResponse | HTMLResponse:
-        page = cfg.web_dist_dir / "furnish.html"
-        if page.is_file():
-            return FileResponse(page)
-        return HTMLResponse("<p>Furnish page not built yet: pnpm --dir web build.</p>", 404)
+    @app.get("/furnish", include_in_schema=False)
+    def furnish_moved() -> RedirectResponse:
+        """The furnish page is gone: Pascal's own viewer and editor are on «Модель»."""
+        return RedirectResponse("/model", status_code=308)
 
     @app.get("/{full_path:path}", response_model=None)
     def spa_fallback(full_path: str) -> FileResponse | HTMLResponse:

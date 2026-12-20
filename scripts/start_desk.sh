@@ -19,7 +19,7 @@ if ! command -v dot >/dev/null 2>&1 && [ -x "/data/luna-cad/runtime/freecad/usr/
   export PATH="/data/luna-cad/runtime/freecad/usr/bin:$PATH"
 fi
 
-# Node.js (pnpm, the furnish scene builder): the systemd PATH has no nvm, so take its newest.
+# Node.js (pnpm, the Pascal GLB export): the systemd PATH has no nvm, so take its newest.
 # pnpm too: a system node without pnpm left the frontend rebuild failing (exit 127).
 if { ! command -v node || ! command -v pnpm; } >/dev/null 2>&1 && [ -d "$HOME/.nvm/versions/node" ]; then
   NODE_BIN="$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -n 1)"
@@ -28,7 +28,7 @@ fi
 
 # Rebuild the SPA and the server bundle when missing or older than any frontend
 # source/config file, so a service restart never serves a stale UI or scene builder.
-if [ ! -f "web/dist/index.html" ] || [ ! -f "web/dist-server/furnish-base.mjs" ] || [ -n "$(find web/src web/server web/index.html web/furnish.html web/package.json web/vite.config.ts web/vite.server.config.ts -newer web/dist/index.html -print -quit 2>/dev/null)" ]; then
+if [ ! -f "web/dist/index.html" ] || [ -n "$(find web/src web/index.html web/package.json web/vite.config.ts -newer web/dist/index.html -print -quit 2>/dev/null)" ]; then
   echo "Building Karkas Desk frontend..."
   pnpm --dir web build
 fi

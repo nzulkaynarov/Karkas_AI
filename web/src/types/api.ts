@@ -222,34 +222,6 @@ export interface IssueScenePoint {
   variant?: string | null;
 }
 
-export type LayerKey = "site" | "walls" | "openings" | "floors" | "furniture" | "sanitary" | "electrical" | "climate";
-
-export interface SectionCut {
-  enabled: boolean;
-  axis: "x" | "y" | "z";
-  position: number;
-  flipped: boolean;
-}
-
-export interface FurnishViewSettings {
-  camera: SceneCamera;
-  hidden_layers: LayerKey[];
-  wall_mode: "up" | "cutaway" | "down" | "translucent";
-  section: SectionCut;
-  view_mode: "3d" | "2d" | "split";
-  show_zones: boolean;
-}
-
-export interface FurnishView {
-  id: string;
-  name: string;
-  settings: FurnishViewSettings;
-  has_thumbnail: boolean;
-  created_by: string;
-  created_role: string;
-  created_at: string;
-}
-
 export interface IssueParty {
   key: string;
   label: string;
@@ -369,43 +341,7 @@ export interface EhSectionRoom {
   name?: string | null;
 }
 
-export interface FurnishingVariantSummary {
-  slug: string;
-  name: string;
-  saved_by: string;
-  saved_at: string;
-  base_ifc_sha256: string | null;
-  /** dream_home.ifc changed after the variant was saved */
-  model_changed: boolean;
-}
-
-export interface FurnishingVariant extends FurnishingVariantSummary {
-  scene: { nodes: Record<string, unknown>; rootNodeIds: string[]; [key: string]: unknown };
-}
-
-export interface FurnishingIndex {
-  base_ifc_sha256: string | null;
-  assets_mirror: boolean;
-  /** The portal's https address, when one is set up (the 3D editor needs a secure page). */
-  secure_url: string | null;
-  /** https port of this server (its own CA); the page builds https://<same host>:<port>. */
-  https_port: number | null;
-  variants: FurnishingVariantSummary[];
-}
-
-/** Camera of a furnish photo as three.js holds it (Y-up, metres, vertical fov in degrees). */
-export interface PhotoCamera {
-  position: [number, number, number];
-  quaternion: [number, number, number, number];
-  fov: number;
-  resolution: { w: number; h: number };
-  /** Editor node ids the page hides (by layer): Blender leaves them out. */
-  hidden_ids?: string[];
-  /** The page's section cut: Blender cuts the scene the same way. */
-  section?: SectionCut;
-}
-
-/** A row of the engineering takeoff of a variant (computed on the server). */
+/** A row of the takeoff of the Pascal model (computed on the server). */
 export interface TakeoffRow {
   trade: "electrical" | "sanitary" | "climate" | "furniture";
   trade_label: string;
@@ -415,11 +351,16 @@ export interface TakeoffRow {
   quantity: number;
 }
 
-export interface FurnishTakeoff {
-  variant: string;
-  saved_at: string;
+export interface PascalTakeoff {
+  project: string;
   rows: TakeoffRow[];
   assumptions: string[];
+}
+
+/** A view of the master Pascal project to photograph (derived from the scene on the server). */
+export interface PascalPhotoView {
+  id: string;
+  label: string;
 }
 
 /** Where the stock Pascal editor (ГИП) or the project's viewer answers (portal gateway). */
@@ -433,16 +374,7 @@ export interface PascalAccess {
   portal_https_port: number | null;
 }
 
-/** The furnish scene built on the server (`furnish_base`): sources are SHA-256 by file. */
-export interface FurnishBase {
-  kind: "furnish_base" | "furnish_probe";
-  built_at: string;
-  sources: Record<string, string>;
-  report: Record<string, unknown>;
-  scene: { nodes: Record<string, unknown>; rootNodeIds: string[]; [key: string]: unknown };
-}
-
-/** A realistic photo of the furnish scene rendered by Blender (D05 draft). */
+/** A realistic photo of the Pascal model rendered by Blender (D05 draft). */
 export interface FurnishPhoto {
   id: string;
   variant: string;

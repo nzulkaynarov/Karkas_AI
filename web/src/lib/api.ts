@@ -11,16 +11,10 @@ import type {
   DatasheetSearchResponse,
   DomainCode,
   EhSectionResponse,
-  FurnishingIndex,
   FurnishPhoto,
-  FurnishBase,
   PascalAccess,
-  FurnishTakeoff,
-  FurnishView,
-  FurnishViewSettings,
-  PhotoCamera,
-  FurnishingVariant,
-  FurnishingVariantSummary,
+  PascalPhotoView,
+  PascalTakeoff,
   GeometryStatusResponse,
   HealthResponse,
   IntakeCategory,
@@ -195,40 +189,21 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
-  furnishingIndex: () => apiFetch<FurnishingIndex>("/api/furnishing"),
-  getFurnishing: (slug: string) => apiFetch<FurnishingVariant>(`/api/furnishing/${slug}`),
-  saveFurnishing: (slug: string, payload: { name: string; scene: FurnishingVariant["scene"] }) =>
-    apiFetch<FurnishingVariantSummary>(`/api/furnishing/${slug}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    }),
   furnishPhotos: () => apiFetch<FurnishPhoto[]>("/api/furnish-photos"),
-  furnishViews: () => apiFetch<FurnishView[]>("/api/furnish-views"),
-  saveFurnishView: (name: string, settings: FurnishViewSettings, thumbnail: Blob | null) => {
-    const form = new FormData();
-    form.append("name", name);
-    form.append("settings", JSON.stringify(settings));
-    if (thumbnail) form.append("thumbnail", thumbnail, "view.png");
-    return apiFetch<FurnishView>("/api/furnish-views", { method: "POST", body: form });
-  },
-  deleteFurnishView: (id: string) => apiFetch<void>(`/api/furnish-views/${id}`, { method: "DELETE" }),
-  /** Engineering takeoff of a saved variant, by trade (computed on the server). */
-  furnishTakeoff: (slug: string) => apiFetch<FurnishTakeoff>(`/api/furnishing/${slug}/takeoff`),
-  /** The furnish scene (house + plot) built on the server from the current models. */
-  furnishBase: () => apiFetch<FurnishBase>("/api/furnish-base"),
   /** The stock Pascal editor or viewer for this person (gateway port, project). */
   pascal: () => apiFetch<PascalAccess>("/api/pascal"),
-  /** Trial scene built by Pascal's own commands (compare with the current one; view only). */
-  furnishProbe: () => apiFetch<FurnishBase>("/api/furnish-probe"),
-  requestFurnishPhoto: (scene: Blob, camera: PhotoCamera, quality: FurnishPhoto["quality"], variant: string) => {
-    const form = new FormData();
-    form.append("scene", scene, "scene.glb");
-    form.append("camera", JSON.stringify(camera));
-    form.append("quality", quality);
-    form.append("variant", variant);
-    return apiFetch<FurnishPhoto>("/api/furnish-photos", { method: "POST", body: form });
-  },
+  /** Takeoff of the master Pascal project by trade (computed on the server). */
+  pascalTakeoff: () => apiFetch<PascalTakeoff>("/api/pascal/takeoff"),
+  /** Views of the master project to photograph (the plot, the house, each room). */
+  pascalViews: () => apiFetch<PascalPhotoView[]>("/api/pascal/views"),
+  /** Queue a Blender photo of the master project from one of its views. */
+  requestPascalPhoto: (view: string, quality: FurnishPhoto["quality"]) =>
+    apiFetch<JobRecord>("/api/pascal/photos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ view, quality }),
+    }),
+  getJob: (id: string) => apiFetch<JobRecord>(`/api/jobs/${id}`),
   assistProposal: (issueId: number) =>
     apiFetch<AssistantProposalDraft>(`/api/issues/${issueId}/assist`, { method: "POST" }),
   decideProposal: (

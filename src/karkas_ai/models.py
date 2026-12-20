@@ -408,34 +408,6 @@ class WireVizDiagramItem(BaseModel):
     error: str | None = None
 
 
-class FurnishingVariantSummary(BaseModel):
-    slug: str
-    name: str
-    saved_by: str
-    saved_at: str
-    base_ifc_sha256: str | None = None
-    #: dream_home.ifc changed after the variant was saved
-    model_changed: bool = False
-
-
-class FurnishingVariant(FurnishingVariantSummary):
-    scene: dict[str, Any]
-
-
-class FurnishingSaveRequest(BaseModel):
-    name: str = ""
-    scene: dict[str, Any]
-
-
-class FurnishingIndex(BaseModel):
-    base_ifc_sha256: str | None
-    assets_mirror: bool
-    secure_url: str | None = None
-    # https port on this server (own CA): the page builds https://<same host>:<port>
-    https_port: int | None = None
-    variants: list[FurnishingVariantSummary]
-
-
 class PascalAccess(BaseModel):
     """Where the stock Pascal editor answers for this person (services/pascal_gateway)."""
 
@@ -451,6 +423,18 @@ class PascalAccess(BaseModel):
     portal_https_port: int | None = None
 
 
+class PascalPhotoView(BaseModel):
+    """A view of the master Pascal project to photograph (derived from the scene)."""
+
+    id: str
+    label: str
+
+
+class PascalPhotoRequest(BaseModel):
+    view: str = Field(min_length=1, max_length=200)
+    quality: Literal["fast", "high"] = "fast"
+
+
 class SectionCut(BaseModel):
     """The editor's section plane: `position` in metres along `axis` (y up)."""
 
@@ -460,33 +444,8 @@ class SectionCut(BaseModel):
     flipped: bool = False
 
 
-class FurnishViewSettings(BaseModel):
-    """What a saved view restores on the furnish page."""
-
-    camera: SceneCamera
-    hidden_layers: list[
-        Literal[
-            "site", "walls", "openings", "floors", "furniture", "sanitary", "electrical", "climate"
-        ]
-    ] = Field(default_factory=list)
-    wall_mode: Literal["up", "cutaway", "down", "translucent"] = "up"
-    section: SectionCut = Field(default_factory=SectionCut)
-    view_mode: Literal["3d", "2d", "split"] = "3d"
-    show_zones: bool = False
-
-
-class FurnishView(BaseModel):
-    id: str
-    name: str
-    settings: FurnishViewSettings
-    has_thumbnail: bool = False
-    created_by: str
-    created_role: str
-    created_at: str
-
-
 class FurnishPhoto(BaseModel):
-    """A realistic photo of the furnish scene rendered by Blender (D05 draft)."""
+    """A realistic photo of the Pascal model rendered by Blender (D05 draft)."""
 
     id: str
     variant: str

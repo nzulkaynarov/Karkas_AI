@@ -161,97 +161,28 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page.getByRole("cell", { name: "3800" })).toBeVisible();
   });
 
-  test("Furnish page opens the EH floor on the whole plot with named rooms and the catalog, view-only for the foreman, no external requests", async ({
+  test("Model: photos and the takeoff come from the Pascal model; the old furnish address leads there", async ({
     page,
   }) => {
-    test.setTimeout(180_000);
-    const external: string[] = [];
-    page.on("request", (r) => {
-      const url = new URL(r.url());
-      const own = new URL(page.url() === "about:blank" ? (test.info().project.use.baseURL ?? "") : page.url());
-      if (url.protocol.startsWith("http") && url.hostname !== own.hostname) external.push(r.url());
-    });
-    const saves: string[] = [];
-    page.on("request", (r) => {
-      if (r.method() === "PUT") saves.push(r.url());
-    });
+    test.setTimeout(240_000);
+    await page.goto("/furnish");
+    await expect(page).toHaveURL(/\/model$/);
+    await page.getByRole("button", { name: /Обмер LiDAR/ }).first().click();
+    await page.getByRole("button", { name: "3D-модель (Pascal)" }).click();
 
-    await page.goto("/model");
-    await page.getByRole("button", { name: /^2\s*Обмер LiDAR и 2D\/3D/ }).click();
-    await page.getByRole("link", { name: "Обставить" }).click();
-    await expect(page).toHaveURL(/\/furnish$/);
-    await expect(page.getByRole("status").filter({ hasText: "Вариант" })).toHaveText(
-      "Вариант «Основной», черновик · только просмотр, сохраняет ГИП",
-      { timeout: 30_000 },
-    );
-    // Rooms come from IfcSpace in dream_home.ifc, converted in the browser.
-    // (room labels over the scene; the room list sits behind the catalog panel)
-    await expect(page.getByText("Кухня", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
-    // The catalog is served from the local mirror.
-    // (opens once the 3D scene has loaded: slow on the software renderer)
-    // (the editor speaks Russian: Pascal's catalog translated, registered as the "ru" locale)
-    // (the category button's name also carries its picture's alt text: match the label)
-    const bathroom = page.locator("button").filter({ hasText: /^Ванная$/ }).first();
-    await expect(bathroom).toBeVisible({ timeout: 90_000 });
-    await bathroom.click();
-    const toilet = page.locator('img[src*="/pascal-assets/items/system/toilet/"]').first();
-    await expect(toilet).toBeVisible();
-    expect(await toilet.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-    // The house is actually drawn, not just its room labels: over plain http on a network
-    // address the editor built nothing and the canvas showed only the sky (contrast ~6 vs ~45).
-    await expect(page.getByText("3D-сцена открывается только по защищённому адресу")).toHaveCount(0);
-    const shot = (await page.locator("canvas").first().screenshot()).toString("base64");
-    const contrast = await page.evaluate(async (png) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${png}`;
-      await img.decode();
-      const c = document.createElement("canvas");
-      c.width = img.width;
-      c.height = img.height;
-      const ctx = c.getContext("2d")!;
-      ctx.drawImage(img, 0, 0);
-      const px = ctx.getImageData(0, 0, c.width, c.height).data;
-      let sum = 0;
-      let sq = 0;
-      const n = px.length / 4;
-      for (let i = 0; i < px.length; i += 4) {
-        const y = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-        sum += y;
-        sq += y * y;
-      }
-      return Math.sqrt(sq / n - (sum / n) ** 2);
-    }, shot);
-    expect(contrast).toBeGreaterThan(20);
-    // The rest of the plot comes from the site model (yangibazar.ifc) without a warning.
-    await expect(page.getByText(/Участок не показан/)).toHaveCount(0);
-    // The foreman may order a Blender photo of the view (not rendered here: it would add live data).
-    await expect(page.getByRole("button", { name: "Фото", exact: true })).toBeVisible();
-    // «Вид»: layers by trade work for a read-only viewer too (view setting, not a scene edit).
-    await page.locator("button:has(svg.lucide-layers)").first().click();
-    const siteLayer = page.getByLabel(/Участок \(NH, SB, двор\)/);
-    await expect(siteLayer).toBeChecked();
-    await siteLayer.uncheck();
-    await expect(siteLayer).not.toBeChecked();
-    await siteLayer.check();
-    // Read-only for the foreman: no building tools, nothing saved.
-    await expect(page.getByRole("button", { name: "Выбрать" })).toHaveCount(0);
-    // Issues pinned in 3D: the foreman may raise one (not sent here: it would add live data).
-    await page.locator("button:has(svg.lucide-map-pin)").first().click();
-    await expect(page.getByRole("button", { name: "Поставить метку" })).toBeVisible();
-    // Engineering by trade: Pascal's own tools and devices; drawing is the ГИП's, the foreman
-    // sees each trade alone and the takeoff the server sums from the saved variant.
-    await page.locator("button:has(svg.lucide-wrench)").first().click();
-    const plumbing = page.getByRole("region", { name: "Водопровод и канализация" });
-    await expect(plumbing.getByRole("button", { name: "Канализационная труба" })).toBeDisabled();
-    await expect(page.getByRole("region", { name: "Ведомость инженерии" })).toBeVisible();
-    await plumbing.getByRole("button", { name: "Только этот раздел" }).click();
-    await expect(plumbing.getByRole("button", { name: "Показать всё" })).toBeVisible();
-    await plumbing.getByRole("button", { name: "Показать всё" }).click();
-    // Saved views of the team open for everyone; the foreman may save one.
-    await page.locator("button:has(svg.lucide-bookmark)").first().click();
-    await expect(page.getByPlaceholder(/Ванная — для сантехника/)).toBeVisible();
-    expect(saves).toEqual([]);
-    expect(external).toEqual([]);
+    const takeoff = page.getByRole("region", { name: "Ведомость по модели" });
+    await expect(takeoff.getByRole("link", { name: /Скачать ведомость/ })).toBeVisible({ timeout: 30_000 });
+
+    // The foreman photographs a room: the server exports the model and Blender renders it.
+    const photos = page.getByRole("region", { name: "Фото модели" });
+    const view = photos.getByLabel("Вид");
+    await expect(view.locator("option", { hasText: "Внутри: Кухня" })).toHaveCount(1, { timeout: 30_000 });
+    await view.selectOption({ label: "Внутри: Кухня" });
+    await photos.getByRole("button", { name: "Сделать фото" }).click();
+    await expect(photos.getByRole("status")).toHaveText("Фото готово.", { timeout: 180_000 });
+    const shot = photos.getByRole("img", { name: /Внутри: Кухня/ }).first();
+    await expect(shot).toBeVisible();
+    expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1920);
   });
 
   test("Model shows the stock Pascal viewer; the foreman cannot reach the editor", async ({ page }) => {

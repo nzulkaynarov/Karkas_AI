@@ -593,14 +593,6 @@ def _refresh_eh_derived_artifacts_unlocked(
                     timeout=300,
                 )
 
-    if not packages_only:
-        # deferred import: furnish_base reads the opening table through this module
-        from karkas_ai.services import furnish_base
-
-        if furnish_base.can_build(repo_root):
-            step(70, "Сцена «Обставить» из новой модели дома...")
-            summary["furnish_base"] = furnish_base.build_furnish_base(repo_root)
-
     step(72, "Пересчёт электрики и ведомости материалов (PKG_01)...")
     calc_script = (
         repo_root

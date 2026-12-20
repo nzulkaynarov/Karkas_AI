@@ -14,6 +14,7 @@ import type {
   FurnishingIndex,
   FurnishPhoto,
   FurnishBase,
+  FurnishTakeoff,
   FurnishView,
   FurnishViewSettings,
   PhotoCamera,
@@ -211,6 +212,8 @@ export const api = {
     return apiFetch<FurnishView>("/api/furnish-views", { method: "POST", body: form });
   },
   deleteFurnishView: (id: string) => apiFetch<void>(`/api/furnish-views/${id}`, { method: "DELETE" }),
+  /** Engineering takeoff of a saved variant, by trade (computed on the server). */
+  furnishTakeoff: (slug: string) => apiFetch<FurnishTakeoff>(`/api/furnishing/${slug}/takeoff`),
   /** The furnish scene (house + plot) built on the server from the current models. */
   furnishBase: () => apiFetch<FurnishBase>("/api/furnish-base"),
   requestFurnishPhoto: (scene: Blob, camera: PhotoCamera, quality: FurnishPhoto["quality"], variant: string) => {

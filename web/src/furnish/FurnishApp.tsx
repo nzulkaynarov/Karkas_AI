@@ -1,6 +1,6 @@
 import { registerCompiledMessages, useScene } from "@pascal-app/core";
 import { Editor, ItemsPanel, type SceneGraph, showSidebarPanel, useEditor } from "@pascal-app/editor";
-import { Bookmark, Camera, Footprints, Layers, MapPin, Plane, Sofa } from "lucide-react";
+import { Bookmark, Camera, Footprints, Layers, MapPin, Plane, Sofa, Wrench } from "lucide-react";
 import { useViewer } from "@pascal-app/viewer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import type { AuthMe, FurnishingVariantSummary, FurnishPhoto } from "@/types/api";
 
 import { captureFrame, onFrameCaptured } from "./capture";
+import { EngineeringPanel, setEngineeringRights } from "./EngineeringPanel";
 import { russianCatalog } from "./catalogRu";
 import type { SceneGraphLike } from "./ehScene";
 import { applyOverlay, extractOverlay, type FurnishOverlay, isOverlay, mergeUnplaced } from "./furnishOverlay";
@@ -56,6 +57,14 @@ const VIEW_PANEL = {
   icon: <Layers className="h-4 w-4" aria-hidden="true" />,
   label: "Вид",
   component: ViewPanel,
+};
+
+/** The trades' tools (Pascal's engineering runs and catalog devices), by trade. */
+const ENGINEERING_PANEL = {
+  id: "karkas-engineering",
+  icon: <Wrench className="h-4 w-4" aria-hidden="true" />,
+  label: "Инженерия",
+  component: EngineeringPanel,
 };
 
 /** Saved views of the team: camera + view settings under a name. */
@@ -121,6 +130,7 @@ export function FurnishApp() {
         canSave.current = !user.auth_enabled || user.role === "gip";
         canPhoto.current = !user.auth_enabled || user.role === "gip" || user.role === "foreman";
         setViewRights(canPhoto.current, user.name, user.role);
+        setEngineeringRights(canSave.current);
         pinStore.update({ canCreate: !user.auth_enabled || user.role !== "guest" });
         setMe(user);
       })
@@ -362,7 +372,7 @@ export function FurnishApp() {
       onLoad={onLoad}
       onSave={onSave}
       locale="ru"
-      extraSidebarPanels={[ITEMS_PANEL, VIEW_PANEL, VIEWS_PANEL, ISSUES_PANEL]}
+      extraSidebarPanels={[ITEMS_PANEL, ENGINEERING_PANEL, VIEW_PANEL, VIEWS_PANEL, ISSUES_PANEL]}
       viewerSceneSlot={
         <>
           <LayerVisibility />

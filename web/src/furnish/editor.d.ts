@@ -57,6 +57,20 @@ declare module "@pascal-app/editor" {
     showTagFilters?: boolean;
   }>;
   export function showSidebarPanel(id: string): void;
+  /** Arms placement of a catalog item, as a click in the catalog does. */
+  export function activateCatalogItem(item: CatalogItem): void;
+  /** The Build panel's tile grid and tile (isometric icon over its name). */
+  export const BuildToolGrid: ComponentType<{ children: ReactNode; columns: 3 | 4 }>;
+  export const BuildToolTile: ComponentType<
+    Omit<React.ComponentPropsWithoutRef<"button">, "children" | "type"> & {
+      active: boolean;
+      badge?: ReactNode;
+      iconSrc: string;
+      label: string;
+      size?: "lg" | "sm";
+      tone?: "primary" | "neutral";
+    }
+  >;
   export const Editor: ComponentType<EditorProps>;
 
   /** Editor UI store: `site` shows only site tools; `building` has walls, openings, items. */
@@ -66,6 +80,13 @@ declare module "@pascal-app/editor" {
     viewMode: "3d" | "2d" | "split";
     setViewMode(mode: "3d" | "2d" | "split"): void;
     setPhase(phase: "site" | "building"): void;
+    /** Active editor mode and build tool (a structure tool id such as "duct-segment"). */
+    mode: string;
+    tool: string | null;
+    /** The catalog item armed for placement. */
+    selectedItem: CatalogItem | null;
+    setMode(mode: "select" | "build"): void;
+    setTool(tool: string | null): void;
     /** First-person walkthrough: collisions with walls and items, E opens doors, Esc exits. */
     setFirstPersonMode(enabled: boolean): void;
     setFirstPersonMovementMode(mode: "walk" | "drone"): void;

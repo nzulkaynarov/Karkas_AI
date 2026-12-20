@@ -209,6 +209,15 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     // Issues pinned in 3D: the foreman may raise one (not sent here: it would add live data).
     await page.locator("button:has(svg.lucide-map-pin)").first().click();
     await expect(page.getByRole("button", { name: "Поставить метку" })).toBeVisible();
+    // Engineering by trade: Pascal's own tools and devices; drawing is the ГИП's, the foreman
+    // sees each trade alone and the takeoff the server sums from the saved variant.
+    await page.locator("button:has(svg.lucide-wrench)").first().click();
+    const plumbing = page.getByRole("region", { name: "Водопровод и канализация" });
+    await expect(plumbing.getByRole("button", { name: "Канализационная труба" })).toBeDisabled();
+    await expect(page.getByRole("region", { name: "Ведомость инженерии" })).toBeVisible();
+    await plumbing.getByRole("button", { name: "Только этот раздел" }).click();
+    await expect(plumbing.getByRole("button", { name: "Показать всё" })).toBeVisible();
+    await plumbing.getByRole("button", { name: "Показать всё" }).click();
     // Saved views of the team open for everyone; the foreman may save one.
     await page.locator("button:has(svg.lucide-bookmark)").first().click();
     await expect(page.getByPlaceholder(/Ванная — для сантехника/)).toBeVisible();

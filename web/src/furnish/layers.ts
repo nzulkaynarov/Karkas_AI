@@ -1,6 +1,7 @@
 // Layers of the furnish scene: what a viewer may hide to see the rest (the plot, the shell,
 // the furniture, each trade). Hiding is a view setting only: it never edits the scene, so
 // it works for read-only users and never reaches a saved variant.
+import itemTrades from "./catalog/item-trades.json";
 import { SITE_CONTEXT_FLAG } from "./siteContext";
 
 export type LayerId = "site" | "walls" | "openings" | "floors" | "furniture" | "sanitary" | "electrical" | "climate";
@@ -19,42 +20,9 @@ export const LAYERS: { id: LayerId; label: string }[] = [
 /**
  * Catalog items by trade, by catalog id (user-made entries carry an 8-character suffix,
  * such as `power-outlet-moa09g0o`). Anything not listed is furniture. Classification only: no
- * rules or limits hang on it.
+ * rules or limits hang on it. Shared with the server (ведомость): catalog/item-trades.json.
  */
-const ITEM_TRADES: { layer: LayerId; ids: string[] }[] = [
-  {
-    layer: "electrical",
-    ids: [
-      "power-outlet",
-      "electric-panel",
-      "ceiling-lamp",
-      "recessed-light",
-      "floor-lamp",
-      "table-lamp",
-      "thermostat",
-      "smoke-detector",
-      "fire-detector",
-      "alarm-keypad",
-      "ev-wall-charger",
-      "exit-sign",
-    ],
-  },
-  {
-    layer: "sanitary",
-    ids: [
-      "toilet",
-      "bathroom-sink",
-      "bathtub",
-      "shower-angle",
-      "shower-square",
-      "washing-machine",
-      "dishwasher",
-      "sprinkler",
-      "hydrant",
-    ],
-  },
-  { layer: "climate", ids: ["air-conditioning", "ac-block", "ceiling-fan", "hood", "fireplace"] },
-];
+export const ITEM_TRADES = itemTrades as { layer: LayerId; ids: string[] }[];
 
 /** Node kinds the editor draws itself (when the house is built with Pascal tools). */
 const KIND_LAYERS: Record<string, LayerId> = {

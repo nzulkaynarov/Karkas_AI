@@ -70,6 +70,7 @@ from karkas_ai.models import (
 )
 from karkas_ai.services import (
     furnish_base,
+    furnish_takeoff,
     furnish_views,
     furnishing_service,
     issue_store,
@@ -700,6 +701,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             content=packed.read_bytes(),
             media_type="application/json",
             headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"},
+        )
+
+    def _variant_or_404(slug: str) -> dict[str, Any]:
+        try:
+            return furnishing_service.get_variant(cfg.wip_dir, cfg.base_geometry_dir, slug)
+        except furnishing_service.FurnishingError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except furnishing_service.FurnishingNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/furnishing/{slug}/takeoff")
+    def api_furnishing_takeoff(slug: str) -> dict[str, Any]:
+        """Engineering takeoff of a saved variant, by trade (computed on the server)."""
+        data = _variant_or_404(slug)
+        takeoff = furnish_takeoff.compute_takeoff(cfg.repo_root, data["scene"])
+        return {"variant": data["name"], "saved_at": data["saved_at"], **takeoff}
+
+    @app.get("/api/furnishing/{slug}/takeoff.xlsx")
+    def api_furnishing_takeoff_xlsx(slug: str) -> Response:
+        data = _variant_or_404(slug)
+        takeoff = furnish_takeoff.compute_takeoff(cfg.repo_root, data["scene"])
+        body = furnish_takeoff.takeoff_workbook(
+            takeoff, variant=data["name"], saved_at=data["saved_at"]
+        )
+        return Response(
+            content=body,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="takeoff_{slug}.xlsx"'},
         )
 
     @app.get("/api/furnishing", response_model=FurnishingIndex)

@@ -1,0 +1,43 @@
+[
+  {
+    "layer": "electrical",
+    "ids": [
+      "power-outlet",
+      "electric-panel",
+      "ceiling-lamp",
+      "recessed-light",
+      "floor-lamp",
+      "table-lamp",
+      "thermostat",
+      "smoke-detector",
+      "fire-detector",
+      "alarm-keypad",
+      "ev-wall-charger",
+      "exit-sign"
+    ]
+  },
+  {
+    "layer": "sanitary",
+    "ids": [
+      "toilet",
+      "bathroom-sink",
+      "bathtub",
+      "shower-angle",
+      "shower-square",
+      "washing-machine",
+      "dishwasher",
+      "sprinkler",
+      "hydrant"
+    ]
+  },
+  {
+    "layer": "climate",
+    "ids": [
+      "air-conditioning",
+      "ac-block",
+      "ceiling-fan",
+      "hood",
+      "fireplace"
+    ]
+  }
+]

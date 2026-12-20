@@ -57,3 +57,28 @@ describe("furnish overlay", () => {
     expect(saved.anchors.wall_a).toEqual({ type: "wall", name: "EH_E1_Wall_05" });
   });
 });
+
+describe("furnish overlay with engineering runs", () => {
+  it("keeps the editor's pipes and ducts with their links to the house", () => {
+    const scene = house("a");
+    scene.nodes.pipe = {
+      id: "pipe",
+      type: "pipe-segment",
+      parentId: "level_a",
+      hostWallId: "wall_a",
+      // as the editor's wall-run pipes hold it
+      wallAttachment: { wallId: "wall_a", side: "front", startUV: [1.5, 2] },
+    };
+    scene.nodes.trap = { id: "trap", type: "pipe-trap", parentId: "level_a", connectedTo: "pipe" };
+    const overlay = extractOverlay(scene);
+    expect(Object.keys(overlay.nodes).sort()).toEqual(["pipe", "trap"]);
+    const rebuilt = house("b");
+    expect(applyOverlay(rebuilt, overlay).placed).toBe(2);
+    expect(rebuilt.nodes.pipe).toMatchObject({
+      parentId: "level_b",
+      hostWallId: "wall_b",
+      wallAttachment: { wallId: "wall_b", side: "front", startUV: [1.5, 2] },
+    });
+    expect(rebuilt.nodes.trap).toMatchObject({ parentId: "level_b", connectedTo: "pipe" });
+  });
+});

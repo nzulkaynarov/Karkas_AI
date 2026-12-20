@@ -401,6 +401,23 @@ export interface PhotoCamera {
   section?: SectionCut;
 }
 
+/** A row of the engineering takeoff of a variant (computed on the server). */
+export interface TakeoffRow {
+  trade: "electrical" | "sanitary" | "climate" | "furniture";
+  trade_label: string;
+  name: string;
+  spec: string;
+  unit: string;
+  quantity: number;
+}
+
+export interface FurnishTakeoff {
+  variant: string;
+  saved_at: string;
+  rows: TakeoffRow[];
+  assumptions: string[];
+}
+
 /** The furnish scene built on the server (`furnish_base`): sources are SHA-256 by file. */
 export interface FurnishBase {
   kind: "furnish_base";

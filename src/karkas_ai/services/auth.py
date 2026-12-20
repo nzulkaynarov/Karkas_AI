@@ -121,6 +121,7 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/tasks(/.*)?$")),
     ("GET", re.compile(r"^/api/ai/desk$")),
+    ("GET", re.compile(r"^/api/object/stage$")),
 )
 
 

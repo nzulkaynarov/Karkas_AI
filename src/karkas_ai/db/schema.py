@@ -210,3 +210,18 @@ task_events = Table(
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
     Index("ix_task_events_task_id", "task_id"),
 )
+
+
+# The object's moves between the template's stages: who moved it and what the gates said.
+object_stage_events = Table(
+    "object_stage_events",
+    metadata,
+    _id(),
+    Column("stage", Text, nullable=False),
+    Column("from_stage", Text),
+    Column("by_name", Text, nullable=False),
+    Column("by_role", Text, nullable=False),
+    Column("note", Text, nullable=False, server_default=""),
+    Column("gates", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+)

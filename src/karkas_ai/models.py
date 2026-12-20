@@ -998,3 +998,55 @@ class AiDesk(BaseModel):
     classes: list[AiClassStat]
     quick: list[AiQuickInstruction]
     gateway_ready: bool
+
+
+# --- The object's stage and the gates to leave it (plan package 2.13) ---------------------
+
+
+class StageGateLink(BaseModel):
+    label: str
+    to: str
+
+
+class StageGate(BaseModel):
+    """One condition to leave the stage, checked by code; links lead to what fails it."""
+
+    key: str
+    title: str
+    state: Literal["ok", "wait", "sign"]
+    detail: str = ""
+    links: list[StageGateLink] = Field(default_factory=list)
+
+
+class ObjectStageStep(BaseModel):
+    key: str
+    name: str
+    state: Literal["done", "current", "next"]
+
+
+class ObjectStageEvent(BaseModel):
+    stage: str
+    stage_name: str
+    from_stage: str | None = None
+    by_name: str
+    note: str = ""
+    at: str
+
+
+class ObjectStage(BaseModel):
+    """Where the object is, what it takes to move on, and who may move it."""
+
+    stages: list[ObjectStageStep]
+    current: str
+    current_name: str
+    next: str | None = None
+    next_name: str | None = None
+    gates: list[StageGate] = Field(default_factory=list)
+    can_advance: bool = False
+    can_change: bool = False
+    history: list[ObjectStageEvent] = Field(default_factory=list)
+
+
+class StageAdvanceRequest(BaseModel):
+    to: str = Field(..., min_length=1, max_length=64)
+    note: str = Field(default="", max_length=2000)

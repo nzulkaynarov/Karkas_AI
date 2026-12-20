@@ -69,11 +69,10 @@ def with_working(detail: TaskDetail) -> TaskDetail:
 
 
 def current_stage(ctx: task_store.TaskContext) -> str:
-    """The latest template stage with issued assignments; the first stage otherwise."""
-    with transaction() as conn:
-        used = set(conn.execute(select(tasks.c.stage).distinct()).scalars())
-    keys = ctx.template.stage_keys()
-    return next((k for k in reversed(keys) if k in used), keys[0])
+    """The object's stage (services/object_stage.py): one answer for every page."""
+    from karkas_ai.services import object_stage
+
+    return object_stage.current(ctx)
 
 
 def _title(text: str) -> str:

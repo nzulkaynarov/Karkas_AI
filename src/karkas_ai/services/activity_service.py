@@ -56,7 +56,7 @@ def _geometry_item(base_dir: Path) -> list[ActivityItem]:
         ActivityItem(
             kind="geometry",
             title="Модель дома пересобрана",
-            detail=str(report.get("source_file") or ""),
+            detail="модель участка и дома",  # people's words, not file names
             at=imported,
             link="/model",
         )

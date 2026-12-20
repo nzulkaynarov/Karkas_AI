@@ -28,6 +28,7 @@ import type {
   IntakeCategory,
   IntakeFileItem,
   IssueDetail,
+  ObjectStage,
   ProposalEffect,
   IssueLocation,
   IssueParty,
@@ -386,6 +387,13 @@ export const api = {
     return apiFetch<TaskDetail>(`/api/tasks/${id}/comments`, { method: "POST", body: form });
   },
   getAiDesk: () => apiFetch<AiDesk>("/api/ai/desk"),
+  getObjectStage: () => apiFetch<ObjectStage>("/api/object/stage"),
+  advanceStage: (to: string, note: string) =>
+    apiFetch<ObjectStage>("/api/object/stage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ to, note }),
+    }),
   instructAi: (payload: { text?: string; key?: string }) =>
     apiFetch<TaskDetail>("/api/ai/assignments", {
       method: "POST",

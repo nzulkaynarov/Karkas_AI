@@ -117,6 +117,7 @@ function AuthGate() {
 /** Data every page may show; refreshed when a job finishes or the assistant changes data. */
 const DATA_QUERIES = [
   "geometry",
+  "object-stage",
   "eh-section",
   "packages",
   "budget",

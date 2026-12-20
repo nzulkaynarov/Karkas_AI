@@ -1,38 +1,71 @@
 {
-  "$comment": "Object template: stages of the object and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas.",
+  "$comment": "Object template: stages of the object and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas. Gates: conditions to leave a stage, checked by code (services/object_stage.py): passport_filled, tasks_approved, openings_measured, packages_fresh, no_open_issues, engineer_signatures, model_fresh.",
   "name": "Частный дом",
   "stages": [
     {
       "key": "idea",
-      "name": "Идея"
+      "name": "Идея",
+      "gates": [
+        "passport_filled"
+      ]
     },
     {
       "key": "survey",
-      "name": "Обмер"
+      "name": "Обмер",
+      "gates": [
+        "tasks_approved",
+        "openings_measured",
+        "model_fresh"
+      ]
     },
     {
       "key": "project",
-      "name": "Проект"
+      "name": "Проект",
+      "gates": [
+        "tasks_approved",
+        "packages_fresh",
+        "no_open_issues",
+        "engineer_signatures",
+        "model_fresh"
+      ]
     },
     {
       "key": "agreement",
-      "name": "Согласование"
+      "name": "Согласование",
+      "gates": [
+        "tasks_approved",
+        "no_open_issues"
+      ]
     },
     {
       "key": "preparation",
-      "name": "Подготовка"
+      "name": "Подготовка",
+      "gates": [
+        "tasks_approved",
+        "no_open_issues"
+      ]
     },
     {
       "key": "build",
-      "name": "Стройка"
+      "name": "Стройка",
+      "gates": [
+        "tasks_approved",
+        "no_open_issues",
+        "engineer_signatures"
+      ]
     },
     {
       "key": "handover",
-      "name": "Сдача"
+      "name": "Сдача",
+      "gates": [
+        "tasks_approved",
+        "no_open_issues"
+      ]
     },
     {
       "key": "warranty",
-      "name": "Гарантия"
+      "name": "Гарантия",
+      "gates": []
     }
   ],
   "tasks": [

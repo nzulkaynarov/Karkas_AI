@@ -34,6 +34,16 @@ class TemplateTask:
 
 
 AI_CLASSES = ("reference", "work", "heavy", "fast")
+#: Conditions to leave a stage; each is checked by code in services/object_stage.py.
+GATE_KINDS = (
+    "passport_filled",
+    "tasks_approved",
+    "openings_measured",
+    "packages_fresh",
+    "no_open_issues",
+    "engineer_signatures",
+    "model_fresh",
+)
 
 
 @dataclass(frozen=True)
@@ -55,6 +65,10 @@ class ObjectTemplate:
     stages: list[tuple[str, str]]
     tasks: list[TemplateTask]
     ai_instructions: list[AiInstruction] = field(default_factory=list)
+    gates: dict[str, list[str]] = field(default_factory=dict)
+
+    def stage_gates(self, key: str) -> list[str]:
+        return self.gates.get(key, [])
 
     def stage_name(self, key: str) -> str:
         return dict(self.stages).get(key, key)
@@ -76,6 +90,11 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
     try:
         stages = [(str(s["key"]), str(s["name"])) for s in data["stages"]]
         keys = {k for k, _ in stages}
+        gates = {str(s["key"]): [str(g) for g in s.get("gates", [])] for s in data["stages"]}
+        for stage, kinds in gates.items():
+            unknown = [g for g in kinds if g not in GATE_KINDS]
+            if unknown:
+                raise TemplateError(f"Stage '{stage}' has unknown gates: {', '.join(unknown)}.")
         tasks = []
         for raw in data.get("tasks", []):
             task = TemplateTask(
@@ -121,6 +140,7 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
         stages=stages,
         tasks=tasks,
         ai_instructions=instructions,
+        gates=gates,
     )
 
 

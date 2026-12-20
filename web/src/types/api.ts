@@ -871,3 +871,26 @@ export interface AiDesk {
   quick: { key: string; title: string; class_label: string }[];
   gateway_ready: boolean;
 }
+
+// --- The object's stage and the gates to leave it (plan package 2.13) ---
+
+export interface StageGate {
+  key: string;
+  title: string;
+  /** ok — holds; wait — does not; sign — waits for an engineer's signature. */
+  state: "ok" | "wait" | "sign";
+  detail: string;
+  links: { label: string; to: string }[];
+}
+
+export interface ObjectStage {
+  stages: { key: string; name: string; state: "done" | "current" | "next" }[];
+  current: string;
+  current_name: string;
+  next: string | null;
+  next_name: string | null;
+  gates: StageGate[];
+  can_advance: boolean;
+  can_change: boolean;
+  history: { stage: string; stage_name: string; from_stage: string | null; by_name: string; note: string; at: string }[];
+}

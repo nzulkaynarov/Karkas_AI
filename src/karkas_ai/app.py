@@ -52,6 +52,7 @@ from karkas_ai.models import (
     JobRecord,
     LoginRequest,
     MasterBudgetResponse,
+    ObjectStage,
     PackageSummary,
     PascalAccess,
     PascalModel,
@@ -68,6 +69,7 @@ from karkas_ai.models import (
     RfcItem,
     RoomPlanApplyRequest,
     RoomPlanPuzzleReport,
+    StageAdvanceRequest,
     TaskBoard,
     TaskCreateRequest,
     TaskDetail,
@@ -81,6 +83,7 @@ from karkas_ai.services import (
     ai_desk,
     furnish_takeoff,
     issue_store,
+    object_stage,
     pascal_models,
     pascal_scene,
     photo_render,
@@ -1435,6 +1438,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             deliverables_dir=cfg.deliverables_dir,
             template=load_template(cfg.object_template_path),
         )
+
+    @app.get("/api/object/stage", response_model=ObjectStage)
+    def api_object_stage(request: Request) -> ObjectStage:
+        """The object's stage, the gates to leave it (checked by code) and who may move it."""
+        return object_stage.state(_task_ctx(), _principal(request))
+
+    @app.post("/api/object/stage", response_model=ObjectStage)
+    def api_advance_stage(payload: StageAdvanceRequest, request: Request) -> ObjectStage:
+        try:
+            return object_stage.advance(_task_ctx(), _principal(request), payload.to, payload.note)
+        except object_stage.StageError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     def _task_call(fn: Callable[[], Any]) -> Any:
         try:

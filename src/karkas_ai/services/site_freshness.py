@@ -63,3 +63,13 @@ def stale_site_artifacts(repo_root: Path) -> list[str]:
         if path.is_file() and _recorded(path) != now:
             stale.append(label)
     return stale
+
+
+def stale_packages(repo_root: Path) -> list[str]:
+    """Package codes whose release was built from other base models (or does not say)."""
+    base = current_sources(repo_root / "01_BASE_GEOMETRY")
+    stale = []
+    for meta in sorted((repo_root / "03_DELIVERABLES").glob("PKG_*/package_meta.json")):
+        if _recorded(meta) != base:
+            stale.append(meta.parent.name)
+    return stale

@@ -1,6 +1,6 @@
 {
   "object_name": "Дом мечты в Янгибазаре (KRK-001)",
-  "generated_at": "2026-12-20T06:18:18.968315+00:00",
+  "generated_at": "2026-12-20T06:36:27.870427+00:00",
   "contingency_pct": 15,
   "packages_complete": 4,
   "packages_total": 4,
@@ -52,9 +52,9 @@
     {
       "pkg": "PKG_04_General_Works",
       "title": "Общестрой EH (кладка, ГКЛ, штукатурка, пол; без ОП)",
-      "version": "v1.2",
+      "version": "v1.3",
       "completeness_pct": 100,
-      "status_label": "ЧЕРНОВИК (v1.2)",
+      "status_label": "ЧЕРНОВИК (v1.3)",
       "phase1_usd": 12912.4,
       "phase2_usd": 0.0,
       "total_usd": 12912.4,

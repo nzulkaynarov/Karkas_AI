@@ -279,6 +279,9 @@ def _match_openings(
     return matches
 
 
+DEMO_SCAN_ID = "lidar-00000000"
+
+
 def parse_roomplan_upload(
     filename: str,
     content: bytes,
@@ -287,7 +290,8 @@ def parse_roomplan_upload(
     demo: bool = False,
 ) -> RoomPlanPuzzleReport:
     """Parse an Apple RoomPlan scan and generate a SketchUp-vs-LiDAR puzzle diff report."""
-    scan_id = f"lidar-{uuid.uuid4().hex[:8]}"
+    # The bundled demo always lands in one file, so repeated demos (and E2E runs) don't pile up.
+    scan_id = DEMO_SCAN_ID if demo else f"lidar-{uuid.uuid4().hex[:8]}"
     scans_dir = _scans_dir(repo_root)
     data, usdz_saved = _read_roomplan_payload(filename, content, scans_dir, scan_id)
 

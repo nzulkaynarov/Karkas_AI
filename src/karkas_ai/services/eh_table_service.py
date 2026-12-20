@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -446,6 +447,23 @@ def _current_draft_version(repo_root: Path, pkg: str, default_ver: str) -> str:
     return default_ver
 
 
+def next_minor_version(version: str) -> str:
+    """`v1.3` -> `v1.4`; anything else is returned unchanged."""
+    m = re.fullmatch(r"v(\d+)\.(\d+)", version)
+    return f"v{m.group(1)}.{int(m.group(2)) + 1}" if m else version
+
+
+def _bump_draft_versions(repo_root: Path, pkgs: list[str]) -> None:
+    """Record the next draft version before the build scripts read it for sheet stamps."""
+    for pkg in pkgs:
+        meta_path = repo_root / "03_DELIVERABLES" / pkg / "package_meta.json"
+        if not meta_path.is_file():
+            continue
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta["draft_version"] = next_minor_version(_current_draft_version(repo_root, pkg, "v1.0"))
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def refresh_eh_derived_artifacts(
     repo_root: Path,
     freecad_cmd: Path,
@@ -454,11 +472,14 @@ def refresh_eh_derived_artifacts(
     packages_only: bool = False,
     progress_cb: Callable[[int, str], None] | None = None,
     before_rebuild: Callable[[], object] | None = None,
+    bump_versions: bool = False,
 ) -> dict[str, Any]:
     """Rebuild all derived artifacts atomically: restore the previous state on any failure.
 
     `before_rebuild` runs inside the same transaction (e.g. an eh_table.csv edit), so a
-    failed rebuild also undoes that edit.
+    failed rebuild also undoes that edit. `bump_versions` issues the rebuilt packages as
+    the next draft (v1.3 -> v1.4) because their content changed: QR codes on sheets
+    printed earlier then report the old version as no longer current.
     """
 
     def _run() -> dict[str, Any]:
@@ -471,6 +492,7 @@ def refresh_eh_derived_artifacts(
             status_base_url=status_base_url,
             packages_only=packages_only,
             progress_cb=progress_cb,
+            bump_versions=bump_versions,
         )
 
     return run_rebuild_transaction(repo_root, _run)
@@ -483,6 +505,7 @@ def _refresh_eh_derived_artifacts_unlocked(
     status_base_url: str,
     packages_only: bool = False,
     progress_cb: Callable[[int, str], None] | None = None,
+    bump_versions: bool = False,
 ) -> dict[str, Any]:
     """Rebuild IFC, section JSON, preview GLB, calcs, all four packages and the budget."""
 
@@ -491,6 +514,19 @@ def _refresh_eh_derived_artifacts_unlocked(
             progress_cb(pct, msg)
 
     summary: dict[str, Any] = {"packages_rebuilt": []}
+    wip = repo_root / "02_WORK_IN_PROGRESS"
+    rebuilt = [] if packages_only else ["PKG_04_General_Works"]
+    rebuilt.append("PKG_01_Electrical")
+    if (wip / "D03_MEP_HVAC_Plumbing" / "calc_mep_yangibazar.py").is_file() and (
+        wip / "D03_MEP_HVAC_Plumbing" / "build_pkg02_yangibazar.py"
+    ).is_file():
+        rebuilt.append("PKG_02_MEP_HVAC")
+    if (wip / "D04_Custom_Fabrication" / "calc_fabrication_yangibazar.py").is_file() and (
+        wip / "D04_Custom_Fabrication" / "build_pkg03_yangibazar.py"
+    ).is_file():
+        rebuilt.append("PKG_03_Fabrication")
+    if bump_versions:
+        _bump_draft_versions(repo_root, rebuilt)
 
     if not packages_only:
         step(15, "Сборка dream_home.ifc и листов обмера через dh_engine...")

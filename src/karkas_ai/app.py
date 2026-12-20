@@ -556,6 +556,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status_base_url=cfg.status_base_url,
             packages_only=False,
             progress_cb=cb,
+            bump_versions=True,
         )
         mark_scan_applied(scan_id, cfg.repo_root)
         return result

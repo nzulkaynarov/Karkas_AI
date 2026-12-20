@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 from typing import Any
@@ -140,15 +141,16 @@ def test_accepted_proposal_records_new_versions(
 
     def fake_refresh(**kwargs: Any) -> dict[str, Any]:
         seen.update(kwargs)
-        return {"packages_rebuilt": ["PKG_04_General_Works (v1.3)"]}
+        return {"packages_rebuilt": ["PKG_04_General_Works (v1.4)"]}
 
     monkeypatch.setattr(proposal_service, "refresh_eh_derived_artifacts", fake_refresh)
     _apply(repo, issue_id, prop_id)
     assert callable(seen["before_rebuild"])  # the table edit runs inside the transaction
+    assert seen["bump_versions"] is True  # changed content is issued as the next draft
 
     issue = issue_store.get_issue(repo / "02_WORK_IN_PROGRESS", issue_id)
     assert issue.status == "resolved"
-    assert issue.resolved_versions == ["PKG_04_General_Works (v1.3)"]
+    assert issue.resolved_versions == ["PKG_04_General_Works (v1.4)"]
     assert issue.proposals[0].status == "applied"
 
 
@@ -236,3 +238,22 @@ def test_issue_cannot_be_closed_while_a_proposal_awaits_decision(tmp_path: Path)
     issue_store.decide_proposal(wip, issue_id, prop_id, GIP, "reject")
     closed = issue_store.update_issue(wip, issue_id, GIP, status="resolved")
     assert closed.status == "resolved"
+
+
+def test_next_draft_version_is_recorded_before_the_build(tmp_path: Path) -> None:
+    assert eh_table_service.next_minor_version("v1.3") == "v1.4"
+    assert eh_table_service.next_minor_version("v1.9") == "v1.10"
+    assert eh_table_service.next_minor_version("draft") == "draft"
+
+    meta = tmp_path / "03_DELIVERABLES" / "PKG_04_General_Works" / "package_meta.json"
+    meta.parent.mkdir(parents=True)
+    meta.write_text(
+        json.dumps(
+            {"current_version": "v1.3", "draft_version": "v1.3", "approved_version": "v1.2"}
+        ),
+        encoding="utf-8",
+    )
+    eh_table_service._bump_draft_versions(tmp_path, ["PKG_04_General_Works", "PKG_01_Electrical"])
+    data = json.loads(meta.read_text(encoding="utf-8"))
+    assert data["draft_version"] == "v1.4"
+    assert data["approved_version"] == "v1.2"  # sign-off history is untouched

@@ -130,6 +130,7 @@ def apply_opening_proposal(
             packages_only=False,
             progress_cb=progress_cb,
             before_rebuild=lambda: update_eh_openings(repo_root, [payload], run_check=True),
+            bump_versions=True,
         )
     except Exception as exc:
         issue_store.finish_proposal(wip_dir, issue_id, proposal_id, ok=False, error=str(exc))

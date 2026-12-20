@@ -211,6 +211,11 @@ def test_roomplan_demo_match_and_apply_updates_eh_table(
     assert report["walls_count"] == 4
     assert any(m["matched_mark"] == "О8" and m["after_width_mm"] == 1360 for m in report["matches"])
     assert "±20 мм" in report["poka_yoke_notice"]
+    # A second demo replaces the first instead of adding another scan file.
+    again = client.post("/api/lidar/demo").json()
+    assert again["scan_id"] == report["scan_id"] == "lidar-00000000"
+    scans = repo / "02_WORK_IN_PROGRESS" / "D01_Architecture_Layout" / "lidar_scans"
+    assert len(list(scans.glob("lidar-00000000*.json"))) == 1
 
     # Base Geometry Lock: applying without explicit confirmation is refused.
     refused = client.post(

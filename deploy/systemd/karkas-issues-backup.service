@@ -1,0 +1,8 @@
+[Unit]
+Description=Karkas Desk: back up the issue store to /data/backups/karkas_ai/issues
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/umarbek/projects/Karkas_AI
+Environment="PATH=/home/umarbek/.local/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/home/umarbek/.local/bin/uv run --no-sync python scripts/backup_issues.py --keep 30

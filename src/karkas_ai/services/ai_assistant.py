@@ -636,6 +636,7 @@ class AiAssistantService:
                     status_base_url=cfg.status_base_url,
                     packages_only=False,
                     progress_cb=cb,
+                    bump_versions=True,
                 ),
             )
             msg = "eh_table.csv обновлён, проверки dh_engine пройдены. Запущена фоновая пересборка."
@@ -669,6 +670,7 @@ class AiAssistantService:
                     status_base_url=cfg.status_base_url,
                     packages_only=True,
                     progress_cb=cb,
+                    bump_versions=True,
                 ),
             )
             msg = f"Линия {cid} обновлена в circuit_overrides.json. Запущен перевыпуск PKG_01."
@@ -699,6 +701,7 @@ class AiAssistantService:
                     status_base_url=cfg.status_base_url,
                     packages_only=True,
                     progress_cb=cb,
+                    bump_versions=True,
                 ),
             )
             msg = "Параметры котельной сохранены в mep_overrides.json. Запущен перевыпуск PKG_02."
@@ -729,6 +732,7 @@ class AiAssistantService:
                     status_base_url=cfg.status_base_url,
                     packages_only=True,
                     progress_cb=cb,
+                    bump_versions=True,
                 ),
             )
             msg = (

@@ -1,0 +1,161 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { ProposalSection } from "@/components/ProposalPanel";
+import { ProposalForm } from "@/components/proposals";
+import { AuthContext } from "@/lib/auth";
+import type { AuthMe, EhOpeningItem, IssueDetail, IssueProposal } from "@/types/api";
+
+const O8: EhOpeningItem = {
+  record_id: "EH_E1_Wall_04_Opening_03",
+  element_name: "EH_E1_Window_08",
+  mark: "О8",
+  wall_id: "EH_E1_Wall_04",
+  room_nums: [8],
+  fill_kind: "окно",
+  offset_mm: 1200,
+  width_mm: 1333,
+  height_mm: 1509,
+  sill_mm: 988,
+  status: "замер",
+  source: "LiDAR",
+  note: "",
+};
+
+const PROPOSAL: IssueProposal = {
+  id: 7,
+  kind: "update_opening",
+  element_mark: "О8",
+  record_id: O8.record_id,
+  changes: [{ field: "sill_mm", label: "низ", before: 988, after: 860 }],
+  impacts: ["Модель дома: проём О8 в dream_home.ifc, план и 3D-превью пересоберутся."],
+  red_zone_note: "Меняется проём в стене: это правка базовой геометрии дома.",
+  note: "Опустить окно под столешницу",
+  author_name: "Прораб",
+  author_role: "foreman",
+  status: "pending",
+  job_id: null,
+  error: "",
+  created_at: "2026-12-20T08:00:00Z",
+  decided_at: null,
+  decided_by: null,
+};
+
+function issue(proposals: IssueProposal[]): IssueDetail {
+  return {
+    id: 12,
+    number: "№12",
+    title: "Фартук упирается в окно",
+    status: "proposed",
+    location: {
+      room_num: 8,
+      element_mark: "О8",
+      plan_x_mm: null,
+      plan_y_mm: null,
+      sheet_pkg: null,
+      sheet_file: null,
+      sheet_page: null,
+      sheet_x: null,
+      sheet_y: null,
+    },
+    ball: { key: "role:gip", label: "ГИП" },
+    ball_is_mine: true,
+    author_name: "Прораб",
+    origin_domain: "D01_Architecture_Layout",
+    affected_domains: [],
+    red_zone: false,
+    proposal_id: "7",
+    resolved_versions: [],
+    comment_count: 0,
+    attachment_count: 0,
+    created_at: "2026-12-20T08:00:00Z",
+    updated_at: "2026-12-20T08:00:00Z",
+    description: "",
+    participants: [],
+    events: [],
+    proposals,
+  };
+}
+
+function renderAs(user: AuthMe, ui: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <AuthContext.Provider value={{ user, logout: () => undefined }}>
+        <MemoryRouter>{ui}</MemoryRouter>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
+  );
+}
+
+const GIP: AuthMe = { name: "ГИП", role: "gip", role_label: "ГИП", auth_enabled: true };
+const FOREMAN: AuthMe = { name: "Прораб", role: "foreman", role_label: "Прораб", auth_enabled: true };
+
+function mockFetch(handler: (url: string, init?: RequestInit) => unknown) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const body = handler(String(input), init) ?? { opening_records: [O8] };
+    return new Response(JSON.stringify(body), { status: 200 });
+  });
+}
+
+describe("Proposals", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("lets the ГИП accept only through the base-geometry confirmation", async () => {
+    const fetchMock = mockFetch((url) =>
+      url.endsWith("/decision") ? issue([{ ...PROPOSAL, status: "applying" }]) : undefined,
+    );
+    renderAs(GIP, <ProposalSection issue={issue([PROPOSAL])} />);
+
+    expect(screen.getByText("низ 988 мм")).toBeInTheDocument();
+    expect(screen.getByText("низ 860 мм")).toBeInTheDocument();
+    expect(screen.getByText(/правка базовой геометрии/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Принять и обновить документы" }));
+    const confirm = screen.getByRole("button", { name: "Подтвердить и пересобрать" });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(confirm);
+
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/decision"))).toBe(true),
+    );
+    const call = fetchMock.mock.calls.find(([u]) => String(u).endsWith("/decision"));
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
+      decision: "accept",
+      confirm_base_geometry: true,
+    });
+  });
+
+  it("shows the foreman that the decision is the ГИП's", () => {
+    mockFetch(() => undefined);
+    renderAs(FOREMAN, <ProposalSection issue={issue([PROPOSAL])} />);
+    expect(screen.getByText("Ждёт решения ГИПа.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Принять и обновить документы" })).not.toBeInTheDocument();
+  });
+
+  it("sends only the changed dimensions", async () => {
+    const fetchMock = mockFetch((url) => (url.endsWith("/proposals") ? issue([PROPOSAL]) : undefined));
+    const onDone = vi.fn();
+    renderAs(
+      FOREMAN,
+      <ProposalForm record={O8} issueId={12} onDone={onDone} onCancel={() => undefined} />,
+    );
+    const submit = screen.getByRole("button", { name: "Отправить на решение" });
+    expect(submit).toBeDisabled(); // nothing changed yet
+
+    fireEvent.change(screen.getByLabelText("Низ от пола, мм"), { target: { value: "860" } });
+    fireEvent.change(screen.getByLabelText("Почему"), { target: { value: "Под столешницу" } });
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(12));
+    const call = fetchMock.mock.calls.find(([u]) => String(u) === "/api/issues/12/proposals");
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+      element_mark: "О8",
+      note: "Под столешницу",
+      sill_mm: 860,
+    });
+  });
+});

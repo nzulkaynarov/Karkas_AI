@@ -28,6 +28,7 @@ from karkas_ai.models import (
     BomPreviewResponse,
     BomVerifyResponse,
     BuildPackageRequest,
+    CreateProposalRequest,
     DatasheetSearchResponse,
     DomainCode,
     EhSectionResponse,
@@ -46,6 +47,7 @@ from karkas_ai.models import (
     PackageSummary,
     PassportData,
     PassportUpdateRequest,
+    ProposalDecisionRequest,
     QrStatusResponse,
     RebuildJobRequest,
     RevisionDiffResponse,
@@ -96,6 +98,11 @@ from karkas_ai.services.intake_service import (
 )
 from karkas_ai.services.job_queue import JobQueueManager
 from karkas_ai.services.passport_service import read_passport, update_passport
+from karkas_ai.services.proposal_service import (
+    ProposalDraftError,
+    apply_opening_proposal,
+    draft_opening_proposal,
+)
 from karkas_ai.services.revision_diff_service import (
     get_package_bom_preview,
     get_package_revision_diff,
@@ -103,6 +110,7 @@ from karkas_ai.services.revision_diff_service import (
 from karkas_ai.services.rfc_service import create_rfc, list_rfcs, update_rfc_status
 from karkas_ai.services.roomplan_service import (
     apply_roomplan_scan,
+    dismiss_scan,
     list_scans,
     load_demo_roomplan,
     mark_scan_applied,
@@ -186,6 +194,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Construct and configure the Karkas Desk FastAPI application."""
     cfg = settings or get_settings()
     job_queue = JobQueueManager(concurrency=cfg.job_concurrency)
+    try:
+        interrupted = issue_store.fail_interrupted_proposals(cfg.wip_dir)
+        if interrupted:
+            logger.warning("Marked %d interrupted proposal rebuild(s) as failed", interrupted)
+    except Exception:  # noqa: BLE001 - startup must not fail on the issue store
+        logger.exception("Could not check interrupted proposal rebuilds")
     ai_service = AiAssistantService(cfg=cfg, job_queue=job_queue)
 
     app = FastAPI(
@@ -546,6 +560,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         mark_scan_applied(scan_id, cfg.repo_root)
         return result
 
+    @app.post("/api/lidar/scans/{scan_id}/dismiss", response_model=RoomPlanPuzzleReport)
+    def api_lidar_dismiss(scan_id: str) -> RoomPlanPuzzleReport:
+        try:
+            return dismiss_scan(scan_id, cfg.repo_root)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
     @app.get("/api/lidar/scans", response_model=list[RoomPlanPuzzleReport])
     def api_lidar_scans() -> list[RoomPlanPuzzleReport]:
         return list_scans(cfg.repo_root)
@@ -832,6 +853,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return update_rfc_status(cfg.wip_dir, rfc_id, payload.status, _principal(request))
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except issue_store.IssueValidationError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.get("/api/rfcs/attachments/{filename}")
     def api_get_rfc_attachment(filename: str) -> FileResponse:
@@ -936,6 +959,68 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except (ValueError, issue_store.IssueValidationError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/issues/{issue_id}/proposals", response_model=IssueDetail)
+    def api_create_proposal(
+        issue_id: int, payload: CreateProposalRequest, request: Request
+    ) -> IssueDetail:
+        try:
+            draft = draft_opening_proposal(
+                cfg.repo_root,
+                payload.element_mark,
+                payload.width_mm,
+                payload.height_mm,
+                payload.sill_mm,
+            )
+            return issue_store.add_proposal(
+                cfg.wip_dir,
+                issue_id,
+                _principal(request),
+                element_mark=draft.element_mark,
+                record_id=draft.record_id,
+                changes=draft.changes,
+                impacts=draft.impacts,
+                red_zone_note=draft.red_zone_note,
+                note=payload.note,
+            )
+        except issue_store.IssueNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except (ProposalDraftError, issue_store.IssueValidationError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/issues/{issue_id}/proposals/{proposal_id}/decision", response_model=IssueDetail)
+    async def api_decide_proposal(
+        issue_id: int, proposal_id: int, payload: ProposalDecisionRequest, request: Request
+    ) -> IssueDetail:
+        if payload.decision == "accept" and not payload.confirm_base_geometry:
+            raise HTTPException(status_code=428, detail=BASE_GEOMETRY_CONFIRM_DETAIL)
+        principal = _principal(request)
+        try:
+            detail = issue_store.decide_proposal(
+                cfg.wip_dir, issue_id, proposal_id, principal, payload.decision, payload.note
+            )
+        except issue_store.IssueNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except issue_store.IssueValidationError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if payload.decision != "accept":
+            return detail
+        job = job_queue.enqueue(
+            kind="apply_proposal",
+            title=f"Решение по замечанию {issue_store.issue_number(issue_id)}: пересборка",
+            fn=lambda cb: apply_opening_proposal(
+                repo_root=cfg.repo_root,
+                wip_dir=cfg.wip_dir,
+                issue_id=issue_id,
+                proposal_id=proposal_id,
+                freecad_cmd=cfg.freecad_cmd,
+                blender_cmd=cfg.blender_cmd,
+                status_base_url=cfg.status_base_url,
+                progress_cb=cb,
+            ),
+        )
+        issue_store.set_proposal_job(cfg.wip_dir, issue_id, proposal_id, job.id)
+        return issue_store.get_issue(cfg.wip_dir, issue_id, principal)
 
     @app.patch("/api/issues/{issue_id}", response_model=IssueDetail)
     def api_update_issue(

@@ -90,7 +90,7 @@ export function TodayPage() {
   const activityQ = useQuery({ queryKey: ["activity"], queryFn: api.listActivity });
 
   const active = (issuesQ.data ?? []).filter(isActiveIssue);
-  const pendingScans = (scansQ.data ?? []).filter((scan) => !scan.demo && !scan.applied_at);
+  const pendingScans = (scansQ.data ?? []).filter((scan) => !scan.demo && !scan.applied_at && !scan.dismissed_at);
   const unmeasured = (sectionQ.data?.opening_records ?? [])
     .filter((rec) => !VERIFIED_STATUSES.has(rec.status))
     .map((rec) => rec.mark);

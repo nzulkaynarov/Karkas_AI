@@ -23,6 +23,7 @@ import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialo
 import { SceneViewport } from "@/components/SceneViewport";
 import { Badge, Button, Card, Input } from "@/components/ui";
 import { api } from "@/lib/api";
+import { hasRole, useAuth } from "@/lib/auth";
 import type { JobRecord, RoomPlanPuzzleReport } from "@/types/api";
 
 const STEPS = [
@@ -48,6 +49,8 @@ export function WorkspacePage() {
     highlightIssueId || scanParam || searchParams.get("step") === "2" ? 2 : 1,
   );
   const [selectedRoom, setSelectedRoom] = useState<number | null>(null);
+  const [selectedElement, setSelectedElement] = useState<string | null>(null);
+  const { user } = useAuth();
   const [lidarRoom, setLidarRoom] = useState<number>(8);
   const [uploadedReport, setLidarReport] = useState<RoomPlanPuzzleReport | null>(null);
   // A scan opened from "Сегодня" (?scan=…) is shown until a new one is uploaded.
@@ -135,6 +138,14 @@ export function WorkspacePage() {
     { kind: "lidar"; scanId: string } | { kind: "rebuild" } | null
   >(null);
 
+  const lidarDismissMut = useMutation({
+    mutationFn: (scanId: string) => api.dismissLidarScan(scanId),
+    onSuccess: () => {
+      setLidarReport(null);
+      void queryClient.invalidateQueries({ queryKey: ["lidar-scans"] });
+      setBanner("Скан отклонён: размеры модели не изменились.");
+    },
+  });
   const lidarApplyMut = useMutation({
     mutationFn: (scanId: string) => api.applyLidarScan(scanId, true),
     onSuccess: (job) => {
@@ -440,6 +451,8 @@ export function WorkspacePage() {
                 selectedRoom={selectedRoom}
                 onSelectRoom={setSelectedRoom}
                 highlightIssueId={highlightIssueId}
+                selectedElement={selectedElement}
+                onSelectElement={setSelectedElement}
               />
             </Card>
 
@@ -580,6 +593,17 @@ export function WorkspacePage() {
                     <CheckCircle2 className="size-4" />
                     Принять замер и пересобрать проект
                   </Button>
+                  {hasRole(user, "gip") && !lidarReport.applied_at && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="ml-2"
+                      loading={lidarDismissMut.isPending}
+                      onClick={() => lidarDismissMut.mutate(lidarReport.scan_id)}
+                    >
+                      Отклонить скан
+                    </Button>
+                  )}
                 </div>
               )}
 
@@ -599,7 +623,16 @@ export function WorkspacePage() {
                   <tbody>
                     {filteredOpenings.slice(0, 18).map((o) => (
                       <tr key={o.record_id} className="border-t border-stone-100">
-                        <td className="px-2.5 py-1.5 font-bold">{o.mark}</td>
+                        <td className="px-1 py-0.5 font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedElement(o.mark)}
+                            className="min-h-[36px] rounded px-1.5 underline hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                            aria-label={`Карточка ${o.mark}`}
+                          >
+                            {o.mark}
+                          </button>
+                        </td>
                         <td className="px-2.5 py-1.5 text-stone-600">
                           {o.room_nums.map((n) => `пом.${n}`).join(", ") || "—"}
                         </td>

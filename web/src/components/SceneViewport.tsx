@@ -11,8 +11,10 @@ import {
   NewIssueSheet,
   isActiveIssue,
 } from "@/components/issues";
+import { ElementCard } from "@/components/ElementCard";
 import { Badge, Button } from "@/components/ui";
 import { api } from "@/lib/api";
+import { ROOM_LABELS } from "@/lib/rooms";
 import type {
   EhSectionResponse,
   GeometryStatusResponse,
@@ -46,16 +48,6 @@ class ViewerErrorBoundary extends React.Component<
   }
 }
 
-const ROOM_LABELS: Record<number, string> = {
-  1: "Детская",
-  2: "Ванная",
-  3: "Мастер-спальня",
-  4: "Холл",
-  5: "Гостиная-столовая",
-  6: "Котельная 28кВт",
-  7: "Душевая",
-  8: "Кухня",
-};
 
 function polyToPath(poly: { ext: [number, number][]; holes: [number, number][][] }): string {
   const ring = (pts: [number, number][]) => {
@@ -124,6 +116,9 @@ interface SceneViewportProps {
   onSelectRoom: (roomNum: number | null) => void;
   /** Issue to emphasise (e.g. opened from an issue card via "Показать на плане"). */
   highlightIssueId?: number | null;
+  /** Opening mark whose element card is open (controlled, so tables can open it too). */
+  selectedElement?: string | null;
+  onSelectElement?: (mark: string | null) => void;
 }
 
 export function SceneViewport({
@@ -132,6 +127,8 @@ export function SceneViewport({
   selectedRoom,
   onSelectRoom,
   highlightIssueId = null,
+  selectedElement = null,
+  onSelectElement,
 }: SceneViewportProps) {
   const navigate = useNavigate();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -171,6 +168,21 @@ export function SceneViewport({
         return pos ? [{ issue, x: pos[0], y: pos[1] }] : [];
       });
   }, [issuesQ.data, ehSection, highlightIssueId]);
+
+  const selectedRecord =
+    ehSection?.opening_records.find((rec) => rec.mark === selectedElement) ?? null;
+
+  function newIssueForElement(mark: string) {
+    const op = ehSection?.openings.find((o) => openingMark(o) === mark);
+    const rec = ehSection?.opening_records.find((r) => r.mark === mark);
+    const [x, y] = op ? openingCenter(op) : [null, null];
+    setDraftLocation({
+      room_num: rec?.room_nums[0] ?? null,
+      element_mark: mark,
+      plan_x_mm: x,
+      plan_y_mm: y,
+    });
+  }
 
   function handlePlanClick(e: React.MouseEvent<SVGSVGElement>) {
     if (!placing || !ehSection || !svgRef.current) return;
@@ -262,7 +274,7 @@ export function SceneViewport({
               </div>
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
                 <span>
-                  Кликните на помещение для фильтрации таблицы проёмов ·{" "}
+                  Нажмите на помещение, чтобы отфильтровать таблицу, на проём — чтобы открыть его карточку ·{" "}
                   <span className="font-semibold text-amber-700">оранжевые</span> — sketchup,{" "}
                   <span className="font-semibold text-emerald-700">зелёные</span> — замер
                 </span>
@@ -356,8 +368,29 @@ export function SceneViewport({
                       : op.kind === "IfcWindow"
                         ? "#b45309"
                         : "#c2410c";
+                  const selected = selectedElement === mark;
                   return (
-                    <g key={op.name}>
+                    <g
+                      key={op.name}
+                      className={placing || !onSelectElement ? undefined : "cursor-pointer"}
+                      onClick={(e) => {
+                        if (placing || !onSelectElement) return;
+                        e.stopPropagation();
+                        onSelectElement(mark);
+                      }}
+                    >
+                      <title>{`${mark}: открыть карточку`}</title>
+                      {selected && (
+                        <rect
+                          x={cx - w / 2 - 120}
+                          y={-(cy + h / 2) - 120}
+                          width={w + 240}
+                          height={h + 240}
+                          fill="none"
+                          stroke="#0f172a"
+                          strokeWidth={45}
+                        />
+                      )}
                       <rect
                         x={cx - w / 2}
                         y={-(cy + h / 2)}
@@ -417,6 +450,12 @@ export function SceneViewport({
                   );
                 })}
               </svg>
+              <ElementCard
+                record={selectedRecord}
+                issues={issuesQ.data ?? []}
+                onClose={() => onSelectElement?.(null)}
+                onNewIssue={(rec) => newIssueForElement(rec.mark)}
+              />
               <NewIssueSheet
                 open={draftLocation !== null}
                 onClose={() => setDraftLocation(null)}

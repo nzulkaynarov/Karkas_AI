@@ -89,6 +89,7 @@ describe("Issues", () => {
     const detail: IssueDetail = {
       ...summary({}),
       description: "Низ окна 988 мм",
+      proposals: [],
       participants: [
         { key: "role:foreman", label: "Прораб" },
         { key: "role:gip", label: "ГИП" },
@@ -114,6 +115,7 @@ describe("Issues", () => {
           { key: "role:foreman", label: "Прораб" },
         ]);
       }
+      if (url === "/api/geometry/eh-section") return json({ opening_records: [] });
       if (url === "/api/issues/1/comments" && init?.method === "POST") {
         return json({ ...detail, ball: { key: "role:foreman", label: "Прораб" }, ball_is_mine: false });
       }

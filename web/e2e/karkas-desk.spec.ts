@@ -122,6 +122,25 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
+  test("Element card shows dimensions with their source and opens the proposal form", async ({
+    page,
+  }) => {
+    await page.goto("/model?step=2");
+    await page.getByRole("button", { name: "Карточка О8" }).click();
+    const card = page.getByRole("dialog");
+    await expect(card.getByRole("heading", { name: "Окно О8" })).toBeVisible();
+    await expect(card).toContainText("Ширина × высота");
+    await expect(card).toContainText("Откуда размеры");
+
+    // Draft only: the form is cancelled, nothing is sent.
+    await card.getByRole("button", { name: "Предложить изменение" }).click();
+    await expect(card.getByLabel("Низ от пола, мм")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Отправить на решение" })).toBeDisabled();
+    await card.getByRole("button", { name: "Отмена" }).click();
+    await card.getByRole("button", { name: "Закрыть панель" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
   test("Step 3 previews PKG_03 BOM and AI Copilot prepares update_fabrication diff", async ({
     page,
   }) => {

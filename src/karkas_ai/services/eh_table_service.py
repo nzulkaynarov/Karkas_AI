@@ -453,19 +453,27 @@ def refresh_eh_derived_artifacts(
     status_base_url: str,
     packages_only: bool = False,
     progress_cb: Callable[[int, str], None] | None = None,
+    before_rebuild: Callable[[], object] | None = None,
 ) -> dict[str, Any]:
-    """Rebuild all derived artifacts atomically: restore the previous state on any failure."""
-    return run_rebuild_transaction(
-        repo_root,
-        lambda: _refresh_eh_derived_artifacts_unlocked(
+    """Rebuild all derived artifacts atomically: restore the previous state on any failure.
+
+    `before_rebuild` runs inside the same transaction (e.g. an eh_table.csv edit), so a
+    failed rebuild also undoes that edit.
+    """
+
+    def _run() -> dict[str, Any]:
+        if before_rebuild is not None:
+            before_rebuild()
+        return _refresh_eh_derived_artifacts_unlocked(
             repo_root=repo_root,
             freecad_cmd=freecad_cmd,
             blender_cmd=blender_cmd,
             status_base_url=status_base_url,
             packages_only=packages_only,
             progress_cb=progress_cb,
-        ),
-    )
+        )
+
+    return run_rebuild_transaction(repo_root, _run)
 
 
 def _refresh_eh_derived_artifacts_unlocked(

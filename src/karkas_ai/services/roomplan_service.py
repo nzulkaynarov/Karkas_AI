@@ -391,6 +391,16 @@ def get_scan(scan_id: str, repo_root: Path) -> RoomPlanPuzzleReport:
     return RoomPlanPuzzleReport.model_validate_json(report_path.read_text(encoding="utf-8"))
 
 
+def dismiss_scan(scan_id: str, repo_root: Path) -> RoomPlanPuzzleReport:
+    """Record the ГИП's decision not to apply a scan (the file itself is kept)."""
+    report = get_scan(scan_id, repo_root)
+    report.dismissed_at = datetime.now(UTC).isoformat()
+    (_scans_dir(repo_root) / f"{report.scan_id}.json").write_text(
+        report.model_dump_json(indent=2), encoding="utf-8"
+    )
+    return report
+
+
 def mark_scan_applied(scan_id: str, repo_root: Path) -> RoomPlanPuzzleReport:
     """Record that the scan reached the base geometry (called after a successful rebuild)."""
     report = get_scan(scan_id, repo_root)

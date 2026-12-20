@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
-from karkas_ai.models import IssueLocation
+from karkas_ai.models import IssueLocation, ProposalChange
 from karkas_ai.services import issue_store
 from karkas_ai.services.auth import Principal
 from karkas_ai.services.rfc_service import create_rfc, list_rfcs, update_rfc_status
@@ -79,11 +79,22 @@ def test_issue_lifecycle_in_store(tmp_path: Path) -> None:
     assert talked.comment_count == 1
     assert {p.key for p in talked.participants} >= {"role:foreman", "role:gip"}
 
-    proposed = issue_store.link_proposal(wip, 1, GIP, "prop-1", "О8: 1333×1509 → 1360×1420")
+    proposed = issue_store.add_proposal(
+        wip,
+        1,
+        FOREMAN,
+        element_mark="О8",
+        record_id="EH_E1_Wall_04_Opening_03",
+        changes=[ProposalChange(field="sill_mm", label="низ", before=988, after=860)],
+        impacts=["Модель дома"],
+        red_zone_note="",
+    )
     assert proposed.status == "proposed"
-    assert proposed.proposal_id == "prop-1"
+    assert proposed.proposal_id == str(proposed.proposals[0].id)
     assert proposed.ball is not None and proposed.ball.key == "role:gip"
+    assert proposed.events[-2].body == "О8: низ 988 → 860 мм"
 
+    issue_store.decide_proposal(wip, 1, proposed.proposals[0].id, GIP, "reject")
     resolved = issue_store.update_issue(wip, 1, GIP, status="resolved", note="Принято")
     assert resolved.status == "resolved"
     assert issue_store.list_issues(wip, GIP, status="active") == []

@@ -176,7 +176,9 @@ class UpdateRfcStatusRequest(BaseModel):
 # --- Location-bound issues (BCF-like topics) ------------------------------------------
 
 IssueStatus = Literal["open", "proposed", "resolved", "rejected"]
-IssueEventKind = Literal["created", "comment", "ball", "status", "proposal"]
+IssueEventKind = Literal["created", "comment", "ball", "status", "proposal", "decision"]
+ProposalStatus = Literal["pending", "returned", "rejected", "applying", "applied", "failed"]
+ProposalField = Literal["width_mm", "height_mm", "sill_mm"]
 
 
 class IssueLocation(BaseModel):
@@ -238,10 +240,54 @@ class IssueSummary(BaseModel):
     updated_at: str
 
 
+class ProposalChange(BaseModel):
+    field: ProposalField
+    label: str
+    before: float
+    after: float
+
+
+class IssueProposal(BaseModel):
+    """A "было → станет" change attached to an issue; nothing is written until accepted."""
+
+    id: int
+    kind: Literal["update_opening"]
+    element_mark: str
+    record_id: str
+    changes: list[ProposalChange]
+    impacts: list[str] = Field(default_factory=list)
+    red_zone_note: str = ""
+    note: str = ""
+    author_name: str
+    author_role: Literal["guest", "foreman", "gip"]
+    status: ProposalStatus
+    job_id: str | None = None
+    error: str = ""
+    created_at: str
+    decided_at: str | None = None
+    decided_by: str | None = None
+
+
 class IssueDetail(IssueSummary):
     description: str = ""
     participants: list[IssueParty] = Field(default_factory=list)
     events: list[IssueEvent] = Field(default_factory=list)
+    proposals: list[IssueProposal] = Field(default_factory=list)
+
+
+class CreateProposalRequest(BaseModel):
+    element_mark: str = Field(..., min_length=1, max_length=32)
+    width_mm: float | None = Field(default=None, gt=0)
+    height_mm: float | None = Field(default=None, gt=0)
+    sill_mm: float | None = Field(default=None, ge=0)
+    note: str = Field(default="", max_length=4000)
+
+
+class ProposalDecisionRequest(BaseModel):
+    decision: Literal["accept", "return", "reject"]
+    note: str = Field(default="", max_length=4000)
+    # Accepting an opening change rebuilds 01_BASE_GEOMETRY (Base Geometry Lock).
+    confirm_base_geometry: bool = False
 
 
 class UpdateIssueRequest(BaseModel):
@@ -419,6 +465,8 @@ class RoomPlanPuzzleReport(BaseModel):
     demo: bool = False
     # Set once the scan has been applied to the base geometry and the rebuild succeeded.
     applied_at: str | None = None
+    # Set when the ГИП decides not to apply the scan (it then leaves the Today queue).
+    dismissed_at: str | None = None
 
 
 ActivityKind = Literal["package", "geometry", "scan", "issue"]

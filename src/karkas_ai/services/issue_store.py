@@ -29,8 +29,10 @@ from karkas_ai.models import (
     IssueEvent,
     IssueLocation,
     IssueParty,
+    IssueProposal,
     IssueStatus,
     IssueSummary,
+    ProposalChange,
 )
 from karkas_ai.services.auth import Principal
 from karkas_ai.services.intake_service import sanitize_filename
@@ -105,7 +107,34 @@ _MIGRATIONS: tuple[str, ...] = (
     CREATE INDEX ix_issue_events_issue ON issue_events(issue_id);
     CREATE INDEX ix_issue_attachments_issue ON issue_attachments(issue_id);
     """,
+    """
+    CREATE TABLE issue_proposals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        element_mark TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        changes TEXT NOT NULL,
+        impacts TEXT NOT NULL DEFAULT '[]',
+        red_zone_note TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        author_name TEXT NOT NULL,
+        author_role TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        job_id TEXT,
+        error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        decided_at TEXT,
+        decided_by TEXT
+    );
+    CREATE INDEX ix_issue_proposals_issue ON issue_proposals(issue_id);
+    CREATE INDEX ix_issue_proposals_status ON issue_proposals(status);
+    """,
 )
+
+# Proposals in these states block a new one on the same issue.
+OPEN_PROPOSAL_STATES = ("pending", "applying")
+SYSTEM_PRINCIPAL = Principal(name="Karkas Desk", role="gip")
 
 _VALID_DOMAINS: frozenset[str] = frozenset(get_args(DomainCode))
 
@@ -294,6 +323,27 @@ _SUMMARY_SQL = """
 """
 
 
+def _proposal(row: sqlite3.Row) -> IssueProposal:
+    return IssueProposal(
+        id=row["id"],
+        kind=row["kind"],
+        element_mark=row["element_mark"],
+        record_id=row["record_id"],
+        changes=[ProposalChange.model_validate(c) for c in json.loads(row["changes"])],
+        impacts=json.loads(row["impacts"]),
+        red_zone_note=row["red_zone_note"],
+        note=row["note"],
+        author_name=row["author_name"],
+        author_role=row["author_role"],
+        status=row["status"],
+        job_id=row["job_id"],
+        error=row["error"],
+        created_at=row["created_at"],
+        decided_at=row["decided_at"],
+        decided_by=row["decided_by"],
+    )
+
+
 def _attachment_url(stored_name: str) -> str:
     return f"/api/issues/attachments/{stored_name}"
 
@@ -452,6 +502,10 @@ def update_issue(
         party_label(ball)
     with _connect(wip_dir) as conn:
         row = _require(conn, issue_id)
+        if status and status != row["status"] and _has_open_proposal(conn, issue_id):
+            raise IssueValidationError(
+                "The issue has a proposal awaiting decision: decide on the proposal instead."
+            )
         if status and status != row["status"]:
             conn.execute("UPDATE issues SET status = ? WHERE id = ?", (status, issue_id))
             _add_event(
@@ -462,19 +516,208 @@ def update_issue(
     return get_issue(wip_dir, issue_id, principal)
 
 
-def link_proposal(
-    wip_dir: Path, issue_id: int, principal: Principal, proposal_id: str, summary: str
+def describe_changes(mark: str, changes: list[ProposalChange]) -> str:
+    """One-line "было → станет" summary, e.g. "О8: ширина 1333 → 1360 мм; низ 988 → 860 мм"."""
+    parts = [f"{c.label} {c.before:.0f} → {c.after:.0f} мм" for c in changes]
+    return f"{mark}: " + "; ".join(parts)
+
+
+def add_proposal(
+    wip_dir: Path,
+    issue_id: int,
+    principal: Principal,
+    *,
+    element_mark: str,
+    record_id: str,
+    changes: list[ProposalChange],
+    impacts: list[str],
+    red_zone_note: str,
+    note: str = "",
 ) -> IssueDetail:
-    """Attach a "было → станет" proposal; the issue moves to `proposed`, ball to the ГИП."""
+    """Attach a "было → станет" proposal: the issue becomes `proposed`, the ГИП decides."""
+    if not changes:
+        raise IssueValidationError("A proposal must change at least one value.")
     with _connect(wip_dir) as conn:
         _require(conn, issue_id)
+        if _has_open_proposal(conn, issue_id):
+            raise IssueValidationError("This issue already has a proposal awaiting decision.")
+        cur = conn.execute(
+            """INSERT INTO issue_proposals (issue_id, kind, element_mark, record_id, changes,
+                   impacts, red_zone_note, note, author_name, author_role, status, created_at)
+               VALUES (?, 'update_opening', ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)""",
+            (
+                issue_id,
+                element_mark,
+                record_id,
+                json.dumps([c.model_dump() for c in changes], ensure_ascii=False),
+                json.dumps(impacts, ensure_ascii=False),
+                red_zone_note,
+                note.strip(),
+                principal.name,
+                principal.role,
+                _now(),
+            ),
+        )
+        proposal_id = int(cur.lastrowid or 0)
         conn.execute(
             "UPDATE issues SET proposal_id = ?, status = 'proposed' WHERE id = ?",
-            (proposal_id, issue_id),
+            (str(proposal_id), issue_id),
         )
-        _add_event(conn, issue_id, "proposal", principal, summary, {"proposal_id": proposal_id})
-        _pass_ball(conn, issue_id, principal, "role:gip")
+        _add_event(
+            conn,
+            issue_id,
+            "proposal",
+            principal,
+            describe_changes(element_mark, changes) + (f"\n{note.strip()}" if note.strip() else ""),
+            {"proposal_id": proposal_id},
+        )
+        if _require(conn, issue_id)["ball_party"] != "role:gip":
+            _pass_ball(conn, issue_id, principal, "role:gip")
     return get_issue(wip_dir, issue_id, principal)
+
+
+def _has_open_proposal(conn: sqlite3.Connection, issue_id: int) -> bool:
+    placeholders = ",".join("?" * len(OPEN_PROPOSAL_STATES))
+    row = conn.execute(
+        f"SELECT 1 FROM issue_proposals WHERE issue_id = ? AND status IN ({placeholders})",
+        (issue_id, *OPEN_PROPOSAL_STATES),
+    ).fetchone()
+    return row is not None
+
+
+def _require_proposal(conn: sqlite3.Connection, issue_id: int, proposal_id: int) -> sqlite3.Row:
+    row = conn.execute(
+        "SELECT * FROM issue_proposals WHERE id = ? AND issue_id = ?", (proposal_id, issue_id)
+    ).fetchone()
+    if row is None:
+        raise IssueNotFoundError(f"Proposal not found: {proposal_id}")
+    return row
+
+
+def get_proposal(wip_dir: Path, issue_id: int, proposal_id: int) -> IssueProposal:
+    with _connect(wip_dir) as conn:
+        return _proposal(_require_proposal(conn, issue_id, proposal_id))
+
+
+def decide_proposal(
+    wip_dir: Path,
+    issue_id: int,
+    proposal_id: int,
+    principal: Principal,
+    decision: str,
+    note: str = "",
+) -> IssueDetail:
+    """ГИП decision on a pending proposal.
+
+    accept -> `applying` (the caller starts the transactional rebuild);
+    return -> back to the proposal's author for rework;
+    reject -> the proposal is declined and the issue goes back to its author.
+    """
+    if decision not in ("accept", "return", "reject"):
+        raise IssueValidationError(f"Unknown decision '{decision}'.")
+    with _connect(wip_dir) as conn:
+        issue = _require(conn, issue_id)
+        prop = _require_proposal(conn, issue_id, proposal_id)
+        if prop["status"] != "pending":
+            raise IssueValidationError(f"Proposal is already {prop['status']}.")
+        new_status = {"accept": "applying", "return": "returned", "reject": "rejected"}[decision]
+        conn.execute(
+            """UPDATE issue_proposals SET status = ?, decided_at = ?, decided_by = ?
+               WHERE id = ?""",
+            (new_status, _now(), principal.name, proposal_id),
+        )
+        _add_event(
+            conn,
+            issue_id,
+            "decision",
+            principal,
+            note,
+            {"proposal_id": proposal_id, "decision": decision},
+        )
+        if decision != "accept":
+            conn.execute(
+                "UPDATE issues SET status = 'open', proposal_id = NULL WHERE id = ?", (issue_id,)
+            )
+            back_to = (
+                f"role:{prop['author_role']}"
+                if decision == "return"
+                else f"role:{issue['author_role']}"
+            )
+            if back_to != issue["ball_party"]:
+                _pass_ball(conn, issue_id, principal, back_to)
+    return get_issue(wip_dir, issue_id, principal)
+
+
+def set_proposal_job(wip_dir: Path, issue_id: int, proposal_id: int, job_id: str) -> None:
+    with _connect(wip_dir) as conn:
+        _require_proposal(conn, issue_id, proposal_id)
+        conn.execute("UPDATE issue_proposals SET job_id = ? WHERE id = ?", (job_id, proposal_id))
+
+
+def finish_proposal(
+    wip_dir: Path,
+    issue_id: int,
+    proposal_id: int,
+    *,
+    ok: bool,
+    versions: list[str] | None = None,
+    error: str = "",
+) -> None:
+    """Record the rebuild outcome of an accepted proposal (called from the rebuild job)."""
+    with _connect(wip_dir) as conn:
+        _require_proposal(conn, issue_id, proposal_id)
+        if ok:
+            conn.execute(
+                "UPDATE issue_proposals SET status = 'applied', error = '' WHERE id = ?",
+                (proposal_id,),
+            )
+            conn.execute(
+                """UPDATE issues SET status = 'resolved', resolved_versions = ?
+                   WHERE id = ?""",
+                (json.dumps(versions or [], ensure_ascii=False), issue_id),
+            )
+            _add_event(
+                conn,
+                issue_id,
+                "status",
+                SYSTEM_PRINCIPAL,
+                "Документы перевыпущены: " + ", ".join(versions or []),
+                {"from": "proposed", "to": "resolved", "proposal_id": proposal_id},
+            )
+        else:
+            conn.execute(
+                "UPDATE issue_proposals SET status = 'failed', error = ? WHERE id = ?",
+                (error[:2000], proposal_id),
+            )
+            conn.execute(
+                "UPDATE issues SET status = 'open', proposal_id = NULL WHERE id = ?", (issue_id,)
+            )
+            _add_event(
+                conn,
+                issue_id,
+                "status",
+                SYSTEM_PRINCIPAL,
+                "Пересборка не удалась, модель и документы возвращены к прежнему состоянию.",
+                {"from": "proposed", "to": "open", "proposal_id": proposal_id},
+            )
+
+
+def fail_interrupted_proposals(wip_dir: Path) -> int:
+    """Mark proposals left `applying` by a service restart as failed (the job queue is
+    in-memory, so their rebuild will never report back)."""
+    with _connect(wip_dir) as conn:
+        rows = conn.execute(
+            "SELECT id, issue_id FROM issue_proposals WHERE status = 'applying'"
+        ).fetchall()
+    for row in rows:
+        finish_proposal(
+            wip_dir,
+            row["issue_id"],
+            row["id"],
+            ok=False,
+            error="Пересборка прервана перезапуском сервиса.",
+        )
+    return len(rows)
 
 
 def _pass_ball(
@@ -538,6 +781,9 @@ def get_issue(wip_dir: Path, issue_id: int, principal: Principal | None = None) 
         att_rows = conn.execute(
             "SELECT * FROM issue_attachments WHERE issue_id = ? ORDER BY id", (issue_id,)
         ).fetchall()
+        proposal_rows = conn.execute(
+            "SELECT * FROM issue_proposals WHERE issue_id = ? ORDER BY id DESC", (issue_id,)
+        ).fetchall()
     by_event: dict[int | None, list[IssueAttachment]] = {}
     for att in att_rows:
         by_event.setdefault(att["event_id"], []).append(
@@ -574,6 +820,7 @@ def get_issue(wip_dir: Path, issue_id: int, principal: Principal | None = None) 
         description=row["description"],
         participants=[make_party(key) for key in dict.fromkeys(participants) if key],
         events=events,
+        proposals=[_proposal(p) for p in proposal_rows],
     )
 
 

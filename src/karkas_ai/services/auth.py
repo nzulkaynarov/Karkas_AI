@@ -95,6 +95,7 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("PATCH", re.compile(r"^/api/rfcs/[^/]+$")),
     ("POST", re.compile(r"^/api/issues$")),
     ("POST", re.compile(r"^/api/issues/\d+/comments$")),
+    ("POST", re.compile(r"^/api/issues/\d+/proposals$")),
     ("PATCH", re.compile(r"^/api/issues/\d+$")),
     ("POST", re.compile(r"^/api/intake/upload$")),
     ("POST", re.compile(r"^/api/lidar/upload$")),

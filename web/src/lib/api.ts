@@ -172,6 +172,27 @@ export const api = {
     for (const file of payload.files ?? []) form.append("files", file);
     return apiFetch<IssueDetail>(`/api/issues/${id}/comments`, { method: "POST", body: form });
   },
+  createProposal: (
+    issueId: number,
+    payload: { element_mark: string; width_mm?: number; height_mm?: number; sill_mm?: number; note?: string },
+  ) =>
+    apiFetch<IssueDetail>(`/api/issues/${issueId}/proposals`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  decideProposal: (
+    issueId: number,
+    proposalId: number,
+    payload: { decision: "accept" | "return" | "reject"; note?: string; confirm_base_geometry?: boolean },
+  ) =>
+    apiFetch<IssueDetail>(`/api/issues/${issueId}/proposals/${proposalId}/decision`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  dismissLidarScan: (scanId: string) =>
+    apiFetch<RoomPlanPuzzleReport>(`/api/lidar/scans/${scanId}/dismiss`, { method: "POST" }),
   updateIssue: (id: number, payload: { status?: IssueStatus; ball?: string; note?: string }) =>
     apiFetch<IssueDetail>(`/api/issues/${id}`, {
       method: "PATCH",

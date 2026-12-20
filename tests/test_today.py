@@ -101,3 +101,20 @@ def test_today_endpoints_are_readable_by_guest(tmp_path: Path) -> None:
     assert feed.json()[0]["kind"] == "package"
     scans = client.get("/api/lidar/scans", headers=headers).json()
     assert [s["demo"] for s in scans] == [False, True]
+
+
+def test_gip_can_dismiss_a_scan(tmp_path: Path) -> None:
+    root = _workspace(tmp_path)
+    gip, foreman = "gip-token-0123456789abcdef0123", "foreman-token-0123456789abcdef"
+    tokens = f"gip:ГИП:{gip};foreman:Прораб:{foreman}"
+    client = TestClient(create_app(Settings(repo_root=root, auth_tokens=tokens)))
+    url = "/api/lidar/scans/lidar-0000000b/dismiss"
+    assert client.post(url, headers={"Authorization": f"Bearer {foreman}"}).status_code == 403
+    done = client.post(url, headers={"Authorization": f"Bearer {gip}"})
+    assert done.status_code == 200
+    assert done.json()["dismissed_at"]
+    assert get_scan("lidar-0000000b", root).dismissed_at == done.json()["dismissed_at"]
+    missing = client.post(
+        "/api/lidar/scans/nope/dismiss", headers={"Authorization": f"Bearer {gip}"}
+    )
+    assert missing.status_code == 404

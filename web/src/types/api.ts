@@ -160,7 +160,34 @@ export interface RfcItem {
 }
 
 export type IssueStatus = "open" | "proposed" | "resolved" | "rejected";
-export type IssueEventKind = "created" | "comment" | "ball" | "status" | "proposal";
+export type IssueEventKind = "created" | "comment" | "ball" | "status" | "proposal" | "decision";
+export type ProposalStatus = "pending" | "returned" | "rejected" | "applying" | "applied" | "failed";
+
+export interface ProposalChange {
+  field: "width_mm" | "height_mm" | "sill_mm";
+  label: string;
+  before: number;
+  after: number;
+}
+
+export interface IssueProposal {
+  id: number;
+  kind: "update_opening";
+  element_mark: string;
+  record_id: string;
+  changes: ProposalChange[];
+  impacts: string[];
+  red_zone_note: string;
+  note: string;
+  author_name: string;
+  author_role: UserRole;
+  status: ProposalStatus;
+  job_id: string | null;
+  error: string;
+  created_at: string;
+  decided_at: string | null;
+  decided_by: string | null;
+}
 
 export interface IssueLocation {
   room_num: number | null;
@@ -221,6 +248,7 @@ export interface IssueDetail extends IssueSummary {
   description: string;
   participants: IssueParty[];
   events: IssueEvent[];
+  proposals: IssueProposal[];
 }
 
 export interface QrStatusResponse {
@@ -395,6 +423,7 @@ export interface RoomPlanPuzzleReport {
   created_at: string;
   demo: boolean;
   applied_at: string | null;
+  dismissed_at: string | null;
 }
 
 export interface BomCell {

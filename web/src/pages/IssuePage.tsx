@@ -12,6 +12,8 @@ import {
   isActiveIssue,
   useIssueParties,
 } from "@/components/issues";
+import { isOpenProposal } from "@/components/proposals";
+import { ProposalSection } from "@/components/ProposalPanel";
 import { Button, Card, Textarea, cn } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { useDictation } from "@/lib/useDictation";
@@ -20,10 +22,14 @@ import type { IssueDetail, IssueEvent, IssueStatus } from "@/types/api";
 const STEPS = ["Замечание", "Обсуждение", "Предложение", "Решение", "Новая версия"] as const;
 
 function currentStep(issue: IssueDetail): number {
+  const latest = issue.proposals[0];
+  if (latest?.status === "applied") return STEPS.length; // every step done
+  if (latest?.status === "applying") return 4;
+  if (latest?.status === "pending") return 3;
   if (issue.status === "resolved" || issue.status === "rejected") {
     return issue.resolved_versions.length > 0 ? 4 : 3;
   }
-  if (issue.status === "proposed") return 3;
+  if (latest) return 2; // returned / rejected / failed: a proposal needs another round
   return issue.events.some((e) => e.kind === "comment") ? 1 : 0;
 }
 
@@ -34,6 +40,9 @@ export function IssuePage() {
     queryKey: ["issues", id],
     queryFn: () => api.getIssue(id),
     enabled: Number.isFinite(id),
+    // While an accepted proposal is rebuilding, poll until the job reports back.
+    refetchInterval: (query) =>
+      query.state.data?.proposals[0]?.status === "applying" ? 3000 : false,
   });
 
   if (!Number.isFinite(id) || (issueQ.error instanceof ApiError && issueQ.error.status === 404)) {
@@ -121,6 +130,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
 
       <div className="flex flex-wrap items-start gap-5">
         <div className="min-w-0 flex-[999_1_560px] space-y-5">
+          <ProposalSection issue={issue} />
           <Card className="space-y-4 p-5">
             <h2 className="text-lg font-bold text-stone-900">Обсуждение</h2>
             <ul className="space-y-4">
@@ -177,6 +187,12 @@ function eventHeadline(event: IssueEvent): string {
       return `изменил состояние: ${ISSUE_STATUS_LABEL[event.data.to as IssueStatus] ?? ""}`;
     case "proposal":
       return "подготовил предложение";
+    case "decision":
+      return event.data.decision === "accept"
+        ? "принял предложение"
+        : event.data.decision === "return"
+          ? "вернул предложение на доработку"
+          : "отклонил предложение";
     default:
       return "";
   }
@@ -321,10 +337,13 @@ function StatusActions({ issue }: { issue: IssueDetail }) {
     },
   });
   const active = isActiveIssue(issue);
+  const decidingProposal = issue.proposals.some(isOpenProposal);
   return (
     <Card className="space-y-2 p-5">
       <h2 className="text-base font-bold text-stone-900">Состояние</h2>
-      {active ? (
+      {decidingProposal ? (
+        <p className="text-sm text-stone-700">Решение принимается по предложению.</p>
+      ) : active ? (
         <>
           <Button
             variant="outline"

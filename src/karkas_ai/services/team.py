@@ -289,6 +289,13 @@ def list_members(template: ObjectTemplate) -> list[TeamMember]:
                 .group_by(tasks.c.assignee)
             ).all()
         )
+        first_open = dict(
+            conn.execute(
+                select(tasks.c.assignee, func.min(tasks.c.id))
+                .where(tasks.c.state != "approved")
+                .group_by(tasks.c.assignee)
+            ).all()
+        )
     by_id = {r["id"]: r["name"] for r in rows}
     sessions = {t.member_id for t in live if t.kind == "session"}
     invites: dict[int, datetime] = {}
@@ -316,6 +323,7 @@ def list_members(template: ObjectTemplate) -> list[TeamMember]:
             invite_until=invites[r["id"]].isoformat() if r["id"] in invites else None,
             last_seen_at=r["last_seen_at"].isoformat() if r["last_seen_at"] else None,
             open_tasks=int(open_tasks.get(f"member:{r['id']}", 0)),
+            open_task_id=first_open.get(f"member:{r['id']}"),
         )
         for r in rows
     ]
@@ -445,7 +453,7 @@ def join(token: str, name: str) -> str:
     return session
 
 
-def _principal(row: RowMapping) -> Principal:
+def _principal(row: RowMapping, enters_for: tuple[str, ...] = ()) -> Principal:
     access = row["access"]
     role = LEVELS[access][1] or "guest"
     shown = (
@@ -462,6 +470,7 @@ def _principal(row: RowMapping) -> Principal:
         member_id=row["id"],
         acts_for=acts_for,
         level_label=level_label(access),
+        enters_for=enters_for,
     )
 
 
@@ -487,11 +496,21 @@ def principal_for_session(token: str | None) -> Principal | None:
         )
         if row is None or row["access"] not in INVITABLE:
             return None
+        proxied = tuple(
+            f"member:{i}"
+            for i in conn.execute(
+                select(team_members.c.id).where(
+                    team_members.c.proxy_id == row["id"],
+                    team_members.c.access == "none",
+                    team_members.c.active.is_(True),
+                )
+            ).scalars()
+        )
         if row["last_seen_at"] is None or now - row["last_seen_at"] > SEEN_EVERY:
             conn.execute(
                 update(team_members).where(team_members.c.id == row["id"]).values(last_seen_at=now)
             )
-    return _principal(row)
+    return _principal(row, proxied)
 
 
 def end_session(token: str | None) -> None:

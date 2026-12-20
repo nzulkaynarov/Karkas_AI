@@ -374,6 +374,28 @@ export const api = {
     form.append("made_by", payload.madeBy);
     return apiFetch<TaskDetail>(`/api/tasks/${id}/results`, { method: "POST", body: form });
   },
+  enterFor: (
+    id: number,
+    payload: {
+      kind: "result" | "inputs" | "question";
+      receivedVia: string;
+      receivedOn: string;
+      body: string;
+      files: File[];
+      finalConfirmed: boolean;
+      madeBy: string;
+    },
+  ) => {
+    const form = new FormData();
+    form.append("kind", payload.kind);
+    form.append("received_via", payload.receivedVia);
+    form.append("received_on", payload.receivedOn);
+    form.append("body", payload.body);
+    form.append("final_confirmed", String(payload.finalConfirmed));
+    form.append("made_by", payload.madeBy);
+    payload.files.forEach((f) => form.append("files", f));
+    return apiFetch<TaskDetail>(`/api/tasks/${id}/proxy`, { method: "POST", body: form });
+  },
   approveTask: (id: number, version: number) => {
     const form = new FormData();
     form.append("version", String(version));

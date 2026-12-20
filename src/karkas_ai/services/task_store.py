@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import shutil
 from collections.abc import Callable
@@ -46,6 +47,8 @@ from karkas_ai.services import issue_store, team
 from karkas_ai.services.auth import Principal
 from karkas_ai.services.object_template import ObjectTemplate, TemplateTask
 from scripts.verify_bom import verify_bom_workbook
+
+logger = logging.getLogger(__name__)
 
 TASKS_DIRNAME = "tasks"
 AI_PARTY = "ai:gip"
@@ -353,6 +356,8 @@ def _result(row: RowMapping, task_id: int) -> TaskResult:
         how = "Сдан в портале"
     else:
         how = f"Внёс {entered}"
+        if row["received_via"]:
+            how += " · получено " + received_text(row["received_via"], row["received_on"])
     return TaskResult(
         version=row["version"],
         note=row["note"],
@@ -428,6 +433,12 @@ def _detail(
     ]
     state = row["state"]
     assignee_ok = principal is not None and _acts_as(principal, row["assignee"])
+    enter_ok = (
+        principal is not None
+        and state != "approved"
+        and row["assignee"] != AI_PARTY
+        and _may_enter_for(principal, row["assignee"])
+    )
     approver_ok = principal is not None and row["approver"] in issue_store.principal_parties(
         principal
     )
@@ -448,6 +459,7 @@ def _detail(
         can_confirm_inputs=assignee_ok and state in {"inputs", "work", "check_failed"},
         can_submit=assignee_ok and state in {"work", "check_failed", "approval"},
         can_decide=approver_ok and state == "approval",
+        can_enter_for=enter_ok,
     )
 
 
@@ -687,7 +699,9 @@ def issue_stage(ctx: TaskContext, principal: Principal, stage: str) -> list[Task
     return list_tasks(ctx, principal, stage=stage)
 
 
-def confirm_inputs(ctx: TaskContext, task_id: int, principal: Principal) -> TaskDetail:
+def confirm_inputs(
+    ctx: TaskContext, task_id: int, principal: Principal, proxy: ProxyMark | None = None
+) -> TaskDetail:
     """The assignee confirms receiving the inputs at their current versions."""
     with transaction() as conn:
         row = _load(conn, task_id, lock=True)
@@ -707,12 +721,19 @@ def confirm_inputs(ctx: TaskContext, task_id: int, principal: Principal) -> Task
             .values(
                 inputs_confirmed=versions,
                 inputs_confirmed_at=_now(),
-                inputs_confirmed_by=principal.name,
+                inputs_confirmed_by=proxy.for_label if proxy else principal.name,
                 state=state,
                 updated_at=_now(),
             )
         )
-        _event(conn, task_id, principal, "inputs_confirmed", versions=versions)
+        _event(
+            conn,
+            task_id,
+            principal,
+            "inputs_confirmed",
+            versions=versions,
+            **({"proxy": proxy.data()} if proxy else {}),
+        )
         return _detail(ctx, conn, _load(conn, task_id), principal)
 
 
@@ -733,6 +754,7 @@ def submit_result(
     note: str = "",
     made_by: str | None = None,
     trace_id: str | None = None,
+    proxy: ProxyMark | None = None,
 ) -> TaskDetail:
     """Hand in a result version; calculation checks it and passes the move on."""
     if not files:
@@ -751,10 +773,8 @@ def submit_result(
         if row["state"] == "approved":
             raise TaskError("Задание уже утверждено.")
         maker = (made_by or "").strip() or principal.name
-        if (
-            row["assignee"] not in issue_store.principal_parties(principal)
-            and maker == principal.name
-        ):
+        own = {issue_store.principal_party(principal), *principal.acts_for}
+        if row["assignee"] not in own and maker == principal.name:
             # Entered for someone else: who made it must be named.
             maker = party_label(row["assignee"])
         version = (
@@ -764,6 +784,13 @@ def submit_result(
             or 0
         ) + 1
         folder = ctx.files_root / str(task_id) / f"v{version}"
+        if folder.exists():
+            # Files without a record (a crash, or another database on this tree): keep them
+            # aside rather than refuse the result or mix them into it.
+            aside = ctx.files_root / "_orphaned" / f"{task_id}-v{version}-{_now():%Y%m%dT%H%M%S}"
+            aside.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(folder), str(aside))
+            logger.warning("Result folder without a record moved aside: %s -> %s", folder, aside)
         folder.mkdir(parents=True, exist_ok=False)
         try:
             stored = []
@@ -790,6 +817,9 @@ def submit_result(
                     checks=[c.model_dump() for c in checks],
                     inputs={i.key: i.version for i in inputs},
                     trace_id=trace_id,
+                    received_via=proxy.via if proxy else "",
+                    received_on=proxy.on if proxy else None,
+                    final_confirmed=proxy.final if proxy else None,
                 )
             )
             conn.execute(
@@ -810,6 +840,7 @@ def submit_result(
                 version=version,
                 made_by=maker,
                 passed=passed,
+                **({"proxy": proxy.data()} if proxy else {}),
             )
             return _detail(ctx, conn, _load(conn, task_id), principal)
         except Exception:
@@ -903,6 +934,111 @@ def return_for_rework(
         )
         _event(conn, task_id, principal, "returned", note.strip())
         return _detail(ctx, conn, _load(conn, task_id), principal)
+
+
+# --- Entered for a participant without access (plan package 2.8) ---------------------
+
+RECEIVED_VIA: dict[str, str] = {
+    "telegram": "в Telegram",
+    "whatsapp": "в WhatsApp",
+    "email": "по почте",
+    "paper": "на бумаге",
+    "phone": "по телефону",
+    "meeting": "на встрече",
+}
+_MONTHS = (
+    "января",
+    "февраля",
+    "марта",
+    "апреля",
+    "мая",
+    "июня",
+    "июля",
+    "августа",
+    "сентября",
+    "октября",
+    "ноября",
+    "декабря",
+)
+
+
+def received_text(via: str, on: date | None) -> str:
+    text = RECEIVED_VIA.get(via, via)
+    return f"{text}, {on.day} {_MONTHS[on.month - 1]}" if on else text
+
+
+@dataclass(frozen=True)
+class ProxyMark:
+    """Who it is from, how and when it came; the one who entered it is the event's author."""
+
+    for_party: str
+    for_label: str
+    via: str
+    on: date | None
+    final: bool | None = None
+
+    def data(self) -> dict[str, Any]:
+        return {
+            "for": self.for_party,
+            "for_label": self.for_label,
+            "via": self.via,
+            "on": self.on.isoformat() if self.on else None,
+            "final": self.final,
+            "received": received_text(self.via, self.on),
+        }
+
+
+PROXY_KINDS = ("result", "inputs", "question")
+
+
+def _may_enter_for(principal: Principal, party: str) -> bool:
+    own = {issue_store.principal_party(principal), *principal.acts_for}
+    return party not in own and (principal.role == "gip" or party in principal.enters_for)
+
+
+def enter_for(
+    ctx: TaskContext,
+    task_id: int,
+    principal: Principal,
+    kind: str,
+    *,
+    via: str,
+    on: date | None,
+    body: str = "",
+    files: list[tuple[str, bytes]] | None = None,
+    final: bool | None = None,
+    made_by: str = "",
+) -> TaskDetail:
+    """Enter the assignee's result, receipt of inputs or question on their behalf."""
+    if kind not in PROXY_KINDS:
+        raise TaskError("Неизвестно, что вносится.")
+    if via not in RECEIVED_VIA:
+        raise TaskError("Укажите, как получено от участника.")
+    if on is not None and on > date.today():
+        raise TaskError("Дата получения ещё не наступила.")
+    with transaction() as conn:
+        row = _load(conn, task_id)
+    party = row["assignee"]
+    if party == AI_PARTY or not _may_enter_for(principal, party):
+        raise TaskForbiddenError("Вносить за участника может его уполномоченный или ГИП.")
+    mark = ProxyMark(party, party_label(party), via, on, final if kind == "result" else None)
+    if kind == "inputs":
+        return confirm_inputs(ctx, task_id, principal, proxy=mark)
+    if kind == "result":
+        if final is not True:
+            raise TaskError("Отметьте, что участник подтвердил окончательный вариант.")
+        return submit_result(
+            ctx,
+            task_id,
+            principal,
+            files=files or [],
+            note=body,
+            made_by=made_by.strip() or mark.for_label,
+            proxy=mark,
+        )
+    if not body.strip():
+        raise TaskError("Пустой вопрос.")
+    return record_event(ctx, task_id, principal, "comment", body.strip(), proxy=mark.data())
 
 
 def comment(ctx: TaskContext, task_id: int, principal: Principal, body: str) -> TaskDetail:

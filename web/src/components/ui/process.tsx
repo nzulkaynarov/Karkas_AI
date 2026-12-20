@@ -18,10 +18,18 @@ const ORIGIN: Record<OriginKind, { tone: Tone; icon: LucideIcon; text: string }>
 };
 
 /** Where a value, a document or an answer comes from. Fixed vocabulary. */
-export function OriginMark({ kind, children }: { kind: OriginKind; children?: React.ReactNode }) {
+export function OriginMark({
+  kind,
+  children,
+  className,
+}: {
+  kind: OriginKind;
+  children?: React.ReactNode;
+  className?: string;
+}) {
   const o = ORIGIN[kind];
   return (
-    <Badge variant={o.tone} icon={o.icon} data-origin={kind}>
+    <Badge variant={o.tone} icon={o.icon} data-origin={kind} className={className}>
       {children ?? o.text}
     </Badge>
   );

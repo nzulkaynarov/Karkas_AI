@@ -9,7 +9,7 @@ import logging
 import re
 import shutil
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -1710,6 +1710,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _task_call(lambda: ai_desk.retry_allowed(detail, principal))
         ai_desk.start(ctx, cfg, ai_service.llm, task_id)
         return ai_desk.with_working(detail)
+
+    @app.post("/api/tasks/{task_id}/proxy", response_model=TaskDetail)
+    async def api_enter_for(
+        task_id: int,
+        request: Request,
+        kind: Annotated[str, Form()],
+        received_via: Annotated[str, Form()],
+        received_on: Annotated[str, Form()] = "",
+        body: Annotated[str, Form()] = "",
+        final_confirmed: Annotated[bool, Form()] = False,
+        made_by: Annotated[str, Form()] = "",
+        files: Annotated[list[UploadFile] | None, File()] = None,
+    ) -> TaskDetail:
+        """Entered for a participant without access: marked whose it is and how it came."""
+        try:
+            on = date.fromisoformat(received_on) if received_on else None
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Дата получения неверная.") from exc
+        uploads = [(name, data) for name, _type, data in await _read_uploads(files)]
+        return _task_call(
+            lambda: task_store.enter_for(
+                _task_ctx(),
+                task_id,
+                _principal(request),
+                kind,
+                via=received_via,
+                on=on,
+                body=body,
+                files=uploads,
+                final=final_confirmed,
+                made_by=made_by,
+            )
+        )
 
     @app.post("/api/tasks/{task_id}/comments", response_model=TaskDetail)
     def api_comment_task(

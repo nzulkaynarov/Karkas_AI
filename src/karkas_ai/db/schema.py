@@ -191,6 +191,10 @@ task_results = Table(
     Column("submitted_at", DateTime(timezone=True), nullable=False, server_default=NOW),
     # Langfuse trace of the model call that made this version (ИИ-ГИП results only).
     Column("trace_id", Text, nullable=True),
+    # Entered for a participant without access: how and when it was received from them.
+    Column("received_via", Text, nullable=False, server_default=""),
+    Column("received_on", Date),
+    Column("final_confirmed", Boolean),
     Column("approved_by", Text),
     Column("approved_at", DateTime(timezone=True)),
     Index("ix_task_results_task_id", "task_id"),

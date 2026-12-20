@@ -799,6 +799,8 @@ export interface TaskDetail extends TaskSummary {
   can_confirm_inputs: boolean;
   can_submit: boolean;
   can_decide: boolean;
+  /** The assignee does not work in the portal and you enter for them. */
+  can_enter_for?: boolean;
 }
 
 export interface TaskStageInfo {
@@ -923,6 +925,7 @@ export interface TeamMember {
   invite_until: string | null;
   last_seen_at: string | null;
   open_tasks: number;
+  open_task_id?: number | null;
 }
 
 export interface TeamSection {

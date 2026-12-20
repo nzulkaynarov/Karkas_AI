@@ -39,6 +39,8 @@ class Principal:
     # is `member:<id>`; they also act for their sections and for those they enter for.
     member_id: int | None = None
     acts_for: tuple[str, ...] = ()
+    # Participants without access this member enters for (`member:<id>`).
+    enters_for: tuple[str, ...] = ()
     level_label: str | None = None
 
     def has_role(self, required: str) -> bool:
@@ -123,6 +125,8 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/tasks/\d+/(approve|return)$")),
     ("POST", re.compile(r"^/api/ai/assignments(/\d+/retry)?$")),
     ("POST", re.compile(r"^/api/tasks/\d+/comments$")),
+    # Entered for a participant without access: the store lets only their proxy through.
+    ("POST", re.compile(r"^/api/tasks/\d+/proxy$")),
 )
 
 # Internal work of the team: not shown to the client (guest).

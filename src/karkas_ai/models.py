@@ -890,6 +890,8 @@ class TaskDetail(TaskSummary):
     can_confirm_inputs: bool = False
     can_submit: bool = False
     can_decide: bool = False
+    # The assignee does not work in the portal and this person enters for them (2.8).
+    can_enter_for: bool = False
 
 
 class TaskInputSpec(BaseModel):
@@ -1095,6 +1097,8 @@ class TeamMember(BaseModel):
     invite_until: str | None = None
     last_seen_at: str | None = None
     open_tasks: int = 0
+    # For a participant without access: their first open assignment, to enter for them.
+    open_task_id: int | None = None
 
 
 class TeamView(BaseModel):

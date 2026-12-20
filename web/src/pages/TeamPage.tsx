@@ -26,6 +26,7 @@ import {
   formatDay,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import type { TeamMember, TeamMemberRequest, TeamView } from "@/types/api";
 
 const EMPTY: TeamMemberRequest = {
@@ -174,6 +175,7 @@ function MembersTable({
   view: TeamView;
   onEdit: (m: TeamMember) => void;
 }) {
+  const { user } = useAuth();
   const rows = [...view.members].sort(
     (a, b) => Number(b.active) - Number(a.active),
   );
@@ -251,6 +253,16 @@ function MembersTable({
   );
 
   function action(m: TeamMember) {
+    // The proxy (or the one who leads the object) enters for a participant without access.
+    const enter =
+      m.access === "none" &&
+      m.active &&
+      m.open_task_id &&
+      (view.can_edit || user?.party === `member:${m.proxy_id}`) ? (
+        <Button asChild variant="secondary" size="sm">
+          <Link to={`/tasks/${m.open_task_id}?enter=1`}>Внести за участника</Link>
+        </Button>
+      ) : null;
     if (m.source === "ai")
       return (
         <Button asChild variant="quiet" size="sm">
@@ -259,11 +271,14 @@ function MembersTable({
       );
     if (view.can_edit && m.source === "team")
       return (
-        <Button variant="quiet" size="sm" onClick={() => onEdit(m)}>
-          Изменить
-        </Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          {enter}
+          <Button variant="quiet" size="sm" onClick={() => onEdit(m)}>
+            Изменить
+          </Button>
+        </div>
       );
-    return null;
+    return enter;
   }
 }
 

@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, RotateCw, Send, Upload } from "lucide-react";
+import { ArrowUpRight, RotateCw, Send, Upload, UserPen } from "lucide-react";
 import * as React from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+
+import { ProxyEntrySheet } from "@/components/ProxyEntry";
 
 import { PageHeader } from "@/components/layout";
 import { TaskStateMark } from "@/components/tasks";
@@ -42,6 +44,16 @@ export function TaskPage() {
     refetchInterval: (q) => (q.state.data?.ai_working ? 2000 : false),
   });
   const task = taskQ.data;
+  // «Внести за участника» from the team page opens the panel at once.
+  const [params, setParams] = useSearchParams();
+  const entering = params.get("enter") === "1";
+  const setEntering = (on: boolean) =>
+    setParams((p) => {
+      if (on) p.set("enter", "1");
+      else p.delete("enter");
+      return p;
+    });
+  const onDone = useTaskUpdate(id);
 
   if (taskQ.isError) {
     return (
@@ -68,9 +80,18 @@ export function TaskPage() {
             {isAi(task) && <OriginMark kind="ai">Поручение {AI_NAME}</OriginMark>}
             <TaskStateMark task={task} />
             {task.due_date && <span className="text-body-sm text-ink-2">срок {formatDay(task.due_date)}</span>}
+            {task.can_enter_for && (
+              <Button variant="secondary" onClick={() => setEntering(true)}>
+                <UserPen aria-hidden="true" />
+                Внести за участника
+              </Button>
+            )}
           </>
         }
       />
+      {task.can_enter_for && (
+        <ProxyEntrySheet task={task} open={entering} onClose={() => setEntering(false)} onDone={onDone} />
+      )}
       <div className="mb-6 rounded-lg border border-line bg-surface p-5">
         <StageBar current={task.step} names={STEPS} label="Шаги задания" />
       </div>
@@ -155,7 +176,7 @@ function InputsPanel({ task }: { task: TaskDetail }) {
           </Notice>
         )
       )}
-      {task.can_confirm_inputs && !isAi(task) && task.inputs.length > 0 && (!confirmed || changed.length > 0) && (
+      {task.can_confirm_inputs && !isAi(task) && !task.can_enter_for && task.inputs.length > 0 && (!confirmed || changed.length > 0) && (
         <div>
           <Button loading={confirmM.isPending} onClick={() => confirmM.mutate()}>
             {confirmed ? "Подтвердить получение новых версий" : "Подтвердить получение исходных"}
@@ -262,8 +283,14 @@ function ResultPanel({ task }: { task: TaskDetail }) {
             {RESULT_STATUS[r.status]}
             <span className="text-body-sm text-ink-2">
               сдан {formatDay(r.submitted_at, true)} · сделал {r.made_by}
-              {r.made_by !== r.entered_by && ` · внёс ${r.entered_by}`}
+              {r.made_by !== r.entered_by && !r.how.includes("получено") && ` · внёс ${r.entered_by}`}
             </span>
+            {r.how.includes("получено") && (
+              // A long mark wraps on a phone instead of widening the page.
+              <OriginMark kind="proxy" className="whitespace-normal">
+                {r.how}
+              </OriginMark>
+            )}
           </div>
           {r.note && <p className="text-body-sm whitespace-pre-line text-ink">{r.note}</p>}
           {r.return_note && (
@@ -279,7 +306,7 @@ function ResultPanel({ task }: { task: TaskDetail }) {
         </div>
       ))}
       {isAi(task) && <AiProgress task={task} />}
-      {task.can_submit && !isAi(task) && (
+      {task.can_submit && !isAi(task) && !task.can_enter_for && (
         <form
           className="flex flex-col gap-4 rounded-md bg-sunken p-4"
           onSubmit={(e) => {
@@ -492,8 +519,20 @@ function FactsPanel({ task }: { task: TaskDetail }) {
   );
 }
 
+interface ProxyData {
+  for_label: string;
+  received: string;
+}
+
 function eventText(e: TaskEvent): string {
   const v = e.data.version ? `v${String(e.data.version)}` : "";
+  const proxy = e.data.proxy as ProxyData | undefined;
+  if (proxy) {
+    const from = `${proxy.for_label}, получено ${proxy.received}`;
+    if (e.kind === "comment") return `внёс вопрос участника (${from})`;
+    if (e.kind === "inputs_confirmed") return `внёс: участник получил исходные (${from})`;
+    if (e.kind === "result") return `внёс результат ${v} за участника (${from})`;
+  }
   switch (e.kind) {
     case "issued":
       return "выдал задание";
@@ -534,7 +573,8 @@ function QuestionsPanel({ task }: { task: TaskDetail }) {
           <li key={e.id} className="text-body-sm">
             <span className="text-label text-ink">{e.author_name}</span>{" "}
             <span className="text-ink-2">
-              {e.kind === "comment" ? "спрашивает" : eventText(e)} · {formatDay(e.created_at, true)}
+              {e.kind === "comment" && !e.data.proxy ? "спрашивает" : eventText(e)} ·{" "}
+              {formatDay(e.created_at, true)}
             </span>
             {e.body && SHOWN_BODY.has(e.kind) && <p className="mt-1 text-ink">{e.body}</p>}
           </li>

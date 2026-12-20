@@ -130,7 +130,8 @@ def principal_party(principal: Principal) -> str:
 def principal_parties(principal: Principal) -> list[str]:
     """Every party whose move is this principal's: their own and their sections."""
     own = principal_party(principal)
-    return [own, *[p for p in principal.acts_for if p != own]]
+    extra = [*principal.acts_for, *principal.enters_for]
+    return [own, *dict.fromkeys(p for p in extra if p != own)]
 
 
 def _is_mine(ball_party: str | None, principal: Principal | None) -> bool:

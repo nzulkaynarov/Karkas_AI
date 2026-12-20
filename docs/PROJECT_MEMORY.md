@@ -43,6 +43,7 @@
 - **Движок `dh_engine` (`Python 3.13.18` — `ifcopenshell`, `shapely`, `matplotlib`):** `/data/luna-cad/runtime/freecad/usr/bin/python` через адаптер `scripts/run_dh_engine.py`.
 - **Graphviz `dot` для `WireViz`:** `/data/luna-cad/runtime/freecad/usr/bin/dot` (подхватывается автоматически в `scripts/start_desk.sh` и `wireviz_service.py`).
 - **Blender 5.3 headless:** `/data/luna-cad/runtime/blender/blender -b --factory-startup`.
+- **Шлюз моделей сервера (проверено `2026-12-21`; принадлежит соседнему стеку LunaGPT — пользоваться, не перенастраивать):** LiteLLM `lunagpt-gateway` на `http://127.0.0.1:4000`, журнал Langfuse `lunagpt-langfuse` на `http://127.0.0.1:3001`. Алиасы: `luna-smart` (Claude Sonnet 5.5), `luna-pro` (Claude Opus 5.5), `luna-fast` (Gemini 3.5 Flash Lite), `luna-local` (`gemma4:e4b`), `luna-coder`, `luna-embed`, `luna-voice`. **Правило владельца `2026-12-21`:** локальная модель — только для справочной информации, для всего остального ИИ-ГИП использует внешние передовые модели через шлюз. В `.env` портала адреса шлюза и журнала уже стоят, ключей (`LITELLM_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`) нет: до их появления ИИ-ГИП молча работает на локальной `qwen2.5-coder:7b` без журнала.
 - **Локальная Ollama (`ollama.service`, `http://127.0.0.1:11434`, SSD `/data/ollama/models`):**
   - Чат ИИ-ГИПа: `ollama_chat/qwen2.5-coder:7b` (через `litellm`, ~`15 с` на CPU; `qwen3:8b` не использовать по умолчанию из-за `<think>` задержек).
   - Эмбеддинги RAG: `ollama/bge-m3` (`1024`-dim, RU/EN, через `litellm.aembedding`).

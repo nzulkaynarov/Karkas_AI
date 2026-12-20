@@ -11,6 +11,9 @@ import type {
   DatasheetSearchResponse,
   DomainCode,
   EhSectionResponse,
+  FurnishingIndex,
+  FurnishingVariant,
+  FurnishingVariantSummary,
   GeometryStatusResponse,
   HealthResponse,
   IntakeCategory,
@@ -182,6 +185,14 @@ export const api = {
   ) =>
     apiFetch<IssueDetail>(`/api/issues/${issueId}/proposals`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  furnishingIndex: () => apiFetch<FurnishingIndex>("/api/furnishing"),
+  getFurnishing: (slug: string) => apiFetch<FurnishingVariant>(`/api/furnishing/${slug}`),
+  saveFurnishing: (slug: string, payload: { name: string; scene: FurnishingVariant["scene"] }) =>
+    apiFetch<FurnishingVariantSummary>(`/api/furnishing/${slug}`, {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),

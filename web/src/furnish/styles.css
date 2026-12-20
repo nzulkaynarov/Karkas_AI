@@ -1,0 +1,6 @@
+/* Furnish page only: the Pascal editor brings its own theme and Tailwind classes. */
+@import "tailwindcss";
+@import "@pascal-app/viewer/ui/theme.css";
+@source "../../node_modules/@pascal-app/viewer/dist/ui";
+@source "../../node_modules/@pascal-app/editor/src";
+@source "./";

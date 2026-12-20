@@ -373,6 +373,31 @@ class WireVizDiagramItem(BaseModel):
     error: str | None = None
 
 
+class FurnishingVariantSummary(BaseModel):
+    slug: str
+    name: str
+    saved_by: str
+    saved_at: str
+    base_ifc_sha256: str | None = None
+    #: dream_home.ifc changed after the variant was saved
+    model_changed: bool = False
+
+
+class FurnishingVariant(FurnishingVariantSummary):
+    scene: dict[str, Any]
+
+
+class FurnishingSaveRequest(BaseModel):
+    name: str = ""
+    scene: dict[str, Any]
+
+
+class FurnishingIndex(BaseModel):
+    base_ifc_sha256: str | None
+    assets_mirror: bool
+    variants: list[FurnishingVariantSummary]
+
+
 class AiStatusResponse(BaseModel):
     provider: str
     model: str

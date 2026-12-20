@@ -161,6 +161,36 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page.getByRole("cell", { name: "3800" })).toBeVisible();
   });
 
+  test("Furnish page opens the EH floor with named rooms and the catalog, view-only for the foreman, no external requests", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const external: string[] = [];
+    page.on("request", (r) => {
+      const url = new URL(r.url());
+      if (url.protocol.startsWith("http") && url.hostname !== "127.0.0.1") external.push(r.url());
+    });
+    const saves: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "PUT") saves.push(r.url());
+    });
+
+    await page.goto("/furnish");
+    await expect(page.getByRole("status")).toHaveText("Только просмотр: сохраняет ГИП.", { timeout: 30_000 });
+    // Rooms come from IfcSpace in dream_home.ifc, converted in the browser.
+    await expect(page.getByRole("button", { name: /^Кухня, / })).toBeVisible({ timeout: 60_000 });
+    // The catalog is served from the local mirror.
+    await expect(page.getByText("Bathroom", { exact: true })).toBeVisible();
+    await page.getByText("Bathroom", { exact: true }).click();
+    const toilet = page.locator('img[src*="/pascal-assets/items/system/toilet/"]').first();
+    await expect(toilet).toBeVisible();
+    expect(await toilet.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    // Read-only for the foreman: no building tools, nothing saved.
+    await expect(page.getByRole("button", { name: "Select" })).toHaveCount(0);
+    expect(saves).toEqual([]);
+    expect(external).toEqual([]);
+  });
+
   test("Foreman role cannot trigger ГИП-only actions via the API", async ({ page }) => {
     const res = await page.request.post("/api/jobs/rebuild", {
       data: { target: "packages_only" },

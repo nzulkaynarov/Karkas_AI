@@ -99,11 +99,20 @@ class Settings(BaseSettings):
         validation_alias="KARKAS_AUTH_TOKENS",
         description="Semicolon-separated 'role:Name:token' entries (roles: guest, foreman, gip).",
     )
+    pascal_assets_mirror: Path | None = Field(
+        default=None,
+        validation_alias="KARKAS_PASCAL_ASSETS_DIR",
+        description="Local mirror of Pascal editor assets (scripts/mirror_pascal_assets.py).",
+    )
     auth_disabled: bool = Field(
         default=False,
         validation_alias="KARKAS_AUTH_DISABLED",
         description="Local development only: treat every request as ГИП without a token.",
     )
+
+    @property
+    def pascal_assets_dir(self) -> Path:
+        return self.pascal_assets_mirror or self.repo_root / ".cache" / "pascal-assets"
 
     @property
     def master_context_dir(self) -> Path:

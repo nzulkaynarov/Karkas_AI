@@ -312,6 +312,26 @@ export interface EhSectionRoom {
   name?: string | null;
 }
 
+export interface FurnishingVariantSummary {
+  slug: string;
+  name: string;
+  saved_by: string;
+  saved_at: string;
+  base_ifc_sha256: string | null;
+  /** dream_home.ifc changed after the variant was saved */
+  model_changed: boolean;
+}
+
+export interface FurnishingVariant extends FurnishingVariantSummary {
+  scene: { nodes: Record<string, unknown>; rootNodeIds: string[]; [key: string]: unknown };
+}
+
+export interface FurnishingIndex {
+  base_ifc_sha256: string | null;
+  assets_mirror: boolean;
+  variants: FurnishingVariantSummary[];
+}
+
 /** Proposal sizes the assistant read from an issue's text (not stored). */
 export interface AssistantProposalDraft {
   element_mark: string;

@@ -1,0 +1,210 @@
+/**
+ * Adapts the Pascal scene converted from dream_home.ifc to the house as the model holds it.
+ *
+ * `@pascal-app/ifc-converter` reads three things differently from our IFC:
+ * - wall thickness: it takes the first material layer (20 mm plaster), or the wall length
+ *   for walls along Y; the true thickness is the sum of the layers;
+ * - openings: our elements keep an identity placement (project IFC standard), so the
+ *   converter cannot find where along the wall a window or door sits; the plan section
+ *   (`/api/geometry/eh-section`) and the opening table give the true place and sill;
+ * - a wall whose body it cannot read as an extrusion (Partition_05) comes in as a mesh.
+ *
+ * Coordinates: Pascal plan point [x, z] = model point (x, -y) in metres.
+ */
+
+import type { EhOpeningItem, EhSectionOpening } from "@/types/api";
+
+export interface SceneNode {
+  id: string;
+  type: string;
+  name?: string;
+  parentId?: string | null;
+  children?: string[];
+  metadata?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface SceneGraphLike {
+  nodes: Record<string, SceneNode>;
+  rootNodeIds: string[];
+  [key: string]: unknown;
+}
+
+export interface EhPlanData {
+  openings: EhSectionOpening[];
+  opening_records: EhOpeningItem[];
+}
+
+export interface AdaptReport {
+  wallsThickness: number;
+  openingsPlaced: number;
+  openingsUnmatched: string[];
+  meshesToWalls: string[];
+}
+
+type Vec2 = [number, number];
+
+interface MaterialLayer {
+  thickness?: number;
+}
+
+function layersThickness(node: SceneNode): number | null {
+  const layers = node.metadata?.materialLayers as MaterialLayer[] | undefined;
+  if (!Array.isArray(layers) || layers.length === 0) return null;
+  const total = layers.reduce((sum, l) => sum + (typeof l.thickness === "number" ? l.thickness : 0), 0);
+  return total > 0 ? total : null;
+}
+
+/** Wall-local position of a plan point: distance along the wall from its start. */
+export function alongWall(start: Vec2, end: Vec2, point: Vec2): number {
+  const dx = end[0] - start[0];
+  const dz = end[1] - start[1];
+  const len = Math.hypot(dx, dz);
+  if (len === 0) return 0;
+  return ((point[0] - start[0]) * dx + (point[1] - start[1]) * dz) / len;
+}
+
+function round(v: number): number {
+  return Math.round(v * 10000) / 10000;
+}
+
+interface MeshPrimitive {
+  positions?: number[];
+}
+
+/** A straight wall from a mesh: long horizontal side of the box is the axis, short side the thickness. */
+function wallFromMesh(mesh: SceneNode): Pick<SceneNode, "start" | "end" | "thickness" | "height"> | null {
+  const prims = (mesh.primitives as MeshPrimitive[] | undefined) ?? [];
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const zs: number[] = [];
+  for (const p of prims) {
+    const pos = p.positions ?? [];
+    for (let i = 0; i + 2 < pos.length; i += 3) {
+      xs.push(pos[i]);
+      ys.push(pos[i + 1]);
+      zs.push(pos[i + 2]);
+    }
+  }
+  if (xs.length === 0) return null;
+  const [x0, x1, y0, y1, z0, z1] = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...ys),
+    Math.max(...ys),
+    Math.min(...zs),
+    Math.max(...zs),
+  ];
+  const alongX = x1 - x0 >= z1 - z0;
+  const mid = alongX ? (z0 + z1) / 2 : (x0 + x1) / 2;
+  const start: Vec2 = alongX ? [x0, mid] : [mid, z1];
+  const end: Vec2 = alongX ? [x1, mid] : [mid, z0];
+  const boxThickness = alongX ? z1 - z0 : x1 - x0;
+  return {
+    start: start.map(round),
+    end: end.map(round),
+    thickness: round(layersThickness(mesh) ?? boxThickness),
+    height: round(y1 - y0),
+  };
+}
+
+function removeSubtrees(scene: SceneGraphLike, roots: string[]): void {
+  const nodes = scene.nodes;
+  const gone = new Set<string>();
+  const stack = [...roots];
+  while (stack.length) {
+    const id = stack.pop() as string;
+    if (gone.has(id)) continue;
+    gone.add(id);
+    for (const child of nodes[id]?.children ?? []) stack.push(child);
+    for (const n of Object.values(nodes)) if (n.parentId === id) stack.push(n.id);
+  }
+  for (const id of gone) delete nodes[id];
+  for (const n of Object.values(nodes)) if (n.children) n.children = n.children.filter((c) => !gone.has(c));
+  scene.rootNodeIds = scene.rootNodeIds.filter((id) => !gone.has(id));
+}
+
+/**
+ * Keep only the named levels (furnishing happens on EH_E1; footings and roof parapets only
+ * get in the way). Removes the other levels with everything under them.
+ */
+export function keepLevels(scene: SceneGraphLike, names: string[]): string[] {
+  const dropped = Object.values(scene.nodes).filter((n) => n.type === "level" && !names.includes(n.name ?? ""));
+  removeSubtrees(
+    scene,
+    dropped.map((n) => n.id),
+  );
+  return dropped.map((n) => n.name ?? n.id);
+}
+
+/**
+ * Drop node kinds the converter misplaces for our IFC and furnishing does not need: slabs
+ * and ceilings come in centred on the origin (the rooms already give the floor), and an
+ * overhead slab hides the plan from above.
+ */
+export function dropKinds(scene: SceneGraphLike, kinds: string[]): string[] {
+  const dropped = Object.values(scene.nodes).filter((n) => kinds.includes(n.type));
+  removeSubtrees(
+    scene,
+    dropped.map((n) => n.id),
+  );
+  return dropped.map((n) => n.name ?? n.id);
+}
+
+export function adaptEhScene(scene: SceneGraphLike, plan: EhPlanData): AdaptReport {
+  const report: AdaptReport = { wallsThickness: 0, openingsPlaced: 0, openingsUnmatched: [], meshesToWalls: [] };
+  const nodes = scene.nodes;
+
+  for (const node of Object.values(nodes)) {
+    if (node.type !== "wall") continue;
+    const t = layersThickness(node);
+    if (t != null && Math.abs((node.thickness as number) - t) > 1e-6) {
+      node.thickness = round(t);
+      report.wallsThickness += 1;
+    }
+  }
+
+  for (const mesh of Object.values(nodes)) {
+    if (mesh.type !== "imported-mesh" || mesh.metadata?.ifcType !== "IFCWALL") continue;
+    const geometry = wallFromMesh(mesh);
+    if (!geometry) continue;
+    const id = `wall_eh_${(mesh.name ?? mesh.id).toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+    const { primitives: _p, position: _pos, rotation: _r, ...rest } = mesh;
+    nodes[id] = {
+      ...rest,
+      ...geometry,
+      id,
+      type: "wall",
+      children: [],
+      frontSide: "unknown",
+      backSide: "unknown",
+    };
+    delete nodes[mesh.id];
+    const parent = mesh.parentId ? nodes[mesh.parentId] : undefined;
+    if (parent?.children) parent.children = parent.children.map((c) => (c === mesh.id ? id : c));
+    report.meshesToWalls.push(mesh.name ?? mesh.id);
+  }
+
+  const bboxByName = new Map(plan.openings.map((o) => [o.name, o.bbox]));
+  const recordByName = new Map(
+    plan.opening_records.filter((r) => r.element_name).map((r) => [r.element_name as string, r]),
+  );
+  for (const node of Object.values(nodes)) {
+    if (node.type !== "window" && node.type !== "door") continue;
+    const wall = typeof node.wallId === "string" ? nodes[node.wallId] : undefined;
+    const bbox = node.name ? bboxByName.get(node.name) : undefined;
+    if (!wall || !bbox) {
+      report.openingsUnmatched.push(node.name ?? node.id);
+      continue;
+    }
+    const centre: Vec2 = [(bbox[0] + bbox[2]) / 2000, -(bbox[1] + bbox[3]) / 2000];
+    const u = alongWall(wall.start as Vec2, wall.end as Vec2, centre);
+    const height = node.height as number;
+    const record = node.name ? recordByName.get(node.name) : undefined;
+    const sill = node.type === "window" && record ? record.sill_mm / 1000 : 0;
+    const position = (node.position as number[] | undefined) ?? [0, 0, 0];
+    node.position = [round(u), round(sill + height / 2), position[2] ?? 0];
+    report.openingsPlaced += 1;
+  }
+  return report;
+}

@@ -34,6 +34,10 @@ from karkas_ai.models import (
     DomainCode,
     EhSectionResponse,
     FieldVoiceRfcRequest,
+    FurnishingIndex,
+    FurnishingSaveRequest,
+    FurnishingVariant,
+    FurnishingVariantSummary,
     GeometryImportRequest,
     GeometryStatusResponse,
     HealthResponse,
@@ -60,7 +64,7 @@ from karkas_ai.models import (
     VisualRenderItem,
     WireVizDiagramItem,
 )
-from karkas_ai.services import issue_store
+from karkas_ai.services import furnishing_service, issue_store
 from karkas_ai.services.activity_service import list_activity
 from karkas_ai.services.ai_assistant import AiAssistantService, BaseGeometryConfirmationRequired
 from karkas_ai.services.assistant_drafts import draft_from_issue_text
@@ -672,6 +676,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Geometry file not found.")
         return FileResponse(candidate, filename=candidate.name)
 
+    @app.get("/api/furnishing", response_model=FurnishingIndex)
+    def api_furnishing_index() -> FurnishingIndex:
+        return FurnishingIndex(
+            base_ifc_sha256=furnishing_service.base_model_hash(cfg.base_geometry_dir),
+            assets_mirror=(cfg.pascal_assets_dir / "manifest.json").is_file(),
+            variants=[
+                FurnishingVariantSummary(**v)
+                for v in furnishing_service.list_variants(cfg.wip_dir, cfg.base_geometry_dir)
+            ],
+        )
+
+    @app.get("/api/furnishing/{slug}", response_model=FurnishingVariant)
+    def api_furnishing_get(slug: str) -> FurnishingVariant:
+        try:
+            data = furnishing_service.get_variant(cfg.wip_dir, cfg.base_geometry_dir, slug)
+        except furnishing_service.FurnishingError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except furnishing_service.FurnishingNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return FurnishingVariant(**data)
+
+    @app.put("/api/furnishing/{slug}", response_model=FurnishingVariantSummary)
+    def api_furnishing_save(
+        slug: str, payload: FurnishingSaveRequest, request: Request
+    ) -> FurnishingVariantSummary:
+        """Save a furnishing variant (a draft in 02_WORK_IN_PROGRESS; never the base model)."""
+        try:
+            summary = furnishing_service.save_variant(
+                cfg.wip_dir,
+                cfg.base_geometry_dir,
+                slug,
+                name=payload.name,
+                scene=payload.scene,
+                saved_by=_principal(request).name,
+            )
+        except furnishing_service.FurnishingError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return FurnishingVariantSummary(**summary)
+
     @app.get("/api/packages", response_model=list[PackageSummary])
     def api_list_packages() -> list[PackageSummary]:
         return list_packages(
@@ -1100,6 +1143,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     assets_dir = web_dist / "assets"
     if assets_dir.is_dir():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+    # Public vendor assets of the Pascal editor (catalog models, icons, decoders), mirrored
+    # locally by scripts/mirror_pascal_assets.py so the editor needs no external CDN.
+    pascal_assets = cfg.pascal_assets_dir
+    if pascal_assets.is_dir():
+        app.mount("/pascal-assets", StaticFiles(directory=str(pascal_assets)), name="pascal-assets")
+        if (pascal_assets / "icons").is_dir():
+            # The editor asks for its UI icons at the site root (/icons/*.webp).
+            app.mount("/icons", StaticFiles(directory=str(pascal_assets / "icons")), name="icons")
+
+    @app.get("/furnish", response_model=None)
+    def furnish_page() -> FileResponse | HTMLResponse:
+        page = cfg.web_dist_dir / "furnish.html"
+        if page.is_file():
+            return FileResponse(page)
+        return HTMLResponse("<p>Furnish page not built yet: pnpm --dir web build.</p>", 404)
 
     @app.get("/{full_path:path}", response_model=None)
     def spa_fallback(full_path: str) -> FileResponse | HTMLResponse:

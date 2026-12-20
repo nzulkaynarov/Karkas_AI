@@ -132,6 +132,7 @@ Generate working Python code:
 - **Base Geometry Lock:** Never edit `01_BASE_GEOMETRY/*` from downstream domains (`D02`–`D05`); reference as external link only.
 - **Cross-Discipline First:** Before editing any shared point (outlets, plumbing, openings), compute and report impacts across `D01`–`D05` (autonomously under Owner Pre-Approval for drafts, always preserving `Base Geometry Lock` and `Red Zone` flags).
 - **Red Zone (Human Sign-Off Mandatory):** Never certify structural/seismic calculations, gas systems, or final electrical safety (short-circuit/earthing). Flag them for licensed engineers.
+- **Design First (owner's rule `2026-12-21`):** Before changing what people see in the portal (screens, layout, navigation, wording, colours, components), show the owner the design and start only after approval. All interface work follows the one approved design code in `docs/design/`; no per-screen ad-hoc layouts.
 
 ---
 
@@ -140,7 +141,7 @@ Generate working Python code:
 | Tier | Allowed Actions |
 | :--- | :--- |
 | **Autonomous (Do Freely)** | Read context, run Python calculations, run `pytest`/`ruff`/`Playwright`, draft in `02_WORK_IN_PROGRESS/`, build **draft** packages (`ЧЕРНОВИК`) into `03_DELIVERABLES/`, archive superseded drafts to `99_ARCHIVE/`, and `git push origin main` (per Owner Pre-Approval `2026-12-19`). |
-| **Ask First (Require Approval)** | Modify `01_BASE_GEOMETRY/` (`Base Geometry Lock`), switch packages to `УТВЕРЖДЕНО` (`--approved` human Sign-Off), certify `Red Zone` nodes, install system-wide binaries. |
+| **Ask First (Require Approval)** | Modify `01_BASE_GEOMETRY/` (`Base Geometry Lock`), switch packages to `УТВЕРЖДЕНО` (`--approved` human Sign-Off), certify `Red Zone` nodes, install system-wide binaries, change the portal interface (`Design First`: show the design, then build). |
 | **Never Touch (Hard Block)** | Implement features forbidden by `docs/CURRENT_CYCLE.md`, commit credentials/tokens, run Computer Use (mouse clicks) inside CAD, overwrite approved deliverables without archiving to `99_ARCHIVE/`. |
 
 > **Owner Pre-Approval Active (2026-12-19):** Draft builds into `03_DELIVERABLES/`, archiving to `99_ARCHIVE/`, and `git push origin main` are pre-approved for autonomous execution without pausing for confirmation. `Base Geometry Lock` (`01_BASE_GEOMETRY/`), Poka-Yoke `ЧЕРНОВИК` watermarks, `[ASSUMPTION]` tags, and `Red Zone` human sign-off remain strictly enforced.

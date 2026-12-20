@@ -393,6 +393,8 @@ export interface RoomPlanPuzzleReport {
   usdz_saved_name: string | null;
   poka_yoke_notice: string;
   created_at: string;
+  demo: boolean;
+  applied_at: string | null;
 }
 
 export interface BomCell {
@@ -498,4 +500,12 @@ export interface AuthMe {
   role: UserRole;
   role_label: string;
   auth_enabled: boolean;
+}
+
+export interface ActivityItem {
+  kind: "package" | "geometry" | "scan" | "issue";
+  title: string;
+  detail: string;
+  at: string;
+  link: string | null;
 }

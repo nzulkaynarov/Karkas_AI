@@ -1,4 +1,5 @@
 import type {
+  ActivityItem,
   AiApplyResponse,
   AiChatMessage,
   AiChatResponse,
@@ -139,6 +140,8 @@ export const api = {
     const qs = params.toString();
     return apiFetch<IssueSummary[]>(`/api/issues${qs ? `?${qs}` : ""}`);
   },
+  listActivity: () => apiFetch<ActivityItem[]>("/api/activity"),
+  listLidarScans: () => apiFetch<RoomPlanPuzzleReport[]>("/api/lidar/scans"),
   getIssue: (id: number) => apiFetch<IssueDetail>(`/api/issues/${id}`),
   listIssueParties: () => apiFetch<IssueParty[]>("/api/issues/parties"),
   createIssue: (payload: {

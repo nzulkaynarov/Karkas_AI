@@ -415,6 +415,23 @@ class RoomPlanPuzzleReport(BaseModel):
     usdz_saved_name: str | None = None
     poka_yoke_notice: str
     created_at: str
+    # Bundled demo fixture (never a real survey of the object).
+    demo: bool = False
+    # Set once the scan has been applied to the base geometry and the rebuild succeeded.
+    applied_at: str | None = None
+
+
+ActivityKind = Literal["package", "geometry", "scan", "issue"]
+
+
+class ActivityItem(BaseModel):
+    """One entry of the "Что изменилось" feed, built from existing records only."""
+
+    kind: ActivityKind
+    title: str
+    detail: str = ""
+    at: str
+    link: str | None = None
 
 
 class RoomPlanApplyRequest(BaseModel):

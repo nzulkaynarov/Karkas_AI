@@ -63,10 +63,12 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
 export function Badge({
   variant = "neutral",
   className,
+  title,
   children,
 }: {
   variant?: "green" | "amber" | "red" | "neutral" | "blue";
   className?: string;
+  title?: string;
   children: React.ReactNode;
 }) {
   const styles: Record<string, string> = {
@@ -78,6 +80,7 @@ export function Badge({
   };
   return (
     <span
+      title={title}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
         styles[variant],

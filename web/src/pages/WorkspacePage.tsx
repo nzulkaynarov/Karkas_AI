@@ -43,10 +43,21 @@ export function WorkspacePage() {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const highlightIssueId = Number(searchParams.get("issue")) || null;
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(highlightIssueId ? 2 : 1);
+  const scanParam = searchParams.get("scan");
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(
+    highlightIssueId || scanParam || searchParams.get("step") === "2" ? 2 : 1,
+  );
   const [selectedRoom, setSelectedRoom] = useState<number | null>(null);
   const [lidarRoom, setLidarRoom] = useState<number>(8);
-  const [lidarReport, setLidarReport] = useState<RoomPlanPuzzleReport | null>(null);
+  const [uploadedReport, setLidarReport] = useState<RoomPlanPuzzleReport | null>(null);
+  // A scan opened from "Сегодня" (?scan=…) is shown until a new one is uploaded.
+  const scansQ = useQuery({
+    queryKey: ["lidar-scans"],
+    queryFn: api.listLidarScans,
+    enabled: Boolean(scanParam),
+  });
+  const lidarReport =
+    uploadedReport ?? scansQ.data?.find((scan) => scan.scan_id === scanParam) ?? null;
   const [selectedPkg, setSelectedPkg] = useState<string>("PKG_01_Electrical");
   const [previewTab, setPreviewTab] = useState<"pdf" | "wireviz" | "bom">("pdf");
   const [activePdfSlot, setActivePdfSlot] = useState<string>("02_Drawings");
@@ -188,6 +199,15 @@ export function WorkspacePage() {
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_390px]">
       {/* Left Main Sequential Pipeline */}
       <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold text-stone-900">Модель</h1>
+          <Link
+            to="/intake"
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-stone-700 underline hover:text-stone-900"
+          >
+            Паспорт и исходные файлы
+          </Link>
+        </div>
         {/* Stepper Bar */}
         <Card className="p-3">
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
@@ -809,7 +829,7 @@ export function WorkspacePage() {
                     </p>
                   </div>
                 </div>
-                <Link to="/packages">
+                <Link to="/documents">
                   <Button size="sm">
                     <Layers className="size-3.5" />
                     Светофор и Sign-Off
@@ -849,11 +869,11 @@ export function WorkspacePage() {
             <Card className="p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-bold text-stone-900">
-                  Последние RFC (включая голосовые с объекта)
+                  Последние замечания (включая голосовые с объекта)
                 </h2>
-                <Link to="/rfc">
+                <Link to="/issues">
                   <Button size="sm" variant="outline">
-                    Все RFC
+                    Все замечания
                   </Button>
                 </Link>
               </div>

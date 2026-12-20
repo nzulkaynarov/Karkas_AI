@@ -1,18 +1,18 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Box, FolderCheck, Layers, Loader2, LogOut, MessageSquareWarning } from "lucide-react";
+import { Box, CalendarCheck, FolderCheck, Layers, Loader2, LogOut, MessageSquareWarning } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
-import { BrowserRouter, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 
 import { Badge, Button } from "@/components/ui";
 import { ApiError, api, UNAUTHORIZED_EVENT } from "@/lib/api";
-import { AuthContext, type AuthState, useAuth } from "@/lib/auth";
+import { AuthContext, type AuthState, hasRole, useAuth } from "@/lib/auth";
 import { IntakePage } from "@/pages/IntakePage";
 import { IssuePage } from "@/pages/IssuePage";
 import { IssuesPage } from "@/pages/IssuesPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { PackagesPage } from "@/pages/PackagesPage";
-import { RfcPage } from "@/pages/RfcPage";
 import { StatusPage } from "@/pages/StatusPage";
+import { TodayPage } from "@/pages/TodayPage";
 import { WorkspacePage } from "@/pages/WorkspacePage";
 
 const queryClient = new QueryClient();
@@ -116,15 +116,25 @@ function ShellLayout() {
       void qc.invalidateQueries({ queryKey: ["rev-diff"] });
       void qc.invalidateQueries({ queryKey: ["rfcs"] });
       void qc.invalidateQueries({ queryKey: ["issues"] });
+      void qc.invalidateQueries({ queryKey: ["activity"] });
+      void qc.invalidateQueries({ queryKey: ["lidar-scans"] });
     }
   }, [activeJob, qc]);
 
   const navItems = [
-    { to: "/", label: "Рабочее место", icon: Layers },
-    { to: "/intake", label: "Паспорт и 3D", icon: Box },
-    { to: "/packages", label: "Пакеты", icon: FolderCheck },
+    { to: "/", label: "Сегодня", icon: CalendarCheck },
+    { to: "/model", label: "Модель", icon: Box },
+    { to: "/documents", label: "Документы", icon: FolderCheck },
     { to: "/issues", label: "Замечания", icon: MessageSquareWarning },
   ];
+  const tools = [
+    ["FreeCAD", healthQ.data?.freecad_available],
+    ["Blender", healthQ.data?.blender_available],
+    ["WireViz", healthQ.data?.wireviz_available],
+    ["Pascal", healthQ.data?.pascal_cli_available],
+  ] as const;
+  const toolsReady = tools.filter(([, ok]) => ok).length;
+
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900">
@@ -135,32 +145,27 @@ function ShellLayout() {
               <div className="flex size-9 items-center justify-center rounded-xl bg-slate-900 text-white">
                 <Layers className="size-5" />
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-base font-bold tracking-tight text-stone-900">
-                    Karkas Desk
-                  </span>
-                  <Badge variant="green">v0.2</Badge>
-                </div>
-                <p className="text-[11px] text-stone-500">ISO 19650 · Pascal · WireViz · ИИ-ГИП</p>
-              </div>
+              <span className="text-base font-bold tracking-tight text-stone-900">Karkas Desk</span>
             </div>
 
-            <nav className="flex flex-wrap items-center gap-1">
+            <nav
+              aria-label="Разделы"
+              className="order-last flex w-full items-center gap-1 overflow-x-auto lg:order-none lg:w-auto"
+            >
               {navItems.map(({ to, label, icon: Icon }) => (
                 <NavLink
                   key={to}
                   to={to}
                   end={to === "/"}
                   className={({ isActive }) =>
-                    `inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors ${
+                    `inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[13px] font-medium transition-colors sm:px-3 sm:text-sm lg:flex-none ${
                       isActive
                         ? "bg-slate-900 text-white"
                         : "text-stone-700 hover:bg-stone-100"
                     }`
                   }
                 >
-                  <Icon className="size-4" />
+                  <Icon className="hidden size-4 sm:block" aria-hidden="true" />
                   {label}
                 </NavLink>
               ))}
@@ -173,23 +178,19 @@ function ShellLayout() {
                   {activeJob.progress_pct}% · {activeJob.step_message}
                 </Badge>
               )}
-              <Badge variant={healthQ.data?.freecad_available ? "green" : "amber"}>
-                FreeCAD
-              </Badge>
-              <Badge variant={healthQ.data?.blender_available ? "green" : "amber"}>
-                Blender
-              </Badge>
-              <Badge variant={healthQ.data?.wireviz_available ? "green" : "amber"}>
-                WireViz
-              </Badge>
-              <Badge variant={healthQ.data?.pascal_cli_available ? "green" : "amber"}>
-                Pascal
-              </Badge>
+              {healthQ.data && hasRole(user, "gip") && (
+                <Badge
+                  variant={toolsReady === tools.length ? "green" : "amber"}
+                  title={tools.map(([name, ok]) => `${name}: ${ok ? "готов" : "недоступен"}`).join("\n")}
+                >
+                  Инструменты {toolsReady}/{tools.length}
+                </Badge>
+              )}
             </div>
 
             {user && (
               <div className="flex items-center gap-2">
-                <div className="text-right leading-tight">
+                <div className="hidden text-right leading-tight sm:block">
                   <div className="text-xs font-semibold text-stone-900">{user.name}</div>
                   <div className="text-[11px] text-stone-500">{user.role_label}</div>
                 </div>
@@ -206,12 +207,14 @@ function ShellLayout() {
 
       <main className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6">
         <Routes>
-          <Route path="/" element={<WorkspacePage />} />
+          <Route path="/" element={<TodayPage />} />
+          <Route path="/model" element={<WorkspacePage />} />
           <Route path="/intake" element={<IntakePage />} />
-          <Route path="/packages" element={<PackagesPage />} />
+          <Route path="/documents" element={<PackagesPage />} />
           <Route path="/issues" element={<IssuesPage />} />
           <Route path="/issues/:issueId" element={<IssuePage />} />
-          <Route path="/rfc" element={<RfcPage />} />
+          <Route path="/packages" element={<Navigate to="/documents" replace />} />
+          <Route path="/rfc" element={<Navigate to="/issues" replace />} />
           <Route path="/status/:pkg/:version" element={<StatusPage />} />
         </Routes>
       </main>

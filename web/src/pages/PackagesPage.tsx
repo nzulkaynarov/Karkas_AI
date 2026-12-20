@@ -20,7 +20,7 @@ import {
   Stamp,
 } from "lucide-react";
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import {
   Badge,
@@ -50,8 +50,10 @@ export function PackagesPage() {
   const canApprove = hasRole(user, "gip");
   const packagesQ = useQuery({ queryKey: ["packages"], queryFn: api.listPackages });
 
-  const [selectedPkgId, setSelectedPkgId] = React.useState<string>("PKG_01_Electrical");
-  const [sheetOpen, setSheetOpen] = React.useState(false);
+  const [searchParams] = useSearchParams();
+  const pkgParam = searchParams.get("pkg");
+  const [selectedPkgId, setSelectedPkgId] = React.useState<string>(pkgParam ?? "PKG_01_Electrical");
+  const [sheetOpen, setSheetOpen] = React.useState(Boolean(pkgParam));
   const [approveDialogOpen, setApproveDialogOpen] = React.useState(false);
   const [bomResult, setBomResult] = React.useState<BomVerifyResponse | null>(null);
   const [draftVersion, setDraftVersion] = React.useState("v1.0");

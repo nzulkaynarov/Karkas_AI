@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import logging
+import re
 import uuid
 import zipfile
 from datetime import UTC, datetime
@@ -42,6 +44,9 @@ POKA_YOKE_NOTICE = (
     "PKG_02 (ОВ/ВК) и PKG_04 (общестрой). Перед заказом окон и мебели в цех (PKG_03) "
     "обязателен контрольный замер лазерной рулеткой."
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def _scans_dir(repo_root: Path) -> Path:
@@ -279,6 +284,7 @@ def parse_roomplan_upload(
     content: bytes,
     room_num: int | None,
     repo_root: Path,
+    demo: bool = False,
 ) -> RoomPlanPuzzleReport:
     """Parse an Apple RoomPlan scan and generate a SketchUp-vs-LiDAR puzzle diff report."""
     scan_id = f"lidar-{uuid.uuid4().hex[:8]}"
@@ -338,6 +344,7 @@ def parse_roomplan_upload(
         usdz_saved_name=usdz_saved,
         poka_yoke_notice=POKA_YOKE_NOTICE,
         created_at=datetime.now(UTC).isoformat(),
+        demo=demo,
     )
     (scans_dir / f"{scan_id}.json").write_text(
         report.model_dump_json(indent=2),
@@ -362,7 +369,42 @@ def load_demo_roomplan(repo_root: Path) -> RoomPlanPuzzleReport:
         content=sample_path.read_bytes(),
         room_num=8,
         repo_root=repo_root,
+        demo=True,
     )
+
+
+def list_scans(repo_root: Path) -> list[RoomPlanPuzzleReport]:
+    """All stored scan reports, newest first (unreadable files are skipped)."""
+    reports: list[RoomPlanPuzzleReport] = []
+    for path in _scans_dir(repo_root).glob("lidar-*.json"):
+        try:
+            reports.append(RoomPlanPuzzleReport.model_validate_json(path.read_text("utf-8")))
+        except ValueError:
+            logger.warning("Skipping unreadable scan report %s", path.name)
+    return sorted(reports, key=lambda r: r.created_at, reverse=True)
+
+
+def get_scan(scan_id: str, repo_root: Path) -> RoomPlanPuzzleReport:
+    report_path = _scans_dir(repo_root) / f"{_safe_scan_id(scan_id)}.json"
+    if not report_path.is_file():
+        raise FileNotFoundError(f"RoomPlan scan not found: {scan_id}")
+    return RoomPlanPuzzleReport.model_validate_json(report_path.read_text(encoding="utf-8"))
+
+
+def mark_scan_applied(scan_id: str, repo_root: Path) -> RoomPlanPuzzleReport:
+    """Record that the scan reached the base geometry (called after a successful rebuild)."""
+    report = get_scan(scan_id, repo_root)
+    report.applied_at = datetime.now(UTC).isoformat()
+    (_scans_dir(repo_root) / f"{report.scan_id}.json").write_text(
+        report.model_dump_json(indent=2), encoding="utf-8"
+    )
+    return report
+
+
+def _safe_scan_id(scan_id: str) -> str:
+    if not re.fullmatch(r"lidar-[0-9a-f]{8}", scan_id):
+        raise FileNotFoundError(f"RoomPlan scan not found: {scan_id}")
+    return scan_id
 
 
 def apply_roomplan_scan(

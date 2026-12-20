@@ -6,8 +6,9 @@ import html
 import json
 import logging
 import shutil
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 
 from karkas_ai.config import Settings, get_settings
 from karkas_ai.models import (
+    ActivityItem,
     AiApplyRequest,
     AiApplyResponse,
     AiChatRequest,
@@ -56,6 +58,7 @@ from karkas_ai.models import (
     WireVizDiagramItem,
 )
 from karkas_ai.services import issue_store
+from karkas_ai.services.activity_service import list_activity
 from karkas_ai.services.ai_assistant import AiAssistantService, BaseGeometryConfirmationRequired
 from karkas_ai.services.auth import (
     ROLE_LABELS,
@@ -100,7 +103,9 @@ from karkas_ai.services.revision_diff_service import (
 from karkas_ai.services.rfc_service import create_rfc, list_rfcs, update_rfc_status
 from karkas_ai.services.roomplan_service import (
     apply_roomplan_scan,
+    list_scans,
     load_demo_roomplan,
+    mark_scan_applied,
     parse_roomplan_upload,
 )
 from karkas_ai.services.wireviz_service import is_wireviz_available, list_wireviz_diagrams
@@ -526,14 +531,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return job_queue.enqueue(
             kind="rebuild_eh_lidar",
             title=f"Пересборка EH по LiDAR ({scan_id}, правок: {len(diffs)})",
-            fn=lambda cb: refresh_eh_derived_artifacts(
-                repo_root=cfg.repo_root,
-                freecad_cmd=cfg.freecad_cmd,
-                blender_cmd=cfg.blender_cmd,
-                status_base_url=cfg.status_base_url,
-                packages_only=False,
-                progress_cb=cb,
-            ),
+            fn=lambda cb: _rebuild_then_mark_applied(scan_id, cb),
+        )
+
+    def _rebuild_then_mark_applied(scan_id: str, cb: Callable[[int, str], None]) -> dict[str, Any]:
+        result = refresh_eh_derived_artifacts(
+            repo_root=cfg.repo_root,
+            freecad_cmd=cfg.freecad_cmd,
+            blender_cmd=cfg.blender_cmd,
+            status_base_url=cfg.status_base_url,
+            packages_only=False,
+            progress_cb=cb,
+        )
+        mark_scan_applied(scan_id, cfg.repo_root)
+        return result
+
+    @app.get("/api/lidar/scans", response_model=list[RoomPlanPuzzleReport])
+    def api_lidar_scans() -> list[RoomPlanPuzzleReport]:
+        return list_scans(cfg.repo_root)
+
+    @app.get("/api/activity", response_model=list[ActivityItem])
+    def api_activity() -> list[ActivityItem]:
+        return list_activity(
+            repo_root=cfg.repo_root,
+            base_dir=cfg.base_geometry_dir,
+            wip_dir=cfg.wip_dir,
+            deliverables_dir=cfg.deliverables_dir,
         )
 
     @app.get("/api/packages/{pkg}/bom-preview", response_model=BomPreviewResponse)

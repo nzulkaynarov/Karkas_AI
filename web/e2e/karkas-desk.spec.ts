@@ -17,13 +17,29 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await login(page);
   });
 
+  test("Today shows the foreman's queue and the change feed; old addresses redirect", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Сегодня", level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Ждёт вас" })).toBeVisible();
+    const feed = page.getByRole("region", { name: "Что изменилось" });
+    await expect(feed.getByRole("link").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Документы" })).toBeVisible();
+
+    await page.goto("/packages");
+    await expect(page).toHaveURL(/\/documents$/);
+    await page.goto("/rfc");
+    await expect(page).toHaveURL(/\/issues$/);
+  });
+
   test("Step 1 displays passport, 4/4 packages, master budget and datasheet RAG search", async ({
     page,
   }) => {
     const budget = (await (await page.request.get("/api/budget")).json()) as {
       grand_total_usd: number;
     };
-    await page.goto("/");
+    await page.goto("/model");
     await expect(page.getByText("Дом мечты в Янгибазаре").first()).toBeVisible();
     await expect(page.getByText("Пакетов готово: 4 / 4")).toBeVisible();
     await expect(page.getByText(formatUsd(budget.grand_total_usd)).first()).toBeVisible();
@@ -40,7 +56,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
   test("Step 2 renders D05 1080p visuals gallery and loads LiDAR RoomPlan demo", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/model");
     await page.getByRole("button", { name: /^2\s*Обмер LiDAR и 2D\/3D/ }).click();
 
     await expect(
@@ -84,7 +100,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     const [x0, y0, x1, y1] = window8!.bbox;
     const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
 
-    await page.goto("/");
+    await page.goto("/model");
     await page.getByRole("button", { name: /^2\s*Обмер LiDAR и 2D\/3D/ }).click();
     await page.getByRole("button", { name: "Поставить замечание" }).click();
 
@@ -109,7 +125,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
   test("Step 3 previews PKG_03 BOM and AI Copilot prepares update_fabrication diff", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/model");
     await page.getByRole("button", { name: /Чертежи и WireViz/ }).click();
     await page.getByRole("button", { name: "PKG_03 · Мебель / Цех" }).click();
     await page.getByRole("button", { name: "Спецификация (BOM)" }).click();

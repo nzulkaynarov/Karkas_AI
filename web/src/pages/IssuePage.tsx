@@ -62,7 +62,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const active = isActiveIssue(issue);
   const planLink =
     issue.location.room_num != null || issue.location.element_mark
-      ? `/?issue=${issue.id}`
+      ? `/model?issue=${issue.id}`
       : null;
 
   return (

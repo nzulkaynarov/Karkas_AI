@@ -98,10 +98,10 @@ export function StatusPage() {
             </a>
           )}
           <Link
-            to="/packages"
+            to="/documents"
             className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 hover:bg-stone-50"
           >
-            Перейти в кабинет пакетов
+            Перейти к документам
           </Link>
         </div>
       </Card>

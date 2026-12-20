@@ -44,6 +44,12 @@ declare module "@pascal-app/editor" {
 
   /** Editor UI store: `site` shows only site tools; `building` has walls, openings, items. */
   export const useEditor: {
-    getState(): { phase: "site" | "building"; setPhase(phase: "site" | "building"): void };
+    getState(): {
+      phase: "site" | "building";
+      setPhase(phase: "site" | "building"): void;
+      /** First-person walkthrough: collisions with walls and items, E opens doors, Esc exits. */
+      setFirstPersonMode(enabled: boolean): void;
+      setFirstPersonMovementMode(mode: "walk" | "drone"): void;
+    };
   };
 }

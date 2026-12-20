@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { adaptEhScene, alongWall, dropKinds, keepLevels, type SceneGraphLike } from "./ehScene";
+import { adaptEhScene, addSpawn, alongWall, dropKinds, keepLevels, type SceneGraphLike } from "./ehScene";
 import type { EhOpeningItem } from "@/types/api";
 
 const LAYERS = [{ thickness: 0.02 }, { thickness: 0.38 }, { thickness: 0.02 }];
@@ -104,5 +104,26 @@ describe("adaptEhScene", () => {
     expect(dropKinds(s, ["slab", "ceiling"])).toEqual(["EH_E1_Slab_01"]);
     expect(s.nodes.slab).toBeUndefined();
     expect(s.nodes.level.children).toEqual(["wall_a", "imesh_p5"]);
+  });
+
+  it("starts the walkthrough in the middle of a room, once", () => {
+    const s = scene();
+    s.nodes.zone = {
+      id: "zone",
+      type: "zone",
+      name: "Гостиная-столовая",
+      parentId: "level",
+      polygon: [
+        [18.466, -0.42],
+        [22.858, -0.42],
+        [22.858, -9.948],
+        [18.466, -9.948],
+      ],
+    };
+    expect(addSpawn(s, "Гостиная-столовая")).toBe("spawn_eh_entry");
+    expect(s.nodes.spawn_eh_entry).toMatchObject({ type: "spawn", parentId: "level", position: [20.662, 0, -5.184] });
+    expect(s.nodes.level.children).toContain("spawn_eh_entry");
+    expect(addSpawn(s, "Гостиная-столовая")).toBeNull();
+    expect(addSpawn(s, "Нет такой")).toBeNull();
   });
 });

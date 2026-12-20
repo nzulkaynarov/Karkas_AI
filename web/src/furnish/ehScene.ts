@@ -151,6 +151,33 @@ export function dropKinds(scene: SceneGraphLike, kinds: string[]): string[] {
   return dropped.map((n) => n.name ?? n.id);
 }
 
+/**
+ * Walkthrough start inside the house: without a spawn point the editor starts the walk at
+ * the site origin, metres away from the EH house. Placed at the centre of the named room.
+ */
+export function addSpawn(scene: SceneGraphLike, roomName: string): string | null {
+  const zone = Object.values(scene.nodes).find((n) => n.type === "zone" && n.name === roomName);
+  const polygon = zone?.polygon as Vec2[] | undefined;
+  if (!zone?.parentId || !polygon?.length) return null;
+  if (Object.values(scene.nodes).some((n) => n.type === "spawn")) return null;
+  const cx = polygon.reduce((sum, p) => sum + p[0], 0) / polygon.length;
+  const cz = polygon.reduce((sum, p) => sum + p[1], 0) / polygon.length;
+  const id = "spawn_eh_entry";
+  scene.nodes[id] = {
+    object: "node",
+    id,
+    type: "spawn",
+    name: `Старт прогулки: ${roomName}`,
+    parentId: zone.parentId,
+    visible: true,
+    position: [round(cx), 0, round(cz)],
+    rotation: 0,
+  };
+  const level = scene.nodes[zone.parentId];
+  if (level?.children) level.children.push(id);
+  return id;
+}
+
 export function adaptEhScene(scene: SceneGraphLike, plan: EhPlanData): AdaptReport {
   const report: AdaptReport = { wallsThickness: 0, openingsPlaced: 0, openingsUnmatched: [], meshesToWalls: [] };
   const nodes = scene.nodes;

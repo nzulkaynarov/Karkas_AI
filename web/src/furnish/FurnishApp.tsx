@@ -1,13 +1,14 @@
 import { useScene } from "@pascal-app/core";
 import { convertIfcToPascal } from "@pascal-app/ifc-converter";
 import { Editor, ItemsPanel, type SceneGraph, showSidebarPanel, useEditor } from "@pascal-app/editor";
-import { Sofa } from "lucide-react";
+import { Footprints, Plane, Sofa } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { api, ApiError } from "@/lib/api";
 import type { AuthMe, FurnishingVariantSummary } from "@/types/api";
 
-import { adaptEhScene, dropKinds, keepLevels } from "./ehScene";
+import { adaptEhScene, addSpawn, dropKinds, keepLevels } from "./ehScene";
 
 /** One variant for now; the API already keeps several (`/api/furnishing/{slug}`). */
 const VARIANT = { slug: "main", name: "Основной" };
@@ -19,6 +20,25 @@ const ITEMS_PANEL = {
   label: "Предметы",
   component: () => <ItemsPanel showSourceFilter={false} showTagFilters={false} />,
 };
+
+/**
+ * Walk through the house (or fly as a drone). The editor ships the controller but leaves
+ * the entry button to the host; pointer lock must be requested inside the click.
+ */
+function startWalkthrough(mode: "walk" | "drone"): void {
+  flushSync(() => {
+    const editor = useEditor.getState();
+    editor.setFirstPersonMovementMode(mode);
+    editor.setFirstPersonMode(true);
+  });
+  const canvas = document.querySelector<HTMLCanvasElement>("[data-pascal-viewer-3d] canvas");
+  if (!canvas) return;
+  canvas.tabIndex = -1;
+  canvas.focus({ preventScroll: true });
+  void Promise.resolve(canvas.requestPointerLock?.()).catch(() => {
+    // the browser refuses a re-lock right after an unlock: a click on the scene retries
+  });
+}
 
 /** The house as the model holds it: dream_home.ifc converted in the browser, then adapted. */
 async function baseScene(onProgress: (text: string) => void): Promise<SceneGraph> {
@@ -36,6 +56,7 @@ async function baseScene(onProgress: (text: string) => void): Promise<SceneGraph
   keepLevels(graph, ["EH_E1"]);
   dropKinds(graph, ["slab", "ceiling"]);
   adaptEhScene(graph, section);
+  addSpawn(graph, "Гостиная-столовая");
   return graph;
 }
 
@@ -121,6 +142,28 @@ export function FurnishApp() {
           Каталог не скачан на сервер: запустите scripts/mirror_pascal_assets.py.
         </p>
       )}
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button
+          type="button"
+          onClick={() => startWalkthrough("walk")}
+          className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2"
+        >
+          <Footprints className="h-3.5 w-3.5" aria-hidden="true" />
+          Прогулка
+        </button>
+        <button
+          type="button"
+          onClick={() => startWalkthrough("drone")}
+          className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2"
+        >
+          <Plane className="h-3.5 w-3.5" aria-hidden="true" />
+          Облёт
+        </button>
+      </div>
+      <p className="text-muted-foreground">
+        Прогулка: WASD — идти, мышь — смотреть, Shift — бегом, пробел — прыжок, Ctrl — присесть, E — открыть
+        дверь, Esc — выйти. Облёт: пробел/E — вверх, Q — вниз.
+      </p>
       {status && <p>{status}</p>}
       {error && (
         <p role="alert" className="rounded bg-red-100 p-2 text-red-900">

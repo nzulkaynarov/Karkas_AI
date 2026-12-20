@@ -32,6 +32,7 @@ import {
   formatBytes,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { hasRole, useAuth } from "@/lib/auth";
 import type { BomVerifyResponse, PackageFileItem, PackageSummary } from "@/types/api";
 
 function TrafficBadge({ pkg }: { pkg: PackageSummary }) {
@@ -43,6 +44,10 @@ function TrafficBadge({ pkg }: { pkg: PackageSummary }) {
 
 export function PackagesPage() {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  // With auth enabled the server records the logged-in ГИП as approver (no free-text identity).
+  const identityFromLogin = Boolean(user?.auth_enabled);
+  const canApprove = hasRole(user, "gip");
   const packagesQ = useQuery({ queryKey: ["packages"], queryFn: api.listPackages });
 
   const [selectedPkgId, setSelectedPkgId] = React.useState<string>("PKG_01_Electrical");
@@ -284,7 +289,10 @@ export function PackagesPage() {
 
               <Button
                 variant="success"
-                disabled={activePkg.files.filter((f) => f.extension === ".pdf").length === 0}
+                disabled={
+                  !canApprove || activePkg.files.filter((f) => f.extension === ".pdf").length === 0
+                }
+                title={canApprove ? undefined : "Утверждение доступно только роли ГИП"}
                 onClick={() => {
                   setDraftVersion(activePkg.current_version ?? "v1.0");
                   setConfirmed(false);
@@ -525,29 +533,38 @@ export function PackagesPage() {
               <label className="mb-1 block text-xs font-semibold text-stone-700">Версия *</label>
               <Input value={draftVersion} onChange={(e) => setDraftVersion(e.target.value)} />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-700">Роль *</label>
-              <select
-                value={approverRole}
-                onChange={(e) => setApproverRole(e.target.value)}
-                className="w-full min-h-[40px] rounded-lg border border-stone-300 bg-white px-3 text-sm"
-              >
-                <option value="ГИП / Архитектор">ГИП / Архитектор</option>
-                <option value="Руководитель проекта (PM)">Руководитель проекта (PM)</option>
-                <option value="Заказчик">Заказчик</option>
-                <option value="Инженер-электрик">Инженер-электрик</option>
-              </select>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-stone-700">
-                ФИО утверждающего *
-              </label>
-              <Input
-                value={approverName}
-                onChange={(e) => setApproverName(e.target.value)}
-                placeholder="Например: Умарбек"
-              />
-            </div>
+            {identityFromLogin ? (
+              <div className="sm:col-span-2 rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs text-stone-700">
+                Утверждает: <strong>{user?.name}</strong> ({user?.role_label}) — личность берётся
+                из входа в систему и записывается в журнал Sign-Off.
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-stone-700">Роль *</label>
+                  <select
+                    value={approverRole}
+                    onChange={(e) => setApproverRole(e.target.value)}
+                    className="w-full min-h-[40px] rounded-lg border border-stone-300 bg-white px-3 text-sm"
+                  >
+                    <option value="ГИП / Архитектор">ГИП / Архитектор</option>
+                    <option value="Руководитель проекта (PM)">Руководитель проекта (PM)</option>
+                    <option value="Заказчик">Заказчик</option>
+                    <option value="Инженер-электрик">Инженер-электрик</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-stone-700">
+                    ФИО утверждающего *
+                  </label>
+                  <Input
+                    value={approverName}
+                    onChange={(e) => setApproverName(e.target.value)}
+                    placeholder="Например: Умарбек"
+                  />
+                </div>
+              </>
+            )}
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-semibold text-stone-700">
                 Комментарий к выпуску
@@ -579,7 +596,7 @@ export function PackagesPage() {
             </Button>
             <Button
               variant="success"
-              disabled={!confirmed || approverName.trim().length < 2}
+              disabled={!confirmed || (!identityFromLogin && approverName.trim().length < 2)}
               loading={approveM.isPending}
               onClick={() => activePkg && approveM.mutate(activePkg.pkg)}
             >

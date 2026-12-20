@@ -52,7 +52,11 @@ systemctl --user restart karkas-desk.service
 ```
 
 ### 2b. Verified Host Runtimes (Linux Server — Do Not Duplicate)
-- **Karkas Desk Portal:** `systemd --user karkas-desk.service` (`0.0.0.0:8090`, Tailscale `http://100.65.202.127:8090`, LAN `http://192.168.88.241:8090`, `Linger=yes`).
+- **Karkas Desk Portal:** `systemd --user karkas-desk.service` (`0.0.0.0:8090`, Tailscale `http://100.65.202.127:8090`, LAN `http://192.168.88.241:8090`, `Linger=yes`). Runs from this checkout without auto-reload: restart it after backend changes (`start_desk.sh` rebuilds a stale SPA).
+- **Access control:** token roles `gip` / `foreman` / `guest` in `.env` → `KARKAS_AUTH_TOKENS` (`role:Name:token;...`, file mode `600`); policy in `src/karkas_ai/services/auth.py` (default-deny). Only `/api/health`, `/api/status/*` and the printed-QR page `/status/*` are public. Sign-Off records the logged-in ГИП identity. `KARKAS_AUTH_DISABLED=true` is for local dev only.
+- **Base Geometry Lock in code:** API actions that rebuild `01_BASE_GEOMETRY` (full rebuild, LiDAR apply, AI opening edits) return `428` unless the ГИП sends `confirm_base_geometry=true` (UI confirmation dialog).
+- **Transactional rebuilds:** `refresh_eh_derived_artifacts` runs inside `services/rebuild_tx.py` (process + file lock, snapshot of `01`–`04`, rollback incl. new `99_ARCHIVE` batches on failure). Wrap any new multi-step rebuild script in `run_rebuild_transaction`.
+- **CI:** `.github/workflows/ci.yml` runs ruff, pytest, tsc, vitest and the SPA build on every push to `main` (FreeCAD/Blender tests skip on CI). E2E (`pnpm --dir web test:e2e`) runs locally against the live service and logs in with the `foreman` token from `.env`.
 - **FreeCAD B-rep / STEP (`26.3.0`):** `/data/luna-cad/runtime/freecad/usr/bin/freecadcmd <script.py>` (`Part`, `Mesh`).
 - **`dh_engine` (`Python 3.13.18`):** `/data/luna-cad/runtime/freecad/usr/bin/python` via `scripts/run_dh_engine.py` (`ifcopenshell`, `shapely`, `matplotlib`).
 - **Graphviz `dot` (`WireViz`):** `/data/luna-cad/runtime/freecad/usr/bin/dot`.

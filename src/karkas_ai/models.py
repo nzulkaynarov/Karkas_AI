@@ -147,8 +147,10 @@ class BuildPackageRequest(BaseModel):
 
 class ApprovePackageRequest(BaseModel):
     version: str = Field(..., pattern=r"^v[0-9]+\.[0-9]+(?:\.[0-9]+)?$")
-    approver_name: str = Field(..., min_length=2)
-    approver_role: str = Field(..., min_length=2)
+    # Kept for backward compatibility: with auth enabled the server records the
+    # authenticated ГИП identity instead of these free-text values.
+    approver_name: str = ""
+    approver_role: str = ""
     comment: str = ""
     confirmed: bool = False
 
@@ -198,6 +200,8 @@ class JobRecord(BaseModel):
 
 class RebuildJobRequest(BaseModel):
     target: Literal["all_eh", "packages_only"] = "all_eh"
+    # Base Geometry Lock: a full rebuild rewrites 01_BASE_GEOMETRY/dream_home.ifc.
+    confirm_base_geometry: bool = False
 
 
 class EhOpeningItem(BaseModel):
@@ -338,6 +342,24 @@ class RoomPlanPuzzleReport(BaseModel):
 
 class RoomPlanApplyRequest(BaseModel):
     selected_elements: list[str] | None = None
+    # Base Geometry Lock: applying a scan rebuilds 01_BASE_GEOMETRY/dream_home.ifc.
+    confirm_base_geometry: bool = False
+
+
+class AiApplyRequest(BaseModel):
+    # Required for proposals that change EH openings (rebuilds base geometry).
+    confirm_base_geometry: bool = False
+
+
+class LoginRequest(BaseModel):
+    token: str = Field(..., min_length=1, max_length=512)
+
+
+class AuthMeResponse(BaseModel):
+    name: str
+    role: Literal["guest", "foreman", "gip"]
+    role_label: str
+    auth_enabled: bool = True
 
 
 class BomCell(BaseModel):

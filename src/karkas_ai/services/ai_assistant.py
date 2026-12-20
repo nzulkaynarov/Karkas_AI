@@ -69,6 +69,10 @@ def _langfuse_enabled(cfg: Settings) -> bool:
     return bool(cfg.langfuse_public_key and cfg.langfuse_secret_key)
 
 
+class BaseGeometryConfirmationRequired(PermissionError):
+    """Raised when an action would rewrite 01_BASE_GEOMETRY without explicit confirmation."""
+
+
 class AiAssistantService:
     """Stateful proposal store and deterministic + LLM chat coordinator."""
 
@@ -596,11 +600,18 @@ class AiAssistantService:
             llm_used=llm_used,
         )
 
-    def apply_proposal(self, proposal_id: str) -> AiApplyResponse:
+    def apply_proposal(
+        self, proposal_id: str, confirm_base_geometry: bool = False
+    ) -> AiApplyResponse:
         """Apply a previously proposed Diff and enqueue background rebuild if required."""
         prop = self._get_proposal(proposal_id)
         if prop is None:
             raise FileNotFoundError(f"AI proposal not found: {proposal_id}")
+        if prop.action_type == "update_opening" and not prop.applied and not confirm_base_geometry:
+            raise BaseGeometryConfirmationRequired(
+                "Правка проёма пересобирает 01_BASE_GEOMETRY/dream_home.ifc: "
+                "нужно явное подтверждение ГИПа (confirm_base_geometry=true)."
+            )
         if prop.applied:
             return AiApplyResponse(
                 proposal_id=proposal_id,
@@ -627,7 +638,7 @@ class AiAssistantService:
                     progress_cb=cb,
                 ),
             )
-            msg = "eh_table.csv обновлён (212 проверок пройдены). Запущена фоновая пересборка."
+            msg = "eh_table.csv обновлён, проверки dh_engine пройдены. Запущена фоновая пересборка."
 
         elif prop.action_type == "update_circuit":
             d02_dir = self._cfg.wip_dir / "D02_Electrical_Automation"

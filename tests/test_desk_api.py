@@ -53,6 +53,7 @@ def _init_iso_workspace(root: Path) -> Settings:
     return Settings(
         repo_root=root,
         status_base_url="http://192.168.88.241:8090/status",
+        auth_disabled=True,
     )
 
 
@@ -179,7 +180,17 @@ async def test_passport_intake_packages_signoff_qr_and_rfc_flow(tmp_path: Path) 
         assert approved.status_code == 200
         assert approved.json()["traffic_light"] == "green"
         assert approved.json()["approved_version"] == "v1.1"
-        assert len(approved.json()["archived_versions"]) >= 2
+        # Exactly one archive batch: the stamped v1.0 release. Raw unstamped sources are
+        # consumed by the first build and must not appear as a separate archived version.
+        assert len(approved.json()["archived_versions"]) == 1
+        batch = (
+            tmp_path / "99_ARCHIVE" / "PKG_01_Electrical" / approved.json()["archived_versions"][0]
+        )
+        assert sorted(f.name for f in batch.glob("*.pdf")) == [
+            "01_TZ_and_RFQ_v1.0.pdf",
+            "02_Drawings_v1.0.pdf",
+            "03_Schematics_Bindings_v1.0.pdf",
+        ]
 
         # QR check: v1.0 must now be RED (obsolete), v1.1 must be GREEN
         qr_old = await client.get("/api/status/PKG_01_Electrical/v1.0")

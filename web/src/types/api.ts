@@ -426,3 +426,12 @@ export interface MasterBudgetResponse {
   xlsx_file: string;
   packages: MasterBudgetPackageRow[];
 }
+
+export type UserRole = "guest" | "foreman" | "gip";
+
+export interface AuthMe {
+  name: string;
+  role: UserRole;
+  role_label: string;
+  auth_enabled: boolean;
+}

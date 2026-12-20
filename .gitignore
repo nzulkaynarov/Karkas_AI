@@ -44,3 +44,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Rebuild transaction lock
+.karkas_rebuild.lock

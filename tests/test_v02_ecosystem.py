@@ -137,6 +137,7 @@ def _make_client(repo_root: Path) -> TestClient:
         repo_root=repo_root,
         docling_serve_url="http://127.0.0.1:9",
         ollama_base_url="http://127.0.0.1:9",
+        auth_disabled=True,
     )
     return TestClient(create_app(cfg))
 
@@ -211,9 +212,16 @@ def test_roomplan_demo_match_and_apply_updates_eh_table(
     assert any(m["matched_mark"] == "О8" and m["after_width_mm"] == 1360 for m in report["matches"])
     assert "±20 мм" in report["poka_yoke_notice"]
 
-    apply_resp = client.post(
+    # Base Geometry Lock: applying without explicit confirmation is refused.
+    refused = client.post(
         f"/api/lidar/scans/{report['scan_id']}/apply",
         json={"selected_elements": ["О8"]},
+    )
+    assert refused.status_code == 428
+
+    apply_resp = client.post(
+        f"/api/lidar/scans/{report['scan_id']}/apply",
+        json={"selected_elements": ["О8"], "confirm_base_geometry": True},
     )
     assert apply_resp.status_code == 200
     job = apply_resp.json()
@@ -250,7 +258,12 @@ def test_ai_chat_proposals_voice_rfc_and_datasheets(
     assert props[0]["action_type"] == "update_opening"
     assert "D02_Electrical_Automation" in props[0]["affected_domains"]
 
-    applied_op = client.post(f"/api/ai/proposals/{props[0]['proposal_id']}/apply")
+    refused_op = client.post(f"/api/ai/proposals/{props[0]['proposal_id']}/apply")
+    assert refused_op.status_code == 428
+    applied_op = client.post(
+        f"/api/ai/proposals/{props[0]['proposal_id']}/apply",
+        json={"confirm_base_geometry": True},
+    )
     assert applied_op.status_code == 200
     assert applied_op.json()["applied"] is True
 

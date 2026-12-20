@@ -346,6 +346,20 @@ describe("Karkas Desk UI", () => {
       expect(screen.getByText("Обновить проём О8")).toBeInTheDocument();
     });
     fireEvent.click(screen.getByText("Применить и обновить"));
+
+    // Opening edits rewrite base geometry: Base Geometry Lock dialog must be confirmed first.
+    const confirmBtn = await screen.findByRole("button", { name: /Подтвердить и пересобрать/ });
+    expect(confirmBtn).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/подтверждаю изменение базовой геометрии/));
+    expect(confirmBtn).toBeEnabled();
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      const applyCall = vi
+        .mocked(globalThis.fetch)
+        .mock.calls.find(([u]) => String(u).includes("/api/ai/proposals/prop-test1/apply"));
+      expect(applyCall?.[1]?.body).toBe(JSON.stringify({ confirm_base_geometry: true }));
+    });
     await waitFor(() => {
       expect(screen.getByText("Применено")).toBeInTheDocument();
     });

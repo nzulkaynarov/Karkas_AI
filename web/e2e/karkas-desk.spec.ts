@@ -1,13 +1,33 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
-test.describe("Karkas Desk v0.2 E2E", () => {
+const E2E_TOKEN = process.env.KARKAS_E2E_TOKEN ?? "";
+
+async function login(page: Page) {
+  expect(E2E_TOKEN, "Set KARKAS_E2E_TOKEN or a foreman entry in KARKAS_AUTH_TOKENS").not.toBe("");
+  const res = await page.request.post("/api/auth/login", { data: { token: E2E_TOKEN } });
+  expect(res.ok()).toBe(true);
+}
+
+function formatUsd(value: number): string {
+  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
+  test.beforeEach(async ({ page }) => {
+    await login(page);
+  });
+
   test("Step 1 displays passport, 4/4 packages, master budget and datasheet RAG search", async ({
     page,
   }) => {
+    const budget = (await (await page.request.get("/api/budget")).json()) as {
+      grand_total_usd: number;
+    };
     await page.goto("/");
-    await expect(page.getByText("Дом мечты в Янгибазаре")).toBeVisible();
+    await expect(page.getByText("Дом мечты в Янгибазаре").first()).toBeVisible();
     await expect(page.getByText("Пакетов готово: 4 / 4")).toBeVisible();
-    await expect(page.getByText(/43,049\.96/)).toBeVisible();
+    await expect(page.getByText(formatUsd(budget.grand_total_usd)).first()).toBeVisible();
+    await expect(page.getByText("Прораб", { exact: true })).toBeVisible();
 
     const searchInput = page.getByPlaceholder("Например: котёл, brief, eh_model...");
     await searchInput.fill("котёл 28 кВт");
@@ -42,6 +62,13 @@ test.describe("Karkas Desk v0.2 E2E", () => {
     await page.getByRole("button", { name: "Демо-скан Кухни (пом. 8)" }).click();
     await expect(page.getByText(/1360 × 1420/)).toBeVisible();
     await expect(page.getByText(/±20 мм/)).toBeVisible();
+
+    // Base Geometry Lock: accepting a scan opens the confirmation dialog (cancel, never apply).
+    await page.getByRole("button", { name: "Принять замер и пересобрать проект" }).click();
+    await expect(page.getByRole("dialog")).toContainText("Изменение базовой геометрии");
+    await expect(page.getByRole("button", { name: "Подтвердить и пересобрать" })).toBeDisabled();
+    await page.getByRole("button", { name: "Отмена" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
   test("Step 3 previews PKG_03 BOM and AI Copilot prepares update_fabrication diff", async ({
@@ -63,10 +90,33 @@ test.describe("Karkas Desk v0.2 E2E", () => {
     await expect(page.getByRole("cell", { name: "3800" })).toBeVisible();
   });
 
-  test("Mobile QR status page renders PKG_03 DRAFT status cleanly", async ({ page }) => {
+  test("Foreman role cannot trigger ГИП-only actions via the API", async ({ page }) => {
+    const res = await page.request.post("/api/jobs/rebuild", {
+      data: { target: "packages_only" },
+    });
+    expect(res.status()).toBe(403);
+  });
+});
+
+test.describe("Karkas Desk public access (no login)", () => {
+  test("Workspace requires login", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByLabel("Токен доступа")).toBeVisible();
+    expect((await page.request.get("/api/packages")).status()).toBe(401);
+  });
+
+  test("Mobile QR status page renders the current PKG_03 draft without login", async ({
+    page,
+  }) => {
+    const status = (await (
+      await page.request.get("/api/status/PKG_03_Fabrication/v0.0")
+    ).json()) as { current_draft_version: string | null };
+    const version = status.current_draft_version ?? "v1.0";
+
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/status/PKG_03_Fabrication/v1.0");
+    await page.goto(`/status/PKG_03_Fabrication/${version}`);
     await expect(page.getByText("PKG_03_Fabrication").first()).toBeVisible();
     await expect(page.getByText(/ЧЕРНОВИК/).first()).toBeVisible();
+    await expect(page.getByLabel("Токен доступа")).toHaveCount(0);
   });
 });

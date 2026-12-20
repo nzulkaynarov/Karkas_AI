@@ -4,22 +4,25 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import shutil
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from karkas_ai.config import Settings, get_settings
 from karkas_ai.models import (
+    AiApplyRequest,
     AiApplyResponse,
     AiChatRequest,
     AiChatResponse,
     AiStatusResponse,
     ApprovePackageRequest,
+    AuthMeResponse,
     BomPreviewResponse,
     BomVerifyResponse,
     BuildPackageRequest,
@@ -32,6 +35,7 @@ from karkas_ai.models import (
     HealthResponse,
     IntakeFileItem,
     JobRecord,
+    LoginRequest,
     MasterBudgetResponse,
     PackageSummary,
     PassportData,
@@ -46,7 +50,16 @@ from karkas_ai.models import (
     VisualRenderItem,
     WireVizDiagramItem,
 )
-from karkas_ai.services.ai_assistant import AiAssistantService
+from karkas_ai.services.ai_assistant import AiAssistantService, BaseGeometryConfirmationRequired
+from karkas_ai.services.auth import (
+    ROLE_LABELS,
+    SESSION_COOKIE,
+    AuthConfigError,
+    Principal,
+    lookup_token,
+    parse_tokens,
+    required_role,
+)
 from karkas_ai.services.datasheet_rag_service import (
     invalidate_datasheet_cache,
     search_datasheets_hybrid,
@@ -87,6 +100,22 @@ from karkas_ai.services.roomplan_service import (
 from karkas_ai.services.wireviz_service import is_wireviz_available, list_wireviz_diagrams
 from scripts.build_master_budget import build_master_budget
 from scripts.import_base_geometry import BaseGeometryLockError, import_base_geometry
+
+logger = logging.getLogger(__name__)
+
+BASE_GEOMETRY_CONFIRM_DETAIL = (
+    "Base Geometry Lock: действие перезаписывает 01_BASE_GEOMETRY/dream_home.ifc. "
+    "Нужно явное подтверждение ГИПа (confirm_base_geometry=true)."
+)
+SESSION_MAX_AGE_S = 30 * 24 * 3600
+
+
+def _principal(request: Request) -> Principal:
+    """Return the authenticated principal attached by the auth middleware."""
+    principal = getattr(request.state, "principal", None)
+    if principal is None:
+        raise HTTPException(status_code=401, detail="Требуется вход в Karkas Desk.")
+    return principal
 
 
 def _render_qr_fallback_html(status: QrStatusResponse) -> str:
@@ -153,6 +182,83 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="0.2.0",
         description="Cycle 2 v0.2 engineering workspace over ISO 19650 repository.",
     )
+    auth_enabled = not cfg.auth_disabled
+    try:
+        tokens = parse_tokens(cfg.auth_tokens)
+    except AuthConfigError:
+        logger.exception("Invalid KARKAS_AUTH_TOKENS; all protected routes will return 401")
+        tokens = {}
+    if auth_enabled and not tokens:
+        logger.error("Auth is enabled but KARKAS_AUTH_TOKENS is empty: protected API is locked")
+    if not auth_enabled:
+        logger.warning("KARKAS_AUTH_DISABLED=true: every request is treated as ГИП (dev only)")
+    local_principal = Principal(name="Локальный режим (без авторизации)", role="gip")
+
+    def _resolve_principal(request: Request) -> Principal | None:
+        if not auth_enabled:
+            return local_principal
+        header = request.headers.get("authorization", "")
+        bearer = header[7:].strip() if header.lower().startswith("bearer ") else None
+        return lookup_token(tokens, bearer) or lookup_token(
+            tokens, request.cookies.get(SESSION_COOKIE)
+        )
+
+    @app.middleware("http")
+    async def auth_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
+        principal = _resolve_principal(request)
+        request.state.principal = principal
+        needed = required_role(request.method, request.url.path)
+        if needed is not None:
+            if principal is None:
+                return JSONResponse(
+                    status_code=401, content={"detail": "Требуется вход в Karkas Desk."}
+                )
+            if not principal.has_role(needed):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": f"Недостаточно прав: нужна роль «{ROLE_LABELS[needed]}»."},
+                )
+        return await call_next(request)
+
+    @app.post("/api/auth/login", response_model=AuthMeResponse)
+    def api_login(payload: LoginRequest, response: Response) -> AuthMeResponse:
+        if not auth_enabled:
+            return AuthMeResponse(
+                name=local_principal.name,
+                role=local_principal.role,
+                role_label=ROLE_LABELS[local_principal.role],
+                auth_enabled=False,
+            )
+        principal = lookup_token(tokens, payload.token.strip())
+        if principal is None:
+            raise HTTPException(status_code=401, detail="Неверный токен доступа.")
+        response.set_cookie(
+            SESSION_COOKIE,
+            payload.token.strip(),
+            max_age=SESSION_MAX_AGE_S,
+            httponly=True,
+            samesite="strict",
+            path="/",
+        )
+        return AuthMeResponse(
+            name=principal.name, role=principal.role, role_label=ROLE_LABELS[principal.role]
+        )
+
+    @app.post("/api/auth/logout")
+    def api_logout(response: Response) -> dict[str, bool]:
+        response.delete_cookie(SESSION_COOKIE, path="/")
+        return {"ok": True}
+
+    @app.get("/api/auth/me", response_model=AuthMeResponse)
+    def api_me(request: Request) -> AuthMeResponse:
+        principal = _principal(request)
+        return AuthMeResponse(
+            name=principal.name,
+            role=principal.role,
+            role_label=ROLE_LABELS[principal.role],
+            auth_enabled=auth_enabled,
+        )
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -162,15 +268,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     @app.get("/api/health", response_model=HealthResponse)
-    def health() -> HealthResponse:
+    def health(request: Request) -> HealthResponse:
+        anonymous = getattr(request.state, "principal", None) is None
         return HealthResponse(
             status="ok",
-            repo_root=str(cfg.repo_root),
+            repo_root="" if anonymous else str(cfg.repo_root),
             status_base_url=cfg.status_base_url,
             freecad_available=cfg.freecad_cmd.is_file(),
             blender_available=cfg.blender_cmd.is_file(),
-            freecad_cmd=str(cfg.freecad_cmd),
-            blender_cmd=str(cfg.blender_cmd),
+            freecad_cmd="" if anonymous else str(cfg.freecad_cmd),
+            blender_cmd="" if anonymous else str(cfg.blender_cmd),
             wireviz_available=is_wireviz_available(),
             pascal_cli_available=shutil.which("npx") is not None,
             ai_provider=ai_service.get_status().provider,
@@ -329,6 +436,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/jobs/rebuild", response_model=JobRecord)
     async def api_enqueue_rebuild(payload: RebuildJobRequest) -> JobRecord:
         packages_only = payload.target == "packages_only"
+        if not packages_only and not payload.confirm_base_geometry:
+            raise HTTPException(status_code=428, detail=BASE_GEOMETRY_CONFIRM_DETAIL)
         title = (
             "Пересчёт PKG_01_Electrical"
             if packages_only
@@ -356,9 +465,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await ai_service.chat(payload)
 
     @app.post("/api/ai/proposals/{proposal_id}/apply", response_model=AiApplyResponse)
-    async def api_ai_apply_proposal(proposal_id: str) -> AiApplyResponse:
+    async def api_ai_apply_proposal(
+        proposal_id: str, payload: AiApplyRequest | None = None
+    ) -> AiApplyResponse:
+        confirm = payload.confirm_base_geometry if payload else False
         try:
-            return ai_service.apply_proposal(proposal_id)
+            return ai_service.apply_proposal(proposal_id, confirm_base_geometry=confirm)
+        except BaseGeometryConfirmationRequired as exc:
+            raise HTTPException(status_code=428, detail=str(exc)) from exc
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
@@ -395,6 +509,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         payload: RoomPlanApplyRequest | None = None,
     ) -> JobRecord:
         selected = payload.selected_elements if payload else None
+        if not (payload and payload.confirm_base_geometry):
+            raise HTTPException(status_code=428, detail=BASE_GEOMETRY_CONFIRM_DETAIL)
         try:
             diffs = apply_roomplan_scan(scan_id, selected, cfg.repo_root)
         except FileNotFoundError as exc:
@@ -579,7 +695,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/api/packages/{pkg}/approve", response_model=PackageSummary)
-    def api_approve_package(pkg: str, payload: ApprovePackageRequest) -> PackageSummary:
+    def api_approve_package(
+        pkg: str, payload: ApprovePackageRequest, request: Request
+    ) -> PackageSummary:
+        principal = _principal(request)
+        if auth_enabled:
+            payload = payload.model_copy(
+                update={
+                    "approver_name": principal.name,
+                    "approver_role": ROLE_LABELS[principal.role],
+                }
+            )
+        elif len(payload.approver_name.strip()) < 2 or len(payload.approver_role.strip()) < 2:
+            raise HTTPException(status_code=400, detail="Укажите ФИО и роль утверждающего.")
         try:
             return approve_package(
                 deliverables_dir=cfg.deliverables_dir,

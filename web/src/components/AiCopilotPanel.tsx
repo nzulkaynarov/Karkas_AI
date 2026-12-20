@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
 import { Badge, Button, Card, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { AiChatMessage, AiProposal, JobRecord } from "@/types/api";
@@ -77,8 +78,19 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
     },
   });
 
+  // Opening edits rebuild 01_BASE_GEOMETRY: they go through the Base Geometry Lock dialog.
+  const [pendingOpeningId, setPendingOpeningId] = useState<string | null>(null);
+
   const applyMut = useMutation({
-    mutationFn: (proposalId: string) => api.applyAiProposal(proposalId),
+    mutationFn: ({ id, confirm }: { id: string; confirm: boolean }) =>
+      api.applyAiProposal(id, confirm),
+    onSettled: () => setPendingOpeningId(null),
+    onError: (err: Error) => {
+      setTurns((prev) => [
+        ...prev,
+        { role: "assistant", content: `Правка не применена: ${err.message}` },
+      ]);
+    },
     onSuccess: (res) => {
       setTurns((prev) =>
         prev.map((turn) => ({
@@ -237,7 +249,11 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
                     variant="success"
                     className="w-full"
                     loading={applyMut.isPending}
-                    onClick={() => applyMut.mutate(prop.proposal_id)}
+                    onClick={() =>
+                      prop.action_type === "update_opening"
+                        ? setPendingOpeningId(prop.proposal_id)
+                        : applyMut.mutate({ id: prop.proposal_id, confirm: false })
+                    }
                   >
                     <Sparkles className="size-3.5" />
                     Применить и обновить
@@ -299,6 +315,13 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
           </div>
         </div>
       </div>
+      <BaseGeometryConfirmDialog
+        open={pendingOpeningId !== null}
+        actionLabel="Применить правку проёма из ИИ-ГИПа в eh_table.csv и пересобрать проект"
+        loading={applyMut.isPending}
+        onCancel={() => setPendingOpeningId(null)}
+        onConfirm={() => pendingOpeningId && applyMut.mutate({ id: pendingOpeningId, confirm: true })}
+      />
     </Card>
   );
 }

@@ -1,6 +1,6 @@
 {
   "object_name": "Дом мечты в Янгибазаре (KRK-001)",
-  "generated_at": "2026-12-20T06:02:09.098512+00:00",
+  "generated_at": "2026-12-20T06:18:18.968315+00:00",
   "contingency_pct": 15,
   "packages_complete": 4,
   "packages_total": 4,
@@ -41,9 +41,9 @@
     {
       "pkg": "PKG_03_Fabrication",
       "title": "Окна/двери EH, кухня КХ-1, ВГ-1 и кожух КМ-1",
-      "version": "v1.1",
+      "version": "v1.2",
       "completeness_pct": 100,
-      "status_label": "ЧЕРНОВИК (v1.1)",
+      "status_label": "ЧЕРНОВИК (v1.2)",
       "phase1_usd": 11569.4,
       "phase2_usd": 310.0,
       "total_usd": 11879.4,

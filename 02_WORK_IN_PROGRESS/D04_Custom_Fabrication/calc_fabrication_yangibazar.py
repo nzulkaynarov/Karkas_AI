@@ -90,6 +90,27 @@ def _mark_sort_key(mark: str) -> tuple[int, int, str]:
     return (2, 99, mark)
 
 
+def format_mark_ranges(marks: list[str], prefix: str) -> str:
+    """Compress marks like О1,О2,О3,О5 into 'О1–О3, О5' (only marks with the given prefix)."""
+    nums = sorted(
+        {
+            int(m[len(prefix) :])
+            for m in marks
+            if m.startswith(prefix) and m[len(prefix) :].isdigit()
+        }
+    )
+    parts: list[str] = []
+    i = 0
+    while i < len(nums):
+        j = i
+        while j + 1 < len(nums) and nums[j + 1] == nums[j] + 1:
+            j += 1
+        a, b = nums[i], nums[j]
+        parts.append(f"{prefix}{a}" if a == b else f"{prefix}{a}–{prefix}{b}")
+        i = j + 1
+    return ", ".join(parts) or "—"
+
+
 def _style_header(ws: openpyxl.worksheet.worksheet.Worksheet, ncols: int) -> None:
     for c in range(1, ncols + 1):
         cell = ws.cell(1, c)
@@ -132,6 +153,8 @@ def compute_summary() -> dict[str, Any]:
         o for o in list_eh_openings(REPO_ROOT) if o.mark.startswith(("О", "Д")) and o.element_name
     ]
     raw_openings.sort(key=lambda o: _mark_sort_key(o.mark))
+    window_marks = format_mark_ranges([o.mark for o in raw_openings], "О")
+    door_marks = format_mark_ranges([o.mark for o in raw_openings], "Д")
 
     openings_data: list[dict[str, Any]] = []
     windows_area_m2 = 0.0
@@ -301,7 +324,7 @@ def compute_summary() -> dict[str, Any]:
         {
             "phase": "Оч.1 EH",
             "sku": "WIN-AL-RAL7024",
-            "name": "Окна О1–О9: алюминий с терморазрывом RAL 7024, 2-кам. Low-E",
+            "name": f"Окна {window_marks}: алюминий с терморазрывом RAL 7024, 2-кам. Low-E",
             "unit": "м²",
             "qty": windows_area_m2,
             "price_usd": 145.0,
@@ -382,7 +405,7 @@ def compute_summary() -> dict[str, Any]:
         {
             "phase": "Оч.1 EH",
             "sku": "WIN-SILLS-TRIM",
-            "name": "Комплект подоконников, отливов и пароизоляционных лент (О1–О9)",
+            "name": f"Комплект подоконников, отливов и пароизоляционных лент ({window_marks})",
             "unit": "п.м.",
             "qty": 19.2,
             "price_usd": 18.0,
@@ -436,6 +459,8 @@ def compute_summary() -> dict[str, Any]:
         "bom_phase2_usd": bom_phase2_usd,
         "bom_estimated_usd": round(bom_phase1_usd + bom_phase2_usd, 2),
         "openings": openings_data,
+        "window_marks": window_marks,
+        "door_marks": door_marks,
         "kitchen_modules": kitchen_modules,
         "bom_items": bom_items,
     }

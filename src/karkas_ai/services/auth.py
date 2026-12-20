@@ -1,0 +1,122 @@
+"""Token authentication and role-based access policy for Karkas Desk.
+
+Roles (ascending privileges):
+  guest   — read-only access to the workspace, packages, budget and files;
+  foreman — field role (прораб / мастер): RFCs, intake/LiDAR uploads, AI chat, voice webhook;
+  gip     — chief engineer (ГИП): builds, Sign-Off, rebuilds, base-geometry changes.
+
+Tokens are configured in KARKAS_AUTH_TOKENS as `role:Display Name:token` entries
+separated by `;`. Clients authenticate with `Authorization: Bearer <token>` or with the
+HttpOnly session cookie set by POST /api/auth/login (needed for <img>/<a> downloads).
+
+The policy is default-deny: any /api route not listed as public requires a guest token
+for GET/HEAD and the gip role for other methods unless explicitly relaxed below.
+"""
+
+from __future__ import annotations
+
+import hmac
+import re
+from dataclasses import dataclass
+from typing import Literal
+
+Role = Literal["guest", "foreman", "gip"]
+ROLE_RANK: dict[str, int] = {"guest": 0, "foreman": 1, "gip": 2}
+ROLE_LABELS: dict[str, str] = {"guest": "Гость", "foreman": "Прораб / мастер", "gip": "ГИП"}
+SESSION_COOKIE = "karkas_session"
+MIN_TOKEN_LENGTH = 24
+
+
+@dataclass(frozen=True)
+class Principal:
+    name: str
+    role: Role
+
+    def has_role(self, required: str) -> bool:
+        return ROLE_RANK[self.role] >= ROLE_RANK[required]
+
+
+class AuthConfigError(ValueError):
+    """Raised when KARKAS_AUTH_TOKENS is malformed."""
+
+
+def parse_tokens(raw: str) -> dict[str, Principal]:
+    """Parse `role:Name:token;role:Name:token` into a token -> Principal mapping."""
+    tokens: dict[str, Principal] = {}
+    for chunk in raw.split(";"):
+        item = chunk.strip()
+        if not item:
+            continue
+        try:
+            role, rest = item.split(":", 1)
+            name, token = rest.rsplit(":", 1)
+        except ValueError as exc:
+            raise AuthConfigError(
+                "KARKAS_AUTH_TOKENS entry must look like 'role:Name:token'"
+            ) from exc
+        role = role.strip()
+        name = name.strip()
+        token = token.strip()
+        if role not in ROLE_RANK:
+            raise AuthConfigError(f"Unknown role '{role}' in KARKAS_AUTH_TOKENS")
+        if len(token) < MIN_TOKEN_LENGTH:
+            raise AuthConfigError(
+                f"Token for '{name}' is shorter than {MIN_TOKEN_LENGTH} characters"
+            )
+        if not name:
+            raise AuthConfigError("Token entry has an empty display name")
+        tokens[token] = Principal(name=name, role=role)  # type: ignore[arg-type]
+    return tokens
+
+
+def lookup_token(tokens: dict[str, Principal], candidate: str | None) -> Principal | None:
+    """Constant-time token lookup."""
+    if not candidate:
+        return None
+    found: Principal | None = None
+    for token, principal in tokens.items():
+        if hmac.compare_digest(token.encode(), candidate.encode()):
+            found = principal
+    return found
+
+
+# --- Access policy -------------------------------------------------------------------
+
+_PUBLIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("GET", re.compile(r"^/api/health$")),
+    ("GET", re.compile(r"^/api/status/[^/]+/[^/]+$")),
+    ("POST", re.compile(r"^/api/auth/(login|logout)$")),
+    ("GET", re.compile(r"^/api/auth/me$")),
+)
+
+_FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("POST", re.compile(r"^/api/rfcs$")),
+    ("PATCH", re.compile(r"^/api/rfcs/[^/]+$")),
+    ("POST", re.compile(r"^/api/intake/upload$")),
+    ("POST", re.compile(r"^/api/lidar/upload$")),
+    ("POST", re.compile(r"^/api/lidar/demo$")),
+    ("POST", re.compile(r"^/api/ai/chat$")),
+    ("POST", re.compile(r"^/api/webhooks/field-voice-rfc$")),
+    ("POST", re.compile(r"^/api/packages/[^/]+/verify-bom$")),
+)
+
+
+def _matches(rules: tuple[tuple[str, re.Pattern[str]], ...], method: str, path: str) -> bool:
+    return any(m == method and rx.match(path) for m, rx in rules)
+
+
+def required_role(method: str, path: str) -> str | None:
+    """Return the minimal role for a request, or None when it is public."""
+    method = "GET" if method == "HEAD" else method.upper()
+    if method == "OPTIONS":
+        return None
+    if not path.startswith("/api/"):
+        # SPA shell, static assets and the printed-QR status page stay public.
+        return None
+    if _matches(_PUBLIC_RULES, method, path):
+        return None
+    if method == "GET":
+        return "guest"
+    if _matches(_FOREMAN_WRITE_RULES, method, path):
+        return "foreman"
+    return "gip"

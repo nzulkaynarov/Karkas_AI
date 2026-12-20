@@ -131,7 +131,7 @@ def generate_interfaces_drawio(summary: dict[str, Any], out_path: Path) -> None:
     add_box(
         "d04",
         f"D04 · PKG_03_Fabrication\nКухня КХ-1 ({summary['kitchen_length_mm']}×600×2220)\n"
-        f"Окна О1–О9 ({summary['windows_area_m2']} м²) · Кожух КМ-1",
+        f"Окна {summary['window_marks']} ({summary['windows_area_m2']} м²) · Кожух КМ-1",
         380,
         240,
         360,
@@ -509,7 +509,7 @@ def build_tz_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_path: Pat
     <tbody>
       <tr>
         <td><strong>Лот А</strong></td>
-        <td>Окна О1–О9 ({summary["windows_area_m2"]} м², алюминий RAL 7024 с терморазрывом, 2-кам. Low-E), входные двери Д1+Д2 ({summary["ext_glass_doors_area_m2"]} м²), межкомнатные Д4–Д7 (4 шт.), раздвижное остекление веранды ВГ-1 ({summary["veranda_glazing_m2"]} м² [ASSUMPTION]), подоконники/отливы.</td>
+        <td>Окна {summary["window_marks"]} ({summary["windows_area_m2"]} м², алюминий RAL 7024 с терморазрывом, 2-кам. Low-E), входные двери Д1+Д2 ({summary["ext_glass_doors_area_m2"]} м²), межкомнатные Д4–Д7 (4 шт.), раздвижное остекление веранды ВГ-1 ({summary["veranda_glazing_m2"]} м² [ASSUMPTION]), подоконники/отливы.</td>
         <td><code>02_Drawings.pdf</code><br/><code>04_BOM_Spec.xlsx</code></td>
         <td class="r">по RFQ</td>
       </tr>
@@ -533,7 +533,7 @@ def build_tz_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_path: Pat
     <thead><tr><th>Параметр / Узел</th><th>Требование / Допуск</th><th>Метод контроля</th></tr></thead>
     <tbody>
       <tr><td>Лазерный раскрой и ЧПУ столешницы (DXF 1:1)</td><td>±1.0 мм по внешнему контуру и вырезам</td><td>Рулетка / штангенциркуль, AutoCAD R2018 ($INSUNITS=4 мм)</td></tr>
-      <tr><td>Монтаж окон и дверей (О1–О9, Д1–Д7)</td><td>±2.0 мм по уровню и диагоналям; паро-/гидроленты</td><td>Лазерный нивелир, акт скрытых работ монтажного шва</td></tr>
+      <tr><td>Монтаж окон и дверей ({summary["window_marks"]}; {summary["door_marks"]})</td><td>±2.0 мм по уровню и диагоналям; паро-/гидроленты</td><td>Лазерный нивелир, акт скрытых работ монтажного шва</td></tr>
       <tr><td>Стыки кухни КХ-1 с инженерными сетями</td><td>Отступ ТП-9 = 600 мм; ВК-11 / ВК-12 / линии 2.03–2.05</td><td>Сверка по КД-2 перед навеской и заказом столешницы</td></tr>
     </tbody>
   </table>
@@ -588,7 +588,7 @@ def build_drawings_pdf(
 </style></head><body>
   <div class="sheet">
     <div class="hdr">
-      <h1>ЛИСТ КД-1 ({PKG_VERSION}): План проёмов О1–О9, Д1–Д7 и размещения изделий КХ-1, МВ-1, КМ-1, ВГ-1 (М 1:50)</h1>
+      <h1>ЛИСТ КД-1 ({PKG_VERSION}): План проёмов {summary["window_marks"]}; {summary["door_marks"]} и размещения изделий КХ-1, МВ-1, КМ-1, ВГ-1 (М 1:50)</h1>
       <div class="meta">PKG_03_Fabrication · KRK-001 · База: 01_BASE_GEOMETRY/dream_home.ifc (+1200 мм)</div>
     </div>
     <div class="frame" style="height: 205mm; overflow: hidden;">
@@ -676,13 +676,13 @@ def build_schematics_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_p
   .note {{ margin-top: 8px; padding: 6px 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-size: 7.6pt; }}
 </style></head><body>
   <div class="page">
-    <h1>Спецификация проёмов Старого дома EH (О1–О9, Д1–Д7) и допуски в производство</h1>
+    <h1>Спецификация проёмов Старого дома EH ({summary["window_marks"]}; {summary["door_marks"]}) и допуски в производство</h1>
     <table>
       <thead><tr><th>Марка</th><th>Элемент IFC</th><th>Помещения</th><th>Тип</th><th class="r">Ш × В, мм</th><th class="r">Низ, мм</th><th class="r">S, м²</th><th>Статус</th><th>Контроль Poka-Yoke</th></tr></thead>
       <tbody>{op_rows}</tbody>
     </table>
     <div class="note">
-      <strong>Итого окон О1–О9:</strong> {summary["windows_area_m2"]} м² · <strong>Входные термодвери Д1+Д2:</strong> {summary["ext_glass_doors_area_m2"]} м² · <strong>Исходник:</strong> <code>02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts/freecad/eh_table.csv</code>.
+      <strong>Итого окон {summary["window_marks"]}:</strong> {summary["windows_area_m2"]} м² · <strong>Входные термодвери Д1+Д2:</strong> {summary["ext_glass_doors_area_m2"]} м² · <strong>Исходник:</strong> <code>02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts/freecad/eh_table.csv</code>.
       Позиции со статусом <code>sketchup</code>/<code>предварительно</code> запрещено отдавать в нарезку до фактического замера (iPhone LiDAR RoomPlan или рулетка).
     </div>
   </div>

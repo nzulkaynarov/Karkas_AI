@@ -15,6 +15,7 @@ from typing import Any
 
 from karkas_ai.models import EhOpeningItem
 from karkas_ai.services.deliverables_service import build_package_pdfs
+from karkas_ai.services.rebuild_tx import run_rebuild_transaction
 from scripts.run_dh_engine import resolve_freecad_python, run_dh_pipeline
 
 EH_VALID_STATUSES = {"замер", "решение", "предварительно", "sketchup", "неизвестно"}
@@ -453,7 +454,29 @@ def refresh_eh_derived_artifacts(
     packages_only: bool = False,
     progress_cb: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Rebuild IFC, section JSON, preview GLB, electrical calcs, PKG_04, and PKG_01."""
+    """Rebuild all derived artifacts atomically: restore the previous state on any failure."""
+    return run_rebuild_transaction(
+        repo_root,
+        lambda: _refresh_eh_derived_artifacts_unlocked(
+            repo_root=repo_root,
+            freecad_cmd=freecad_cmd,
+            blender_cmd=blender_cmd,
+            status_base_url=status_base_url,
+            packages_only=packages_only,
+            progress_cb=progress_cb,
+        ),
+    )
+
+
+def _refresh_eh_derived_artifacts_unlocked(
+    repo_root: Path,
+    freecad_cmd: Path,
+    blender_cmd: Path,
+    status_base_url: str,
+    packages_only: bool = False,
+    progress_cb: Callable[[int, str], None] | None = None,
+) -> dict[str, Any]:
+    """Rebuild IFC, section JSON, preview GLB, calcs, all four packages and the budget."""
 
     def step(pct: int, msg: str) -> None:
         if progress_cb is not None:

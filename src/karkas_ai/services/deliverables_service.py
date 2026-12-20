@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -237,6 +239,21 @@ def verify_package_bom(deliverables_dir: Path, pkg: str) -> BomVerifyResponse:
     )
 
 
+_STAMPED_SUFFIX = re.compile(r"_v[0-9]+\.[0-9]+(?:\.[0-9]+)?$")
+
+
+def _is_stamped(pdf_path: Path) -> bool:
+    return bool(_STAMPED_SUFFIX.search(pdf_path.stem))
+
+
+def _slot_of(stem: str) -> str:
+    """Map a PDF stem to its mandatory slot name, stripping any _vX.Y suffix."""
+    for slot_prefix, _, _ in MANDATORY_SLOTS:
+        if stem.startswith(slot_prefix):
+            return slot_prefix
+    return _STAMPED_SUFFIX.sub("", stem)
+
+
 def build_package_pdfs(
     deliverables_dir: Path,
     archive_dir: Path,
@@ -261,19 +278,20 @@ def build_package_pdfs(
     xlsx_files = sorted(pkg_dir.glob("*.xlsx"))
     status_url = build_status_url(status_base_url, pkg, version)
 
-    # Stamp PDFs in a temporary holding list before archiving
-    staged_bytes: list[tuple[str, bytes]] = []
-    import tempfile
+    # One source per slot. A fresh unstamped PDF (new upload or build-script output) wins
+    # over an older stamped release of the same slot, which is only re-stamped when no
+    # fresh source exists.
+    sources: dict[str, Path] = {}
+    for pdf_path in pdf_files:
+        slot = _slot_of(pdf_path.stem)
+        current = sources.get(slot)
+        if current is None or (_is_stamped(current) and not _is_stamped(pdf_path)):
+            sources[slot] = pdf_path
 
+    staged_bytes: list[tuple[str, bytes]] = []
     with tempfile.TemporaryDirectory() as tmp_dir:
-        for pdf_path in pdf_files:
-            base_stem = pdf_path.stem
-            # Strip prior _vX.Y suffix if re-stamping
-            for slot_prefix, _, _ in MANDATORY_SLOTS:
-                if base_stem.startswith(slot_prefix):
-                    base_stem = slot_prefix
-                    break
-            out_name = f"{base_stem}_{version}.pdf"
+        for slot, pdf_path in sorted(sources.items()):
+            out_name = f"{slot}_{version}.pdf"
             tmp_out = Path(tmp_dir) / out_name
             stamp_pdf(
                 input_path=pdf_path,
@@ -288,7 +306,14 @@ def build_package_pdfs(
         # Preserve .xlsx alongside stamped PDFs after archiving old PDFs
         preserved_xlsx = [(x.name, x.read_bytes()) for x in xlsx_files]
         existing_meta = _read_meta(deliverables_dir, pkg)
-        archive_existing_files(pkg_dir, archive_dir / pkg)
+        # Unstamped sources are consumed (their stamped copies replace them); only a
+        # previous stamped release is worth a batch in 99_ARCHIVE. Build scripts archive
+        # the prior release themselves, so a rebuild creates exactly one archive batch.
+        for pdf_path in pdf_files:
+            if not _is_stamped(pdf_path):
+                pdf_path.unlink()
+        if any(_is_stamped(p) for p in pdf_files):
+            archive_existing_files(pkg_dir, archive_dir / pkg)
 
         for name, data in staged_bytes:
             (pkg_dir / name).write_bytes(data)

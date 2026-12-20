@@ -19,9 +19,15 @@ if ! command -v dot >/dev/null 2>&1 && [ -x "/data/luna-cad/runtime/freecad/usr/
   export PATH="/data/luna-cad/runtime/freecad/usr/bin:$PATH"
 fi
 
-if [ ! -f "web/dist/index.html" ]; then
+# Rebuild the SPA when it is missing or older than any frontend source/config file,
+# so a service restart never serves a stale UI.
+if [ ! -f "web/dist/index.html" ] || [ -n "$(find web/src web/index.html web/package.json web/vite.config.ts -newer web/dist/index.html -print -quit 2>/dev/null)" ]; then
   echo "Building Karkas Desk frontend..."
   pnpm --dir web build
+fi
+
+if [ "${KARKAS_AUTH_DISABLED:-false}" != "true" ] && [ -z "${KARKAS_AUTH_TOKENS:-}" ]; then
+  echo "WARNING: KARKAS_AUTH_TOKENS is empty: the protected API will reject every request." >&2
 fi
 
 echo "Starting Karkas Desk at http://192.168.88.241:${PORT} (bind ${HOST}:${PORT})"

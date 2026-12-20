@@ -3,6 +3,7 @@ import type {
   AiChatMessage,
   AiChatResponse,
   AiStatusResponse,
+  AuthMe,
   BomPreviewResponse,
   BomVerifyResponse,
   DatasheetSearchResponse,
@@ -25,8 +26,21 @@ import type {
   WireVizDiagramItem,
 } from "@/types/api";
 
+export const UNAUTHORIZED_EVENT = "karkas:unauthorized";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  // Session cookie (HttpOnly, SameSite=Strict) is sent automatically for same-origin calls.
+  const res = await fetch(url, { credentials: "same-origin", ...init });
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
     try {
@@ -35,12 +49,23 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       // ignore non-json body
     }
-    throw new Error(detail);
+    if (res.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw new ApiError(detail, res.status);
   }
   return (await res.json()) as T;
 }
 
 export const api = {
+  me: () => apiFetch<AuthMe>("/api/auth/me"),
+  login: (token: string) =>
+    apiFetch<AuthMe>("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    }),
+  logout: () => apiFetch<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
   health: () => apiFetch<HealthResponse>("/api/health"),
   getPassport: () => apiFetch<PassportData>("/api/passport"),
   updatePassport: (payload: PassportUpdatePayload) =>
@@ -136,11 +161,11 @@ export const api = {
   getEhSection: () => apiFetch<EhSectionResponse>("/api/geometry/eh-section"),
   listWireViz: () => apiFetch<WireVizDiagramItem[]>("/api/wireviz"),
   listJobs: () => apiFetch<JobRecord[]>("/api/jobs"),
-  triggerRebuild: (target: "all_eh" | "packages_only" = "all_eh") =>
+  triggerRebuild: (target: "all_eh" | "packages_only" = "all_eh", confirmBaseGeometry = false) =>
     apiFetch<JobRecord>("/api/jobs/rebuild", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target }),
+      body: JSON.stringify({ target, confirm_base_geometry: confirmBaseGeometry }),
     }),
   getAiStatus: () => apiFetch<AiStatusResponse>("/api/ai/status"),
   aiChat: (message: string, history: AiChatMessage[], sessionId = "karkas-desk") =>
@@ -149,9 +174,11 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, history, session_id: sessionId }),
     }),
-  applyAiProposal: (proposalId: string) =>
+  applyAiProposal: (proposalId: string, confirmBaseGeometry = false) =>
     apiFetch<AiApplyResponse>(`/api/ai/proposals/${proposalId}/apply`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm_base_geometry: confirmBaseGeometry }),
     }),
   uploadLidarScan: (file: File, roomNum: number | null) => {
     const form = new FormData();
@@ -168,11 +195,14 @@ export const api = {
     apiFetch<RoomPlanPuzzleReport>("/api/lidar/demo", {
       method: "POST",
     }),
-  applyLidarScan: (scanId: string, selectedElements?: string[]) =>
+  applyLidarScan: (scanId: string, confirmBaseGeometry: boolean, selectedElements?: string[]) =>
     apiFetch<JobRecord>(`/api/lidar/scans/${scanId}/apply`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ selected_elements: selectedElements ?? null }),
+      body: JSON.stringify({
+        selected_elements: selectedElements ?? null,
+        confirm_base_geometry: confirmBaseGeometry,
+      }),
     }),
   getBomPreview: (pkg: string) =>
     apiFetch<BomPreviewResponse>(`/api/packages/${pkg}/bom-preview`),

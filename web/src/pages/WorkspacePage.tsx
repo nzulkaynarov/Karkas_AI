@@ -19,6 +19,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { AiCopilotPanel } from "@/components/AiCopilotPanel";
+import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
 import { SceneViewport } from "@/components/SceneViewport";
 import { Badge, Button, Card, Input } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -116,11 +117,21 @@ export function WorkspacePage() {
     },
   });
 
+  // Base Geometry Lock: both actions below rewrite 01_BASE_GEOMETRY and need a ГИП confirmation.
+  const [pendingBaseAction, setPendingBaseAction] = useState<
+    { kind: "lidar"; scanId: string } | { kind: "rebuild" } | null
+  >(null);
+
   const lidarApplyMut = useMutation({
-    mutationFn: (scanId: string) => api.applyLidarScan(scanId),
+    mutationFn: (scanId: string) => api.applyLidarScan(scanId, true),
     onSuccess: (job) => {
+      setPendingBaseAction(null);
       handleJobQueued(job);
       refreshWorkspace();
+    },
+    onError: (err: Error) => {
+      setPendingBaseAction(null);
+      setBanner(`Ошибка: ${err.message}`);
     },
   });
 
@@ -136,8 +147,16 @@ export function WorkspacePage() {
   });
 
   const rebuildMut = useMutation({
-    mutationFn: (target: "all_eh" | "packages_only") => api.triggerRebuild(target),
-    onSuccess: handleJobQueued,
+    mutationFn: (target: "all_eh" | "packages_only") =>
+      api.triggerRebuild(target, target === "all_eh"),
+    onSuccess: (job) => {
+      setPendingBaseAction(null);
+      handleJobQueued(job);
+    },
+    onError: (err: Error) => {
+      setPendingBaseAction(null);
+      setBanner(`Ошибка: ${err.message}`);
+    },
   });
 
   const activePkgSummary = useMemo(
@@ -387,7 +406,7 @@ export function WorkspacePage() {
                   size="sm"
                   variant="outline"
                   loading={rebuildMut.isPending}
-                  onClick={() => rebuildMut.mutate("all_eh")}
+                  onClick={() => setPendingBaseAction({ kind: "rebuild" })}
                 >
                   <RefreshCw className="size-3.5" />
                   Пересобрать EH (очередь)
@@ -531,7 +550,9 @@ export function WorkspacePage() {
                     size="sm"
                     variant="success"
                     loading={lidarApplyMut.isPending}
-                    onClick={() => lidarApplyMut.mutate(lidarReport.scan_id)}
+                    onClick={() =>
+                      setPendingBaseAction({ kind: "lidar", scanId: lidarReport.scan_id })
+                    }
                   >
                     <CheckCircle2 className="size-4" />
                     Принять замер и пересобрать проект
@@ -868,6 +889,20 @@ export function WorkspacePage() {
           <AiCopilotPanel onJobQueued={handleJobQueued} onDataChanged={refreshWorkspace} />
         </div>
       </div>
+      <BaseGeometryConfirmDialog
+        open={pendingBaseAction !== null}
+        actionLabel={
+          pendingBaseAction?.kind === "lidar"
+            ? "Принять LiDAR-замер в eh_table.csv и пересобрать проект"
+            : "Полная пересборка Старого дома EH (IFC + 3D + все пакеты)"
+        }
+        loading={lidarApplyMut.isPending || rebuildMut.isPending}
+        onCancel={() => setPendingBaseAction(null)}
+        onConfirm={() => {
+          if (pendingBaseAction?.kind === "lidar") lidarApplyMut.mutate(pendingBaseAction.scanId);
+          else if (pendingBaseAction?.kind === "rebuild") rebuildMut.mutate("all_eh");
+        }}
+      />
     </div>
   );
 }

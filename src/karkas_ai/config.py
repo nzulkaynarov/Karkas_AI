@@ -94,6 +94,16 @@ class Settings(BaseSettings):
         default=None,
         validation_alias="PAPERLESS_TOKEN",
     )
+    auth_tokens: str = Field(
+        default="",
+        validation_alias="KARKAS_AUTH_TOKENS",
+        description="Semicolon-separated 'role:Name:token' entries (roles: guest, foreman, gip).",
+    )
+    auth_disabled: bool = Field(
+        default=False,
+        validation_alias="KARKAS_AUTH_DISABLED",
+        description="Local development only: treat every request as ГИП without a token.",
+    )
 
     @property
     def master_context_dir(self) -> Path:

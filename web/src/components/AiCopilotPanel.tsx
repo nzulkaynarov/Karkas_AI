@@ -1,7 +1,6 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  Bot,
   CheckCircle2,
   Mic,
   Send,
@@ -10,7 +9,7 @@ import {
 import { useCallback, useState } from "react";
 
 import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
-import { Badge, Button, Card, Textarea } from "@/components/ui";
+import { Badge, Button, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useDictation } from "@/lib/useDictation";
 import type { AiChatMessage, AiProposal, JobRecord } from "@/types/api";
@@ -45,8 +44,6 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
         "Я — ИИ-ГИП Karkas Desk. Напишите правку проёма, мощности линии, запрос RFC или команду пересборки: я подготовлю проверяемую карточку «Было → Станет» перед записью в модель.",
     },
   ]);
-
-  const statusQ = useQuery({ queryKey: ["ai-status"], queryFn: api.getAiStatus });
 
   const chatMut = useMutation({
     mutationFn: (msg: string) => {
@@ -130,24 +127,7 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
   } = useDictation(appendPhrase);
 
   return (
-    <Card className="flex h-full min-h-135 flex-col overflow-hidden border-line bg-surface">
-      <div className="flex items-center justify-between border-b border-line bg-brand px-4 py-3 text-on-brand">
-        <div className="flex items-center gap-2">
-          <Bot className="size-5 text-ok-tint" />
-          <div>
-            <h2 className="text-body-sm font-bold">ИИ-ГИП (Live-правки)</h2>
-            <p className="text-caption text-on-deep-2">
-              {statusQ.data
-                ? `${statusQ.data.provider} · ${statusQ.data.model}`
-                : "LiteLLM / Ollama"}
-            </p>
-          </div>
-        </div>
-        <Badge variant={statusQ.data?.langfuse_enabled ? "ok" : "neutral"}>
-          {statusQ.data?.langfuse_enabled ? "Langfuse ON" : "Diff Gate"}
-        </Badge>
-      </div>
-
+    <div className="flex h-full min-h-0 flex-col">
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
         {turns.map((turn, idx) => (
           <div key={idx} className={turn.role === "user" ? "flex justify-end" : "space-y-2"}>
@@ -292,6 +272,6 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
         onCancel={() => setPendingOpeningId(null)}
         onConfirm={() => pendingOpeningId && applyMut.mutate({ id: pendingOpeningId, confirm: true })}
       />
-    </Card>
+    </div>
   );
 }

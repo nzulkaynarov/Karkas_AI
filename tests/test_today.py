@@ -82,7 +82,7 @@ def test_activity_feed_uses_only_real_records(tmp_path: Path) -> None:
     pkg = next(item for item in feed if item.kind == "package")
     assert pkg.title.endswith("· v1.3")
     assert pkg.detail == "Выпущен черновик"
-    assert pkg.link == "/documents?pkg=PKG_04_General_Works"
+    assert pkg.link == "/documents/PKG_04_General_Works"
 
     mark_scan_applied("lidar-0000000b", root)
     feed = list_activity(root, root / "01_BASE_GEOMETRY", wip, root / "03_DELIVERABLES")

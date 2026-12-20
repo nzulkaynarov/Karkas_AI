@@ -14,8 +14,12 @@ import type { EhSectionResponse, IssueLocation, IssueSummary } from "@/types/api
 
 const ZOOM_STEPS = [1, 1.5, 2, 3];
 
-/** Site plan for the phone: tap a room or an opening, raise an issue on the spot. */
-export function PlanPage() {
+/**
+ * The house plan on «Модель» → «План», the same on a phone and a computer: tap a room or an
+ * opening, raise an issue on the spot. `?issue=` selects that issue's room, `?element=` opens
+ * an opening's card.
+ */
+export function ModelPlan() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -25,7 +29,7 @@ export function PlanPage() {
   const [zoom, setZoom] = useState(0);
   const highlightIssueId = Number(searchParams.get("issue")) || null;
   const [room, setRoom] = useState<number | null>(() => Number(searchParams.get("room")) || null);
-  const [element, setElement] = useState<string | null>(null);
+  const [element, setElement] = useState<string | null>(() => searchParams.get("element"));
   const [placing, setPlacing] = useState(false);
   const [draft, setDraft] = useState<Partial<IssueLocation> | null>(null);
 
@@ -51,13 +55,10 @@ export function PlanPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-h1 font-bold text-ink">План дома</h1>
-          <p className="text-body-sm text-ink-2">
-            Коснитесь помещения или проёма. Пунктир — ещё не обмерено.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 flex-1 basis-80 text-body-sm text-ink-2">
+          Коснитесь помещения или проёма. Пунктир — ещё не обмерено.
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           {section && section.wall_polys.length > 0 && (
             <div className="flex gap-1">
@@ -97,6 +98,7 @@ export function PlanPage() {
         </div>
       </div>
 
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*96)]">
       {!section ? (
         <p className="text-body-sm text-ink-3">Загрузка плана…</p>
       ) : section.wall_polys.length === 0 ? (
@@ -143,6 +145,7 @@ export function PlanPage() {
           }}
         />
       )}
+      </div>
 
       <ElementCard
         record={record}
@@ -219,7 +222,7 @@ function RoomPanel({
         )}
         {canWrite && (
           <Link
-            to="/model?step=2"
+            to="/source?tab=measurements"
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-body-sm font-semibold hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <ScanLine className="size-4" /> Обмерить сканером

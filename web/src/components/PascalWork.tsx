@@ -1,6 +1,7 @@
 /**
- * Work on the master Pascal project beside its viewer: photos (Blender, on the server), the
- * takeoff by trade and own 3D models. All read the scene on the server, so they match the model.
+ * Work on the master Pascal project, each on its own tab of «Модель»: photos (Blender, on the
+ * server), the takeoff by trade and own 3D models. All read the scene on the server, so they
+ * match the model.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, Download, ListChecks, Trash2, Upload } from "lucide-react";
@@ -16,19 +17,7 @@ const QUALITY_LABEL: Record<FurnishPhoto["quality"], string> = {
   high: "Качественно (несколько минут)",
 };
 
-export function PascalWorkPanel() {
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <PhotoSection />
-      <TakeoffSection />
-      <div className="lg:col-span-2">
-        <OwnModelsSection />
-      </div>
-    </div>
-  );
-}
-
-function PhotoSection() {
+export function PhotoSection() {
   const { user } = useAuth();
   const canRequest = hasRole(user, "foreman");
   const queryClient = useQueryClient();
@@ -146,7 +135,7 @@ function PhotoSection() {
   );
 }
 
-function TakeoffSection() {
+export function TakeoffSection() {
   const takeoffQ = useQuery({ queryKey: ["pascal-takeoff"], queryFn: () => api.pascalTakeoff() });
   const takeoff = takeoffQ.data;
   return (
@@ -224,7 +213,7 @@ function modelState(m: PascalModel): { text: string; tone: string } {
   return { text: `В модели: ${m.placed_in ?? ""}`, tone: "text-ok-ink" };
 }
 
-function OwnModelsSection() {
+export function OwnModelsSection() {
   const { user } = useAuth();
   const canUpload = hasRole(user, "gip");
   const queryClient = useQueryClient();

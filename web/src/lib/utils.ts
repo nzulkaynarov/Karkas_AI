@@ -20,3 +20,8 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} МБ`;
 }
+
+/** Money as the design code writes it: whole dollars, Russian digit groups, «42 457 $». */
+export function formatUsd(usd: number): string {
+  return `${Math.round(usd).toLocaleString("ru-RU")} $`;
+}

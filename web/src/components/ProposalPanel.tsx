@@ -14,7 +14,6 @@ import {
 import { Button, Card, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
-import { useIsPhone } from "@/lib/useIsPhone";
 import type { IssueDetail, IssueProposal } from "@/types/api";
 
 function ValueBox({ title, lines, tone }: { title: string; lines: string[]; tone: "before" | "after" }) {
@@ -105,7 +104,6 @@ function ProposalCard({ issue, proposal }: { issue: IssueDetail; proposal: Issue
   const [note, setNote] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const isGip = hasRole(user, "gip");
-  const phone = useIsPhone();
   const kind = proposal.element_mark.startsWith("Д") ? "дверь" : "окно";
 
   const decideMut = useMutation({
@@ -156,10 +154,10 @@ function ProposalCard({ issue, proposal }: { issue: IssueDetail; proposal: Issue
             ))}
           </ul>
           <Link
-            to={`${phone ? "/plan" : "/model"}?issue=${issue.id}`}
+            to={`/model?tab=plan&issue=${issue.id}`}
             className="inline-flex min-h-control items-center text-body-sm font-semibold underline"
           >
-            {phone ? "Показать на плане" : "Показать в модели"}
+            Показать на плане
           </Link>
           {proposal.red_zone_note && (
             <p className="flex gap-2 rounded-md border border-attention-tint bg-attention-tint p-3 text-body-sm text-attention-ink">

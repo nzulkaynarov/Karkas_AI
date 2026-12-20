@@ -1,32 +1,36 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Box,
-  CalendarCheck,
-  FolderCheck,
-  Layers,
+  FileText,
+  FolderOpen,
+  Inbox,
+  LayoutDashboard,
   Loader2,
   LogOut,
-  Map as MapIcon,
-  MessageSquareWarning,
+  MessageSquare,
+  Sun,
 } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
-import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
+import { AssistantSheet } from "@/components/AssistantSheet";
+import { type NavItem, WorkspaceLayout } from "@/components/layout";
 import { Badge, Button } from "@/components/ui";
 import { ApiError, api, UNAUTHORIZED_EVENT } from "@/lib/api";
 import { AuthContext, type AuthState, hasRole, useAuth } from "@/lib/auth";
 import { discardIssue } from "@/lib/outbox";
 import { useOutbox } from "@/lib/useOutbox";
 import { DesignSamplePage } from "@/pages/DesignSamplePage";
-import { IntakePage } from "@/pages/IntakePage";
 import { IssuePage } from "@/pages/IssuePage";
 import { IssuesPage } from "@/pages/IssuesPage";
 import { LoginPage } from "@/pages/LoginPage";
-import { PackagesPage } from "@/pages/PackagesPage";
-import { PlanPage } from "@/pages/PlanPage";
+import { DocumentsPage } from "@/pages/DocumentsPage";
+import { ModelPage } from "@/pages/ModelPage";
+import { OverviewPage } from "@/pages/OverviewPage";
+import { PackagePage } from "@/pages/PackagePage";
+import { SourcePage } from "@/pages/SourcePage";
 import { StatusPage } from "@/pages/StatusPage";
 import { TodayPage } from "@/pages/TodayPage";
-import { WorkspacePage } from "@/pages/WorkspacePage";
 
 const queryClient = new QueryClient();
 
@@ -106,12 +110,28 @@ function AuthGate() {
   );
 }
 
+/** Data every page may show; refreshed when a job finishes or the assistant changes data. */
+const DATA_QUERIES = [
+  "geometry",
+  "eh-section",
+  "packages",
+  "budget",
+  "bom-preview",
+  "rev-diff",
+  "rfcs",
+  "issues",
+  "activity",
+  "lidar-scans",
+  "visuals",
+];
+
 function ShellLayout() {
-  const location = useLocation();
   const qc = useQueryClient();
   const { user, logout } = useAuth();
-  const isQrRoute = location.pathname.startsWith("/status/");
-  const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health });
+  const isGip = hasRole(user, "gip");
+  const [asking, setAsking] = useState(false);
+  const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: isGip });
+  const passportQ = useQuery({ queryKey: ["passport"], queryFn: api.getPassport });
   const jobsQ = useQuery({
     queryKey: ["jobs"],
     queryFn: api.listJobs,
@@ -123,23 +143,18 @@ function ShellLayout() {
 
   const activeJob = (jobsQ.data ?? []).find((j) => j.status !== "succeeded" && j.status !== "failed");
   const prevActiveId = useRef<string | null>(null);
+  const refreshData = useCallback(() => {
+    for (const key of DATA_QUERIES) void qc.invalidateQueries({ queryKey: [key] });
+  }, [qc]);
 
   useEffect(() => {
     if (activeJob) {
       prevActiveId.current = activeJob.id;
     } else if (prevActiveId.current) {
       prevActiveId.current = null;
-      void qc.invalidateQueries({ queryKey: ["geometry"] });
-      void qc.invalidateQueries({ queryKey: ["eh-section"] });
-      void qc.invalidateQueries({ queryKey: ["packages"] });
-      void qc.invalidateQueries({ queryKey: ["bom-preview"] });
-      void qc.invalidateQueries({ queryKey: ["rev-diff"] });
-      void qc.invalidateQueries({ queryKey: ["rfcs"] });
-      void qc.invalidateQueries({ queryKey: ["issues"] });
-      void qc.invalidateQueries({ queryKey: ["activity"] });
-      void qc.invalidateQueries({ queryKey: ["lidar-scans"] });
+      refreshData();
     }
-  }, [activeJob, qc]);
+  }, [activeJob, refreshData]);
 
   const issuesQ = useQuery({ queryKey: ["issues"], queryFn: () => api.listIssues() });
   const myMoves = (issuesQ.data ?? []).filter(
@@ -147,19 +162,16 @@ function ShellLayout() {
   ).length;
   const outbox = useOutbox();
 
-  const navItems = [
-    { to: "/", label: "Сегодня", icon: CalendarCheck },
+  const myWork: NavItem = { to: "/", label: "Мои дела", icon: Inbox, count: myMoves };
+  const sections: NavItem[] = [
+    { to: "/overview", label: "Обзор", icon: LayoutDashboard },
     { to: "/model", label: "Модель", icon: Box },
-    { to: "/documents", label: "Документы", icon: FolderCheck },
-    { to: "/issues", label: "Замечания", icon: MessageSquareWarning, count: myMoves },
+    { to: "/documents", label: "Документы", icon: FileText },
+    { to: "/issues", label: "Замечания", icon: MessageSquare, count: myMoves },
+    // Sources are written by the foreman (scans, photos) and the ГИП (passport, model).
+    ...(hasRole(user, "foreman") ? [{ to: "/source", label: "Исходные", icon: FolderOpen }] : []),
   ];
-  // Phones: the site plan replaces the desktop model workspace.
-  const phoneNavItems = [
-    navItems[0],
-    { to: "/plan", label: "План", icon: MapIcon },
-    navItems[2],
-    navItems[3],
-  ];
+  const phoneMain: NavItem[] = [{ ...myWork, label: "Сегодня", icon: Sun }, sections[1], sections[3], sections[2]];
   const tools = [
     ["FreeCAD", healthQ.data?.freecad_available],
     ["Blender", healthQ.data?.blender_available],
@@ -167,134 +179,76 @@ function ShellLayout() {
     ["Pascal", healthQ.data?.pascal_cli_available],
   ] as const;
   const toolsReady = tools.filter(([, ok]) => ok).length;
+  const passport = passportQ.data;
 
   return (
-    <div className="min-h-screen bg-ground text-ink">
-      {!isQrRoute && (
-        <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
-          <div className="mx-auto flex max-w-screen-2xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-lg bg-brand text-on-brand">
-                <Layers className="size-5" />
-              </div>
-              <span className="text-body font-bold tracking-tight text-ink">Karkas Desk</span>
-            </div>
-
-            <nav aria-label="Разделы" className="hidden items-center gap-1 md:flex">
-              {navItems.map(({ to, label, icon: Icon, count }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={to === "/"}
-                  className={({ isActive }) =>
-                    `inline-flex min-h-control items-center gap-2 whitespace-nowrap rounded-md px-3 text-body-sm font-medium transition-colors ${
-                      isActive ? "bg-brand text-on-brand" : "text-ink-2 hover:bg-sunken"
-                    }`
-                  }
-                >
-                  <Icon className="size-4" aria-hidden="true" />
-                  {label}
-                  {count ? <CountDot count={count} /> : null}
-                </NavLink>
-              ))}
-            </nav>
-
-            <div className="hidden items-center gap-2 lg:flex">
-              {activeJob && (
-                <Badge variant="info">
-                  <Loader2 className="size-3 animate-spin" />
-                  {activeJob.progress_pct}% · {activeJob.step_message}
-                </Badge>
-              )}
-              {healthQ.data && hasRole(user, "gip") && (
-                <Badge
-                  variant={toolsReady === tools.length ? "ok" : "attention"}
-                  title={tools.map(([name, ok]) => `${name}: ${ok ? "готов" : "недоступен"}`).join("\n")}
-                >
-                  Инструменты {toolsReady}/{tools.length}
-                </Badge>
-              )}
-            </div>
-
-            {user && (
-              <div className="flex items-center gap-2">
-                <div className="hidden text-right leading-tight sm:block">
-                  <div className="text-caption font-semibold text-ink">{user.name}</div>
-                  <div className="text-caption text-ink-3">{user.role_label}</div>
-                </div>
-                {user.auth_enabled && (
-                  <Button size="sm" variant="secondary" onClick={logout} aria-label="Выйти">
-                    <LogOut className="size-3.5" />
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-          <OutboxBanner outbox={outbox} />
-        </header>
-      )}
-
-      <main className="mx-auto max-w-screen-2xl px-4 pb-28 pt-6 sm:px-6 md:pb-6">
-        <Routes>
-          <Route path="/" element={<TodayPage />} />
-          <Route path="/model" element={<WorkspacePage />} />
-          <Route path="/plan" element={<PlanPage />} />
-          <Route path="/intake" element={<IntakePage />} />
-          <Route path="/documents" element={<PackagesPage />} />
-          <Route path="/issues" element={<IssuesPage />} />
-          <Route path="/issues/:issueId" element={<IssuePage />} />
-          <Route path="/packages" element={<Navigate to="/documents" replace />} />
-          <Route path="/rfc" element={<Navigate to="/issues" replace />} />
-          <Route path="/status/:pkg/:version" element={<StatusPage />} />
-          {/* Unknown or old addresses (e.g. /login after signing in) lead home, not to a blank page. */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-
-      {!isQrRoute && (
-        <nav
-          aria-label="Разделы"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
-        >
-          {phoneNavItems.map(({ to, label, icon: Icon, count }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === "/"}
-              className={({ isActive }) =>
-                `relative flex min-h-15 flex-col items-center justify-center gap-1 text-caption font-medium ${
-                  isActive ? "text-ink" : "text-ink-3"
-                }`
-              }
+    <WorkspaceLayout
+      object={passport ? { code: passport.project_code, name: passport.object_name } : undefined}
+      top={[myWork]}
+      sections={sections}
+      phoneMain={phoneMain}
+      user={user ? { name: user.name, role: user.role_label } : undefined}
+      onAsk={() => setAsking(true)}
+      banner={<OutboxBanner outbox={outbox} />}
+      actions={
+        <>
+          {activeJob && (
+            <Badge variant="info" icon={false} className="hidden lg:inline-flex">
+              <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+              {activeJob.progress_pct}% · {activeJob.step_message}
+            </Badge>
+          )}
+          {healthQ.data && (
+            <Badge
+              variant={toolsReady === tools.length ? "ok" : "attention"}
+              className="hidden xl:inline-flex"
+              title={tools.map(([name, ok]) => `${name}: ${ok ? "готов" : "недоступен"}`).join("\n")}
             >
-              {({ isActive }) => (
-                <>
-                  <Icon className={`size-5 ${isActive ? "stroke-[2.5]" : ""}`} aria-hidden="true" />
-                  <span className={isActive ? "font-bold" : ""}>{label}</span>
-                  {count ? (
-                    <span className="absolute left-1/2 top-1 ml-2">
-                      <CountDot count={count} />
-                    </span>
-                  ) : null}
-                </>
-              )}
-            </NavLink>
-          ))}
-        </nav>
-      )}
-    </div>
+              Инструменты {toolsReady}/{tools.length}
+            </Badge>
+          )}
+          {user?.auth_enabled && (
+            <Button size="icon" variant="quiet" onClick={logout} aria-label="Выйти">
+              <LogOut aria-hidden="true" />
+            </Button>
+          )}
+        </>
+      }
+    >
+      <Routes>
+        <Route path="/" element={<TodayPage />} />
+        <Route path="/overview" element={<OverviewPage />} />
+        <Route path="/model" element={<ModelPage />} />
+        <Route path="/documents" element={<DocumentsPage />} />
+        <Route path="/documents/:pkg" element={<PackagePage />} />
+        <Route path="/source" element={<SourcePage />} />
+        <Route path="/issues" element={<IssuesPage />} />
+        <Route path="/issues/:issueId" element={<IssuePage />} />
+        {/* Former addresses, kept for links and bookmarks. */}
+        <Route path="/plan" element={<RedirectKeepingQuery to="/model" add={{ tab: "plan" }} />} />
+        <Route path="/intake" element={<Navigate to="/source" replace />} />
+        <Route path="/packages" element={<Navigate to="/documents" replace />} />
+        <Route path="/rfc" element={<Navigate to="/issues" replace />} />
+        <Route path="/status/:pkg/:version" element={<StatusPage />} />
+        {/* Unknown or old addresses (e.g. /login after signing in) lead home, not to a blank page. */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <AssistantSheet
+        open={asking}
+        onClose={() => setAsking(false)}
+        onJobQueued={() => void qc.invalidateQueries({ queryKey: ["jobs"] })}
+        onDataChanged={refreshData}
+      />
+    </WorkspaceLayout>
   );
 }
 
-function CountDot({ count }: { count: number }) {
-  return (
-    <span
-      className="inline-flex min-w-5 items-center justify-center rounded-full bg-attention-ink px-2 text-caption font-bold leading-5 text-on-brand"
-      aria-label={`ваш ход: ${count}`}
-    >
-      {count}
-    </span>
-  );
+/** Redirect that keeps the query string (e.g. `?issue=`) and adds to it. */
+function RedirectKeepingQuery({ to, add }: { to: string; add: Record<string, string> }) {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  for (const [key, value] of Object.entries(add)) params.set(key, value);
+  return <Navigate to={`${to}?${params.toString()}`} replace />;
 }
 
 function OutboxBanner({ outbox }: { outbox: ReturnType<typeof useOutbox> }) {

@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 FALLBACK_DOT_DIR = Path("/data/luna-cad/runtime/freecad/usr/bin")
+# Harnesses live in D02 (electrical) and are issued with the electrical contractor package.
+WIREVIZ_PACKAGE = "PKG_01_Electrical"
 
 
 def ensure_graphviz_in_path() -> str | None:
@@ -117,6 +119,7 @@ def list_wireviz_diagrams(wip_dir: Path) -> list[dict[str, Any]]:
                 items.append(
                     {
                         "stem": stem,
+                        "pkg": WIREVIZ_PACKAGE,
                         "title": _extract_title(yml),
                         "yaml_name": yml.name,
                         "svg_url": None,
@@ -129,6 +132,7 @@ def list_wireviz_diagrams(wip_dir: Path) -> list[dict[str, Any]]:
         items.append(
             {
                 "stem": stem,
+                "pkg": WIREVIZ_PACKAGE,
                 "title": _extract_title(yml),
                 "yaml_name": yml.name,
                 "svg_url": f"/api/wireviz/{stem}.svg" if svg_path.is_file() else None,

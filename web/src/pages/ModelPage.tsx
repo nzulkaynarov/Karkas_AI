@@ -1,0 +1,165 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Box, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { Navigate, useSearchParams } from "react-router-dom";
+
+import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
+import { PageHeader } from "@/components/layout";
+import { ModelPlan } from "@/components/ModelPlan";
+import { OwnModelsSection, PhotoSection, TakeoffSection } from "@/components/PascalWork";
+import { PascalViewer, pascalUrl } from "@/components/PascalViewer";
+import {
+  Badge,
+  Button,
+  Notice,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui";
+import { api } from "@/lib/api";
+import { hasRole, useAuth } from "@/lib/auth";
+
+const TABS = [
+  ["3d", "3D"],
+  ["plan", "План"],
+  ["photos", "Фото"],
+  ["takeoff", "Ведомость по модели"],
+  ["own", "Свои модели"],
+] as const;
+type ModelTab = (typeof TABS)[number][0];
+
+function isTab(value: string | null): value is ModelTab {
+  return TABS.some(([id]) => id === value);
+}
+
+/**
+ * «Модель»: the house on its plot in one place — the Pascal 3D model, the plan with issues and
+ * element cards, photos and the takeoff from the model, own models. `?tab=` picks the view;
+ * `?issue=` and `?element=` open the plan on that issue or opening.
+ */
+export function ModelPage() {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const isGip = hasRole(user, "gip");
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("tab");
+  // `?step=2` is the former wizard's scene step, which held the plan.
+  const tab: ModelTab = isTab(requested)
+    ? requested
+    : params.get("issue") || params.get("element") || params.get("step") === "2"
+      ? "plan"
+      : "3d";
+
+  const pascalQ = useQuery({ queryKey: ["pascal"], queryFn: () => api.pascal() });
+  const geometryQ = useQuery({ queryKey: ["geometry"], queryFn: api.getGeometry });
+  const editor = pascalQ.data?.can_edit ? pascalUrl(pascalQ.data, "editor") : null;
+  const stale = geometryQ.data?.stale_artifacts ?? [];
+
+  const [confirmRebuild, setConfirmRebuild] = useState(false);
+  const rebuildM = useMutation({
+    mutationFn: () => api.triggerRebuild("all_eh", true),
+    onSuccess: () => {
+      setConfirmRebuild(false);
+      void qc.invalidateQueries({ queryKey: ["jobs"] });
+    },
+    onError: () => setConfirmRebuild(false),
+  });
+
+  // Scans opened from former links now live on «Исходные» → «Обмеры».
+  const scan = params.get("scan");
+  if (scan) return <Navigate to={`/source?tab=measurements&scan=${encodeURIComponent(scan)}`} replace />;
+
+  return (
+    <>
+      <PageHeader
+        title="Модель"
+        sub="Дом на участке. Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение."
+        actions={
+          isGip && (
+            <>
+              {editor && (
+                <Button asChild variant="secondary">
+                  <a href={editor}>
+                    <Box aria-hidden="true" />
+                    Открыть редактор
+                  </a>
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                loading={rebuildM.isPending}
+                onClick={() => setConfirmRebuild(true)}
+              >
+                <RefreshCw aria-hidden="true" />
+                Пересобрать модель
+              </Button>
+            </>
+          )
+        }
+      />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        {stale.length > 0 ? (
+          <Badge variant="attention">Устарело после изменения модели: {stale.join(", ")}</Badge>
+        ) : (
+          geometryQ.data?.imported && <Badge variant="ok">Виды и превью собраны из текущей модели</Badge>
+        )}
+        {rebuildM.isSuccess && (
+          <span role="status" className="text-body-sm text-ink-2">
+            Пересборка поставлена в очередь: ход работы виден вверху страницы.
+          </span>
+        )}
+      </div>
+      {rebuildM.isError && (
+        <Notice tone="danger" title="Пересборку не удалось поставить в очередь" className="mb-4">
+          {rebuildM.error.message}
+        </Notice>
+      )}
+
+      <Tabs
+        value={tab}
+        onValueChange={(value) =>
+          setParams(
+            (prev) => {
+              const next = new URLSearchParams(prev);
+              next.set("tab", value);
+              return next;
+            },
+            { replace: true },
+          )
+        }
+      >
+        <TabsList aria-label="Виды модели">
+          {TABS.map(([id, label]) => (
+            <TabsTrigger key={id} value={id}>
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="3d" className="pt-6">
+          <PascalViewer access={pascalQ.data ?? null} />
+        </TabsContent>
+        <TabsContent value="plan" className="pt-6">
+          <ModelPlan />
+        </TabsContent>
+        <TabsContent value="photos" className="pt-6">
+          <PhotoSection />
+        </TabsContent>
+        <TabsContent value="takeoff" className="pt-6">
+          <TakeoffSection />
+        </TabsContent>
+        <TabsContent value="own" className="pt-6">
+          <OwnModelsSection />
+        </TabsContent>
+      </Tabs>
+
+      <BaseGeometryConfirmDialog
+        open={confirmRebuild}
+        actionLabel="Полная пересборка дома: модель, чертежи, ведомости и все пакеты"
+        loading={rebuildM.isPending}
+        onCancel={() => setConfirmRebuild(false)}
+        onConfirm={() => rebuildM.mutate()}
+      />
+    </>
+  );
+}

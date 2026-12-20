@@ -13,7 +13,6 @@ import {
   useIssueParties,
 } from "@/components/issues";
 import { isOpenProposal } from "@/components/proposals";
-import { useIsPhone } from "@/lib/useIsPhone";
 import { ProposalSection } from "@/components/ProposalPanel";
 import { Button, Card, Textarea, cn } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
@@ -70,10 +69,9 @@ export function IssuePage() {
 function IssueView({ issue }: { issue: IssueDetail }) {
   const step = currentStep(issue);
   const active = isActiveIssue(issue);
-  const phone = useIsPhone();
   const planLink =
     issue.location.room_num != null || issue.location.element_mark
-      ? `${phone ? "/plan" : "/model"}?issue=${issue.id}`
+      ? `/model?tab=plan&issue=${issue.id}`
       : null;
 
   return (

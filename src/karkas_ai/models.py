@@ -405,6 +405,8 @@ class EhSectionResponse(BaseModel):
 
 class WireVizDiagramItem(BaseModel):
     stem: str
+    # The contractor package the harness is drawn for (shown on that package's page).
+    pkg: str
     title: str
     yaml_name: str
     svg_url: str | None = None

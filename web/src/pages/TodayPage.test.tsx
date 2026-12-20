@@ -109,7 +109,7 @@ describe("Today", () => {
     await waitFor(() =>
       expect(within(mine).getByText("Скан загружен: размеров расходится с моделью — 1")).toBeInTheDocument(),
     );
-    expect(within(mine).getByRole("link", { name: "Сравнить" })).toHaveAttribute("href", "/model?scan=lidar-0000000b");
+    expect(within(mine).getByRole("link", { name: "Сравнить" })).toHaveAttribute("href", "/source?tab=measurements&scan=lidar-0000000b");
     await waitFor(() => expect(within(mine).getByText("Д5 — размеры предварительные")).toBeInTheDocument());
     expect(within(mine).queryByText("Закрытое")).not.toBeInTheDocument();
 

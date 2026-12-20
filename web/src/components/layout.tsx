@@ -229,6 +229,27 @@ export function WorkspaceLayout({
   );
 }
 
+/** Page head of «Рабочее место»: the section's title, one line on what it holds, its actions. */
+export function PageHeader({
+  title,
+  sub,
+  actions,
+}: {
+  title: React.ReactNode;
+  sub?: React.ReactNode;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-6 flex flex-wrap items-center gap-3">
+      <div className="min-w-0 flex-1 basis-80">
+        <h1 className="text-h1 text-ink">{title}</h1>
+        {sub && <p className="mt-1 text-body text-ink-2">{sub}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
 /** «Кабинет»: client, contractor, sign-in, QR check. One column, one main action. */
 export function CabinetLayout({
   title,

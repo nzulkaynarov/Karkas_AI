@@ -444,6 +444,8 @@ export interface EhSectionResponse {
 
 export interface WireVizDiagramItem {
   stem: string;
+  /** The contractor package the harness is issued with. */
+  pkg: string;
   title: string;
   yaml_name: string;
   svg_url: string | null;

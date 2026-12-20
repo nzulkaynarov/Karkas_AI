@@ -1,0 +1,215 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download, RefreshCw } from "lucide-react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+
+import { PageHeader } from "@/components/layout";
+import {
+  Badge,
+  Button,
+  Notice,
+  Num,
+  Panel,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  Table,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  type Tone,
+  formatUsd,
+} from "@/components/ui";
+import { api } from "@/lib/api";
+import { hasRole, useAuth } from "@/lib/auth";
+import type { PackageSummary } from "@/types/api";
+
+const LIGHT_TONE: Record<PackageSummary["traffic_light"], Tone> = {
+  green: "ok",
+  amber: "attention",
+  red: "danger",
+  empty: "neutral",
+};
+
+export function PackageState({ pkg }: { pkg: PackageSummary }) {
+  return <Badge variant={LIGHT_TONE[pkg.traffic_light]}>{pkg.status_label}</Badge>;
+}
+
+/**
+ * «Документы»: the object's archive. Contractor packages are built from the model by the
+ * calculation; each opens on its own page. `?tab=views` shows the finished renders.
+ */
+export function DocumentsPage() {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const isGip = hasRole(user, "gip");
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "views" ? "views" : "packages";
+  const packagesQ = useQuery({ queryKey: ["packages"], queryFn: api.listPackages });
+  const budgetQ = useQuery({ queryKey: ["budget"], queryFn: api.getBudget });
+  const visualsQ = useQuery({ queryKey: ["visuals"], queryFn: api.listVisuals });
+  const rebuildM = useMutation({
+    mutationFn: () => api.triggerRebuild("packages_only"),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+
+  const packages = packagesQ.data ?? [];
+  const budget = budgetQ.data;
+  const costOf = (pkg: string) => budget?.packages.find((b) => b.pkg === pkg)?.total_usd;
+  const visuals = visualsQ.data ?? [];
+
+  // `?pkg=` is the former address of a package.
+  const legacyPkg = params.get("pkg");
+  if (legacyPkg) return <Navigate to={`/documents/${encodeURIComponent(legacyPkg)}`} replace />;
+
+  return (
+    <>
+      <PageHeader
+        title="Документы"
+        sub="Архив материалов объекта. Пакеты исполнителям собирает расчёт из модели; у каждого видно версию, состояние и затраты."
+        actions={
+          isGip && (
+            <Button loading={rebuildM.isPending} onClick={() => rebuildM.mutate()}>
+              <RefreshCw aria-hidden="true" />
+              Пересобрать пакеты
+            </Button>
+          )
+        }
+      />
+      {rebuildM.isSuccess && (
+        <Notice tone="info" title="Пакеты пересобираются" className="mb-4">
+          Ход работы виден вверху страницы.
+        </Notice>
+      )}
+      {rebuildM.isError && (
+        <Notice tone="danger" title="Пересборку не удалось поставить в очередь" className="mb-4">
+          {rebuildM.error.message}
+        </Notice>
+      )}
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setParams(value === "views" ? { tab: "views" } : {}, { replace: true })}
+      >
+        <TabsList aria-label="Документы">
+          <TabsTrigger value="packages">
+            Пакеты исполнителям <span className="text-ink-3">· {packages.length}</span>
+          </TabsTrigger>
+          <TabsTrigger value="views">
+            Виды <span className="text-ink-3">· {visuals.length}</span>
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="packages" className="flex flex-col gap-6 pt-6">
+          <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+            <Table>
+              <THead>
+                <TR>
+                  <TH>Пакет</TH>
+                  <TH>Версия</TH>
+                  <TH>Состояние</TH>
+                  <TH>Комплект</TH>
+                  <TH className="text-right">Затраты</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {packages.map((p) => {
+                  const present = p.mandatory_slots.filter((s) => s.present).length;
+                  const cost = costOf(p.pkg);
+                  return (
+                    <TR key={p.pkg}>
+                      <TD>
+                        <Link to={`/documents/${p.pkg}`} className="text-label text-brand hover:underline">
+                          {p.title}
+                        </Link>
+                        <div className="font-mono text-caption text-ink-3">{p.pkg}</div>
+                      </TD>
+                      <TD>
+                        <Num>{p.current_version ?? "—"}</Num>
+                      </TD>
+                      <TD>
+                        <PackageState pkg={p} />
+                      </TD>
+                      <TD>
+                        <Badge variant={present === p.mandatory_slots.length ? "ok" : "attention"}>
+                          {present} из {p.mandatory_slots.length} документов
+                        </Badge>
+                      </TD>
+                      <TD className="text-right">
+                        <Num>{cost != null ? formatUsd(cost) : "—"}</Num>
+                      </TD>
+                    </TR>
+                  );
+                })}
+                {budget && (
+                  <TR>
+                    <TD className="text-label">Итого по пакетам</TD>
+                    <TD />
+                    <TD />
+                    <TD />
+                    <TD className="text-right">
+                      <Num>{formatUsd(budget.subtotal_usd)}</Num>
+                    </TD>
+                  </TR>
+                )}
+              </TBody>
+            </Table>
+          </div>
+          {budget && (
+            <Panel
+              title="Смета затрат"
+              action={
+                <Button asChild variant="secondary" size="sm">
+                  <a href="/api/budget/xlsx" download={budget.xlsx_file}>
+                    <Download aria-hidden="true" />
+                    Скачать смету
+                  </a>
+                </Button>
+              }
+            >
+              <p className="text-body">
+                Прямые затраты <Num>{formatUsd(budget.subtotal_usd)}</Num> + резерв {budget.contingency_pct} %{" "}
+                <Num>{formatUsd(budget.reserve_usd)}</Num> = <Num>{formatUsd(budget.grand_total_usd)}</Num>
+              </p>
+              {budget.pkg04_excluded_openings_usd > 0 && (
+                <p className="text-body-sm text-ink-2">
+                  Окна и двери (<Num>{formatUsd(budget.pkg04_excluded_openings_usd)}</Num>) считаются в пакете
+                  изделий, а не в общестрое, чтобы не учесть их дважды.
+                </p>
+              )}
+            </Panel>
+          )}
+          <p className="text-body-sm text-ink-2">
+            В каждом пакете четыре документа: задание и запрос цены, чертежи, схемы, ведомость
+            материалов. На каждом листе QR-код: по нему видно, действует ли версия.
+          </p>
+        </TabsContent>
+
+        <TabsContent value="views" className="pt-6">
+          {visuals.length === 0 ? (
+            <p className="text-body-sm text-ink-2">Видов пока нет.</p>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-3">
+              {visuals.map((v) => (
+                <a
+                  key={v.id}
+                  href={v.image_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="overflow-hidden rounded-lg border border-line bg-surface hover:border-line-strong"
+                >
+                  <img src={v.image_url} alt={v.title} className="aspect-video w-full object-cover" />
+                  <span className="block p-3">
+                    <span className="block text-label text-ink">{v.title}</span>
+                    <span className="block text-body-sm text-ink-2">{v.subtitle}</span>
+                  </span>
+                </a>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+    </>
+  );
+}

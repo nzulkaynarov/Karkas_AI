@@ -8,74 +8,69 @@ async function login(page: Page) {
   expect(res.ok()).toBe(true);
 }
 
-function formatUsd(value: number): string {
-  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
 test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
   test.beforeEach(async ({ page }) => {
     await login(page);
   });
 
-  test("Today shows the foreman's queue and the change feed; old addresses redirect", async ({
+  test("My work shows the foreman's queue and the change feed; former addresses redirect", async ({
     page,
   }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Сегодня", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Мои дела", level: 1 })).toBeVisible();
     await expect(page.getByRole("region", { name: "Ждёт вас" })).toBeVisible();
     const feed = page.getByRole("region", { name: "Что изменилось" });
     await expect(feed.getByRole("link").first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Документы" })).toBeVisible();
+    const rail = page.getByRole("navigation", { name: "Разделы" }).first();
+    for (const name of ["Обзор", "Модель", "Документы", "Замечания", "Исходные"]) {
+      await expect(rail.getByRole("link", { name })).toBeVisible();
+    }
 
     await page.goto("/packages");
     await expect(page).toHaveURL(/\/documents$/);
     await page.goto("/rfc");
     await expect(page).toHaveURL(/\/issues$/);
+    await page.goto("/intake");
+    await expect(page).toHaveURL(/\/source$/);
+    await page.goto("/plan?issue=1");
+    await expect(page).toHaveURL(/\/model\?issue=1&tab=plan$/);
+    await page.goto("/documents?pkg=PKG_03_Fabrication");
+    await expect(page).toHaveURL(/\/documents\/PKG_03_Fabrication$/);
   });
 
-  test("Step 1 displays passport, 4/4 packages, master budget and datasheet RAG search", async ({
+  test("Overview shows the object and its figures; datasheets are searched on Sources", async ({
     page,
   }) => {
     const budget = (await (await page.request.get("/api/budget")).json()) as {
       grand_total_usd: number;
+      packages_total: number;
     };
-    await page.goto("/model");
-    await expect(page.getByText("Дом мечты в Янгибазаре").first()).toBeVisible();
-    await expect(page.getByText("Пакетов готово: 4 / 4")).toBeVisible();
-    await expect(page.getByText(formatUsd(budget.grand_total_usd)).first()).toBeVisible();
-    await expect(page.getByText("Прораб", { exact: true })).toBeVisible();
+    await page.goto("/overview");
+    await expect(page.getByRole("heading", { name: "Дом мечты в Янгибазаре", level: 1 })).toBeVisible();
+    await expect(page.getByText(`${Math.round(budget.grand_total_usd).toLocaleString("ru-RU")} $`)).toBeVisible();
+    await expect(page.getByText(`из ${budget.packages_total}`).first()).toBeVisible();
 
-    const searchInput = page.getByPlaceholder("Например: котёл, brief, eh_model...");
-    await searchInput.fill("котёл 28 кВт");
+    await page.goto("/source?tab=datasheets");
+    await page.getByLabel("Что найти").fill("котёл 28 кВт");
     await expect(page.getByText("KRK001_Ref_Boiler28kW_BKN150L_DRAFT.pdf").first()).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByText(/Docling \/ Ollama bge-m3|Локальный архив/)).toBeVisible();
   });
 
-  test("Step 2 renders D05 1080p visuals gallery and loads LiDAR RoomPlan demo", async ({
-    page,
-  }) => {
-    await page.goto("/model");
-    await page.getByRole("button", { name: /^2\s*Обмер LiDAR и 2D\/3D/ }).click();
-
-    await expect(
-      page.getByText("Визуализация и Генплан D05_Visuals_Landscape (Blender 1920×1080)"),
-    ).toBeVisible();
-
+  test("Documents show the D05 views; Sources compare a scan with the model", async ({ page }) => {
+    await page.goto("/documents?tab=views");
     const visualImgs = page.locator('a[href^="/api/visuals/files/"] img');
     await expect(visualImgs).toHaveCount(3);
     for (let i = 0; i < 3; i++) {
       await expect
-        .poll(async () => {
-          return visualImgs
-            .nth(i)
-            .evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0);
-        })
+        .poll(async () =>
+          visualImgs.nth(i).evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0),
+        )
         .toBe(true);
     }
 
-    await page.getByRole("button", { name: "Демо-скан Кухни (пом. 8)" }).click();
+    await page.goto("/source?tab=measurements");
+    await page.getByRole("button", { name: "Показать пример скана" }).click();
     await expect(page.getByText(/1360 × 1420/)).toBeVisible();
     await expect(page.getByText(/±20 мм/)).toBeVisible();
 
@@ -101,8 +96,9 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
 
     await page.goto("/model");
-    await page.getByRole("button", { name: /^2\s*Обмер LiDAR и 2D\/3D/ }).click();
-    await page.getByRole("button", { name: "Поставить замечание" }).click();
+    await page.getByRole("tab", { name: "План" }).click();
+    await expect(page).toHaveURL(/tab=plan/);
+    await page.getByRole("button", { name: "Замечание на плане" }).click();
 
     const plan = page.getByRole("img", { name: "Интерактивный план Старого дома EH" });
     const screen = await plan.evaluate(
@@ -126,8 +122,10 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
   test("Element card shows dimensions with their source and opens the proposal form", async ({
     page,
   }) => {
-    await page.goto("/model?step=2");
-    await page.getByRole("button", { name: "Карточка О8" }).click();
+    // Openings are listed with their sources on «Исходные → Обмеры» and open on the plan.
+    await page.goto("/source?tab=measurements");
+    await page.getByRole("link", { name: "О8 на плане" }).click();
+    await expect(page).toHaveURL(/\/model\?tab=plan&element=/);
     const card = page.getByRole("dialog");
     await expect(card.getByRole("heading", { name: "Окно О8" })).toBeVisible();
     await expect(card).toContainText("Ширина × высота");
@@ -142,23 +140,23 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
-  test("Step 3 previews PKG_03 BOM and AI Copilot prepares update_fabrication diff", async ({
+  test("A package page previews its BOM; the AI lead engineer prepares a change from any page", async ({
     page,
   }) => {
-    await page.goto("/model");
-    await page.getByRole("button", { name: /Чертежи и WireViz/ }).click();
-    await page.getByRole("button", { name: "PKG_03 · Мебель / Цех" }).click();
-    await page.getByRole("button", { name: "Спецификация (BOM)" }).click();
-
+    await page.goto("/documents");
+    await page.getByRole("link", { name: /Изделия/ }).click();
+    await expect(page).toHaveURL(/\/documents\/PKG_03_Fabrication$/);
     await expect(page.getByRole("button", { name: /BOM_PKG03/ })).toBeVisible();
     await expect(page.getByText(/WIN-AL-RAL7024/)).toBeVisible();
 
     // Read-only proposal check (do NOT click apply!)
-    await page.getByRole("button", { name: "Кухня пом. 8: длина гарнитура 3800 мм" }).click();
+    await page.getByRole("button", { name: /Поручить ИИ-ГИП или спросить/ }).click();
+    const assistant = page.getByRole("dialog");
+    await assistant.getByRole("button", { name: "Кухня пом. 8: длина гарнитура 3800 мм" }).click();
     await expect(
-      page.getByText("Обновить параметры кухни КХ-1 (PKG_03)", { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole("cell", { name: "3800" })).toBeVisible();
+      assistant.getByText("Обновить параметры кухни КХ-1 (PKG_03)", { exact: true }),
+    ).toBeVisible({ timeout: 60_000 });
+    await expect(assistant.getByRole("cell", { name: "3800" })).toBeVisible();
   });
 
   test("Model: photos and the takeoff come from the Pascal model; the old furnish address leads there", async ({
@@ -167,18 +165,19 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     test.setTimeout(240_000);
     await page.goto("/furnish");
     await expect(page).toHaveURL(/\/model$/);
-    await page.getByRole("button", { name: /Обмер LiDAR/ }).first().click();
-    await page.getByRole("button", { name: "3D-модель (Pascal)" }).click();
 
     // Own models: everyone sees and downloads them; only the ГИП uploads.
+    await page.getByRole("tab", { name: "Свои модели" }).click();
     const own = page.getByRole("region", { name: "Свои модели" });
     await expect(own).toBeVisible();
     await expect(own.getByRole("button", { name: "Загрузить" })).toHaveCount(0);
 
+    await page.getByRole("tab", { name: "Ведомость по модели" }).click();
     const takeoff = page.getByRole("region", { name: "Ведомость по модели" });
     await expect(takeoff.getByRole("link", { name: /Скачать ведомость/ })).toBeVisible({ timeout: 30_000 });
 
     // The foreman photographs a room: the server exports the model and Blender renders it.
+    await page.getByRole("tab", { name: "Фото" }).click();
     const photos = page.getByRole("region", { name: "Фото модели" });
     const view = photos.getByLabel("Вид");
     await expect(view.locator("option", { hasText: "Внутри: Кухня" })).toHaveCount(1, { timeout: 30_000 });
@@ -201,12 +200,10 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     };
     test.skip(!access.available, "the Pascal gateway is not configured");
     await page.goto("/model");
-    await page.getByRole("button", { name: /Обмер LiDAR/ }).first().click();
-    await page.getByRole("button", { name: "3D-модель (Pascal)" }).click();
     const viewer = page.frameLocator('iframe[title^="3D-модель"]');
     // Pascal's own viewer lists the rooms of the house with their areas.
     await expect(viewer.getByText("Котельная 28 кВт").first()).toBeVisible({ timeout: 90_000 });
-    await expect(page.getByRole("link", { name: "Редактировать в Pascal" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Открыть редактор" })).toHaveCount(0);
     // The editor's address leads a foreman back to the viewer; writing is refused.
     const host = new URL(page.url()).hostname;
     await page.goto(`https://${host}:${access.port}${access.editor_path}`);
@@ -236,9 +233,10 @@ test.describe("Karkas Desk on a phone (foreman on site)", () => {
   }) => {
     await page.goto("/");
     const tabs = page.getByRole("navigation", { name: "Разделы" }).last();
-    await tabs.getByRole("link", { name: "План" }).click();
-    await expect(page).toHaveURL(/\/plan$/);
-    await expect(page.getByRole("heading", { name: "План дома" })).toBeVisible();
+    await tabs.getByRole("link", { name: "Модель" }).click();
+    await expect(page).toHaveURL(/\/model$/);
+    await page.getByRole("tab", { name: "План" }).click();
+    await expect(page.getByText("Коснитесь помещения или проёма.")).toBeVisible();
 
     await page.locator("svg text", { hasText: "пом. 8" }).click();
     await expect(page.getByRole("heading", { name: "Кухня, пом. 8" })).toBeVisible();

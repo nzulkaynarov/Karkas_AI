@@ -10,11 +10,12 @@ import {
   formatWhen,
   isActiveIssue,
 } from "@/components/issues";
+import { ActivityFeed } from "@/components/ActivityFeed";
 import { Button, Card, cn } from "@/components/ui";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import { useIsPhone } from "@/lib/useIsPhone";
-import type { ActivityItem, IssueSummary, RoomPlanPuzzleReport } from "@/types/api";
+import type { IssueSummary, RoomPlanPuzzleReport } from "@/types/api";
 
 /** iPhone LiDAR accuracy stated on every scan report (±20 mm); larger deltas are real. */
 const SCAN_TOLERANCE_MM = 20;
@@ -65,7 +66,7 @@ function scanItem(scan: RoomPlanPuzzleReport): TodayItem {
         : "Скан загружен: расхождений больше ±20 мм нет",
     meta: `${room} · ${formatWhen(scan.created_at)}`,
     action: "Сравнить",
-    to: `/model?scan=${scan.scan_id}`,
+    to: `/source?tab=measurements&scan=${scan.scan_id}`,
     tone: "scan",
   };
 }
@@ -108,7 +109,7 @@ export function TodayPage() {
       title: `${shown}${rest} — размеры предварительные`,
       meta: "Нужен замер рулеткой или сканером",
       action: "Показать на плане",
-      to: phone ? "/plan" : "/model?step=2",
+      to: "/model?tab=plan",
       tone: "survey",
     });
   }
@@ -129,11 +130,11 @@ export function TodayPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           {project && <p className="text-body-sm text-ink-2">{project}</p>}
-          <h1 className="text-h1 font-bold text-ink">Сегодня</h1>
+          <h1 className="text-h1 font-bold text-ink">Мои дела</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            to={phone ? "/plan" : "/model"}
+            to={phone ? "/model?tab=plan" : "/model"}
             className="inline-flex min-h-control items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-body-sm font-semibold text-ink hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <Box className="size-4" /> {phone ? "Открыть план" : "Открыть модель"}
@@ -183,7 +184,7 @@ export function TodayPage() {
                 {waitingScans.map((scan) => (
                   <WaitingRow
                     key={scan.scan_id}
-                    to={`/model?scan=${scan.scan_id}`}
+                    to={`/source?tab=measurements&scan=${scan.scan_id}`}
                     title="Загруженный скан ждёт решения"
                     sub={scan.room_num != null ? `пом. ${scan.room_num}` : "несколько помещений"}
                     who="ГИП"
@@ -201,7 +202,7 @@ export function TodayPage() {
 
         <aside className="min-w-0 flex-1 basis-80">
           <Section title="Что изменилось">
-            <ActivityList items={activityQ.data} loading={activityQ.isPending} />
+            <ActivityFeed items={activityQ.data} loading={activityQ.isPending} />
           </Section>
         </aside>
       </div>
@@ -275,38 +276,5 @@ function WaitingRow({ to, title, sub, who }: { to: string; title: string; sub: s
         <span className="text-body-sm text-ink-2">Ход: {who}</span>
       </Link>
     </li>
-  );
-}
-
-function ActivityList({ items, loading }: { items?: ActivityItem[]; loading: boolean }) {
-  if (loading) return <p className="text-body-sm text-ink-3">Загрузка…</p>;
-  if (!items || items.length === 0) return <EmptyNote>Изменений пока нет.</EmptyNote>;
-  return (
-    <ul className="space-y-1 rounded-lg border border-line bg-surface p-2">
-      {items.map((item) => {
-        const body = (
-          <>
-            <span className="block font-medium text-ink">{item.title}</span>
-            <span className="block text-body-sm text-ink-2">
-              {[item.detail, formatWhen(item.at)].filter(Boolean).join(" · ")}
-            </span>
-          </>
-        );
-        return (
-          <li key={`${item.kind}-${item.title}-${item.at}`}>
-            {item.link ? (
-              <Link
-                to={item.link}
-                className="block rounded-md px-3 py-2 hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                {body}
-              </Link>
-            ) : (
-              <div className="px-3 py-2">{body}</div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
   );
 }

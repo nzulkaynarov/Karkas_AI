@@ -41,7 +41,7 @@ def _package_items(deliverables_dir: Path) -> list[ActivityItem]:
                 title=f"{PACKAGE_TITLE_MAP.get(pkg, pkg)} · {version}",
                 detail="Утверждено ГИПом" if approved else "Выпущен черновик",
                 at=updated,
-                link=f"/documents?pkg={pkg}",
+                link=f"/documents/{pkg}",
             )
         )
     return items
@@ -75,7 +75,7 @@ def _scan_items(repo_root: Path) -> list[ActivityItem]:
                 title="Применён обмер сканером",
                 detail=f"{room} · стен: {scan.walls_count}",
                 at=scan.applied_at,
-                link="/model",
+                link=f"/source?tab=measurements&scan={scan.scan_id}",
             )
         )
     return items

@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Back up the issue store (SQLite + attachments) outside the repository.
+"""Back up the record store (PostgreSQL dump + issue attachments) outside the repository.
 
-The issue store lives in 02_WORK_IN_PROGRESS/issues/, which is excluded from Git and from
-the rebuild rollback, so it needs its own copy. The database is copied with SQLite's online
-backup API (consistent while the service is writing). Old copies beyond --keep are removed.
+Records live in PostgreSQL (plan package 2.2), attachments in
+02_WORK_IN_PROGRESS/issues/attachments/; both are outside Git and outside the rebuild
+rollback, so they need their own copy. The database is dumped with pg_dump in its custom
+format (consistent snapshot while the portal writes; restore with pg_restore). pg_dump runs
+inside the database container (`docker exec`), or from PATH when KARKAS_PG_CONTAINER is
+empty. Old copies beyond --keep are removed.
 
 Usage:
-    uv run python scripts/backup_issues.py [--dest /data/backups/karkas_ai/issues] [--keep 30]
+    uv run python scripts/backup_issues.py [--dest /data/backups/karkas_ai/records] [--keep 30]
 """
 
 from __future__ import annotations
@@ -14,38 +17,64 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
-import sqlite3
+import subprocess
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from sqlalchemy import make_url
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DEST = Path("/data/backups/karkas_ai/issues")
-PREFIX = "issues-"
+if str(REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "src"))
+
+DEFAULT_DEST = Path("/data/backups/karkas_ai/records")
+PREFIX = "records-"
+DUMP_NAME = "karkas.dump"
+
+Dumper = Callable[[str, Path], None]
 
 
-def backup_issue_store(issues_dir: Path, dest_root: Path, keep: int = 30) -> Path | None:
-    """Copy issues.sqlite3 and attachments/ into dest_root/issues-<UTC stamp>/.
+def pg_dump(url: str, target: Path, container: str | None = None) -> None:
+    """Write a custom-format dump of the database at `url` into `target`."""
+    u = make_url(url)
+    if container is None:
+        container = os.environ.get("KARKAS_PG_CONTAINER", "karkas-postgres")
+    env: dict[str, str] | None = None
+    if container:
+        # Inside the container the server is local: no password, its own port.
+        cmd = ["docker", "exec", container, "pg_dump", "-U", u.username or "postgres"]
+    else:
+        cmd = ["pg_dump", "-h", u.host or "127.0.0.1", "-p", str(u.port or 5432)]
+        cmd += ["-U", u.username or ""]
+        env = {**os.environ, "PGPASSWORD": u.password or ""}
+    cmd += ["-Fc", u.database or ""]
+    with target.open("wb") as out:
+        proc = subprocess.run(
+            cmd, stdout=out, stderr=subprocess.PIPE, env=env, check=False, timeout=600
+        )
+    if proc.returncode != 0:
+        detail = proc.stderr.decode(errors="replace").strip()[:500]
+        raise RuntimeError(f"pg_dump failed: {detail}")
+    if target.stat().st_size == 0:
+        raise RuntimeError("pg_dump wrote an empty file")
 
-    Returns the new backup folder, or None when there is no issue store yet.
-    """
-    db_path = issues_dir / "issues.sqlite3"
-    if not db_path.is_file():
-        return None
 
+def backup_record_store(
+    url: str,
+    attachments: Path,
+    dest_root: Path,
+    keep: int = 30,
+    dump: Dumper = pg_dump,
+) -> Path:
+    """Dump the database and copy attachments into dest_root/records-<UTC stamp>/."""
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     target = dest_root / f"{PREFIX}{stamp}"
     tmp = dest_root / f".{PREFIX}{stamp}.partial"
     tmp.mkdir(parents=True)
     try:
-        src = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-        dst = sqlite3.connect(tmp / db_path.name)
-        try:
-            src.backup(dst)
-        finally:
-            dst.close()
-            src.close()
-        attachments = issues_dir / "attachments"
+        dump(url, tmp / DUMP_NAME)
         if attachments.is_dir():
             shutil.copytree(attachments, tmp / "attachments")
         tmp.rename(target)  # a backup folder is either complete or absent
@@ -60,23 +89,26 @@ def backup_issue_store(issues_dir: Path, dest_root: Path, keep: int = 30) -> Pat
 
 
 def main() -> int:
+    from karkas_ai.config import get_settings
+
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--dest",
         type=Path,
-        default=Path(os.environ.get("KARKAS_ISSUES_BACKUP_DIR", DEFAULT_DEST)),
+        default=Path(os.environ.get("KARKAS_RECORDS_BACKUP_DIR", DEFAULT_DEST)),
     )
     parser.add_argument("--keep", type=int, default=30, help="number of backups to keep")
     args = parser.parse_args()
     if args.keep < 1:
         parser.error("--keep must be at least 1")
 
-    issues_dir = REPO_ROOT / "02_WORK_IN_PROGRESS" / "issues"
-    result = backup_issue_store(issues_dir, args.dest, args.keep)
-    if result is None:
-        print(f"No issue store at {issues_dir}; nothing to back up.")
-    else:
-        print(f"Issue store backed up to {result}")
+    cfg = get_settings()
+    if not cfg.database_url:
+        print("KARKAS_DATABASE_URL is not set; nothing to back up.", file=sys.stderr)
+        return 1
+    attachments = cfg.wip_dir / "issues" / "attachments"
+    result = backup_record_store(cfg.database_url, attachments, args.dest, args.keep)
+    print(f"Record store backed up to {result}")
     return 0
 
 

@@ -1,41 +1,79 @@
-"""The issue store backup: consistent SQLite copy, attachments, retention."""
+"""The record store backup: database dump, attachments, retention, a restorable dump."""
 
 from __future__ import annotations
 
-import sqlite3
+import shutil
+import subprocess
 from pathlib import Path
 
-from scripts.backup_issues import backup_issue_store
+import pytest
+from sqlalchemy import make_url
+
+from karkas_ai.services import issue_store
+from karkas_ai.services.auth import Principal
+from scripts.backup_issues import DUMP_NAME, backup_record_store, pg_dump
 
 
-def _store(root: Path) -> Path:
-    issues = root / "issues"
-    (issues / "attachments").mkdir(parents=True)
-    conn = sqlite3.connect(issues / "issues.sqlite3")
-    conn.execute("CREATE TABLE issues (id INTEGER PRIMARY KEY, title TEXT)")
-    conn.execute("INSERT INTO issues (title) VALUES ('О8: фартук')")
-    conn.commit()
-    conn.close()
-    (issues / "attachments" / "photo.jpg").write_bytes(b"jpeg")
-    return issues
+def _fake_dump(url: str, target: Path) -> None:
+    target.write_bytes(b"PGDMP fake " + url.encode())
 
 
-def test_backup_copies_database_and_attachments(tmp_path: Path) -> None:
-    issues = _store(tmp_path)
-    target = backup_issue_store(issues, tmp_path / "backups")
-    assert target is not None
-    rows = sqlite3.connect(target / "issues.sqlite3").execute("SELECT title FROM issues").fetchall()
-    assert rows == [("О8: фартук",)]
+def _attachments(root: Path) -> Path:
+    att = root / "issues" / "attachments"
+    att.mkdir(parents=True)
+    (att / "photo.jpg").write_bytes(b"jpeg")
+    return att
+
+
+def test_backup_holds_dump_and_attachments(tmp_path: Path) -> None:
+    target = backup_record_store(
+        "postgresql://u@h/db", _attachments(tmp_path), tmp_path / "b", dump=_fake_dump
+    )
+    assert (target / DUMP_NAME).read_bytes().startswith(b"PGDMP")
     assert (target / "attachments" / "photo.jpg").read_bytes() == b"jpeg"
 
 
 def test_backup_keeps_only_the_newest(tmp_path: Path) -> None:
-    issues = _store(tmp_path)
-    made = [backup_issue_store(issues, tmp_path / "backups", keep=2) for _ in range(4)]
-    left = sorted(p.name for p in (tmp_path / "backups").iterdir())
-    assert left == sorted(p.name for p in made[-2:] if p)
+    att = _attachments(tmp_path)
+    made = [
+        backup_record_store("x", att, tmp_path / "b", keep=2, dump=_fake_dump) for _ in range(4)
+    ]
+    left = sorted(p.name for p in (tmp_path / "b").iterdir())
+    assert left == sorted(p.name for p in made[-2:])
 
 
-def test_no_store_means_no_backup(tmp_path: Path) -> None:
-    assert backup_issue_store(tmp_path / "missing", tmp_path / "backups") is None
-    assert not (tmp_path / "backups").exists()
+def test_failed_dump_leaves_no_folder(tmp_path: Path) -> None:
+    def broken(url: str, target: Path) -> None:
+        raise RuntimeError("pg_dump failed")
+
+    with pytest.raises(RuntimeError):
+        backup_record_store("x", tmp_path / "none", tmp_path / "b", dump=broken)
+    assert list((tmp_path / "b").iterdir()) == []
+
+
+def _container_up() -> bool:
+    if not shutil.which("docker"):
+        return False
+    proc = subprocess.run(
+        ["docker", "inspect", "-f", "{{.State.Running}}", "karkas-postgres"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.stdout.strip() == "true"
+
+
+@pytest.mark.skipif(not _container_up(), reason="needs the karkas-postgres container")
+def test_real_dump_restores(tmp_path: Path, migrated_database: str) -> None:
+    issue_store.create_issue(tmp_path, Principal(name="ГИП", role="gip"), "Проверка копии")
+    dump = tmp_path / DUMP_NAME
+    pg_dump(migrated_database, dump, container="karkas-postgres")
+    user = make_url(migrated_database).username or "karkas"
+    listing = subprocess.run(
+        ["docker", "exec", "-i", "karkas-postgres", "pg_restore", "--list"],
+        input=dump.read_bytes(),
+        capture_output=True,
+        check=True,
+    ).stdout.decode()
+    assert "TABLE DATA public issues" in listing
+    assert user

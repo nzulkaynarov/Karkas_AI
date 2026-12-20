@@ -18,6 +18,20 @@ jobs:
     name: Python (ruff + pytest)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # The record store is PostgreSQL: tests run against a database of their own.
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17
+        env:
+          POSTGRES_USER: karkas
+          POSTGRES_PASSWORD: karkas-ci
+          POSTGRES_DB: karkas_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U karkas -d karkas_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      KARKAS_TEST_DATABASE_URL: postgresql+psycopg://karkas:karkas-ci@127.0.0.1:5432/karkas_test
     steps:
       - uses: actions/checkout@v4
       - name: System libraries (WeasyPrint, Graphviz for WireViz)

@@ -106,6 +106,7 @@
 | - | - | - |
 | 2.10 (ядро) | Сделано 2026-12-21: шлюз моделей по виду поручения, журнал Langfuse, очередь с учётом ресурсов сервера | `tests/test_llm_gateway.py`, `tests/test_job_queue_resources.py`; живой вызов `luna-smart` в журнале |
 | 2.1 | Сделано 2026-12-21: тема из `tokens.json` (`web/scripts/tokens-to-theme.mjs`), свои шрифты, компоненты в `web/src/components/ui/`, макеты «Рабочее место» и «Кабинет» (`components/layout.tsx`), страница-образец `/design`; все страницы переведены на токены | `web/src/design-code.test.ts`; E2E 11/11 |
+| 2.2 | Сделано 2026-12-21 (Р11 — свой контейнер PostgreSQL на сервере): SQLAlchemy 2.0 + Alembic, замечания перенесены из SQLite со сверкой каждой строки, ежедневная копия `pg_dump` | `tests/test_db_migrations.py` (откат и соответствие схемы), `tests/test_migrate_issues.py`, `tests/test_backup_issues.py`; живой перенос 1 замечание / 6 событий / 1 предложение |
 
 ## Цикл 3 — v0.3. Заказчик и исполнители
 

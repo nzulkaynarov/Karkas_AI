@@ -1,4 +1,4 @@
-"""Location-bound issues (BCF-like topics) stored in SQLite under 02_WORK_IN_PROGRESS/issues/.
+"""Location-bound issues (BCF-like topics) in the record store (PostgreSQL, `karkas_ai.db`).
 
 An issue is pinned to a place (room, element mark, plan point in model mm, sheet point),
 carries a thread of events (comments, ball passes, status changes, linked proposals)
@@ -7,14 +7,13 @@ and always names one party whose move it is ("ball in court").
 Parties are portal roles (`role:gip`, `role:foreman`, `role:guest`) or project
 disciplines (`domain:D02_Electrical_Automation`, ...), so no people are hardcoded.
 
-The database lives outside Git and outside rebuild snapshots: a failed model rebuild
-must never roll back field conversations.
+Records live in the database, attachments under 02_WORK_IN_PROGRESS/issues/attachments/;
+both are outside Git and outside rebuild snapshots: a failed model rebuild must never roll
+back field conversations.
 """
 
 from __future__ import annotations
 
-import json
-import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -22,6 +21,10 @@ from pathlib import Path
 from typing import Any, get_args
 from uuid import uuid4
 
+from sqlalchemy import Connection, RowMapping, Select, func, insert, select, update
+
+from karkas_ai.db import transaction
+from karkas_ai.db.schema import issue_attachments, issue_events, issue_proposals, issues
 from karkas_ai.models import (
     DomainCode,
     IssueAttachment,
@@ -39,9 +42,7 @@ from karkas_ai.services.auth import Principal
 from karkas_ai.services.intake_service import sanitize_filename
 
 ISSUES_DIRNAME = "issues"
-DB_FILENAME = "issues.sqlite3"
 ATTACHMENTS_DIRNAME = "attachments"
-LEGACY_REGISTER = "rfc_register.json"
 ATTACHMENT_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".pdf", ".m4a", ".mp3", ".ogg"}
 MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 
@@ -53,92 +54,6 @@ DOMAIN_LABELS: dict[str, str] = {
     "D05_Visuals_Landscape": "Визуализация и участок",
 }
 PARTY_ROLE_LABELS: dict[str, str] = {"gip": "ГИП", "foreman": "Прораб", "guest": "Заказчик"}
-
-# Each entry upgrades the schema by one version (PRAGMA user_version).
-_MIGRATIONS: tuple[str, ...] = (
-    """
-    CREATE TABLE issues (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        title TEXT NOT NULL,
-        description TEXT NOT NULL DEFAULT '',
-        status TEXT NOT NULL DEFAULT 'open',
-        ball_party TEXT,
-        author_name TEXT NOT NULL,
-        author_role TEXT NOT NULL,
-        origin_domain TEXT NOT NULL,
-        affected_domains TEXT NOT NULL DEFAULT '[]',
-        red_zone INTEGER NOT NULL DEFAULT 0,
-        room_num INTEGER,
-        element_mark TEXT,
-        plan_x_mm REAL,
-        plan_y_mm REAL,
-        sheet_pkg TEXT,
-        sheet_file TEXT,
-        sheet_page INTEGER,
-        sheet_x REAL,
-        sheet_y REAL,
-        proposal_id TEXT,
-        resolved_versions TEXT NOT NULL DEFAULT '[]',
-        legacy_id TEXT UNIQUE,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-    );
-    CREATE TABLE issue_events (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
-        kind TEXT NOT NULL,
-        author_name TEXT NOT NULL,
-        author_role TEXT NOT NULL,
-        body TEXT NOT NULL DEFAULT '',
-        data TEXT NOT NULL DEFAULT '{}',
-        created_at TEXT NOT NULL
-    );
-    CREATE TABLE issue_attachments (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
-        event_id INTEGER REFERENCES issue_events(id) ON DELETE SET NULL,
-        stored_name TEXT NOT NULL UNIQUE,
-        original_name TEXT NOT NULL,
-        content_type TEXT NOT NULL,
-        created_at TEXT NOT NULL
-    );
-    CREATE INDEX ix_issues_status ON issues(status);
-    CREATE INDEX ix_issues_ball ON issues(ball_party);
-    CREATE INDEX ix_issues_room ON issues(room_num);
-    CREATE INDEX ix_issue_events_issue ON issue_events(issue_id);
-    CREATE INDEX ix_issue_attachments_issue ON issue_attachments(issue_id);
-    """,
-    """
-    CREATE TABLE issue_proposals (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
-        kind TEXT NOT NULL,
-        element_mark TEXT NOT NULL,
-        record_id TEXT NOT NULL,
-        changes TEXT NOT NULL,
-        impacts TEXT NOT NULL DEFAULT '[]',
-        red_zone_note TEXT NOT NULL DEFAULT '',
-        note TEXT NOT NULL DEFAULT '',
-        author_name TEXT NOT NULL,
-        author_role TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending',
-        job_id TEXT,
-        error TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL,
-        decided_at TEXT,
-        decided_by TEXT
-    );
-    CREATE INDEX ix_issue_proposals_issue ON issue_proposals(issue_id);
-    CREATE INDEX ix_issue_proposals_status ON issue_proposals(status);
-    """,
-    """
-    ALTER TABLE issues ADD COLUMN client_id TEXT;
-    CREATE UNIQUE INDEX ux_issues_client_id ON issues(client_id) WHERE client_id IS NOT NULL;
-    """,
-    """
-    ALTER TABLE issues ADD COLUMN scene_point TEXT;
-    """,
-)
 
 # Proposals in these states block a new one on the same issue.
 OPEN_PROPOSAL_STATES = ("pending", "applying")
@@ -155,8 +70,12 @@ class IssueValidationError(ValueError):
     """Raised for an invalid party, attachment or transition."""
 
 
-def _now() -> str:
-    return datetime.now(UTC).isoformat()
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
 
 
 def issues_dir(wip_dir: Path) -> Path:
@@ -203,89 +122,21 @@ def _is_mine(ball_party: str | None, principal: Principal | None) -> bool:
     return bool(principal and ball_party and ball_party == principal_party(principal))
 
 
-# --- Connection & migrations -----------------------------------------------------------
+# --- Connection ------------------------------------------------------------------------
 
 
 @contextmanager
-def _connect(wip_dir: Path) -> Iterator[sqlite3.Connection]:
-    root = issues_dir(wip_dir)
-    root.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(root / DB_FILENAME, timeout=15.0)
-    conn.row_factory = sqlite3.Row
-    try:
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL")
-        _migrate(conn)
-        _import_legacy_register(conn, wip_dir)
+def _connect(wip_dir: Path) -> Iterator[Connection]:
+    """One transaction in the record store; `wip_dir` only locates attachment files."""
+    del wip_dir
+    with transaction() as conn:
         yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
-
-
-def _migrate(conn: sqlite3.Connection) -> None:
-    version = int(conn.execute("PRAGMA user_version").fetchone()[0])
-    for index, script in enumerate(_MIGRATIONS[version:], start=version + 1):
-        conn.executescript(f"BEGIN;\n{script}\nPRAGMA user_version = {index};\nCOMMIT;")
-
-
-def _import_legacy_register(conn: sqlite3.Connection, wip_dir: Path) -> None:
-    """One-time import of the old JSON RFC register; the file is renamed afterwards."""
-    legacy = wip_dir / LEGACY_REGISTER
-    if not legacy.is_file():
-        return
-    try:
-        rows = json.loads(legacy.read_text(encoding="utf-8"))
-    except ValueError:
-        return
-    status_map = {"open": "open", "approved": "proposed", "rejected": "rejected"}
-    for row in rows:
-        legacy_id = str(row.get("id") or "")
-        if (
-            not legacy_id
-            or conn.execute("SELECT 1 FROM issues WHERE legacy_id = ?", (legacy_id,)).fetchone()
-        ):
-            continue
-        origin = row.get("origin_domain") or "D01_Architecture_Layout"
-        created = row.get("created_at") or _now()
-        cur = conn.execute(
-            """INSERT INTO issues (title, description, status, ball_party, author_name,
-                   author_role, origin_domain, affected_domains, red_zone, legacy_id,
-                   created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, 'foreman', ?, ?, ?, ?, ?, ?)""",
-            (
-                row.get("title") or legacy_id,
-                row.get("description") or "",
-                status_map.get(row.get("status"), "resolved"),
-                "role:gip",
-                row.get("author") or "—",
-                origin,
-                json.dumps(row.get("affected_domains") or [origin]),
-                int(bool(row.get("red_zone"))),
-                legacy_id,
-                created,
-                row.get("updated_at") or created,
-            ),
-        )
-        body = f"Перенесено из реестра RFC ({legacy_id})."
-        if row.get("photo_url"):
-            body += f" Фото: {row['photo_url']}"
-        conn.execute(
-            """INSERT INTO issue_events (issue_id, kind, author_name, author_role, body,
-                   created_at) VALUES (?, 'created', ?, 'foreman', ?, ?)""",
-            (cur.lastrowid, row.get("author") or "—", body, created),
-        )
-    conn.commit()
-    legacy.rename(legacy.with_name(LEGACY_REGISTER + ".migrated"))
 
 
 # --- Row mapping -----------------------------------------------------------------------
 
 
-def _location(row: sqlite3.Row) -> IssueLocation:
+def _location(row: RowMapping) -> IssueLocation:
     return IssueLocation(
         room_num=row["room_num"],
         element_mark=row["element_mark"],
@@ -296,13 +147,11 @@ def _location(row: sqlite3.Row) -> IssueLocation:
         sheet_page=row["sheet_page"],
         sheet_x=row["sheet_x"],
         sheet_y=row["sheet_y"],
-        scene=(
-            IssueScenePoint.model_validate_json(row["scene_point"]) if row["scene_point"] else None
-        ),
+        scene=(IssueScenePoint.model_validate(row["scene_point"]) if row["scene_point"] else None),
     )
 
 
-def _summary(row: sqlite3.Row, principal: Principal | None) -> IssueSummary:
+def _summary(row: RowMapping, principal: Principal | None) -> IssueSummary:
     ball = row["ball_party"]
     return IssueSummary(
         id=row["id"],
@@ -314,34 +163,37 @@ def _summary(row: sqlite3.Row, principal: Principal | None) -> IssueSummary:
         ball_is_mine=_is_mine(ball, principal),
         author_name=row["author_name"],
         origin_domain=row["origin_domain"],
-        affected_domains=json.loads(row["affected_domains"]),
+        affected_domains=list(row["affected_domains"]),
         red_zone=bool(row["red_zone"]),
         proposal_id=row["proposal_id"],
-        resolved_versions=json.loads(row["resolved_versions"]),
+        resolved_versions=list(row["resolved_versions"]),
         comment_count=row["comment_count"],
         attachment_count=row["attachment_count"],
-        created_at=row["created_at"],
-        updated_at=row["updated_at"],
+        created_at=_iso(row["created_at"]) or "",
+        updated_at=_iso(row["updated_at"]) or "",
     )
 
 
-_SUMMARY_SQL = """
-    SELECT i.*,
-        (SELECT COUNT(*) FROM issue_events e WHERE e.issue_id = i.id AND e.kind = 'comment')
-            AS comment_count,
-        (SELECT COUNT(*) FROM issue_attachments a WHERE a.issue_id = i.id) AS attachment_count
-    FROM issues i
-"""
+def _summary_select() -> Select[Any]:
+    comments = (
+        select(func.count())
+        .where(issue_events.c.issue_id == issues.c.id, issue_events.c.kind == "comment")
+        .scalar_subquery()
+    )
+    files = (
+        select(func.count()).where(issue_attachments.c.issue_id == issues.c.id).scalar_subquery()
+    )
+    return select(issues, comments.label("comment_count"), files.label("attachment_count"))
 
 
-def _proposal(row: sqlite3.Row) -> IssueProposal:
+def _proposal(row: RowMapping) -> IssueProposal:
     return IssueProposal(
         id=row["id"],
         kind=row["kind"],
         element_mark=row["element_mark"],
         record_id=row["record_id"],
-        changes=[ProposalChange.model_validate(c) for c in json.loads(row["changes"])],
-        impacts=json.loads(row["impacts"]),
+        changes=[ProposalChange.model_validate(c) for c in row["changes"]],
+        impacts=list(row["impacts"]),
         red_zone_note=row["red_zone_note"],
         note=row["note"],
         author_name=row["author_name"],
@@ -349,8 +201,8 @@ def _proposal(row: sqlite3.Row) -> IssueProposal:
         status=row["status"],
         job_id=row["job_id"],
         error=row["error"],
-        created_at=row["created_at"],
-        decided_at=row["decided_at"],
+        created_at=_iso(row["created_at"]) or "",
+        decided_at=_iso(row["decided_at"]),
         decided_by=row["decided_by"],
     )
 
@@ -363,7 +215,7 @@ def _attachment_url(stored_name: str) -> str:
 
 
 def _store_attachments(
-    conn: sqlite3.Connection,
+    conn: Connection,
     wip_dir: Path,
     issue_id: int,
     event_id: int,
@@ -383,35 +235,44 @@ def _store_attachments(
         stored = f"issue{issue_id}_{uuid4().hex[:10]}{ext}"
         (target / stored).write_bytes(payload)
         conn.execute(
-            """INSERT INTO issue_attachments (issue_id, event_id, stored_name, original_name,
-                   content_type, created_at) VALUES (?, ?, ?, ?, ?, ?)""",
-            (issue_id, event_id, stored, safe, content_type or "application/octet-stream", _now()),
+            insert(issue_attachments).values(
+                issue_id=issue_id,
+                event_id=event_id,
+                stored_name=stored,
+                original_name=safe,
+                content_type=content_type or "application/octet-stream",
+                created_at=_now(),
+            )
         )
 
 
 def _add_event(
-    conn: sqlite3.Connection,
+    conn: Connection,
     issue_id: int,
     kind: str,
     principal: Principal,
     body: str = "",
     data: dict[str, Any] | None = None,
 ) -> int:
-    cur = conn.execute(
-        """INSERT INTO issue_events (issue_id, kind, author_name, author_role, body, data,
-               created_at) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-        (
-            issue_id,
-            kind,
-            principal.name,
-            principal.role,
-            body.strip(),
-            json.dumps(data or {}, ensure_ascii=False),
-            _now(),
-        ),
-    )
-    conn.execute("UPDATE issues SET updated_at = ? WHERE id = ?", (_now(), issue_id))
-    return int(cur.lastrowid or 0)
+    event_id = conn.execute(
+        insert(issue_events)
+        .values(
+            issue_id=issue_id,
+            kind=kind,
+            author_name=principal.name,
+            author_role=principal.role,
+            body=body.strip(),
+            data=data or {},
+            created_at=_now(),
+        )
+        .returning(issue_events.c.id)
+    ).scalar_one()
+    conn.execute(update(issues).where(issues.c.id == issue_id).values(updated_at=_now()))
+    return int(event_id)
+
+
+def _set_issue(conn: Connection, issue_id: int, **values: Any) -> None:
+    conn.execute(update(issues).where(issues.c.id == issue_id).values(**values))
 
 
 def _validate_domains(domains: list[str]) -> list[str]:
@@ -444,10 +305,10 @@ def create_issue(
     if client_id:
         with _connect(wip_dir) as conn:
             existing = conn.execute(
-                "SELECT id FROM issues WHERE client_id = ?", (client_id,)
-            ).fetchone()
-        if existing:
-            return get_issue(wip_dir, int(existing["id"]), principal)
+                select(issues.c.id).where(issues.c.client_id == client_id)
+            ).scalar_one_or_none()
+        if existing is not None:
+            return get_issue(wip_dir, int(existing), principal)
     if not title:
         raise IssueValidationError("Issue title must not be empty.")
     ball_key = ball or "role:gip"
@@ -457,37 +318,36 @@ def create_issue(
     loc = location or IssueLocation()
     now = _now()
     with _connect(wip_dir) as conn:
-        cur = conn.execute(
-            """INSERT INTO issues (title, description, status, ball_party, author_name,
-                   author_role, origin_domain, affected_domains, red_zone, room_num,
-                   element_mark, plan_x_mm, plan_y_mm, sheet_pkg, sheet_file, sheet_page,
-                   sheet_x, sheet_y, created_at, updated_at, client_id, scene_point)
-               VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                title,
-                description.strip(),
-                ball_key,
-                principal.name,
-                principal.role,
-                origin,
-                json.dumps(affected),
-                int(red_zone),
-                loc.room_num,
-                (loc.element_mark or "").strip() or None,
-                loc.plan_x_mm,
-                loc.plan_y_mm,
-                loc.sheet_pkg,
-                loc.sheet_file,
-                loc.sheet_page,
-                loc.sheet_x,
-                loc.sheet_y,
-                now,
-                now,
-                client_id,
-                loc.scene.model_dump_json() if loc.scene else None,
-            ),
+        issue_id = int(
+            conn.execute(
+                insert(issues)
+                .values(
+                    title=title,
+                    description=description.strip(),
+                    status="open",
+                    ball_party=ball_key,
+                    author_name=principal.name,
+                    author_role=principal.role,
+                    origin_domain=origin,
+                    affected_domains=affected,
+                    red_zone=red_zone,
+                    room_num=loc.room_num,
+                    element_mark=(loc.element_mark or "").strip() or None,
+                    plan_x_mm=loc.plan_x_mm,
+                    plan_y_mm=loc.plan_y_mm,
+                    sheet_pkg=loc.sheet_pkg,
+                    sheet_file=loc.sheet_file,
+                    sheet_page=loc.sheet_page,
+                    sheet_x=loc.sheet_x,
+                    sheet_y=loc.sheet_y,
+                    scene_point=loc.scene.model_dump(mode="json") if loc.scene else None,
+                    client_id=client_id,
+                    created_at=now,
+                    updated_at=now,
+                )
+                .returning(issues.c.id)
+            ).scalar_one()
         )
-        issue_id = int(cur.lastrowid or 0)
         event_id = _add_event(conn, issue_id, "created", principal, description, {"ball": ball_key})
         _store_attachments(conn, wip_dir, issue_id, event_id, attachments or [])
     return get_issue(wip_dir, issue_id, principal)
@@ -533,7 +393,7 @@ def update_issue(
                 "The issue has a proposal awaiting decision: decide on the proposal instead."
             )
         if status and status != row["status"]:
-            conn.execute("UPDATE issues SET status = ? WHERE id = ?", (status, issue_id))
+            _set_issue(conn, issue_id, status=status)
             _add_event(
                 conn, issue_id, "status", principal, note, {"from": row["status"], "to": status}
             )
@@ -567,28 +427,27 @@ def add_proposal(
         _require(conn, issue_id)
         if _has_open_proposal(conn, issue_id):
             raise IssueValidationError("This issue already has a proposal awaiting decision.")
-        cur = conn.execute(
-            """INSERT INTO issue_proposals (issue_id, kind, element_mark, record_id, changes,
-                   impacts, red_zone_note, note, author_name, author_role, status, created_at)
-               VALUES (?, 'update_opening', ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)""",
-            (
-                issue_id,
-                element_mark,
-                record_id,
-                json.dumps([c.model_dump() for c in changes], ensure_ascii=False),
-                json.dumps(impacts, ensure_ascii=False),
-                red_zone_note,
-                note.strip(),
-                principal.name,
-                principal.role,
-                _now(),
-            ),
+        proposal_id = int(
+            conn.execute(
+                insert(issue_proposals)
+                .values(
+                    issue_id=issue_id,
+                    kind="update_opening",
+                    element_mark=element_mark,
+                    record_id=record_id,
+                    changes=[c.model_dump(mode="json") for c in changes],
+                    impacts=impacts,
+                    red_zone_note=red_zone_note,
+                    note=note.strip(),
+                    author_name=principal.name,
+                    author_role=principal.role,
+                    status="pending",
+                    created_at=_now(),
+                )
+                .returning(issue_proposals.c.id)
+            ).scalar_one()
         )
-        proposal_id = int(cur.lastrowid or 0)
-        conn.execute(
-            "UPDATE issues SET proposal_id = ?, status = 'proposed' WHERE id = ?",
-            (str(proposal_id), issue_id),
-        )
+        _set_issue(conn, issue_id, proposal_id=str(proposal_id), status="proposed")
         _add_event(
             conn,
             issue_id,
@@ -602,19 +461,26 @@ def add_proposal(
     return get_issue(wip_dir, issue_id, principal)
 
 
-def _has_open_proposal(conn: sqlite3.Connection, issue_id: int) -> bool:
-    placeholders = ",".join("?" * len(OPEN_PROPOSAL_STATES))
-    row = conn.execute(
-        f"SELECT 1 FROM issue_proposals WHERE issue_id = ? AND status IN ({placeholders})",
-        (issue_id, *OPEN_PROPOSAL_STATES),
-    ).fetchone()
-    return row is not None
+def _has_open_proposal(conn: Connection, issue_id: int) -> bool:
+    found = conn.execute(
+        select(issue_proposals.c.id).where(
+            issue_proposals.c.issue_id == issue_id,
+            issue_proposals.c.status.in_(OPEN_PROPOSAL_STATES),
+        )
+    ).first()
+    return found is not None
 
 
-def _require_proposal(conn: sqlite3.Connection, issue_id: int, proposal_id: int) -> sqlite3.Row:
-    row = conn.execute(
-        "SELECT * FROM issue_proposals WHERE id = ? AND issue_id = ?", (proposal_id, issue_id)
-    ).fetchone()
+def _require_proposal(conn: Connection, issue_id: int, proposal_id: int) -> RowMapping:
+    row = (
+        conn.execute(
+            select(issue_proposals).where(
+                issue_proposals.c.id == proposal_id, issue_proposals.c.issue_id == issue_id
+            )
+        )
+        .mappings()
+        .first()
+    )
     if row is None:
         raise IssueNotFoundError(f"Proposal not found: {proposal_id}")
     return row
@@ -623,6 +489,12 @@ def _require_proposal(conn: sqlite3.Connection, issue_id: int, proposal_id: int)
 def get_proposal(wip_dir: Path, issue_id: int, proposal_id: int) -> IssueProposal:
     with _connect(wip_dir) as conn:
         return _proposal(_require_proposal(conn, issue_id, proposal_id))
+
+
+def _set_proposal(conn: Connection, proposal_id: int, **values: Any) -> None:
+    conn.execute(
+        update(issue_proposals).where(issue_proposals.c.id == proposal_id).values(**values)
+    )
 
 
 def decide_proposal(
@@ -647,10 +519,8 @@ def decide_proposal(
         if prop["status"] != "pending":
             raise IssueValidationError(f"Proposal is already {prop['status']}.")
         new_status = {"accept": "applying", "return": "returned", "reject": "rejected"}[decision]
-        conn.execute(
-            """UPDATE issue_proposals SET status = ?, decided_at = ?, decided_by = ?
-               WHERE id = ?""",
-            (new_status, _now(), principal.name, proposal_id),
+        _set_proposal(
+            conn, proposal_id, status=new_status, decided_at=_now(), decided_by=principal.name
         )
         _add_event(
             conn,
@@ -661,9 +531,7 @@ def decide_proposal(
             {"proposal_id": proposal_id, "decision": decision},
         )
         if decision != "accept":
-            conn.execute(
-                "UPDATE issues SET status = 'open', proposal_id = NULL WHERE id = ?", (issue_id,)
-            )
+            _set_issue(conn, issue_id, status="open", proposal_id=None)
             back_to = (
                 f"role:{prop['author_role']}"
                 if decision == "return"
@@ -677,7 +545,7 @@ def decide_proposal(
 def set_proposal_job(wip_dir: Path, issue_id: int, proposal_id: int, job_id: str) -> None:
     with _connect(wip_dir) as conn:
         _require_proposal(conn, issue_id, proposal_id)
-        conn.execute("UPDATE issue_proposals SET job_id = ? WHERE id = ?", (job_id, proposal_id))
+        _set_proposal(conn, proposal_id, job_id=job_id)
 
 
 def finish_proposal(
@@ -693,15 +561,8 @@ def finish_proposal(
     with _connect(wip_dir) as conn:
         _require_proposal(conn, issue_id, proposal_id)
         if ok:
-            conn.execute(
-                "UPDATE issue_proposals SET status = 'applied', error = '' WHERE id = ?",
-                (proposal_id,),
-            )
-            conn.execute(
-                """UPDATE issues SET status = 'resolved', resolved_versions = ?
-                   WHERE id = ?""",
-                (json.dumps(versions or [], ensure_ascii=False), issue_id),
-            )
+            _set_proposal(conn, proposal_id, status="applied", error="")
+            _set_issue(conn, issue_id, status="resolved", resolved_versions=versions or [])
             _add_event(
                 conn,
                 issue_id,
@@ -711,13 +572,8 @@ def finish_proposal(
                 {"from": "proposed", "to": "resolved", "proposal_id": proposal_id},
             )
         else:
-            conn.execute(
-                "UPDATE issue_proposals SET status = 'failed', error = ? WHERE id = ?",
-                (error[:2000], proposal_id),
-            )
-            conn.execute(
-                "UPDATE issues SET status = 'open', proposal_id = NULL WHERE id = ?", (issue_id,)
-            )
+            _set_proposal(conn, proposal_id, status="failed", error=error[:2000])
+            _set_issue(conn, issue_id, status="open", proposal_id=None)
             _add_event(
                 conn,
                 issue_id,
@@ -733,13 +589,15 @@ def fail_interrupted_proposals(wip_dir: Path) -> int:
     in-memory, so their rebuild will never report back)."""
     with _connect(wip_dir) as conn:
         rows = conn.execute(
-            "SELECT id, issue_id FROM issue_proposals WHERE status = 'applying'"
-        ).fetchall()
-    for row in rows:
+            select(issue_proposals.c.id, issue_proposals.c.issue_id).where(
+                issue_proposals.c.status == "applying"
+            )
+        ).all()
+    for proposal_id, issue_id in rows:
         finish_proposal(
             wip_dir,
-            row["issue_id"],
-            row["id"],
+            int(issue_id),
+            int(proposal_id),
             ok=False,
             error="Пересборка прервана перезапуском сервиса.",
         )
@@ -747,14 +605,14 @@ def fail_interrupted_proposals(wip_dir: Path) -> int:
 
 
 def _pass_ball(
-    conn: sqlite3.Connection, issue_id: int, principal: Principal, to: str, note: str = ""
+    conn: Connection, issue_id: int, principal: Principal, to: str, note: str = ""
 ) -> None:
-    conn.execute("UPDATE issues SET ball_party = ? WHERE id = ?", (to, issue_id))
+    _set_issue(conn, issue_id, ball_party=to)
     _add_event(conn, issue_id, "ball", principal, note, {"to": to, "label": party_label(to)})
 
 
-def _require(conn: sqlite3.Connection, issue_id: int) -> sqlite3.Row:
-    row = conn.execute("SELECT * FROM issues WHERE id = ?", (issue_id,)).fetchone()
+def _require(conn: Connection, issue_id: int) -> RowMapping:
+    row = conn.execute(select(issues).where(issues.c.id == issue_id)).mappings().first()
     if row is None:
         raise IssueNotFoundError(f"Issue not found: {issue_id}")
     return row
@@ -772,44 +630,55 @@ def list_issues(
     mine: bool = False,
 ) -> list[IssueSummary]:
     """Issues newest-updated first, filtered by status/room/element/ball."""
-    clauses: list[str] = []
-    params: list[Any] = []
+    query = _summary_select()
     if status == "active":
-        clauses.append("i.status IN ('open', 'proposed')")
+        query = query.where(issues.c.status.in_(("open", "proposed")))
     elif status:
-        clauses.append("i.status = ?")
-        params.append(status)
+        query = query.where(issues.c.status == status)
     if room_num is not None:
-        clauses.append("i.room_num = ?")
-        params.append(room_num)
+        query = query.where(issues.c.room_num == room_num)
     if element_mark:
-        clauses.append("i.element_mark = ?")
-        params.append(element_mark)
+        query = query.where(issues.c.element_mark == element_mark)
     if mine and principal:
-        clauses.append("i.ball_party = ?")
-        params.append(principal_party(principal))
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        query = query.where(issues.c.ball_party == principal_party(principal))
+    query = query.order_by(issues.c.updated_at.desc(), issues.c.id.desc())
     with _connect(wip_dir) as conn:
-        rows = conn.execute(
-            f"{_SUMMARY_SQL}{where} ORDER BY i.updated_at DESC, i.id DESC", params
-        ).fetchall()
+        rows = conn.execute(query).mappings().all()
     return [_summary(row, principal) for row in rows]
 
 
 def get_issue(wip_dir: Path, issue_id: int, principal: Principal | None = None) -> IssueDetail:
     with _connect(wip_dir) as conn:
-        row = conn.execute(f"{_SUMMARY_SQL} WHERE i.id = ?", (issue_id,)).fetchone()
+        row = conn.execute(_summary_select().where(issues.c.id == issue_id)).mappings().first()
         if row is None:
             raise IssueNotFoundError(f"Issue not found: {issue_id}")
-        event_rows = conn.execute(
-            "SELECT * FROM issue_events WHERE issue_id = ? ORDER BY id", (issue_id,)
-        ).fetchall()
-        att_rows = conn.execute(
-            "SELECT * FROM issue_attachments WHERE issue_id = ? ORDER BY id", (issue_id,)
-        ).fetchall()
-        proposal_rows = conn.execute(
-            "SELECT * FROM issue_proposals WHERE issue_id = ? ORDER BY id DESC", (issue_id,)
-        ).fetchall()
+        event_rows = (
+            conn.execute(
+                select(issue_events)
+                .where(issue_events.c.issue_id == issue_id)
+                .order_by(issue_events.c.id)
+            )
+            .mappings()
+            .all()
+        )
+        att_rows = (
+            conn.execute(
+                select(issue_attachments)
+                .where(issue_attachments.c.issue_id == issue_id)
+                .order_by(issue_attachments.c.id)
+            )
+            .mappings()
+            .all()
+        )
+        proposal_rows = (
+            conn.execute(
+                select(issue_proposals)
+                .where(issue_proposals.c.issue_id == issue_id)
+                .order_by(issue_proposals.c.id.desc())
+            )
+            .mappings()
+            .all()
+        )
     by_event: dict[int | None, list[IssueAttachment]] = {}
     for att in att_rows:
         by_event.setdefault(att["event_id"], []).append(
@@ -827,9 +696,9 @@ def get_issue(wip_dir: Path, issue_id: int, principal: Principal | None = None) 
             author_name=ev["author_name"],
             author_role=ev["author_role"],
             body=ev["body"],
-            data=json.loads(ev["data"]),
+            data=dict(ev["data"]),
             attachments=by_event.get(ev["id"], []),
-            created_at=ev["created_at"],
+            created_at=_iso(ev["created_at"]) or "",
         )
         for ev in event_rows
     ]

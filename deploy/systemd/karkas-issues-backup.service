@@ -1,5 +1,5 @@
 [Unit]
-Description=Karkas Desk: back up the issue store to /data/backups/karkas_ai/issues
+Description=Karkas Desk: back up the record store (PostgreSQL dump + attachments) to /data/backups/karkas_ai/records
 
 [Service]
 Type=oneshot

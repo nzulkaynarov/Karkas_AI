@@ -113,36 +113,6 @@ def test_store_rejects_unknown_party_and_bad_attachment(tmp_path: Path) -> None:
         issue_store.get_issue(wip, 404)
 
 
-def test_legacy_register_is_imported_once(tmp_path: Path) -> None:
-    wip = _wip(tmp_path)
-    (wip / "rfc_register.json").write_text(
-        json.dumps(
-            [
-                {
-                    "id": "RFC-001",
-                    "title": "Вынос вытяжки на 250 мм",
-                    "description": "Котельная",
-                    "origin_domain": "D03_MEP_HVAC_Plumbing",
-                    "affected_domains": ["D03_MEP_HVAC_Plumbing"],
-                    "red_zone": True,
-                    "status": "approved",
-                    "author": "Мастер",
-                    "created_at": "2026-12-18T10:00:00+00:00",
-                    "updated_at": "2026-12-18T10:00:00+00:00",
-                }
-            ]
-        ),
-        encoding="utf-8",
-    )
-    issues = issue_store.list_issues(wip)
-    assert len(issues) == 1
-    assert issues[0].status == "proposed"
-    assert issues[0].red_zone
-    assert not (wip / "rfc_register.json").exists()
-    assert (wip / "rfc_register.json.migrated").exists()
-    assert len(issue_store.list_issues(wip)) == 1
-
-
 def test_legacy_rfc_adapter_round_trip(tmp_path: Path) -> None:
     wip = _wip(tmp_path)
     rfc = create_rfc(

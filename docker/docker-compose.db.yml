@@ -1,0 +1,36 @@
+# Karkas Desk record store (plan package 2.2, owner's decision Р11, 2026-12-21).
+# Own PostgreSQL 17 (+ pgvector for document search later), loopback only, data on /data.
+# The password comes from .env (KARKAS_PG_PASSWORD); nothing secret lives in this file.
+#
+#   docker compose --env-file .env -f docker/docker-compose.db.yml up -d
+name: karkas-db
+services:
+  karkas-postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    container_name: karkas-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: karkas
+      POSTGRES_DB: karkas
+      POSTGRES_PASSWORD: ${KARKAS_PG_PASSWORD:?set KARKAS_PG_PASSWORD in .env}
+      # The test suite gets its own database next to the working one.
+      KARKAS_TEST_DB: karkas_test
+    command:
+      - postgres
+      # Shared host: modest memory, other stacks run here too.
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - max_connections=50
+    ports:
+      - "127.0.0.1:${KARKAS_PG_PORT:-5434}:5432"
+    volumes:
+      - ${KARKAS_PG_DATA:-/data/karkas_ai/postgres}:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    mem_limit: 1g
+    cpus: 2
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U karkas -d karkas"]
+      interval: 10s
+      timeout: 5s
+      retries: 6

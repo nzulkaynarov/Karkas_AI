@@ -155,6 +155,9 @@ class Settings(BaseSettings):
         ge=1,
         le=4,
     )
+    # Record store (plan package 2.2): PostgreSQL via SQLAlchemy + psycopg 3,
+    # e.g. postgresql+psycopg://karkas:…@127.0.0.1:5434/karkas
+    database_url: str = Field(default="", validation_alias="KARKAS_DATABASE_URL")
     paperless_url: str | None = Field(
         default=None,
         validation_alias="PAPERLESS_URL",

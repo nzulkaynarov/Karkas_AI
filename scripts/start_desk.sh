@@ -28,13 +28,20 @@ fi
 
 # Rebuild the SPA and the server bundle when missing or older than any frontend
 # source/config file, so a service restart never serves a stale UI or scene builder.
-if [ ! -f "web/dist/index.html" ] || [ -n "$(find web/src web/index.html web/package.json web/vite.config.ts -newer web/dist/index.html -print -quit 2>/dev/null)" ]; then
+if [ ! -f "web/dist/index.html" ] || [ -n "$(find web/src web/index.html web/package.json web/vite.config.ts docs/design/tokens.json -newer web/dist/index.html -print -quit 2>/dev/null)" ]; then
   echo "Building Karkas Desk frontend..."
   pnpm --dir web build
 fi
 
 if [ "${KARKAS_AUTH_DISABLED:-false}" != "true" ] && [ -z "${KARKAS_AUTH_TOKENS:-}" ]; then
   echo "WARNING: KARKAS_AUTH_TOKENS is empty: the protected API will reject every request." >&2
+fi
+
+# The record store's schema follows the code: apply pending migrations before serving.
+if [ -n "${KARKAS_DATABASE_URL:-}" ]; then
+  uv run alembic upgrade head
+else
+  echo "WARNING: KARKAS_DATABASE_URL is empty: issues and other records cannot be stored." >&2
 fi
 
 echo "Starting Karkas Desk at http://192.168.88.241:${PORT} (bind ${HOST}:${PORT})"

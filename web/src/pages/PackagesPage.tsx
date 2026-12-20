@@ -36,9 +36,9 @@ import { hasRole, useAuth } from "@/lib/auth";
 import type { BomVerifyResponse, PackageFileItem, PackageSummary } from "@/types/api";
 
 function TrafficBadge({ pkg }: { pkg: PackageSummary }) {
-  if (pkg.traffic_light === "green") return <Badge variant="green">{pkg.status_label}</Badge>;
-  if (pkg.traffic_light === "amber") return <Badge variant="amber">{pkg.status_label}</Badge>;
-  if (pkg.traffic_light === "red") return <Badge variant="red">{pkg.status_label}</Badge>;
+  if (pkg.traffic_light === "green") return <Badge variant="ok">{pkg.status_label}</Badge>;
+  if (pkg.traffic_light === "amber") return <Badge variant="attention">{pkg.status_label}</Badge>;
+  if (pkg.traffic_light === "red") return <Badge variant="danger">{pkg.status_label}</Badge>;
   return <Badge variant="neutral">{pkg.status_label}</Badge>;
 }
 
@@ -131,7 +131,7 @@ export function PackagesPage() {
         accessorKey: "name",
         header: "Файл документа",
         cell: (info) => (
-          <span className="font-medium text-stone-900">{String(info.getValue())}</span>
+          <span className="font-medium text-ink">{String(info.getValue())}</span>
         ),
       },
       {
@@ -154,7 +154,7 @@ export function PackagesPage() {
             <a
               href={row.original.download_url}
               download
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-200 px-3 text-xs font-medium text-stone-800 hover:bg-stone-100"
+              className="inline-flex min-h-control-sm items-center gap-2 rounded-md border border-line px-3 text-caption font-medium text-ink hover:bg-sunken"
             >
               <Download className="size-3.5" />
               Скачать
@@ -181,17 +181,17 @@ export function PackagesPage() {
     <div className="space-y-6">
       {feedback && (
         <div
-          className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${
+          className={`flex items-center justify-between rounded-lg border px-4 py-3 text-body-sm ${
             feedback.type === "ok"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-              : "border-red-200 bg-red-50 text-red-900"
+              ? "border-ok-tint bg-ok-tint text-ok-ink"
+              : "border-danger-tint bg-danger-tint text-danger-ink"
           }`}
         >
           <span>{feedback.text}</span>
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-xs font-semibold underline"
+            className="text-caption font-semibold underline"
           >
             Скрыть
           </button>
@@ -209,31 +209,31 @@ export function PackagesPage() {
                 setSelectedPkgId(pkg.pkg);
                 setBomResult(null);
               }}
-              className={`cursor-pointer p-5 transition-all ${
-                isSelected ? "ring-2 ring-slate-900" : "hover:border-stone-300"
+              className={`cursor-pointer p-6 transition-all ${
+                isSelected ? "ring-2 ring-brand" : "hover:border-line-strong"
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                  <div className="text-caption font-semibold uppercase tracking-wider text-ink-3">
                     {pkg.pkg}
                   </div>
-                  <h3 className="mt-1 text-base font-semibold text-stone-900">{pkg.title}</h3>
+                  <h3 className="mt-1 text-body font-semibold text-ink">{pkg.title}</h3>
                 </div>
-                {pkg.recommended_first && <Badge variant="blue">Старт MVP</Badge>}
+                {pkg.recommended_first && <Badge variant="info">Старт MVP</Badge>}
               </div>
 
               <div className="mt-4 flex items-center justify-between">
                 <TrafficBadge pkg={pkg} />
-                <span className="text-xs font-semibold text-stone-600">
+                <span className="text-caption font-semibold text-ink-2">
                   Комплектность: {pkg.completeness_pct}%
                 </span>
               </div>
 
-              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-sunken">
                 <div
                   className={`h-full transition-all ${
-                    pkg.traffic_light === "green" ? "bg-emerald-600" : "bg-amber-500"
+                    pkg.traffic_light === "green" ? "bg-ok" : "bg-attention"
                   }`}
                   style={{ width: `${pkg.completeness_pct}%` }}
                 />
@@ -249,19 +249,19 @@ export function PackagesPage() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-semibold text-stone-900">
+                <h2 className="text-h2 font-semibold text-ink">
                   {activePkg.pkg} — {activePkg.title}
                 </h2>
                 <TrafficBadge pkg={activePkg} />
               </div>
-              <p className="mt-1 text-sm text-stone-600">
+              <p className="mt-1 text-body-sm text-ink-2">
                 Стандарт комплекта подрядчику: 4 обязательных файла (ТЗ/RFQ, Чертежи + QR, Схемы,
                 BOM).
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-900 hover:bg-stone-50">
+              <label className="inline-flex min-h-control cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-body-sm font-medium text-ink hover:bg-sunken">
                 <FileUp className="size-4" />
                 Добавить файл в пакет
                 <input
@@ -280,7 +280,7 @@ export function PackagesPage() {
               </label>
 
               <Button
-                variant="outline"
+                variant="secondary"
                 onClick={() => {
                   setDraftVersion(activePkg.current_version ?? "v1.0");
                   setSheetOpen(true);
@@ -291,7 +291,7 @@ export function PackagesPage() {
               </Button>
 
               <Button
-                variant="success"
+                variant="primary"
                 disabled={
                   !canApprove || activePkg.files.filter((f) => f.extension === ".pdf").length === 0
                 }
@@ -309,19 +309,19 @@ export function PackagesPage() {
           </div>
 
           {/* 4 Mandatory Slots */}
-          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {activePkg.mandatory_slots.map((slot) => (
               <div
                 key={slot.slot}
-                className={`rounded-lg border p-3 text-xs ${
+                className={`rounded-md border p-3 text-caption ${
                   slot.present
-                    ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
-                    : "border-stone-200 bg-stone-50 text-stone-600"
+                    ? "border-ok-tint bg-ok-tint/70 text-ok-ink"
+                    : "border-line bg-sunken text-ink-2"
                 }`}
               >
-                <div className="flex items-center gap-1.5 font-semibold">
+                <div className="flex items-center gap-2 font-semibold">
                   <CheckCircle2
-                    className={`size-4 ${slot.present ? "text-emerald-600" : "text-stone-400"}`}
+                    className={`size-4 ${slot.present ? "text-ok" : "text-ink-3"}`}
                   />
                   <span>{slot.slot}</span>
                 </div>
@@ -340,7 +340,7 @@ export function PackagesPage() {
                 className="max-w-xs"
               />
               {activePkg.latest_signoff && (
-                <div className="text-xs text-stone-600">
+                <div className="text-caption text-ink-2">
                   Последнее утверждение:{" "}
                   <strong>
                     {activePkg.latest_signoff.approver_name} ({activePkg.latest_signoff.version})
@@ -349,9 +349,9 @@ export function PackagesPage() {
               )}
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-stone-200">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-stone-50 text-xs uppercase text-stone-600">
+            <div className="overflow-x-auto rounded-md border border-line">
+              <table className="w-full text-left text-body-sm">
+                <thead className="bg-sunken text-caption uppercase text-ink-2">
                   {table.getHeaderGroups().map((hg) => (
                     <tr key={hg.id}>
                       {hg.headers.map((header) => (
@@ -364,10 +364,10 @@ export function PackagesPage() {
                     </tr>
                   ))}
                 </thead>
-                <tbody className="divide-y divide-stone-200">
+                <tbody className="divide-y divide-line">
                   {table.getRowModel().rows.length > 0 ? (
                     table.getRowModel().rows.map((row) => (
-                      <tr key={row.id} className="hover:bg-stone-50">
+                      <tr key={row.id} className="hover:bg-sunken">
                         {row.getVisibleCells().map((cell) => (
                           <td key={cell.id} className="px-4 py-3">
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -377,7 +377,7 @@ export function PackagesPage() {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={columns.length} className="px-4 py-8 text-center text-stone-500">
+                      <td colSpan={columns.length} className="px-4 py-8 text-center text-ink-3">
                         В папке <code>03_DELIVERABLES/{activePkg.pkg}/</code> пока нет файлов.
                       </td>
                     </tr>
@@ -398,15 +398,15 @@ export function PackagesPage() {
       >
         {activePkg && (
           <div className="space-y-6">
-            <div className="rounded-xl border border-stone-200 p-4">
-              <h3 className="text-sm font-semibold text-stone-900">1. Проверка ведомости BOM</h3>
-              <p className="mt-1 text-xs text-stone-600">
+            <div className="rounded-lg border border-line p-4">
+              <h3 className="text-body-sm font-semibold text-ink">1. Проверка ведомости BOM</h3>
+              <p className="mt-1 text-caption text-ink-2">
                 Запускает <code>scripts/verify_bom.py</code>: проверяет ошибки формул, наличие живых{" "}
                 <code>SUM()</code> и отрицательные количества.
               </p>
               <div className="mt-3">
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   loading={verifyBomM.isPending}
                   onClick={() => verifyBomM.mutate(activePkg.pkg)}
                 >
@@ -416,10 +416,10 @@ export function PackagesPage() {
               </div>
               {bomResult && (
                 <div
-                  className={`mt-3 rounded-lg border p-3 text-xs ${
+                  className={`mt-3 rounded-md border p-3 text-caption ${
                     bomResult.ok
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                      : "border-red-200 bg-red-50 text-red-900"
+                      ? "border-ok-tint bg-ok-tint text-ok-ink"
+                      : "border-danger-tint bg-danger-tint text-danger-ink"
                   }`}
                 >
                   <div className="font-semibold">
@@ -438,12 +438,12 @@ export function PackagesPage() {
               )}
             </div>
 
-            <div className="rounded-xl border border-stone-200 p-4">
-              <h3 className="text-sm font-semibold text-stone-900">
+            <div className="rounded-lg border border-line p-4">
+              <h3 className="text-body-sm font-semibold text-ink">
                 2. Сборка PDF с QR-кодом и штампом ЧЕРНОВИК
               </h3>
               {activePkg.files.filter((f) => f.extension === ".pdf").length === 0 ? (
-                <p className="mt-2 rounded-lg bg-stone-50 p-2.5 text-xs text-stone-600">
+                <p className="mt-2 rounded-md bg-sunken p-3 text-caption text-ink-2">
                   В пакете пока нет исходных PDF-файлов. Загрузите их выше или сформируйте
                   комплект в <code>03_DELIVERABLES/{activePkg.pkg}/</code>.
                 </p>
@@ -453,7 +453,7 @@ export function PackagesPage() {
                     value={draftVersion}
                     onChange={(e) => setDraftVersion(e.target.value)}
                     placeholder="v1.0"
-                    className="max-w-[140px]"
+                    className="max-w-35"
                   />
                   <Button
                     loading={buildM.isPending}
@@ -467,21 +467,21 @@ export function PackagesPage() {
             </div>
 
             {activePkg.qr_data_uri && activePkg.current_version && (
-              <div className="rounded-xl border border-stone-200 p-4">
-                <h3 className="text-sm font-semibold text-stone-900">
+              <div className="rounded-lg border border-line p-4">
+                <h3 className="text-body-sm font-semibold text-ink">
                   3. QR-код актуальности ({activePkg.current_version})
                 </h3>
                 <div className="mt-3 flex items-center gap-4">
                   <img
                     src={activePkg.qr_data_uri}
                     alt="QR статус"
-                    className="size-28 rounded-lg border border-stone-200"
+                    className="size-28 rounded-md border border-line"
                   />
-                  <div className="space-y-2 text-xs text-stone-600">
+                  <div className="space-y-2 text-caption text-ink-2">
                     <div className="break-all font-mono">{activePkg.qr_status_url}</div>
                     <Link
                       to={`/status/${activePkg.pkg}/${activePkg.current_version}`}
-                      className="inline-flex min-h-[36px] items-center rounded-lg bg-slate-900 px-3 font-medium text-white hover:bg-slate-800"
+                      className="inline-flex min-h-control-sm items-center rounded-md bg-brand px-3 font-medium text-on-brand hover:bg-brand"
                     >
                       Открыть экран QR-проверки
                     </Link>
@@ -490,17 +490,17 @@ export function PackagesPage() {
               </div>
             )}
 
-            <div className="rounded-xl border border-stone-200 p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-stone-900">
+            <div className="rounded-lg border border-line p-4">
+              <div className="flex items-center gap-2 text-body-sm font-semibold text-ink">
                 <Archive className="size-4" />
                 История архива (<code>99_ARCHIVE/{activePkg.pkg}/</code>)
               </div>
               {activePkg.archived_versions.length === 0 ? (
-                <p className="mt-2 text-xs text-stone-500">Архивных выпусков пока нет.</p>
+                <p className="mt-2 text-caption text-ink-3">Архивных выпусков пока нет.</p>
               ) : (
-                <ul className="mt-2 space-y-1 text-xs text-stone-700">
+                <ul className="mt-2 space-y-1 text-caption text-ink-2">
                   {activePkg.archived_versions.map((ver) => (
-                    <li key={ver} className="rounded bg-stone-50 px-2 py-1 font-mono">
+                    <li key={ver} className="rounded-sm bg-sunken px-2 py-1 font-mono">
                       {ver}
                     </li>
                   ))}
@@ -519,12 +519,12 @@ export function PackagesPage() {
         description="Фиксация Sign-Off переведёт пакет в статус УТВЕРЖДЕНО (зелёный сигнал светофора)."
       >
         <div className="space-y-4">
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-            <div className="flex items-center gap-1.5 font-semibold">
+          <div className="rounded-md border border-attention-tint bg-attention-tint p-3 text-caption text-attention-ink">
+            <div className="flex items-center gap-2 font-semibold">
               <AlertTriangle className="size-4" />
               Последствия операции (Poka-Yoke):
             </div>
-            <ul className="mt-1 list-disc pl-5 space-y-0.5">
+            <ul className="mt-1 list-disc pl-6 space-y-1">
               <li>С чертежей будет снят водяной знак «ЧЕРНОВИК — НЕ ДЛЯ ПРОИЗВОДСТВА».</li>
               <li>Предыдущие файлы перенесутся в <code>99_ARCHIVE/</code>.</li>
               <li>QR-код на старых распечатках начнёт показывать красный экран «УСТАРЕЛО».</li>
@@ -533,22 +533,22 @@ export function PackagesPage() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-700">Версия *</label>
+              <label className="mb-1 block text-caption font-semibold text-ink-2">Версия *</label>
               <Input value={draftVersion} onChange={(e) => setDraftVersion(e.target.value)} />
             </div>
             {identityFromLogin ? (
-              <div className="sm:col-span-2 rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs text-stone-700">
+              <div className="sm:col-span-2 rounded-md border border-line bg-sunken p-3 text-caption text-ink-2">
                 Утверждает: <strong>{user?.name}</strong> ({user?.role_label}) — личность берётся
                 из входа в систему и записывается в журнал Sign-Off.
               </div>
             ) : (
               <>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-stone-700">Роль *</label>
+                  <label className="mb-1 block text-caption font-semibold text-ink-2">Роль *</label>
                   <select
                     value={approverRole}
                     onChange={(e) => setApproverRole(e.target.value)}
-                    className="w-full min-h-[40px] rounded-lg border border-stone-300 bg-white px-3 text-sm"
+                    className="w-full min-h-10 rounded-md border border-line-strong bg-surface px-3 text-body-sm"
                   >
                     <option value="ГИП / Архитектор">ГИП / Архитектор</option>
                     <option value="Руководитель проекта (PM)">Руководитель проекта (PM)</option>
@@ -557,7 +557,7 @@ export function PackagesPage() {
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  <label className="mb-1 block text-caption font-semibold text-ink-2">
                     ФИО утверждающего *
                   </label>
                   <Input
@@ -569,7 +569,7 @@ export function PackagesPage() {
               </>
             )}
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-stone-700">
+              <label className="mb-1 block text-caption font-semibold text-ink-2">
                 Комментарий к выпуску
               </label>
               <Input
@@ -580,12 +580,12 @@ export function PackagesPage() {
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-stone-200 p-3 text-xs text-stone-800">
+          <label className="flex cursor-pointer items-start gap-3 rounded-md border border-line p-3 text-caption text-ink">
             <input
               type="checkbox"
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
-              className="mt-0.5 size-4"
+              className="mt-1 size-4"
             />
             <span>
               Я проверил чертежи, схемы и ведомость BOM и подтверждаю перевод версии{" "}
@@ -594,11 +594,11 @@ export function PackagesPage() {
           </label>
 
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setApproveDialogOpen(false)}>
+            <Button variant="secondary" onClick={() => setApproveDialogOpen(false)}>
               Вернуться и проверить
             </Button>
             <Button
-              variant="success"
+              variant="primary"
               disabled={!confirmed || (!identityFromLogin && approverName.trim().length < 2)}
               loading={approveM.isPending}
               onClick={() => activePkg && approveM.mutate(activePkg.pkg)}

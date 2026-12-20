@@ -34,9 +34,9 @@ export function BaseGeometryConfirmDialog({
       description={actionLabel}
     >
       <div className="space-y-4">
-        <div className="flex gap-2.5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
-          <ShieldAlert className="mt-0.5 size-4 shrink-0" />
-          <ul className="list-disc space-y-0.5 pl-4">
+        <div className="flex gap-3 rounded-md border border-attention-tint bg-attention-tint p-3 text-caption text-attention-ink">
+          <ShieldAlert className="mt-1 size-4 shrink-0" />
+          <ul className="list-disc space-y-1 pl-4">
             <li>
               Будет пересобран <code>01_BASE_GEOMETRY/dream_home.ifc</code> — эталон для всех
               доменов D01–D05.
@@ -45,22 +45,22 @@ export function BaseGeometryConfirmDialog({
             <li>При сбое пересборки производные файлы автоматически откатятся.</li>
           </ul>
         </div>
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-stone-200 p-3 text-xs text-stone-800">
+        <label className="flex cursor-pointer items-start gap-3 rounded-md border border-line p-3 text-caption text-ink">
           <input
             type="checkbox"
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
-            className="mt-0.5 size-4"
+            className="mt-1 size-4"
           />
           <span>
             Я, как ГИП, подтверждаю изменение базовой геометрии (Base Geometry Lock).
           </span>
         </label>
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onCancel}>
+          <Button variant="secondary" onClick={onCancel}>
             Отмена
           </Button>
-          <Button variant="success" disabled={!checked} loading={loading} onClick={onConfirm}>
+          <Button variant="primary" disabled={!checked} loading={loading} onClick={onConfirm}>
             Подтвердить и пересобрать
           </Button>
         </div>

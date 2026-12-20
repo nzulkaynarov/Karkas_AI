@@ -102,7 +102,7 @@ export function PlanView({
   selectedElement = null,
   highlightIssueId = null,
   placing = false,
-  className = "h-[380px] w-full",
+  className = "h-95 w-full",
   onRoomClick,
   onOpeningClick,
   onPinClick,
@@ -146,7 +146,7 @@ export function PlanView({
     <svg
       ref={svgRef}
       viewBox={VIEW_BOX}
-      className={`${className} rounded-lg bg-stone-50 ${placing ? "cursor-crosshair ring-2 ring-slate-900" : ""}`}
+      className={`${className} rounded-md bg-sunken ${placing ? "cursor-crosshair ring-2 ring-brand" : ""}`}
       role="img"
       aria-label="Интерактивный план Старого дома EH"
       onClick={handleClick}
@@ -168,8 +168,8 @@ export function PlanView({
               y={-y1}
               width={x1 - x0}
               height={y1 - y0}
-              fill={active ? "#dbeafe" : rm.num === 6 ? "#fef2f2" : "#f8fafc"}
-              stroke={active ? "#1d4ed8" : "#cbd5e1"}
+              fill={active ? "var(--color-brand-tint)" : rm.num === 6 ? "var(--color-danger-tint)" : "var(--color-surface)"}
+              stroke={active ? "var(--color-brand)" : "var(--color-line)"}
               strokeWidth={active ? 55 : 18}
             />
             <text
@@ -178,7 +178,7 @@ export function PlanView({
               textAnchor="middle"
               fontSize={small ? 200 : 250}
               fontWeight="bold"
-              fill="#0f172a"
+              fill="var(--color-ink)"
             >
               {`пом. ${rm.num}`}
             </text>
@@ -187,7 +187,7 @@ export function PlanView({
               y={-rm.center[1] + 150}
               textAnchor="middle"
               fontSize={small ? 150 : 180}
-              fill="#475569"
+              fill="var(--color-ink-2)"
             >
               {rm.name ? `${rm.name} · ${rm.area_m2} м²` : `${rm.area_m2} м²`}
             </text>
@@ -198,9 +198,9 @@ export function PlanView({
         <path
           key={idx}
           d={polyToPath(poly)}
-          fill="#cbd5e1"
+          fill="var(--color-line)"
           fillRule="evenodd"
-          stroke="#334155"
+          stroke="var(--color-ink-2)"
           strokeWidth={28}
         />
       ))}
@@ -211,8 +211,8 @@ export function PlanView({
         const h = Math.max(y1 - y0, 260);
         const verified = VERIFIED_STATUSES.has(statusByElement.get(op.name) ?? "");
         const mark = openingMark(op);
-        const fill = verified ? "#a7f3d0" : op.kind === "IfcWindow" ? "#fde68a" : "#fed7aa";
-        const stroke = verified ? "#047857" : op.kind === "IfcWindow" ? "#b45309" : "#c2410c";
+        const fill = verified ? "var(--color-ok-tint)" : op.kind === "IfcWindow" ? "var(--color-attention-tint)" : "var(--color-attention-tint)";
+        const stroke = verified ? "var(--color-ok)" : op.kind === "IfcWindow" ? "var(--color-attention-ink)" : "var(--color-attention-ink)";
         const clickable = Boolean(onOpeningClick) && !placing;
         return (
           <g
@@ -232,7 +232,7 @@ export function PlanView({
                 width={w + 240}
                 height={h + 240}
                 fill="none"
-                stroke="#0f172a"
+                stroke="var(--color-ink)"
                 strokeWidth={45}
               />
             )}
@@ -263,10 +263,10 @@ export function PlanView({
         >
           <title>{`${issue.number} ${issue.title} — ${ISSUE_STATUS_LABEL[issue.status]}`}</title>
           {issue.id === highlightIssueId && (
-            <circle cx={x} cy={-y} r={420} fill="none" stroke="#0f172a" strokeWidth={50} />
+            <circle cx={x} cy={-y} r={420} fill="none" stroke="var(--color-ink)" strokeWidth={50} />
           )}
-          <circle cx={x} cy={-y} r={250} fill={ISSUE_PIN_COLOR[issue.status]} stroke="#ffffff" strokeWidth={50} />
-          <text x={x} y={-y + 80} textAnchor="middle" fontSize={220} fontWeight="bold" fill="#ffffff">
+          <circle cx={x} cy={-y} r={250} fill={ISSUE_PIN_COLOR[issue.status]} stroke="var(--color-surface)" strokeWidth={50} />
+          <text x={x} y={-y + 80} textAnchor="middle" fontSize={220} fontWeight="bold" fill="var(--color-surface)">
             {issue.id}
           </text>
         </g>

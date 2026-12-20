@@ -142,14 +142,14 @@ export function ProposalForm({
 
   return (
     <form onSubmit={submit} className="space-y-4" aria-label={`Предложение по ${record.mark}`}>
-      <p className="text-sm text-stone-600">
+      <p className="text-body-sm text-ink-2">
         Модель не меняется, пока ГИП не примет предложение.
       </p>
       {issueId != null && (
         <div className="space-y-1">
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={assist.isPending}
             onClick={() => {
               setAssistNote("");
@@ -160,7 +160,7 @@ export function ProposalForm({
             {assist.isPending ? "Помощник читает замечание…" : "Заполнить по тексту замечания"}
           </Button>
           {(assistNote || assist.isError) && (
-            <p role="status" className="text-sm text-stone-700">
+            <p role="status" className="text-body-sm text-ink-2">
               {assist.isError ? assist.error.message : assistNote}
             </p>
           )}
@@ -169,7 +169,7 @@ export function ProposalForm({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {FIELDS.map(({ key, label, min }) => (
           <div key={key} className="space-y-1">
-            <label htmlFor={`${formId}-${key}`} className="text-sm font-semibold text-stone-900">
+            <label htmlFor={`${formId}-${key}`} className="text-body-sm font-semibold text-ink">
               {label}
             </label>
             <Input
@@ -184,7 +184,7 @@ export function ProposalForm({
             />
             <p
               id={`${formId}-${key}-hint`}
-              className={cn("text-xs", errors[key] ? "text-red-700" : "text-stone-500")}
+              className={cn("text-caption", errors[key] ? "text-danger-ink" : "text-ink-3")}
             >
               {errors[key] || `сейчас ${current[key]}`}
             </p>
@@ -194,14 +194,14 @@ export function ProposalForm({
 
       {issueId == null && (
         <div className="space-y-1">
-          <label htmlFor={`${formId}-target`} className="text-sm font-semibold text-stone-900">
+          <label htmlFor={`${formId}-target`} className="text-body-sm font-semibold text-ink">
             К какому замечанию
           </label>
           <select
             id={`${formId}-target`}
             value={target}
             onChange={(e) => setTarget(e.target.value)}
-            className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+            className="min-h-control w-full rounded-md border border-line-strong bg-surface px-3 text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             {elementIssues.map((i) => (
               <option key={i.id} value={i.id}>
@@ -222,7 +222,7 @@ export function ProposalForm({
       )}
 
       <div className="space-y-1">
-        <label htmlFor={`${formId}-note`} className="text-sm font-semibold text-stone-900">
+        <label htmlFor={`${formId}-note`} className="text-body-sm font-semibold text-ink">
           Почему
         </label>
         <Textarea
@@ -235,23 +235,23 @@ export function ProposalForm({
       </div>
 
       {changed.length === 0 && !hasErrors && (
-        <p className="text-sm text-stone-600">Измените хотя бы один размер.</p>
+        <p className="text-body-sm text-ink-2">Измените хотя бы один размер.</p>
       )}
       {mut.isError && (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+        <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
           Не удалось отправить: {mut.error.message}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
         <Button
           type="submit"
-          className="min-h-[44px]"
+          className="min-h-control"
           loading={mut.isPending}
           disabled={hasErrors || changed.length === 0 || needsTitle}
         >
           Отправить на решение
         </Button>
-        <Button type="button" variant="outline" className="min-h-[44px]" onClick={onCancel}>
+        <Button type="button" variant="secondary" className="min-h-control" onClick={onCancel}>
           Отмена
         </Button>
       </div>

@@ -40,21 +40,21 @@ export function ElementCard({
     <Sheet open onClose={close} title={`${openingKind(record)} ${record.mark}`} subtitle={rooms}>
       <div className="space-y-6">
         <dl className="grid grid-cols-2 gap-3">
-          <div className="rounded-lg bg-stone-50 p-3">
-            <dt className="text-xs font-semibold text-stone-600">Ширина × высота</dt>
-            <dd className="text-lg font-bold text-stone-900">
+          <div className="rounded-md bg-sunken p-3">
+            <dt className="text-caption font-semibold text-ink-2">Ширина × высота</dt>
+            <dd className="text-h2 font-bold text-ink">
               {Math.round(record.width_mm)} × {Math.round(record.height_mm)} мм
             </dd>
           </div>
-          <div className="rounded-lg bg-stone-50 p-3">
-            <dt className="text-xs font-semibold text-stone-600">Низ от пола</dt>
-            <dd className="text-lg font-bold text-stone-900">{Math.round(record.sill_mm)} мм</dd>
+          <div className="rounded-md bg-sunken p-3">
+            <dt className="text-caption font-semibold text-ink-2">Низ от пола</dt>
+            <dd className="text-h2 font-bold text-ink">{Math.round(record.sill_mm)} мм</dd>
           </div>
-          <div className="col-span-2 rounded-lg bg-stone-50 p-3">
-            <dt className="text-xs font-semibold text-stone-600">Откуда размеры</dt>
-            <dd className="font-semibold text-stone-900">{provenanceLabel(record.status)}</dd>
+          <div className="col-span-2 rounded-md bg-sunken p-3">
+            <dt className="text-caption font-semibold text-ink-2">Откуда размеры</dt>
+            <dd className="font-semibold text-ink">{provenanceLabel(record.status)}</dd>
             {(record.source || record.note) && (
-              <dd className="mt-1 text-sm text-stone-600">
+              <dd className="mt-1 text-body-sm text-ink-2">
                 {[record.source, record.note].filter(Boolean).join(" · ")}
               </dd>
             )}
@@ -62,23 +62,23 @@ export function ElementCard({
         </dl>
 
         <section className="space-y-2" aria-label="Замечания по элементу">
-          <h3 className="text-sm font-bold uppercase tracking-wide text-stone-600">
+          <h3 className="text-body-sm font-bold uppercase tracking-wide text-ink-2">
             Замечания по элементу
           </h3>
           {elementIssues.length === 0 ? (
-            <p className="text-sm text-stone-600">Замечаний нет.</p>
+            <p className="text-body-sm text-ink-2">Замечаний нет.</p>
           ) : (
-            <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200">
+            <ul className="divide-y divide-line rounded-md border border-line">
               {elementIssues.map((issue) => (
                 <li key={issue.id}>
                   <Link
                     to={`/issues/${issue.id}`}
-                    className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 px-3 py-2 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900"
+                    className="flex min-h-control flex-wrap items-center justify-between gap-2 px-3 py-2 hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
                   >
-                    <span className="font-medium text-stone-900">
+                    <span className="font-medium text-ink">
                       {issue.number} {issue.title}
                     </span>
-                    <span className="text-sm text-stone-600">{ISSUE_STATUS_LABEL[issue.status]}</span>
+                    <span className="text-body-sm text-ink-2">{ISSUE_STATUS_LABEL[issue.status]}</span>
                   </Link>
                 </li>
               ))}
@@ -88,8 +88,8 @@ export function ElementCard({
 
         {canWrite &&
           (proposing ? (
-            <section className="space-y-3 rounded-xl border border-stone-200 p-4" aria-label="Предложить изменение">
-              <h3 className="text-base font-bold text-stone-900">Предложить изменение</h3>
+            <section className="space-y-3 rounded-lg border border-line p-4" aria-label="Предложить изменение">
+              <h3 className="text-body font-bold text-ink">Предложить изменение</h3>
               <ProposalForm
                 record={record}
                 elementIssues={active}
@@ -102,12 +102,12 @@ export function ElementCard({
             </section>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <Button className="min-h-[44px]" onClick={() => setProposing(true)}>
+              <Button className="min-h-control" onClick={() => setProposing(true)}>
                 Предложить изменение
               </Button>
               <Button
-                variant="outline"
-                className="min-h-[44px]"
+                variant="secondary"
+                className="min-h-control"
                 onClick={() => {
                   close();
                   onNewIssue(record);

@@ -14,15 +14,15 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: (me: AuthMe) => void }) 
   });
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-stone-50 p-4">
+    <div className="flex min-h-screen items-center justify-center bg-sunken p-4">
       <Card className="w-full max-w-sm space-y-4 p-6">
         <div className="flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-slate-900 text-white">
+          <div className="flex size-10 items-center justify-center rounded-lg bg-brand text-on-brand">
             <Layers className="size-5" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-stone-900">Karkas Desk</h1>
-            <p className="text-xs text-stone-500">Вход по персональному токену доступа</p>
+            <h1 className="text-h2 font-bold text-ink">Karkas Desk</h1>
+            <p className="text-caption text-ink-3">Вход по персональному токену доступа</p>
           </div>
         </div>
         <form
@@ -32,7 +32,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: (me: AuthMe) => void }) 
             if (token.trim()) loginM.mutate(token.trim());
           }}
         >
-          <label htmlFor="karkas-token" className="block text-xs font-semibold text-stone-700">
+          <label htmlFor="karkas-token" className="block text-caption font-semibold text-ink-2">
             Токен доступа
           </label>
           <Input
@@ -45,7 +45,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: (me: AuthMe) => void }) 
             aria-describedby={loginM.isError ? "karkas-token-error" : undefined}
           />
           {loginM.isError && (
-            <p id="karkas-token-error" role="alert" className="text-xs text-red-700">
+            <p id="karkas-token-error" role="alert" className="text-caption text-danger-ink">
               {loginM.error.message}
             </p>
           )}
@@ -54,7 +54,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: (me: AuthMe) => void }) 
             Войти
           </Button>
         </form>
-        <p className="text-[11px] text-stone-500">
+        <p className="text-caption text-ink-3">
           Токен выдаёт ГИП. Страница проверки QR-кода на распечатках открывается без входа.
         </p>
       </Card>

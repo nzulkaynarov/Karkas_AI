@@ -154,17 +154,17 @@ export function IntakePage() {
     <div className="space-y-6">
       {feedback && (
         <div
-          className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${
+          className={`flex items-center justify-between rounded-lg border px-4 py-3 text-body-sm ${
             feedback.type === "ok"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-              : "border-red-200 bg-red-50 text-red-900"
+              ? "border-ok-tint bg-ok-tint text-ok-ink"
+              : "border-danger-tint bg-danger-tint text-danger-ink"
           }`}
         >
           <span>{feedback.text}</span>
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-xs font-semibold underline"
+            className="text-caption font-semibold underline"
           >
             Скрыть
           </button>
@@ -175,22 +175,22 @@ export function IntakePage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card className="p-6 lg:col-span-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-stone-900">1. Загрузка модели и исходников</h2>
-            <Badge variant="blue">00_MASTER_CONTEXT</Badge>
+            <h2 className="text-h2 font-semibold text-ink">1. Загрузка модели и исходников</h2>
+            <Badge variant="info">00_MASTER_CONTEXT</Badge>
           </div>
-          <p className="mt-1 text-sm text-stone-600">
+          <p className="mt-1 text-body-sm text-ink-2">
             Загрузите экспорт вашего дома из SketchUp Pro (<strong>IFC, DXF, DAE, OBJ, GLB</strong>)
             — а также исходный <code>.skp</code>, фото объекта и PDF-паспорта.
           </p>
 
           <div className="mt-4 space-y-3">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600">
+            <label className="block text-caption font-semibold uppercase tracking-wider text-ink-2">
               Папка назначения
             </label>
             <select
               value={uploadCategory}
               onChange={(e) => setUploadCategory(e.target.value as IntakeCategory)}
-              className="w-full min-h-[40px] rounded-lg border border-stone-300 bg-white px-3 text-sm"
+              className="w-full min-h-10 rounded-md border border-line-strong bg-surface px-3 text-body-sm"
             >
               {Object.entries(CATEGORY_LABELS).map(([val, label]) => (
                 <option key={val} value={val}>
@@ -199,36 +199,36 @@ export function IntakePage() {
               ))}
             </select>
 
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-stone-300 bg-stone-50 p-6 text-center transition-colors hover:border-slate-500 hover:bg-stone-100">
-              <FileUp className="size-8 text-stone-500" />
-              <span className="mt-2 text-sm font-medium text-stone-900">
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-line-strong bg-sunken p-6 text-center transition-colors hover:border-line-strong hover:bg-sunken">
+              <FileUp className="size-8 text-ink-3" />
+              <span className="mt-2 text-body-sm font-medium text-ink">
                 {uploadM.isPending ? "Загрузка..." : "Выберите файл(ы) с компьютера"}
               </span>
-              <span className="mt-1 text-xs text-stone-500">
+              <span className="mt-1 text-caption text-ink-3">
                 IFC, DXF, DAE, OBJ, GLB, STEP, SKP, PDF, PNG/JPG
               </span>
               <input type="file" multiple className="hidden" onChange={handleFileChange} />
             </label>
           </div>
 
-          <div className="mt-5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+          <div className="mt-6">
+            <h3 className="text-caption font-semibold uppercase tracking-wider text-ink-3">
               Загруженные файлы ({filesQ.data?.length ?? 0})
             </h3>
             <div className="mt-2 max-h-64 space-y-2 overflow-y-auto pr-1">
               {(filesQ.data ?? []).length === 0 ? (
-                <p className="rounded-lg bg-stone-50 p-3 text-sm text-stone-500">
+                <p className="rounded-md bg-sunken p-3 text-body-sm text-ink-3">
                   Пока пусто. Загрузите файл сконвертированного дома сюда.
                 </p>
               ) : (
                 (filesQ.data ?? []).map((item) => (
                   <div
                     key={`${item.category}-${item.name}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 p-2.5 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-3 text-body-sm"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium text-stone-900">{item.name}</div>
-                      <div className="text-xs text-stone-500">
+                      <div className="truncate font-medium text-ink">{item.name}</div>
+                      <div className="text-caption text-ink-3">
                         {item.category} · {formatBytes(item.size_bytes)}
                       </div>
                     </div>
@@ -236,7 +236,7 @@ export function IntakePage() {
                       {item.cad_importable && (
                         <Button
                           size="sm"
-                          variant="default"
+                          variant="primary"
                           loading={importGeomM.isPending}
                           onClick={() => handleImportClick(item)}
                         >
@@ -247,7 +247,7 @@ export function IntakePage() {
                       <a
                         href={item.download_url}
                         download
-                        className="inline-flex min-h-[36px] items-center rounded-lg border border-stone-200 px-2.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                        className="inline-flex min-h-control-sm items-center rounded-md border border-line px-3 text-caption font-medium text-ink-2 hover:bg-sunken"
                       >
                         <Download className="size-3.5" />
                       </a>
@@ -263,29 +263,29 @@ export function IntakePage() {
         <Card className="p-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-lg font-semibold text-stone-900">
+              <h2 className="text-h2 font-semibold text-ink">
                 2. Базовая геометрия (Closed-Loop FreeCAD + Blender)
               </h2>
-              <p className="text-sm text-stone-600">
+              <p className="text-body-sm text-ink-2">
                 Единая эталонная оболочка дома в <code>01_BASE_GEOMETRY/</code> (единицы строго в мм).
               </p>
             </div>
             {geom?.locked ? (
-              <Badge variant="green">
+              <Badge variant="ok">
                 <Lock className="size-3.5" /> Зафиксировано (Read-Only)
               </Badge>
             ) : (
-              <Badge variant="amber">Ожидает импорта модели</Badge>
+              <Badge variant="attention">Ожидает импорта модели</Badge>
             )}
           </div>
 
           {!geom?.imported ? (
-            <div className="mt-6 rounded-xl border border-stone-200 bg-stone-50 p-6 text-center">
-              <Box className="mx-auto size-10 text-stone-400" />
-              <p className="mt-3 text-sm font-medium text-stone-800">
+            <div className="mt-6 rounded-lg border border-line bg-sunken p-6 text-center">
+              <Box className="mx-auto size-10 text-ink-3" />
+              <p className="mt-3 text-body-sm font-medium text-ink">
                 Базовая геометрия ещё не собрана
               </p>
-              <p className="mt-1 text-xs text-stone-500">
+              <p className="mt-1 text-caption text-ink-3">
                 {cadFiles.length > 0
                   ? `Нажмите «В базу 3D» напротив файла ${cadFiles[0].name} слева.`
                   : "Загрузите файл дома (.ifc, .dxf, .dae, .obj, .glb или .step) в блоке слева."}
@@ -295,27 +295,27 @@ export function IntakePage() {
             <div className="mt-4 space-y-4">
               {geom.report && (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="rounded-lg bg-stone-50 p-3 border border-stone-200">
-                    <div className="text-xs text-stone-500">Длина X (мм)</div>
-                    <div className="text-lg font-bold text-stone-900">
+                  <div className="rounded-md bg-sunken p-3 border border-line">
+                    <div className="text-caption text-ink-3">Длина X (мм)</div>
+                    <div className="text-h2 font-bold text-ink">
                       {geom.report.bbox_mm.x.toLocaleString("ru-RU")}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-stone-50 p-3 border border-stone-200">
-                    <div className="text-xs text-stone-500">Ширина Y (мм)</div>
-                    <div className="text-lg font-bold text-stone-900">
+                  <div className="rounded-md bg-sunken p-3 border border-line">
+                    <div className="text-caption text-ink-3">Ширина Y (мм)</div>
+                    <div className="text-h2 font-bold text-ink">
                       {geom.report.bbox_mm.y.toLocaleString("ru-RU")}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-stone-50 p-3 border border-stone-200">
-                    <div className="text-xs text-stone-500">Высота Z (мм)</div>
-                    <div className="text-lg font-bold text-stone-900">
+                  <div className="rounded-md bg-sunken p-3 border border-line">
+                    <div className="text-caption text-ink-3">Высота Z (мм)</div>
+                    <div className="text-h2 font-bold text-ink">
                       {geom.report.bbox_mm.z.toLocaleString("ru-RU")}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-stone-50 p-3 border border-stone-200">
-                    <div className="text-xs text-stone-500">Объектов / Площадь</div>
-                    <div className="text-lg font-bold text-stone-900">
+                  <div className="rounded-md bg-sunken p-3 border border-line">
+                    <div className="text-caption text-ink-3">Объектов / Площадь</div>
+                    <div className="text-h2 font-bold text-ink">
                       {geom.report.objects_count} / {geom.report.area_m2} м²
                     </div>
                   </div>
@@ -323,18 +323,18 @@ export function IntakePage() {
               )}
 
               {geom.report?.eh_status_summary && (
-                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs">
-                  <span className="font-semibold text-stone-700">Статусы размеров EH:</span>
-                  <Badge variant="green">
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-sunken px-3 py-2 text-caption">
+                  <span className="font-semibold text-ink-2">Статусы размеров EH:</span>
+                  <Badge variant="ok">
                     Замер: {geom.report.eh_status_summary["замер"] ?? 0}
                   </Badge>
-                  <Badge variant="blue">
+                  <Badge variant="info">
                     Решение: {geom.report.eh_status_summary["решение"] ?? 0}
                   </Badge>
-                  <Badge variant="amber">
+                  <Badge variant="attention">
                     Предварительно: {geom.report.eh_status_summary["предварительно"] ?? 0}
                   </Badge>
-                  <Badge variant="red">
+                  <Badge variant="danger">
                     SketchUp (нужен обмер): {geom.report.eh_status_summary["sketchup"] ?? 0}
                   </Badge>
                 </div>
@@ -343,9 +343,9 @@ export function IntakePage() {
               {(geom.stale_artifacts?.length ?? 0) > 0 && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                  className="flex items-start gap-2 rounded-md border border-attention-tint bg-attention-tint p-3 text-body-sm text-attention-ink"
                 >
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                  <AlertTriangle className="mt-1 size-4 shrink-0" />
                   <span>
                     Устарело после изменения базовой модели: {geom.stale_artifacts?.join(", ")}.
                     Обновится при следующей пересборке EH.
@@ -360,10 +360,10 @@ export function IntakePage() {
                       <button
                         type="button"
                         onClick={() => setPreviewMode("eh")}
-                        className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                        className={`min-h-control-sm rounded-md border px-3 text-caption font-semibold transition-colors ${
                           previewMode === "eh"
-                            ? "border-slate-900 bg-slate-900 text-white"
-                            : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                            ? "border-brand bg-brand text-on-brand"
+                            : "border-line bg-surface text-ink-2 hover:bg-sunken"
                         }`}
                       >
                         Старый дом EH — Очередь 1 ({geom.report?.preview_eh_glb_kb ?? 60} КБ)
@@ -371,17 +371,17 @@ export function IntakePage() {
                       <button
                         type="button"
                         onClick={() => setPreviewMode("estate")}
-                        className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                        className={`min-h-control-sm rounded-md border px-3 text-caption font-semibold transition-colors ${
                           previewMode === "estate"
-                            ? "border-slate-900 bg-slate-900 text-white"
-                            : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                            ? "border-brand bg-brand text-on-brand"
+                            : "border-line bg-surface text-ink-2 hover:bg-sunken"
                         }`}
                       >
                         Вся усадьба ({geom.report?.preview_glb_kb ?? 744} КБ)
                       </button>
                     </div>
                   )}
-                  <div className="overflow-hidden rounded-xl border border-stone-200 bg-stone-100">
+                  <div className="overflow-hidden rounded-lg border border-line bg-sunken">
                     <model-viewer
                       src={
                         previewMode === "eh" && geom.preview_eh_glb_url
@@ -391,7 +391,7 @@ export function IntakePage() {
                       alt="3D модель объекта"
                       camera-controls
                       shadow-intensity="0.8"
-                      style={{ width: "100%", height: "280px", backgroundColor: "#f5f5f4" }}
+                      style={{ width: "100%", height: "280px", backgroundColor: "var(--color-sunken)" }}
                     />
                   </div>
                 </div>
@@ -414,14 +414,14 @@ export function IntakePage() {
                       href={geom.views_urls[key]}
                       target="_blank"
                       rel="noreferrer"
-                      className="group overflow-hidden rounded-lg border border-stone-200 bg-white"
+                      className="group overflow-hidden rounded-md border border-line bg-surface"
                     >
                       <img
                         src={geom.views_urls[key]}
                         alt={label}
                         className="aspect-video w-full object-cover transition-transform group-hover:scale-105"
                       />
-                      <div className="px-2 py-1 text-center text-xs font-medium text-stone-700">
+                      <div className="px-2 py-1 text-center text-caption font-medium text-ink-2">
                         {label}
                       </div>
                     </a>
@@ -437,19 +437,19 @@ export function IntakePage() {
       <Card className="p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-semibold text-stone-900">
+            <h2 className="text-h2 font-semibold text-ink">
               3. Паспорт пилотного объекта (<code>project_passport.md</code>)
             </h2>
-            <p className="text-sm text-stone-600">
+            <p className="text-body-sm text-ink-2">
               Единый источник исходных ограничений. Поля с <code>[TBD]</code> подсвечены для заполнения.
             </p>
           </div>
           {tbdCount > 0 ? (
-            <Badge variant="amber">
+            <Badge variant="attention">
               <AlertTriangle className="size-3.5" /> Не заполнено полей: {tbdCount}
             </Badge>
           ) : (
-            <Badge variant="green">
+            <Badge variant="ok">
               <CheckCircle2 className="size-3.5" /> Паспорт заполнен
             </Badge>
           )}
@@ -457,55 +457,55 @@ export function IntakePage() {
 
         <form
           onSubmit={form.handleSubmit((vals) => savePassportM.mutate(vals))}
-          className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+          className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
         >
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label className="mb-1 block text-caption font-semibold text-ink-2">
               Название объекта *
             </label>
             <Input {...form.register("object_name")} placeholder="Каркасный дом Пилот-1" />
             {form.formState.errors.object_name && (
-              <p className="mt-1 text-xs text-red-600">
+              <p className="mt-1 text-caption text-danger">
                 {form.formState.errors.object_name.message}
               </p>
             )}
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">Код проекта *</label>
+            <label className="mb-1 block text-caption font-semibold text-ink-2">Код проекта *</label>
             <Input {...form.register("project_code")} placeholder="KRK-001" />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label className="mb-1 block text-caption font-semibold text-ink-2">
               ГИП / Владелец проекта *
             </label>
             <Input {...form.register("owner_name")} placeholder="ФИО" />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label className="mb-1 block text-caption font-semibold text-ink-2">
               Прораб / PM на объекте
             </label>
             <Input {...form.register("site_manager")} />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label className="mb-1 block text-caption font-semibold text-ink-2">
               Локация / Регион *
             </label>
             <Input {...form.register("location")} placeholder="Город, сейсмика, климат" />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label className="mb-1 block text-caption font-semibold text-ink-2">
               Применимые нормы
             </label>
             <Input {...form.register("standards")} placeholder="ШНК / СП / ПУЭ / IEC" />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label className="mb-1 block text-caption font-semibold text-ink-2">
               Ограничения по сетям (кВт, бар)
             </label>
             <Input {...form.register("utility_limits")} placeholder="15 кВт 3 фазы, 3 бар" />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label className="mb-1 block text-caption font-semibold text-ink-2">
               Бюджетный лимит и резерв
             </label>
             <div className="flex gap-2">
@@ -514,13 +514,13 @@ export function IntakePage() {
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label className="mb-1 block text-caption font-semibold text-ink-2">
               Целевые пакеты MVP
             </label>
             <Input {...form.register("target_packages")} />
           </div>
           <div className="md:col-span-2 lg:col-span-3">
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label className="mb-1 block text-caption font-semibold text-ink-2">
               Конструктивные и архитектурные ограничения
             </label>
             <Textarea
@@ -545,17 +545,17 @@ export function IntakePage() {
         description="В 01_BASE_GEOMETRY/ уже есть зафиксированная модель base_shell.FCStd."
       >
         <div className="space-y-4">
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <div className="rounded-md border border-attention-tint bg-attention-tint p-3 text-body-sm text-attention-ink">
             Предыдущие файлы <code>01_BASE_GEOMETRY/</code> будут автоматически перенесены в{" "}
             <code>99_ARCHIVE/01_BASE_GEOMETRY/</code> перед импортом{" "}
             <strong>{pendingOverwriteFile}</strong>.
           </div>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setPendingOverwriteFile(null)}>
+            <Button variant="secondary" onClick={() => setPendingOverwriteFile(null)}>
               Отмена
             </Button>
             <Button
-              variant="destructive"
+              variant="danger"
               loading={importGeomM.isPending}
               onClick={() => {
                 if (pendingOverwriteFile) {

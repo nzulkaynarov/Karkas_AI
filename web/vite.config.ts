@@ -14,6 +14,8 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // The design tokens live in docs/design/tokens.json, one level above the app.
+    fs: { allow: [".."] },
     proxy: {
       "/api": {
         target: "http://127.0.0.1:8090",

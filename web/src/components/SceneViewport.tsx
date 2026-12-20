@@ -61,10 +61,10 @@ export function SceneViewport({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
-            variant={mode === "2d" ? "default" : "outline"}
+            variant={mode === "2d" ? "primary" : "secondary"}
             onClick={() => setMode("2d")}
           >
             <Compass className="size-3.5" />
@@ -72,7 +72,7 @@ export function SceneViewport({
           </Button>
           <Button
             size="sm"
-            variant={mode === "pascal" ? "default" : "outline"}
+            variant={mode === "pascal" ? "primary" : "secondary"}
             onClick={() => setMode("pascal")}
           >
             <Layers className="size-3.5" />
@@ -80,7 +80,7 @@ export function SceneViewport({
           </Button>
           <Button
             size="sm"
-            variant={mode === "mobile" ? "default" : "outline"}
+            variant={mode === "mobile" ? "primary" : "secondary"}
             onClick={() => setMode("mobile")}
           >
             <Smartphone className="size-3.5" />
@@ -89,17 +89,17 @@ export function SceneViewport({
         </div>
 
         {mode === "mobile" && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <Button
               size="sm"
-              variant={scope === "eh" ? "secondary" : "ghost"}
+              variant={scope === "eh" ? "secondary" : "quiet"}
               onClick={() => setScope("eh")}
             >
               Старый дом EH
             </Button>
             <Button
               size="sm"
-              variant={scope === "site" ? "secondary" : "ghost"}
+              variant={scope === "site" ? "secondary" : "quiet"}
               onClick={() => setScope("site")}
             >
               Вся усадьба
@@ -109,13 +109,13 @@ export function SceneViewport({
       </div>
 
       {mode === "2d" && (
-        <div className="overflow-hidden rounded-xl border border-stone-200 bg-white p-3">
+        <div className="overflow-hidden rounded-lg border border-line bg-surface p-3">
           {ehSection && ehSection.wall_polys.length > 0 ? (
             <>
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <Button
                   size="sm"
-                  variant={placing ? "default" : "outline"}
+                  variant={placing ? "primary" : "secondary"}
                   onClick={() => setPlacing((v) => !v)}
                   aria-pressed={placing}
                 >
@@ -125,14 +125,14 @@ export function SceneViewport({
                 {pascalHref && (
                   <a
                     href={pascalHref}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-sm font-medium text-stone-900 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                    className="inline-flex min-h-9 items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-body-sm font-medium text-ink hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   >
                     <Box className="size-3.5" aria-hidden="true" />
                     {pascalQ.data?.can_edit ? "Редактор Pascal" : "3D-модель"}
                   </a>
                 )}
                 {pins.length > 0 && (
-                  <span className="text-xs text-stone-600">
+                  <span className="text-caption text-ink-2">
                     Замечаний на плане: {pins.length} ·{" "}
                     <span className="font-semibold" style={{ color: ISSUE_PIN_COLOR.open }}>
                       ● открыто
@@ -143,17 +143,17 @@ export function SceneViewport({
                   </span>
                 )}
               </div>
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-caption text-ink-2">
                 <span>
                   Нажмите на помещение, чтобы отфильтровать таблицу, на проём — чтобы открыть его карточку ·{" "}
-                  <span className="font-semibold text-emerald-700">зелёные</span> — размеры проверены,{" "}
-                  <span className="font-semibold text-amber-700">пунктир</span> — ещё не обмерено
+                  <span className="font-semibold text-ok-ink">зелёные</span> — размеры проверены,{" "}
+                  <span className="font-semibold text-attention-ink">пунктир</span> — ещё не обмерено
                 </span>
                 {selectedRoom !== null && (
                   <button
                     type="button"
                     onClick={() => onSelectRoom(null)}
-                    className="font-semibold text-slate-900 underline"
+                    className="font-semibold text-ink underline"
                   >
                     Показать все помещения
                   </button>
@@ -187,7 +187,7 @@ export function SceneViewport({
               />
             </>
           ) : (
-            <div className="flex h-[320px] items-center justify-center text-sm text-stone-500">
+            <div className="flex h-80 items-center justify-center text-body-sm text-ink-3">
               Сечение eh_section_1200.json ещё не собрано.
             </div>
           )}
@@ -205,7 +205,7 @@ export function SceneViewport({
         activeGlb ? (
           <MobileGlbViewer glbUrl={activeGlb} />
         ) : (
-          <div className="flex h-[360px] flex-col items-center justify-center gap-2 rounded-xl border border-stone-200 bg-stone-50 text-sm text-stone-500">
+          <div className="flex h-90 flex-col items-center justify-center gap-2 rounded-lg border border-line bg-sunken text-body-sm text-ink-3">
             <Box className="size-6" />
             <span>GLB-превью отсутствует.</span>
           </div>
@@ -217,7 +217,7 @@ export function SceneViewport({
 
 function MobileGlbViewer({ glbUrl }: { glbUrl: string }) {
   return (
-    <div className="relative overflow-hidden rounded-xl border border-stone-200 bg-slate-100">
+    <div className="relative overflow-hidden rounded-lg border border-line bg-sunken">
       <model-viewer
         src={glbUrl}
         alt="3D-модель KRK-001"
@@ -226,7 +226,7 @@ function MobileGlbViewer({ glbUrl }: { glbUrl: string }) {
         shadow-intensity="1"
         style={{ width: "100%", height: "380px" }}
       />
-      <div className="pointer-events-none absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-stone-800 shadow-xs">
+      <div className="pointer-events-none absolute left-3 top-3 rounded-full bg-surface/90 px-3 py-1 text-caption font-semibold text-ink">
         Touch 3D · GLB
       </div>
     </div>
@@ -250,8 +250,8 @@ function PascalViewerPane({ access }: { access: PascalAccess | null }) {
   const editor = access?.can_edit ? pascalUrl(access, "editor") : null;
   if (!viewer) {
     return (
-      <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <div className="flex items-start gap-2 rounded-lg border border-attention-tint bg-attention-tint p-4 text-body-sm text-attention-ink">
+        <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden="true" />
         <p>
           {access && !access.available
             ? "3D-модель Pascal на сервере не настроена — сообщите ГИП."
@@ -276,10 +276,10 @@ function PascalViewerPane({ access }: { access: PascalAccess | null }) {
       <iframe
         src={viewer}
         title="3D-модель усадьбы (Pascal)"
-        className="h-[560px] w-full rounded-xl border border-stone-200 bg-stone-100"
+        className="h-140 w-full rounded-lg border border-line bg-sunken"
         allow="fullscreen; xr-spatial-tracking"
       />
-      <div className="flex flex-wrap gap-3 text-sm">
+      <div className="flex flex-wrap gap-3 text-body-sm">
         <a className="underline" href={viewer} target="_blank" rel="noreferrer">
           Открыть во весь экран
         </a>

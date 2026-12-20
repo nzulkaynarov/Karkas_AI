@@ -17,6 +17,7 @@ import { ApiError, api, UNAUTHORIZED_EVENT } from "@/lib/api";
 import { AuthContext, type AuthState, hasRole, useAuth } from "@/lib/auth";
 import { discardIssue } from "@/lib/outbox";
 import { useOutbox } from "@/lib/useOutbox";
+import { DesignSamplePage } from "@/pages/DesignSamplePage";
 import { IntakePage } from "@/pages/IntakePage";
 import { IssuePage } from "@/pages/IssuePage";
 import { IssuesPage } from "@/pages/IssuesPage";
@@ -32,8 +33,8 @@ const queryClient = new QueryClient();
 /** Public printed-QR route: renders without login so contractors can check a sheet. */
 function PublicQrLayout() {
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
-      <main className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6">
+    <div className="min-h-screen bg-ground text-ink">
+      <main className="mx-auto max-w-screen-2xl px-4 py-6 sm:px-6">
         <Routes>
           <Route path="/status/:pkg/:version" element={<StatusPage />} />
         </Routes>
@@ -76,7 +77,7 @@ function AuthGate() {
   if (isQrRoute) return <PublicQrLayout />;
   if (meQ.isPending) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-stone-500">
+      <div className="flex min-h-screen items-center justify-center text-ink-3">
         <Loader2 className="size-5 animate-spin" aria-label="Загрузка" />
       </div>
     );
@@ -99,7 +100,8 @@ function AuthGate() {
   }
   return (
     <AuthContext.Provider value={authState}>
-      <ShellLayout />
+      {/* The design code's sample page brings its own layout. */}
+      {location.pathname.startsWith("/design") ? <DesignSamplePage /> : <ShellLayout />}
     </AuthContext.Provider>
   );
 }
@@ -167,15 +169,15 @@ function ShellLayout() {
   const toolsReady = tools.filter(([, ok]) => ok).length;
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
+    <div className="min-h-screen bg-ground text-ink">
       {!isQrRoute && (
-        <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur">
-          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+        <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
+          <div className="mx-auto flex max-w-screen-2xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-slate-900 text-white">
+              <div className="flex size-9 items-center justify-center rounded-lg bg-brand text-on-brand">
                 <Layers className="size-5" />
               </div>
-              <span className="text-base font-bold tracking-tight text-stone-900">Karkas Desk</span>
+              <span className="text-body font-bold tracking-tight text-ink">Karkas Desk</span>
             </div>
 
             <nav aria-label="Разделы" className="hidden items-center gap-1 md:flex">
@@ -185,8 +187,8 @@ function ShellLayout() {
                   to={to}
                   end={to === "/"}
                   className={({ isActive }) =>
-                    `inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors ${
-                      isActive ? "bg-slate-900 text-white" : "text-stone-700 hover:bg-stone-100"
+                    `inline-flex min-h-control items-center gap-2 whitespace-nowrap rounded-md px-3 text-body-sm font-medium transition-colors ${
+                      isActive ? "bg-brand text-on-brand" : "text-ink-2 hover:bg-sunken"
                     }`
                   }
                 >
@@ -197,16 +199,16 @@ function ShellLayout() {
               ))}
             </nav>
 
-            <div className="hidden items-center gap-1.5 lg:flex">
+            <div className="hidden items-center gap-2 lg:flex">
               {activeJob && (
-                <Badge variant="blue">
+                <Badge variant="info">
                   <Loader2 className="size-3 animate-spin" />
                   {activeJob.progress_pct}% · {activeJob.step_message}
                 </Badge>
               )}
               {healthQ.data && hasRole(user, "gip") && (
                 <Badge
-                  variant={toolsReady === tools.length ? "green" : "amber"}
+                  variant={toolsReady === tools.length ? "ok" : "attention"}
                   title={tools.map(([name, ok]) => `${name}: ${ok ? "готов" : "недоступен"}`).join("\n")}
                 >
                   Инструменты {toolsReady}/{tools.length}
@@ -217,11 +219,11 @@ function ShellLayout() {
             {user && (
               <div className="flex items-center gap-2">
                 <div className="hidden text-right leading-tight sm:block">
-                  <div className="text-xs font-semibold text-stone-900">{user.name}</div>
-                  <div className="text-[11px] text-stone-500">{user.role_label}</div>
+                  <div className="text-caption font-semibold text-ink">{user.name}</div>
+                  <div className="text-caption text-ink-3">{user.role_label}</div>
                 </div>
                 {user.auth_enabled && (
-                  <Button size="sm" variant="outline" onClick={logout} aria-label="Выйти">
+                  <Button size="sm" variant="secondary" onClick={logout} aria-label="Выйти">
                     <LogOut className="size-3.5" />
                   </Button>
                 )}
@@ -232,7 +234,7 @@ function ShellLayout() {
         </header>
       )}
 
-      <main className="mx-auto max-w-[1600px] px-4 pb-28 pt-5 sm:px-6 md:pb-5">
+      <main className="mx-auto max-w-screen-2xl px-4 pb-28 pt-6 sm:px-6 md:pb-6">
         <Routes>
           <Route path="/" element={<TodayPage />} />
           <Route path="/model" element={<WorkspacePage />} />
@@ -252,7 +254,7 @@ function ShellLayout() {
       {!isQrRoute && (
         <nav
           aria-label="Разделы"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
         >
           {phoneNavItems.map(({ to, label, icon: Icon, count }) => (
             <NavLink
@@ -260,8 +262,8 @@ function ShellLayout() {
               to={to}
               end={to === "/"}
               className={({ isActive }) =>
-                `relative flex min-h-[60px] flex-col items-center justify-center gap-0.5 text-xs font-medium ${
-                  isActive ? "text-slate-900" : "text-stone-500"
+                `relative flex min-h-15 flex-col items-center justify-center gap-1 text-caption font-medium ${
+                  isActive ? "text-ink" : "text-ink-3"
                 }`
               }
             >
@@ -270,7 +272,7 @@ function ShellLayout() {
                   <Icon className={`size-5 ${isActive ? "stroke-[2.5]" : ""}`} aria-hidden="true" />
                   <span className={isActive ? "font-bold" : ""}>{label}</span>
                   {count ? (
-                    <span className="absolute right-[calc(50%-22px)] top-1.5">
+                    <span className="absolute left-1/2 top-1 ml-2">
                       <CountDot count={count} />
                     </span>
                   ) : null}
@@ -287,7 +289,7 @@ function ShellLayout() {
 function CountDot({ count }: { count: number }) {
   return (
     <span
-      className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-orange-700 px-1.5 text-[11px] font-bold leading-5 text-white"
+      className="inline-flex min-w-5 items-center justify-center rounded-full bg-attention-ink px-2 text-caption font-bold leading-5 text-on-brand"
       aria-label={`ваш ход: ${count}`}
     >
       {count}
@@ -298,15 +300,15 @@ function CountDot({ count }: { count: number }) {
 function OutboxBanner({ outbox }: { outbox: ReturnType<typeof useOutbox> }) {
   if (outbox.items.length === 0) return null;
   return (
-    <div className="border-t border-amber-200 bg-amber-50" role="status">
-      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm text-amber-950 sm:px-6">
+    <div className="border-t border-attention-tint bg-attention-tint" role="status">
+      <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-body-sm text-attention-ink sm:px-6">
         {outbox.waiting > 0 && (
           <>
             <span>
               Ждут отправки с этого устройства: <strong>{outbox.waiting}</strong>. Уйдут, когда
               появится связь.
             </span>
-            <Button size="sm" variant="outline" onClick={() => void outbox.flush()}>
+            <Button size="sm" variant="secondary" onClick={() => void outbox.flush()}>
               Отправить сейчас
             </Button>
           </>
@@ -314,7 +316,7 @@ function OutboxBanner({ outbox }: { outbox: ReturnType<typeof useOutbox> }) {
         {outbox.failed.map((item) => (
           <span key={item.clientId} className="flex flex-wrap items-center gap-2">
             Не отправлено «{item.title}»: {item.error}
-            <Button size="sm" variant="outline" onClick={() => void discardIssue(item.clientId)}>
+            <Button size="sm" variant="secondary" onClick={() => void discardIssue(item.clientId)}>
               Удалить
             </Button>
           </span>

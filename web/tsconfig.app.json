@@ -25,9 +25,11 @@
       "@/*": [
         "./src/*"
       ]
-    }
+    },
+    "resolveJsonModule": true
   },
   "include": [
-    "src"
+    "src",
+    "../docs/design/tokens.json"
   ]
 }

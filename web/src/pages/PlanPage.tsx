@@ -43,7 +43,7 @@ export function PlanPage() {
 
   if (sectionQ.isError) {
     return (
-      <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+      <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
         Не удалось загрузить план: {sectionQ.error.message}
       </p>
     );
@@ -53,8 +53,8 @@ export function PlanPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-stone-900">План дома</h1>
-          <p className="text-sm text-stone-600">
+          <h1 className="text-h1 font-bold text-ink">План дома</h1>
+          <p className="text-body-sm text-ink-2">
             Коснитесь помещения или проёма. Пунктир — ещё не обмерено.
           </p>
         </div>
@@ -63,7 +63,7 @@ export function PlanPage() {
             <div className="flex gap-1">
               <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 className="size-11 p-0"
                 aria-label="Увеличить план"
                 disabled={zoom === ZOOM_STEPS.length - 1}
@@ -73,7 +73,7 @@ export function PlanPage() {
               </Button>
               <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 className="size-11 p-0"
                 aria-label="Уменьшить план"
                 disabled={zoom === 0}
@@ -85,8 +85,8 @@ export function PlanPage() {
           )}
           {canWrite && (
             <Button
-              variant={placing ? "default" : "outline"}
-              className="min-h-[44px]"
+              variant={placing ? "primary" : "secondary"}
+              className="min-h-control"
               aria-pressed={placing}
               onClick={() => setPlacing((v) => !v)}
             >
@@ -98,12 +98,12 @@ export function PlanPage() {
       </div>
 
       {!section ? (
-        <p className="text-sm text-stone-500">Загрузка плана…</p>
+        <p className="text-body-sm text-ink-3">Загрузка плана…</p>
       ) : section.wall_polys.length === 0 ? (
-        <Card className="p-5 text-sm text-stone-600">План ещё не собран.</Card>
+        <Card className="p-6 text-body-sm text-ink-2">План ещё не собран.</Card>
       ) : (
         <div>
-          <div className="overflow-auto rounded-xl border border-stone-200 bg-white" style={{ touchAction: "pan-x pan-y" }}>
+          <div className="overflow-auto rounded-lg border border-line bg-surface" style={{ touchAction: "pan-x pan-y" }}>
             <div style={{ width: `${ZOOM_STEPS[zoom] * 100}%` }}>
               <PlanView
                 section={section}
@@ -184,24 +184,24 @@ function RoomPanel({
   return (
     <Card className="space-y-4 p-4" aria-label={roomLabel(room, roomNames(section))}>
       <div>
-        <h2 className="text-lg font-bold text-stone-900">{roomLabel(room, roomNames(section))}</h2>
-        <p className="text-sm text-stone-600">
+        <h2 className="text-h2 font-bold text-ink">{roomLabel(room, roomNames(section))}</h2>
+        <p className="text-body-sm text-ink-2">
           {Math.round(x1 - x0)} × {Math.round(y1 - y0)} мм по плану · {rm.area_m2} м²
         </p>
       </div>
 
       {issues.length > 0 && (
-        <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200">
+        <ul className="divide-y divide-line rounded-md border border-line">
           {issues.map((issue) => (
             <li key={issue.id}>
               <Link
                 to={`/issues/${issue.id}`}
-                className="flex min-h-[48px] flex-col justify-center px-3 py-2 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900"
+                className="flex min-h-12 flex-col justify-center px-3 py-2 hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
               >
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-ink">
                   {issue.number} {issue.title}
                 </span>
-                <span className="text-sm text-stone-600">
+                <span className="text-body-sm text-ink-2">
                   {ISSUE_STATUS_LABEL[issue.status]} · ход:{" "}
                   {issue.ball_is_mine ? "вы" : (issue.ball?.label ?? "—")}
                 </span>
@@ -213,21 +213,21 @@ function RoomPanel({
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {canWrite && (
-          <Button className="min-h-[48px]" onClick={onNewIssue}>
+          <Button className="min-h-12" onClick={onNewIssue}>
             Замечание здесь
           </Button>
         )}
         {canWrite && (
           <Link
             to="/model?step=2"
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-body-sm font-semibold hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <ScanLine className="size-4" /> Обмерить сканером
           </Link>
         )}
         <Button
-          variant="outline"
-          className="min-h-[48px]"
+          variant="secondary"
+          className="min-h-12"
           aria-expanded={showOpenings}
           onClick={() => setShowOpenings((v) => !v)}
         >
@@ -242,16 +242,16 @@ function RoomPanel({
               <button
                 type="button"
                 onClick={() => onOpening(op.mark)}
-                className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-lg border border-stone-200 px-3 py-2 text-left hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                className="flex min-h-12 w-full items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-left hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
-                <span className="font-bold text-stone-900">{op.mark}</span>
-                <span className="text-sm text-stone-700">
+                <span className="font-bold text-ink">{op.mark}</span>
+                <span className="text-body-sm text-ink-2">
                   {Math.round(op.width_mm)} × {Math.round(op.height_mm)}, низ {Math.round(op.sill_mm)}
                 </span>
                 <span
                   className={cn(
-                    "text-xs font-semibold",
-                    VERIFIED_STATUSES.has(op.status) ? "text-emerald-800" : "text-amber-800",
+                    "text-caption font-semibold",
+                    VERIFIED_STATUSES.has(op.status) ? "text-ok-ink" : "text-attention-ink",
                   )}
                 >
                   {VERIFIED_STATUSES.has(op.status) ? "проверено" : "без замера"}

@@ -17,18 +17,18 @@ export const ISSUE_STATUS_LABEL: Record<IssueStatus, string> = {
 };
 
 export const ISSUE_STATUS_STYLE: Record<IssueStatus, string> = {
-  open: "text-orange-800",
-  proposed: "text-blue-800",
-  resolved: "text-emerald-800",
-  rejected: "text-stone-600",
+  open: "text-attention-ink",
+  proposed: "text-brand",
+  resolved: "text-ok-ink",
+  rejected: "text-ink-2",
 };
 
 /** Pin colours on plans: open = orange, proposal = blue (distinct in lightness too). */
 export const ISSUE_PIN_COLOR: Record<IssueStatus, string> = {
-  open: "#c2410c",
-  proposed: "#1d4ed8",
-  resolved: "#047857",
-  rejected: "#78716c",
+  open: "var(--color-attention-ink)",
+  proposed: "var(--color-brand)",
+  resolved: "var(--color-ok)",
+  rejected: "var(--color-ink-3)",
 };
 
 export function isActiveIssue(issue: IssueSummary): boolean {
@@ -75,7 +75,7 @@ export function PartyPicker({
   const groupId = useId();
   return (
     <fieldset className="space-y-2">
-      <legend id={groupId} className="text-sm font-semibold text-stone-900">
+      <legend id={groupId} className="text-body-sm font-semibold text-ink">
         {label}
       </legend>
       <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby={groupId}>
@@ -89,11 +89,11 @@ export function PartyPicker({
               aria-checked={active}
               onClick={() => onChange(party.key)}
               className={cn(
-                "min-h-[44px] rounded-full px-4 text-sm font-medium transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-1",
+                "min-h-control rounded-full px-4 text-body-sm font-medium transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1",
                 active
-                  ? "bg-slate-900 text-white"
-                  : "border border-stone-300 bg-white text-stone-800 hover:bg-stone-100",
+                  ? "bg-brand text-on-brand"
+                  : "border border-line-strong bg-surface text-ink hover:bg-sunken",
               )}
             >
               {party.label}
@@ -127,14 +127,14 @@ export function AttachmentPicker({
         {files.map((file, idx) => (
           <div
             key={`${file.name}-${idx}`}
-            className="flex min-h-[44px] items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 py-1 pl-3 pr-1 text-sm"
+            className="flex min-h-control items-center gap-2 rounded-md border border-line bg-sunken py-1 pl-3 pr-1 text-body-sm"
           >
-            <span className="max-w-[180px] truncate">{file.name}</span>
+            <span className="max-w-45 truncate">{file.name}</span>
             <button
               type="button"
               aria-label={`Убрать файл ${file.name}`}
               onClick={() => onChange(files.filter((_, i) => i !== idx))}
-              className="rounded-md p-2 text-stone-500 hover:bg-stone-200 focus-visible:ring-2 focus-visible:ring-slate-900"
+              className="rounded-sm p-2 text-ink-3 hover:bg-line focus-visible:ring-2 focus-visible:ring-brand"
             >
               <X className="size-4" />
             </button>
@@ -168,12 +168,12 @@ export function AttachmentPicker({
       />
       <div className="flex flex-wrap gap-2">
         {touch && (
-          <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => cameraRef.current?.click()}>
+          <Button type="button" variant="secondary" className="min-h-control" onClick={() => cameraRef.current?.click()}>
             <Camera className="size-4" />
             Снять фото
           </Button>
         )}
-        <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => inputRef.current?.click()}>
+        <Button type="button" variant="secondary" className="min-h-control" onClick={() => inputRef.current?.click()}>
           {!touch && <Camera className="size-4" />}
           {touch ? "Из галереи или файл" : "Фото или файл"}
         </Button>
@@ -262,9 +262,9 @@ export function NewIssueSheet({
       title="Новое замечание"
       subtitle={placeLabel ? `Место: ${placeLabel}` : "Место можно не указывать"}
     >
-      <form className="space-y-5" onSubmit={submit}>
-        <div className="space-y-1.5">
-          <label htmlFor={titleId} className="text-sm font-semibold text-stone-900">
+      <form className="space-y-6" onSubmit={submit}>
+        <div className="space-y-2">
+          <label htmlFor={titleId} className="text-body-sm font-semibold text-ink">
             Коротко, что не так
           </label>
           <Input
@@ -274,16 +274,16 @@ export function NewIssueSheet({
             placeholder="Например: фартук кухни упирается в низ окна"
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor={descId} className="text-sm font-semibold text-stone-900">
+            <label htmlFor={descId} className="text-body-sm font-semibold text-ink">
               Подробности
             </label>
             {dictation.supported && (
               <Button
                 type="button"
                 size="sm"
-                variant={dictation.listening ? "destructive" : "outline"}
+                variant={dictation.listening ? "danger" : "secondary"}
                 onClick={dictation.start}
               >
                 <Mic className="size-4" />
@@ -302,15 +302,15 @@ export function NewIssueSheet({
         <AttachmentPicker files={files} onChange={setFiles} />
         {partiesQ.data && <PartyPicker value={ball} onChange={setBall} parties={partiesQ.data} />}
         {createMut.isError && (
-          <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+          <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
             Не удалось отправить: {createMut.error.message}
           </p>
         )}
-        <Button type="submit" className="w-full min-h-[48px]" loading={createMut.isPending} disabled={!canSubmit}>
+        <Button type="submit" className="w-full min-h-12" loading={createMut.isPending} disabled={!canSubmit}>
           Отправить
         </Button>
         {outboxAvailable() && (
-          <p className="text-center text-xs text-stone-600">
+          <p className="text-center text-caption text-ink-2">
             Без связи замечание сохранится на этом устройстве и уйдёт, когда появится сеть.
           </p>
         )}

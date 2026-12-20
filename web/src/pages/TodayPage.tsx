@@ -71,10 +71,10 @@ function scanItem(scan: RoomPlanPuzzleReport): TodayItem {
 }
 
 const TONE_LABEL: Record<TodayItem["tone"], string> = {
-  proposal: "text-blue-800",
-  issue: "text-orange-800",
-  scan: "text-emerald-800",
-  survey: "text-stone-600",
+  proposal: "text-brand",
+  issue: "text-attention-ink",
+  scan: "text-ok-ink",
+  survey: "text-ink-2",
 };
 
 export function TodayPage() {
@@ -128,18 +128,18 @@ export function TodayPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          {project && <p className="text-sm text-stone-600">{project}</p>}
-          <h1 className="text-2xl font-bold text-stone-900">Сегодня</h1>
+          {project && <p className="text-body-sm text-ink-2">{project}</p>}
+          <h1 className="text-h1 font-bold text-ink">Сегодня</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
             to={phone ? "/plan" : "/model"}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-900 hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+            className="inline-flex min-h-control items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-body-sm font-semibold text-ink hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <Box className="size-4" /> {phone ? "Открыть план" : "Открыть модель"}
           </Link>
           {canWrite && (
-            <Button className="min-h-[44px]" onClick={() => setCreating(true)}>
+            <Button className="min-h-control" onClick={() => setCreating(true)}>
               <Plus className="size-4" /> Новое замечание
             </Button>
           )}
@@ -147,13 +147,13 @@ export function TodayPage() {
       </div>
 
       {issuesQ.isError && (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+        <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
           Не удалось загрузить замечания: {issuesQ.error.message}
         </p>
       )}
 
       <div className="flex flex-wrap items-start gap-6">
-        <div className="min-w-0 flex-[999_1_560px] space-y-6">
+        <div className="min-w-0 grow-999 shrink basis-140 space-y-6">
           <Section title="Ждёт вас" count={loading ? null : mine.length}>
             {!loading && mine.length === 0 ? (
               <EmptyNote>Сейчас ничего не ждёт вашего хода.</EmptyNote>
@@ -170,7 +170,7 @@ export function TodayPage() {
             {!loading && waitingCount === 0 ? (
               <EmptyNote>Никого не ждёте.</EmptyNote>
             ) : (
-              <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white">
+              <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
                 {waitingIssues.slice(0, MAX_WAITING).map((issue) => (
                   <WaitingRow
                     key={issue.id}
@@ -192,14 +192,14 @@ export function TodayPage() {
               </ul>
             )}
             {waitingIssues.length > MAX_WAITING && (
-              <Link to="/issues" className="inline-block min-h-[44px] py-3 text-sm font-semibold underline">
+              <Link to="/issues" className="inline-block min-h-control py-3 text-body-sm font-semibold underline">
                 Все замечания ({waitingIssues.length})
               </Link>
             )}
           </Section>
         </div>
 
-        <aside className="min-w-0 flex-[1_1_320px]">
+        <aside className="min-w-0 flex-1 basis-80">
           <Section title="Что изменилось">
             <ActivityList items={activityQ.data} loading={activityQ.isPending} />
           </Section>
@@ -218,10 +218,10 @@ export function TodayPage() {
 function Section({ title, count, children }: { title: string; count?: number | null; children: ReactNode }) {
   return (
     <section className="space-y-3" aria-label={title}>
-      <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900">
+      <h2 className="flex items-center gap-2 text-h2 font-bold text-ink">
         {title}
         {count != null && (
-          <span className="rounded-full bg-stone-200 px-2.5 py-0.5 text-sm font-semibold text-stone-800">
+          <span className="rounded-full bg-line px-3 py-1 text-body-sm font-semibold text-ink">
             {count}
           </span>
         )}
@@ -232,26 +232,26 @@ function Section({ title, count, children }: { title: string; count?: number | n
 }
 
 function EmptyNote({ children }: { children: ReactNode }) {
-  return <Card className="p-5 text-sm text-stone-600">{children}</Card>;
+  return <Card className="p-6 text-body-sm text-ink-2">{children}</Card>;
 }
 
 function ActionRow({ item }: { item: TodayItem }) {
   return (
     <li>
       <Card className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
-        <div className="min-w-0 flex-[1_1_320px] space-y-1">
-          <p className={cn("text-xs font-bold uppercase tracking-wide", TONE_LABEL[item.tone])}>{item.label}</p>
-          <p className="font-semibold text-stone-900">{item.title}</p>
-          <p className="text-sm text-stone-600">{item.meta}</p>
+        <div className="min-w-0 flex-1 basis-80 space-y-1">
+          <p className={cn("text-caption font-bold uppercase tracking-wide", TONE_LABEL[item.tone])}>{item.label}</p>
+          <p className="font-semibold text-ink">{item.title}</p>
+          <p className="text-body-sm text-ink-2">{item.meta}</p>
         </div>
         <Link
           to={item.to}
           className={cn(
-            "inline-flex min-h-[44px] items-center rounded-lg px-4 text-sm font-semibold",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-1",
+            "inline-flex min-h-control items-center rounded-md px-4 text-body-sm font-semibold",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1",
             item.tone === "proposal"
-              ? "bg-slate-900 text-white hover:bg-slate-800"
-              : "border border-stone-300 bg-white text-stone-900 hover:bg-stone-100",
+              ? "bg-brand text-on-brand hover:bg-brand"
+              : "border border-line-strong bg-surface text-ink hover:bg-sunken",
           )}
         >
           {item.action}
@@ -266,28 +266,28 @@ function WaitingRow({ to, title, sub, who }: { to: string; title: string; sub: s
     <li>
       <Link
         to={to}
-        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900"
+        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
       >
         <span className="min-w-0">
-          <span className="block font-medium text-stone-900">{title}</span>
-          <span className="block text-sm text-stone-600">{sub}</span>
+          <span className="block font-medium text-ink">{title}</span>
+          <span className="block text-body-sm text-ink-2">{sub}</span>
         </span>
-        <span className="text-sm text-stone-700">Ход: {who}</span>
+        <span className="text-body-sm text-ink-2">Ход: {who}</span>
       </Link>
     </li>
   );
 }
 
 function ActivityList({ items, loading }: { items?: ActivityItem[]; loading: boolean }) {
-  if (loading) return <p className="text-sm text-stone-500">Загрузка…</p>;
+  if (loading) return <p className="text-body-sm text-ink-3">Загрузка…</p>;
   if (!items || items.length === 0) return <EmptyNote>Изменений пока нет.</EmptyNote>;
   return (
-    <ul className="space-y-1 rounded-xl border border-stone-200 bg-white p-2">
+    <ul className="space-y-1 rounded-lg border border-line bg-surface p-2">
       {items.map((item) => {
         const body = (
           <>
-            <span className="block font-medium text-stone-900">{item.title}</span>
-            <span className="block text-sm text-stone-600">
+            <span className="block font-medium text-ink">{item.title}</span>
+            <span className="block text-body-sm text-ink-2">
               {[item.detail, formatWhen(item.at)].filter(Boolean).join(" · ")}
             </span>
           </>
@@ -297,7 +297,7 @@ function ActivityList({ items, loading }: { items?: ActivityItem[]; loading: boo
             {item.link ? (
               <Link
                 to={item.link}
-                className="block rounded-lg px-3 py-2 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                className="block rounded-md px-3 py-2 hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
                 {body}
               </Link>

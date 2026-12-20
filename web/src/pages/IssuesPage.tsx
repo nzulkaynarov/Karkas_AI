@@ -47,15 +47,15 @@ export function IssuesPage() {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-stone-900">Замечания</h1>
-          <p className="text-sm text-stone-600">
+          <h1 className="text-h1 font-bold text-ink">Замечания</h1>
+          <p className="text-body-sm text-ink-2">
             Всё, что нужно решить по объекту: с местом, фото, перепиской и тем, чей сейчас ход.
           </p>
         </div>
-        <Button onClick={() => setCreating(true)} className="min-h-[44px]">
+        <Button onClick={() => setCreating(true)} className="min-h-control">
           <Plus className="size-4" />
           Новое замечание
         </Button>
@@ -70,11 +70,11 @@ export function IssuesPage() {
             aria-selected={filter === f.key}
             onClick={() => setFilter(f.key)}
             className={cn(
-              "min-h-[44px] rounded-full px-4 text-sm font-medium",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-1",
+              "min-h-control rounded-full px-4 text-body-sm font-medium",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1",
               filter === f.key
-                ? "bg-slate-900 text-white"
-                : "border border-stone-300 bg-white text-stone-800 hover:bg-stone-100",
+                ? "bg-brand text-on-brand"
+                : "border border-line-strong bg-surface text-ink hover:bg-sunken",
             )}
           >
             {f.label}
@@ -83,13 +83,13 @@ export function IssuesPage() {
       </div>
 
       {issuesQ.isError && (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+        <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
           Не удалось загрузить замечания: {issuesQ.error.message}
         </p>
       )}
 
       {issuesQ.isSuccess && shown.length === 0 && (
-        <Card className="p-8 text-center text-sm text-stone-600">
+        <Card className="p-8 text-center text-body-sm text-ink-2">
           {filter === "mine"
             ? "Сейчас ничего не ждёт вашего хода."
             : filter === "closed"
@@ -121,35 +121,35 @@ function IssueRow({ issue }: { issue: IssueSummary }) {
       <Link
         to={`/issues/${issue.id}`}
         className={cn(
-          "flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border bg-white px-4 py-3",
-          "hover:border-stone-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900",
-          issue.ball_is_mine && isActiveIssue(issue) ? "border-blue-300 bg-blue-50" : "border-stone-200",
+          "flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border bg-surface px-4 py-3",
+          "hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
+          issue.ball_is_mine && isActiveIssue(issue) ? "border-brand-tint bg-brand-tint" : "border-line",
         )}
       >
-        <span className="w-10 shrink-0 text-sm font-bold text-stone-500">{issue.number}</span>
-        <span className="min-w-0 flex-[1_1_320px]">
-          <span className="block font-semibold text-stone-900">{issue.title}</span>
-          <span className="block text-sm text-stone-600">
+        <span className="w-10 shrink-0 text-body-sm font-bold text-ink-3">{issue.number}</span>
+        <span className="min-w-0 flex-1 basis-80">
+          <span className="block font-semibold text-ink">{issue.title}</span>
+          <span className="block text-body-sm text-ink-2">
             {describeLocation(issue.location)}
             {issue.comment_count > 0 && ` · сообщений: ${issue.comment_count}`}
             {issue.attachment_count > 0 && (
-              <span className="ml-1 inline-flex items-center gap-0.5">
+              <span className="ml-1 inline-flex items-center gap-1">
                 · <Paperclip className="size-3.5" aria-hidden="true" /> {issue.attachment_count}
               </span>
             )}
           </span>
         </span>
-        <span className={cn("text-sm font-semibold", ISSUE_STATUS_STYLE[issue.status])}>
+        <span className={cn("text-body-sm font-semibold", ISSUE_STATUS_STYLE[issue.status])}>
           {ISSUE_STATUS_LABEL[issue.status]}
         </span>
-        <span className="w-36 text-sm text-stone-700">
+        <span className="w-36 text-body-sm text-ink-2">
           {isActiveIssue(issue) && issue.ball
             ? issue.ball_is_mine
               ? <strong>Ход: вы</strong>
               : `Ход: ${issue.ball.label}`
             : ""}
         </span>
-        <span className="w-14 text-right text-sm text-stone-500">{formatWhen(issue.updated_at)}</span>
+        <span className="w-14 text-right text-body-sm text-ink-3">{formatWhen(issue.updated_at)}</span>
       </Link>
     </li>
   );

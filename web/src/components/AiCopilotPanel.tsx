@@ -130,20 +130,20 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
   } = useDictation(appendPhrase);
 
   return (
-    <Card className="flex h-full min-h-[540px] flex-col overflow-hidden border-stone-200 bg-white">
-      <div className="flex items-center justify-between border-b border-stone-200 bg-slate-900 px-4 py-3 text-white">
+    <Card className="flex h-full min-h-135 flex-col overflow-hidden border-line bg-surface">
+      <div className="flex items-center justify-between border-b border-line bg-brand px-4 py-3 text-on-brand">
         <div className="flex items-center gap-2">
-          <Bot className="size-5 text-emerald-400" />
+          <Bot className="size-5 text-ok-tint" />
           <div>
-            <h2 className="text-sm font-bold">ИИ-ГИП (Live-правки)</h2>
-            <p className="text-[11px] text-slate-300">
+            <h2 className="text-body-sm font-bold">ИИ-ГИП (Live-правки)</h2>
+            <p className="text-caption text-on-deep-2">
               {statusQ.data
                 ? `${statusQ.data.provider} · ${statusQ.data.model}`
                 : "LiteLLM / Ollama"}
             </p>
           </div>
         </div>
-        <Badge variant={statusQ.data?.langfuse_enabled ? "green" : "neutral"}>
+        <Badge variant={statusQ.data?.langfuse_enabled ? "ok" : "neutral"}>
           {statusQ.data?.langfuse_enabled ? "Langfuse ON" : "Diff Gate"}
         </Badge>
       </div>
@@ -154,34 +154,34 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
             <div
               className={
                 turn.role === "user"
-                  ? "max-w-[88%] rounded-xl rounded-br-sm bg-slate-900 px-3.5 py-2.5 text-sm text-white"
-                  : "rounded-xl rounded-bl-sm border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm text-stone-800"
+                  ? "max-w-[88%] rounded-lg rounded-br-sm bg-brand px-4 py-3 text-body-sm text-on-brand"
+                  : "rounded-lg rounded-bl-sm border border-line bg-sunken px-4 py-3 text-body-sm text-ink"
               }
             >
               <p className="leading-relaxed">{turn.content}</p>
               {turn.meta && (
-                <p className="mt-1 text-[10px] font-medium text-stone-400">{turn.meta}</p>
+                <p className="mt-1 text-caption font-medium text-ink-3">{turn.meta}</p>
               )}
             </div>
 
             {turn.proposals?.map((prop) => (
               <div
                 key={prop.proposal_id}
-                className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-xs"
+                className="rounded-lg border border-ok-tint bg-ok-tint/60 p-3 text-caption"
               >
-                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="font-bold text-emerald-950">{prop.title}</span>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-ok-ink">{prop.title}</span>
                   {prop.red_zone && (
-                    <Badge variant="red">
+                    <Badge variant="danger">
                       <AlertTriangle className="size-3" />
                       Красная зона
                     </Badge>
                   )}
                 </div>
-                <p className="mb-2 text-stone-700">{prop.summary_ru}</p>
-                <div className="mb-2 overflow-hidden rounded-lg border border-stone-200 bg-white">
-                  <table className="w-full text-left text-[11px]">
-                    <thead className="bg-stone-100 text-stone-600">
+                <p className="mb-2 text-ink-2">{prop.summary_ru}</p>
+                <div className="mb-2 overflow-hidden rounded-md border border-line bg-surface">
+                  <table className="w-full text-left text-caption">
+                    <thead className="bg-sunken text-ink-2">
                       <tr>
                         <th className="px-2 py-1">Поле</th>
                         <th className="px-2 py-1">Было</th>
@@ -190,12 +190,12 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
                     </thead>
                     <tbody>
                       {prop.diffs.map((d, di) => (
-                        <tr key={di} className="border-t border-stone-100">
-                          <td className="px-2 py-1 font-medium text-stone-800">
+                        <tr key={di} className="border-t border-line">
+                          <td className="px-2 py-1 font-medium text-ink">
                             {d.target} · {d.field}
                           </td>
-                          <td className="px-2 py-1 text-stone-500">{d.before}</td>
-                          <td className="px-2 py-1 font-semibold text-emerald-700">{d.after}</td>
+                          <td className="px-2 py-1 text-ink-3">{d.before}</td>
+                          <td className="px-2 py-1 font-semibold text-ok-ink">{d.after}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -203,20 +203,20 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
                 </div>
                 <div className="mb-2 flex flex-wrap gap-1">
                   {prop.affected_domains.map((dom) => (
-                    <Badge key={dom} variant="blue">
+                    <Badge key={dom} variant="info">
                       {dom.split("_")[0]}
                     </Badge>
                   ))}
                 </div>
                 {prop.applied ? (
-                  <div className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
+                  <div className="inline-flex items-center gap-2 font-semibold text-ok-ink">
                     <CheckCircle2 className="size-4" />
                     Применено
                   </div>
                 ) : (
                   <Button
                     size="sm"
-                    variant="success"
+                    variant="primary"
                     className="w-full"
                     loading={applyMut.isPending}
                     onClick={() =>
@@ -235,14 +235,14 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
         ))}
       </div>
 
-      <div className="border-t border-stone-200 bg-stone-50 p-3 space-y-2">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="border-t border-line bg-sunken p-3 space-y-2">
+        <div className="flex flex-wrap gap-2">
           {QUICK_PROMPTS.map((q) => (
             <button
               key={q}
               type="button"
               onClick={() => sendText(q)}
-              className="rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:border-slate-400 hover:text-slate-900 cursor-pointer"
+              className="rounded-full border border-line bg-surface px-3 py-1 text-caption font-medium text-ink-2 hover:border-line-strong hover:text-ink cursor-pointer"
             >
               {q}
             </button>
@@ -253,7 +253,7 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Например: Окно О8 кухни 1360×1420 низ 860..."
-            className="min-h-[56px] resize-none text-xs"
+            className="min-h-14 resize-none text-caption"
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -261,12 +261,12 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
               }
             }}
           />
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2">
             {speechSupported && (
               <Button
                 type="button"
                 size="sm"
-                variant={listening ? "destructive" : "outline"}
+                variant={listening ? "danger" : "secondary"}
                 onClick={startVoiceDictation}
                 title="Голосовой ввод"
               >

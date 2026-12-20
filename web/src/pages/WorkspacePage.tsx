@@ -207,14 +207,14 @@ export function WorkspacePage() {
   const verifiedPct = Math.round((verifiedCount / totalStatus) * 100);
 
   return (
-    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_390px]">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*96)]">
       {/* Left Main Sequential Pipeline */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-bold text-stone-900">Модель</h1>
+          <h1 className="text-h1 font-bold text-ink">Модель</h1>
           <Link
             to="/intake"
-            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-stone-700 underline hover:text-stone-900"
+            className="inline-flex min-h-control items-center text-body-sm font-semibold text-ink-2 underline hover:text-ink"
           >
             Паспорт и исходные файлы
           </Link>
@@ -229,22 +229,22 @@ export function WorkspacePage() {
                   key={s.id}
                   type="button"
                   onClick={() => setStep(s.id)}
-                  className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                  className={`flex items-start gap-3 rounded-md border px-3 py-3 text-left transition-colors cursor-pointer ${
                     active
-                      ? "border-slate-900 bg-slate-900 text-white"
-                      : "border-stone-200 bg-stone-50 text-stone-800 hover:bg-stone-100"
+                      ? "border-brand bg-brand text-on-brand"
+                      : "border-line bg-sunken text-ink hover:bg-sunken"
                   }`}
                 >
                   <span
-                    className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                      active ? "bg-emerald-500 text-slate-950" : "bg-white text-stone-700 border border-stone-300"
+                    className={`mt-1 flex size-6 shrink-0 items-center justify-center rounded-full text-caption font-bold ${
+                      active ? "bg-ok text-ink" : "bg-surface text-ink-2 border border-line-strong"
                     }`}
                   >
                     {s.id}
                   </span>
                   <div className="min-w-0">
-                    <div className="truncate text-xs font-bold">{s.title}</div>
-                    <div className={`truncate text-[11px] ${active ? "text-slate-300" : "text-stone-500"}`}>
+                    <div className="truncate text-caption font-bold">{s.title}</div>
+                    <div className={`truncate text-caption ${active ? "text-on-deep-2" : "text-ink-3"}`}>
                       {s.subtitle}
                     </div>
                   </div>
@@ -255,7 +255,7 @@ export function WorkspacePage() {
         </Card>
 
         {banner && (
-          <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-900">
+          <div className="flex items-center justify-between rounded-md border border-ok-tint bg-ok-tint px-4 py-2 text-caption font-medium text-ok-ink">
             <span>{banner}</span>
             <button type="button" onClick={() => setBanner(null)} className="font-bold underline cursor-pointer">
               Скрыть
@@ -265,7 +265,7 @@ export function WorkspacePage() {
 
         {/* Mobile AI Drawer Button */}
         <div className="xl:hidden">
-          <Button variant="outline" className="w-full" onClick={() => setMobileChatOpen((v) => !v)}>
+          <Button variant="secondary" className="w-full" onClick={() => setMobileChatOpen((v) => !v)}>
             <Bot className="size-4" />
             {mobileChatOpen ? "Скрыть чат ИИ-ГИПа" : "Открыть чат ИИ-ГИПа (Live-правки)"}
           </Button>
@@ -279,44 +279,44 @@ export function WorkspacePage() {
         {/* STEP 1: Passport & Phases */}
         {step === 1 && (
           <div className="space-y-4">
-            <Card className="p-5">
+            <Card className="p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <Badge variant="green">Активный объект · {passportQ.data?.project_code || "KRK-001"}</Badge>
-                  <h1 className="mt-2 text-xl font-bold text-stone-900">
+                  <Badge variant="ok">Активный объект · {passportQ.data?.project_code || "KRK-001"}</Badge>
+                  <h1 className="mt-2 text-h2 font-bold text-ink">
                     {passportQ.data?.object_name || "Дом мечты в Янгибазаре"}
                   </h1>
-                  <p className="text-sm text-stone-600">{passportQ.data?.location || "Ташкент, пос. Янгибазар"}</p>
+                  <p className="text-body-sm text-ink-2">{passportQ.data?.location || "Ташкент, пос. Янгибазар"}</p>
                 </div>
                 <Link to="/intake">
-                  <Button variant="outline" size="sm">
+                  <Button variant="secondary" size="sm">
                     Редактировать паспорт / Загрузка файлов
                   </Button>
                 </Link>
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                <div className="rounded-lg border border-ok-tint bg-ok-tint/70 p-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-emerald-950">Очередь 1 · Старый дом EH</span>
-                    <Badge variant="green">В работе</Badge>
+                    <span className="text-body-sm font-bold text-ok-ink">Очередь 1 · Старый дом EH</span>
+                    <Badge variant="ok">В работе</Badge>
                   </div>
-                  <p className="mt-1.5 text-xs text-emerald-900">
+                  <p className="mt-2 text-caption text-ok-ink">
                     13 000 × 10 300 мм (пом. 1–8 + Веранда 27.3 м²). Котельная 28 кВт + ВРУ на стене С6.
                   </p>
-                  <p className="mt-2 text-xs font-semibold text-emerald-800">
+                  <p className="mt-2 text-caption font-semibold text-ok-ink">
                     Проверено размеров (замер/решение): {verifiedPct}% ({verifiedCount} из {totalStatus})
                   </p>
                 </div>
-                <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+                <div className="rounded-lg border border-brand-tint bg-brand-tint/70 p-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-sky-950">Очередь 2 · NH / Сауна / Бассейн</span>
-                    <Badge variant="blue">План</Badge>
+                    <span className="text-body-sm font-bold text-brand">Очередь 2 · NH / Сауна / Бассейн</span>
+                    <Badge variant="info">План</Badge>
                   </div>
-                  <p className="mt-1.5 text-xs text-sky-900">
+                  <p className="mt-2 text-caption text-brand">
                     Закладные гильзы ПНД Ø50 (22 м и 28 м) закладываются сейчас до отмостки EH.
                   </p>
-                  <p className="mt-2 text-xs font-semibold text-sky-800">
+                  <p className="mt-2 text-caption font-semibold text-brand">
                     Пакетов готово: {(packagesQ.data ?? []).filter((p) => p.completeness_pct === 100).length} / 4
                   </p>
                 </div>
@@ -324,13 +324,13 @@ export function WorkspacePage() {
             </Card>
 
             {budgetQ.data && Array.isArray(budgetQ.data.packages) && (
-              <Card className="p-5 space-y-3">
+              <Card className="p-6 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-base font-bold text-stone-900">
+                    <h2 className="text-body font-bold text-ink">
                       Сводная смета 04_BUDGET_AND_PROCUREMENT (Оч.1 + Оч.2 + резерв {budgetQ.data.contingency_pct ?? 15}%)
                     </h2>
-                    <p className="text-xs text-stone-500">
+                    <p className="text-caption text-ink-3">
                       Прямые затраты: ${(budgetQ.data.subtotal_usd ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })} ·
                       Резерв: ${(budgetQ.data.reserve_usd ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })} ·
                       Итого: <strong>${(budgetQ.data.grand_total_usd ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</strong>
@@ -340,37 +340,37 @@ export function WorkspacePage() {
                     </p>
                   </div>
                   <a href="/api/budget/xlsx" download={budgetQ.data.xlsx_file}>
-                    <Button size="sm" variant="outline">
+                    <Button size="sm" variant="secondary">
                       <FileSpreadsheet className="size-3.5" />
                       Скачать {budgetQ.data.xlsx_file}
                     </Button>
                   </a>
                 </div>
-                <div className="overflow-x-auto rounded-lg border border-stone-200">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-stone-50 text-stone-600">
+                <div className="overflow-x-auto rounded-md border border-line">
+                  <table className="w-full text-left text-caption">
+                    <thead className="bg-sunken text-ink-2">
                       <tr>
-                        <th className="px-2.5 py-2">Пакет</th>
-                        <th className="px-2.5 py-2">Версия</th>
-                        <th className="px-2.5 py-2 text-right">Оч.1 EH, $</th>
-                        <th className="px-2.5 py-2 text-right">Оч.2 План, $</th>
-                        <th className="px-2.5 py-2 text-right">Итого, $</th>
-                        <th className="px-2.5 py-2 text-right">Полнота</th>
+                        <th className="px-3 py-2">Пакет</th>
+                        <th className="px-3 py-2">Версия</th>
+                        <th className="px-3 py-2 text-right">Оч.1 EH, $</th>
+                        <th className="px-3 py-2 text-right">Оч.2 План, $</th>
+                        <th className="px-3 py-2 text-right">Итого, $</th>
+                        <th className="px-3 py-2 text-right">Полнота</th>
                       </tr>
                     </thead>
                     <tbody>
                       {budgetQ.data.packages.map((bp) => (
-                        <tr key={bp.pkg} className="border-t border-stone-100">
-                          <td className="px-2.5 py-1.5 font-semibold text-stone-900">
+                        <tr key={bp.pkg} className="border-t border-line">
+                          <td className="px-3 py-2 font-semibold text-ink">
                             {bp.pkg}
-                            <div className="text-[11px] font-normal text-stone-500">{bp.title}</div>
+                            <div className="text-caption font-normal text-ink-3">{bp.title}</div>
                           </td>
-                          <td className="px-2.5 py-1.5">{bp.version || "—"}</td>
-                          <td className="px-2.5 py-1.5 text-right">{bp.phase1_usd.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
-                          <td className="px-2.5 py-1.5 text-right">{bp.phase2_usd.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
-                          <td className="px-2.5 py-1.5 text-right font-semibold">{bp.total_usd.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
-                          <td className="px-2.5 py-1.5 text-right">
-                            <Badge variant={bp.completeness_pct === 100 ? "green" : "amber"}>
+                          <td className="px-3 py-2">{bp.version || "—"}</td>
+                          <td className="px-3 py-2 text-right">{bp.phase1_usd.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+                          <td className="px-3 py-2 text-right">{bp.phase2_usd.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+                          <td className="px-3 py-2 text-right font-semibold">{bp.total_usd.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+                          <td className="px-3 py-2 text-right">
+                            <Badge variant={bp.completeness_pct === 100 ? "ok" : "attention"}>
                               {bp.completeness_pct}%
                             </Badge>
                           </td>
@@ -382,11 +382,11 @@ export function WorkspacePage() {
               </Card>
             )}
 
-            <Card className="p-5 space-y-3">
+            <Card className="p-6 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-bold text-stone-900">Поиск по паспортам оборудования и фактам</h2>
-                  <p className="text-xs text-stone-500">
+                  <h2 className="text-body font-bold text-ink">Поиск по паспортам оборудования и фактам</h2>
+                  <p className="text-caption text-ink-3">
                     Источник:{" "}
                     {datasheetsQ.data?.backend === "paperless"
                       ? "Paperless-ngx OCR"
@@ -396,7 +396,7 @@ export function WorkspacePage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Search className="size-4 text-stone-400" />
+                  <Search className="size-4 text-ink-3" />
                   <Input
                     value={datasheetQuery}
                     onChange={(e) => setDatasheetQuery(e.target.value)}
@@ -407,9 +407,9 @@ export function WorkspacePage() {
               </div>
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                 {(datasheetsQ.data?.results ?? []).slice(0, 6).map((item, idx) => (
-                  <div key={idx} className="rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs">
-                    <div className="font-semibold text-stone-900">{item.title}</div>
-                    <p className="mt-1 line-clamp-2 text-stone-600">{item.snippet}</p>
+                  <div key={idx} className="rounded-md border border-line bg-sunken p-3 text-caption">
+                    <div className="font-semibold text-ink">{item.title}</div>
+                    <p className="mt-1 line-clamp-2 text-ink-2">{item.snippet}</p>
                   </div>
                 ))}
               </div>
@@ -430,14 +430,14 @@ export function WorkspacePage() {
             <Card className="p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-bold text-stone-900">2D/3D-сцена Старого дома и участка</h2>
-                  <p className="text-xs text-stone-500">
+                  <h2 className="text-body font-bold text-ink">2D/3D-сцена Старого дома и участка</h2>
+                  <p className="text-caption text-ink-3">
                     Единый синглтон Pascal Viewer (Read-Only Lease) + интерактивный срез +1200 мм + Touch GLB
                   </p>
                 </div>
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   loading={rebuildMut.isPending}
                   onClick={() => setPendingBaseAction({ kind: "rebuild" })}
                 >
@@ -459,10 +459,10 @@ export function WorkspacePage() {
             {(visualsQ.data ?? []).length > 0 && (
               <Card className="p-4 space-y-3">
                 <div>
-                  <h2 className="text-base font-bold text-stone-900">
+                  <h2 className="text-body font-bold text-ink">
                     Визуализация и Генплан D05_Visuals_Landscape (Blender 1920×1080)
                   </h2>
-                  <p className="text-xs text-stone-500">
+                  <p className="text-caption text-ink-3">
                     Чистовые рендеры из 01_BASE_GEOMETRY/ (Read-Only): нажмите на кадр для открытия в полном размере
                   </p>
                 </div>
@@ -473,18 +473,18 @@ export function WorkspacePage() {
                       href={v.image_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="group overflow-hidden rounded-lg border border-stone-200 bg-stone-50 transition-colors hover:border-slate-400"
+                      className="group overflow-hidden rounded-md border border-line bg-sunken transition-colors hover:border-line-strong"
                     >
                       <img
                         src={v.image_url}
                         alt={v.title}
                         className="aspect-video w-full object-cover"
                       />
-                      <div className="p-2.5">
-                        <div className="text-xs font-bold text-stone-900 group-hover:text-sky-700">
+                      <div className="p-3">
+                        <div className="text-caption font-bold text-ink group-hover:text-brand">
                           {v.title}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-stone-500">{v.subtitle}</div>
+                        <div className="mt-1 text-caption text-ink-3">{v.subtitle}</div>
                       </div>
                     </a>
                   ))}
@@ -496,10 +496,10 @@ export function WorkspacePage() {
             <Card className="p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <ScanLine className="size-5 text-sky-700" />
+                  <ScanLine className="size-5 text-brand" />
                   <div>
-                    <h2 className="text-base font-bold text-stone-900">Обмер iPhone LiDAR / Apple RoomPlan</h2>
-                    <p className="text-xs text-stone-500">
+                    <h2 className="text-body font-bold text-ink">Обмер iPhone LiDAR / Apple RoomPlan</h2>
+                    <p className="text-caption text-ink-3">
                       Загрузите CapturedRoom.json, .usdz или .zip прямо с iPhone по Tailscale
                     </p>
                   </div>
@@ -508,7 +508,7 @@ export function WorkspacePage() {
                   <select
                     value={lidarRoom}
                     onChange={(e) => setLidarRoom(Number(e.target.value))}
-                    className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-medium"
+                    className="h-9 rounded-md border border-line-strong bg-surface px-3 text-caption font-medium"
                   >
                     <option value={8}>пом. 8 · Кухня</option>
                     <option value={1}>пом. 1 · Детская</option>
@@ -518,7 +518,7 @@ export function WorkspacePage() {
                     <option value={6}>пом. 6 · Котельная</option>
                     <option value={7}>пом. 7 · Душевая</option>
                   </select>
-                  <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium hover:bg-stone-50">
+                  <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-caption font-medium hover:bg-sunken">
                     <Upload className="size-3.5" />
                     Загрузить скан
                     <input
@@ -543,37 +543,37 @@ export function WorkspacePage() {
               </div>
 
               {lidarReport && (
-                <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
-                  <div className="flex items-start gap-2 text-xs text-amber-950">
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" />
+                <div className="space-y-3 rounded-lg border border-attention-tint bg-attention-tint/70 p-3">
+                  <div className="flex items-start gap-2 text-caption text-attention-ink">
+                    <AlertTriangle className="mt-1 size-4 shrink-0 text-attention-ink" />
                     <span>{lidarReport.poka_yoke_notice}</span>
                   </div>
-                  <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-stone-100 text-stone-700">
+                  <div className="overflow-x-auto rounded-md border border-line bg-surface">
+                    <table className="w-full text-left text-caption">
+                      <thead className="bg-sunken text-ink-2">
                         <tr>
-                          <th className="px-2.5 py-2">Проём</th>
-                          <th className="px-2.5 py-2">SketchUp (Ш×В / низ)</th>
-                          <th className="px-2.5 py-2">LiDAR (Ш×В / низ)</th>
-                          <th className="px-2.5 py-2">Δ мм</th>
-                          <th className="px-2.5 py-2">Уверенность</th>
+                          <th className="px-3 py-2">Проём</th>
+                          <th className="px-3 py-2">SketchUp (Ш×В / низ)</th>
+                          <th className="px-3 py-2">LiDAR (Ш×В / низ)</th>
+                          <th className="px-3 py-2">Δ мм</th>
+                          <th className="px-3 py-2">Уверенность</th>
                         </tr>
                       </thead>
                       <tbody>
                         {lidarReport.matches.map((m) => (
-                          <tr key={m.scan_id} className="border-t border-stone-100">
-                            <td className="px-2.5 py-1.5 font-bold">{m.matched_mark || m.kind}</td>
-                            <td className="px-2.5 py-1.5 text-stone-600">
+                          <tr key={m.scan_id} className="border-t border-line">
+                            <td className="px-3 py-2 font-bold">{m.matched_mark || m.kind}</td>
+                            <td className="px-3 py-2 text-ink-2">
                               {m.before_width_mm ?? "—"} × {m.before_height_mm ?? "—"} / {m.before_sill_mm ?? "—"}
                             </td>
-                            <td className="px-2.5 py-1.5 font-semibold text-emerald-800">
+                            <td className="px-3 py-2 font-semibold text-ok-ink">
                               {m.after_width_mm} × {m.after_height_mm} / {m.after_sill_mm}
                             </td>
-                            <td className="px-2.5 py-1.5">
+                            <td className="px-3 py-2">
                               {m.delta_width_mm ?? 0} / {m.delta_height_mm ?? 0} / {m.delta_sill_mm ?? 0}
                             </td>
-                            <td className="px-2.5 py-1.5">
-                              <Badge variant={m.confidence === "high" ? "green" : "amber"}>
+                            <td className="px-3 py-2">
+                              <Badge variant={m.confidence === "high" ? "ok" : "attention"}>
                                 {m.confidence}
                               </Badge>
                             </td>
@@ -584,7 +584,7 @@ export function WorkspacePage() {
                   </div>
                   <Button
                     size="sm"
-                    variant="success"
+                    variant="primary"
                     loading={lidarApplyMut.isPending}
                     onClick={() =>
                       setPendingBaseAction({ kind: "lidar", scanId: lidarReport.scan_id })
@@ -596,7 +596,7 @@ export function WorkspacePage() {
                   {hasRole(user, "gip") && !lidarReport.applied_at && (
                     <Button
                       size="sm"
-                      variant="outline"
+                      variant="secondary"
                       className="ml-2"
                       loading={lidarDismissMut.isPending}
                       onClick={() => lidarDismissMut.mutate(lidarReport.scan_id)}
@@ -608,41 +608,41 @@ export function WorkspacePage() {
               )}
 
               {/* Openings provenance table */}
-              <div className="overflow-x-auto rounded-lg border border-stone-200">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-stone-50 text-stone-600">
+              <div className="overflow-x-auto rounded-md border border-line">
+                <table className="w-full text-left text-caption">
+                  <thead className="bg-sunken text-ink-2">
                     <tr>
-                      <th className="px-2.5 py-2">Марка</th>
-                      <th className="px-2.5 py-2">Помещения</th>
-                      <th className="px-2.5 py-2">Тип</th>
-                      <th className="px-2.5 py-2">Ш × В, мм</th>
-                      <th className="px-2.5 py-2">Низ, мм</th>
-                      <th className="px-2.5 py-2">Статус</th>
+                      <th className="px-3 py-2">Марка</th>
+                      <th className="px-3 py-2">Помещения</th>
+                      <th className="px-3 py-2">Тип</th>
+                      <th className="px-3 py-2">Ш × В, мм</th>
+                      <th className="px-3 py-2">Низ, мм</th>
+                      <th className="px-3 py-2">Статус</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredOpenings.slice(0, 18).map((o) => (
-                      <tr key={o.record_id} className="border-t border-stone-100">
-                        <td className="px-1 py-0.5 font-bold">
+                      <tr key={o.record_id} className="border-t border-line">
+                        <td className="px-1 py-1 font-bold">
                           <button
                             type="button"
                             onClick={() => setSelectedElement(o.mark)}
-                            className="min-h-[36px] rounded px-1.5 underline hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                            className="min-h-control-sm rounded-sm px-2 underline hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                             aria-label={`Карточка ${o.mark}`}
                           >
                             {o.mark}
                           </button>
                         </td>
-                        <td className="px-2.5 py-1.5 text-stone-600">
+                        <td className="px-3 py-2 text-ink-2">
                           {o.room_nums.map((n) => `пом.${n}`).join(", ") || "—"}
                         </td>
-                        <td className="px-2.5 py-1.5">{o.fill_kind}</td>
-                        <td className="px-2.5 py-1.5">
+                        <td className="px-3 py-2">{o.fill_kind}</td>
+                        <td className="px-3 py-2">
                           {o.width_mm} × {o.height_mm}
                         </td>
-                        <td className="px-2.5 py-1.5">{o.sill_mm}</td>
-                        <td className="px-2.5 py-1.5">
-                          <Badge variant={o.status === "замер" ? "green" : "amber"}>{o.status}</Badge>
+                        <td className="px-3 py-2">{o.sill_mm}</td>
+                        <td className="px-3 py-2">
+                          <Badge variant={o.status === "замер" ? "ok" : "attention"}>{o.status}</Badge>
                         </td>
                       </tr>
                     ))}
@@ -652,7 +652,7 @@ export function WorkspacePage() {
             </Card>
 
             <div className="flex justify-between">
-              <Button variant="outline" onClick={() => setStep(1)}>
+              <Button variant="secondary" onClick={() => setStep(1)}>
                 ← Назад
               </Button>
               <Button onClick={() => setStep(3)}>
@@ -668,12 +668,12 @@ export function WorkspacePage() {
           <div className="space-y-4">
             <Card className="p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {PKG_OPTIONS.map((p) => (
                     <Button
                       key={p.id}
                       size="sm"
-                      variant={selectedPkg === p.id ? "default" : "outline"}
+                      variant={selectedPkg === p.id ? "primary" : "secondary"}
                       onClick={() => {
                         setSelectedPkg(p.id);
                         setBomSheetIdx(0);
@@ -694,16 +694,16 @@ export function WorkspacePage() {
                 </Button>
               </div>
 
-              <div className="flex flex-wrap gap-1.5 border-b border-stone-200 pb-2">
-                <Button size="sm" variant={previewTab === "pdf" ? "secondary" : "ghost"} onClick={() => setPreviewTab("pdf")}>
+              <div className="flex flex-wrap gap-2 border-b border-line pb-2">
+                <Button size="sm" variant={previewTab === "pdf" ? "secondary" : "quiet"} onClick={() => setPreviewTab("pdf")}>
                   <FileText className="size-3.5" />
                   Чертёж / ТЗ (PDF)
                 </Button>
-                <Button size="sm" variant={previewTab === "wireviz" ? "secondary" : "ghost"} onClick={() => setPreviewTab("wireviz")}>
+                <Button size="sm" variant={previewTab === "wireviz" ? "secondary" : "quiet"} onClick={() => setPreviewTab("wireviz")}>
                   <Zap className="size-3.5" />
                   Клеммы и Жгуты (WireViz SVG)
                 </Button>
-                <Button size="sm" variant={previewTab === "bom" ? "secondary" : "ghost"} onClick={() => setPreviewTab("bom")}>
+                <Button size="sm" variant={previewTab === "bom" ? "secondary" : "quiet"} onClick={() => setPreviewTab("bom")}>
                   <FileSpreadsheet className="size-3.5" />
                   Спецификация (BOM)
                 </Button>
@@ -711,12 +711,12 @@ export function WorkspacePage() {
 
               {previewTab === "pdf" && (
                 <div className="space-y-2">
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     {["02_Drawings", "01_TZ_and_RFQ", "03_Schematics_Bindings"].map((slot) => (
                       <Button
                         key={slot}
                         size="sm"
-                        variant={activePdfSlot === slot ? "default" : "outline"}
+                        variant={activePdfSlot === slot ? "primary" : "secondary"}
                         onClick={() => setActivePdfSlot(slot)}
                       >
                         {slot}
@@ -727,10 +727,10 @@ export function WorkspacePage() {
                     <iframe
                       title={activePdfSlot}
                       src={activePdfUrl}
-                      className="h-[520px] w-full rounded-lg border border-stone-200 bg-stone-100"
+                      className="h-130 w-full rounded-md border border-line bg-sunken"
                     />
                   ) : (
-                    <div className="flex h-[240px] items-center justify-center rounded-lg border border-dashed border-stone-300 text-sm text-stone-500">
+                    <div className="flex h-60 items-center justify-center rounded-md border border-dashed border-line-strong text-body-sm text-ink-3">
                       Для пакета {selectedPkg} PDF-файлы ещё не выпущены.
                     </div>
                   )}
@@ -741,21 +741,21 @@ export function WorkspacePage() {
                 <div className="space-y-3">
                   {(wirevizQ.data ?? []).map((diag) => (
                     <div key={diag.stem} className="space-y-2">
-                      <div className="text-sm font-bold text-stone-900">{diag.title}</div>
+                      <div className="text-body-sm font-bold text-ink">{diag.title}</div>
                       {diag.svg_url ? (
-                        <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white p-2">
+                        <div className="overflow-x-auto rounded-md border border-line bg-surface p-2">
                           <img src={diag.svg_url} alt={diag.title} className="max-w-full" />
                         </div>
                       ) : (
-                        <p className="text-xs text-red-600">{diag.error || "SVG недоступен"}</p>
+                        <p className="text-caption text-danger">{diag.error || "SVG недоступен"}</p>
                       )}
                       {diag.bom_rows.length > 0 && (
-                        <div className="overflow-x-auto rounded-lg border border-stone-200">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-stone-100">
+                        <div className="overflow-x-auto rounded-md border border-line">
+                          <table className="w-full text-left text-caption">
+                            <thead className="bg-sunken">
                               <tr>
                                 {Object.keys(diag.bom_rows[0]).map((k) => (
-                                  <th key={k} className="px-2 py-1.5">
+                                  <th key={k} className="px-2 py-2">
                                     {k}
                                   </th>
                                 ))}
@@ -763,7 +763,7 @@ export function WorkspacePage() {
                             </thead>
                             <tbody>
                               {diag.bom_rows.map((r, ri) => (
-                                <tr key={ri} className="border-t border-stone-100">
+                                <tr key={ri} className="border-t border-line">
                                   {Object.values(r).map((v, ci) => (
                                     <td key={ci} className="px-2 py-1">
                                       {v}
@@ -784,24 +784,24 @@ export function WorkspacePage() {
                 <div className="space-y-2">
                   {bomPreviewQ.data && bomPreviewQ.data.sheets.length > 0 ? (
                     <>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {bomPreviewQ.data.sheets.map((sh, i) => (
                           <Button
                             key={sh.name}
                             size="sm"
-                            variant={bomSheetIdx === i ? "default" : "outline"}
+                            variant={bomSheetIdx === i ? "primary" : "secondary"}
                             onClick={() => setBomSheetIdx(i)}
                           >
                             {sh.name} ({sh.row_count})
                           </Button>
                         ))}
                       </div>
-                      <div className="max-h-[460px] overflow-auto rounded-lg border border-stone-200">
-                        <table className="w-full text-left text-xs">
-                          <thead className="sticky top-0 bg-slate-900 text-white">
+                      <div className="max-h-115 overflow-auto rounded-md border border-line">
+                        <table className="w-full text-left text-caption">
+                          <thead className="sticky top-0 bg-brand text-on-brand">
                             <tr>
                               {(bomPreviewQ.data.sheets[bomSheetIdx]?.headers ?? []).map((h, hi) => (
-                                <th key={hi} className="whitespace-nowrap px-2.5 py-2">
+                                <th key={hi} className="whitespace-nowrap px-3 py-2">
                                   {h}
                                 </th>
                               ))}
@@ -809,11 +809,11 @@ export function WorkspacePage() {
                           </thead>
                           <tbody>
                             {(bomPreviewQ.data.sheets[bomSheetIdx]?.rows ?? []).map((row, ri) => (
-                              <tr key={ri} className="border-t border-stone-100">
+                              <tr key={ri} className="border-t border-line">
                                 {row.map((cell, ci) => (
                                   <td
                                     key={ci}
-                                    className={`px-2.5 py-1.5 ${cell.has_formula ? "bg-emerald-50 font-semibold text-emerald-900" : ""}`}
+                                    className={`px-3 py-2 ${cell.has_formula ? "bg-ok-tint font-semibold text-ok-ink" : ""}`}
                                   >
                                     {cell.display}
                                   </td>
@@ -825,7 +825,7 @@ export function WorkspacePage() {
                       </div>
                     </>
                   ) : (
-                    <div className="text-xs text-stone-500">
+                    <div className="text-caption text-ink-3">
                       {bomPreviewQ.data?.error || "Нет файла 04_BOM_Spec.xlsx для предпросмотра."}
                     </div>
                   )}
@@ -834,7 +834,7 @@ export function WorkspacePage() {
             </Card>
 
             <div className="flex justify-between">
-              <Button variant="outline" onClick={() => setStep(2)}>
+              <Button variant="secondary" onClick={() => setStep(2)}>
                 ← Назад
               </Button>
               <Button onClick={() => setStep(4)}>
@@ -851,13 +851,13 @@ export function WorkspacePage() {
             <Card className="p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <GitCompare className="size-5 text-slate-800" />
+                  <GitCompare className="size-5 text-ink" />
                   <div>
-                    <h2 className="text-base font-bold text-stone-900">
+                    <h2 className="text-body font-bold text-ink">
                       Сравнение ревизий ({selectedPkg}): {revDiffQ.data?.previous_version || "—"} →{" "}
                       {revDiffQ.data?.current_version || "—"}
                     </h2>
-                    <p className="text-xs text-stone-500">
+                    <p className="text-caption text-ink-3">
                       Поддержка визуального сравнения pdf2takeoff (красный/синий)
                     </p>
                   </div>
@@ -871,22 +871,22 @@ export function WorkspacePage() {
               </div>
 
               {revDiffQ.data?.pdf2takeoff_cli_hint && (
-                <div className="overflow-x-auto rounded-lg bg-slate-900 px-3 py-2 font-mono text-[11px] text-emerald-300">
+                <div className="overflow-x-auto rounded-md bg-brand px-3 py-2 font-mono text-caption text-ok-tint">
                   {revDiffQ.data.pdf2takeoff_cli_hint}
                 </div>
               )}
 
               <div className="space-y-2">
                 {(revDiffQ.data?.files ?? []).map((fd) => (
-                  <div key={fd.slot} className="rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs">
+                  <div key={fd.slot} className="rounded-md border border-line bg-sunken p-3 text-caption">
                     <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
                       <span>{fd.current_file}</span>
-                      <span className="text-stone-500">
+                      <span className="text-ink-3">
                         Стр.: {fd.previous_pages ?? "—"} → {fd.current_pages}
                       </span>
                     </div>
                     {fd.added_lines.length > 0 && (
-                      <div className="mt-1.5 space-y-0.5 text-[11px] text-emerald-800">
+                      <div className="mt-2 space-y-1 text-caption text-ok-ink">
                         {fd.added_lines.slice(0, 4).map((l, i) => (
                           <div key={i} className="truncate">
                             + {l}
@@ -901,37 +901,37 @@ export function WorkspacePage() {
 
             <Card className="p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold text-stone-900">
+                <h2 className="text-body font-bold text-ink">
                   Последние замечания (включая голосовые с объекта)
                 </h2>
                 <Link to="/issues">
-                  <Button size="sm" variant="outline">
+                  <Button size="sm" variant="secondary">
                     Все замечания
                   </Button>
                 </Link>
               </div>
               <div className="space-y-2">
                 {(rfcsQ.data ?? []).slice(0, 5).map((r) => (
-                  <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 p-2.5 text-xs">
+                  <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-3 text-caption">
                     <div>
-                      <div className="font-semibold text-stone-900">{r.title}</div>
-                      <div className="text-stone-500">
+                      <div className="font-semibold text-ink">{r.title}</div>
+                      <div className="text-ink-3">
                         {r.author} · {r.affected_domains.map((d) => d.split("_")[0]).join(", ")}
                       </div>
                     </div>
-                    <Badge variant={r.red_zone ? "red" : r.status === "approved" ? "green" : "amber"}>
+                    <Badge variant={r.red_zone ? "danger" : r.status === "approved" ? "ok" : "attention"}>
                       {r.status}
                     </Badge>
                   </div>
                 ))}
                 {(rfcsQ.data ?? []).length === 0 && (
-                  <p className="text-xs text-stone-500">RFC пока нет — создайте через чат ИИ-ГИПа или webhook.</p>
+                  <p className="text-caption text-ink-3">RFC пока нет — создайте через чат ИИ-ГИПа или webhook.</p>
                 )}
               </div>
             </Card>
 
             <div className="flex justify-start">
-              <Button variant="outline" onClick={() => setStep(3)}>
+              <Button variant="secondary" onClick={() => setStep(3)}>
                 ← Назад к чертежам
               </Button>
             </div>
@@ -941,7 +941,7 @@ export function WorkspacePage() {
 
       {/* Right Persistent AI Copilot Column */}
       <div className="hidden xl:block">
-        <div className="sticky top-20 h-[calc(100vh-104px)]">
+        <div className="sticky top-20 h-[calc(100vh-var(--spacing)*26)]">
           <AiCopilotPanel onJobQueued={handleJobQueued} onDataChanged={refreshWorkspace} />
         </div>
       </div>

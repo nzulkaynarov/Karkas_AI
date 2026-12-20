@@ -49,8 +49,8 @@ export function IssuePage() {
   if (!Number.isFinite(id) || (issueQ.error instanceof ApiError && issueQ.error.status === 404)) {
     return (
       <Card className="space-y-3 p-8 text-center">
-        <p className="text-stone-700">Такого замечания нет.</p>
-        <Link to="/issues" className="font-semibold text-slate-900 underline">
+        <p className="text-ink-2">Такого замечания нет.</p>
+        <Link to="/issues" className="font-semibold text-ink underline">
           К списку замечаний
         </Link>
       </Card>
@@ -58,12 +58,12 @@ export function IssuePage() {
   }
   if (issueQ.isError) {
     return (
-      <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+      <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
         Не удалось загрузить замечание: {issueQ.error.message}
       </p>
     );
   }
-  if (!issueQ.data) return <p className="text-sm text-stone-500">Загрузка…</p>;
+  if (!issueQ.data) return <p className="text-body-sm text-ink-3">Загрузка…</p>;
   return <IssueView issue={issueQ.data} />;
 }
 
@@ -77,37 +77,37 @@ function IssueView({ issue }: { issue: IssueDetail }) {
       : null;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link
           to="/issues"
-          className="inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-stone-700 hover:text-stone-900"
+          className="inline-flex min-h-control items-center gap-1 text-body-sm font-semibold text-ink-2 hover:text-ink"
         >
           <ArrowLeft className="size-4" /> Все замечания
         </Link>
-        <h1 className="text-2xl font-bold leading-tight text-stone-900">
+        <h1 className="text-h1 font-bold leading-tight text-ink">
           {issue.number} {issue.title}
         </h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="rounded-full border border-stone-300 bg-white px-3 py-1 font-semibold text-stone-800">
+        <div className="flex flex-wrap items-center gap-2 text-body-sm">
+          <span className="rounded-full border border-line-strong bg-surface px-3 py-1 font-semibold text-ink">
             {ISSUE_STATUS_LABEL[issue.status]}
           </span>
           {active && issue.ball && (
             <span
               className={cn(
                 "rounded-full px-3 py-1 font-semibold",
-                issue.ball_is_mine ? "bg-slate-900 text-white" : "bg-stone-100 text-stone-800",
+                issue.ball_is_mine ? "bg-brand text-on-brand" : "bg-sunken text-ink",
               )}
             >
               {issue.ball_is_mine ? "Сейчас ваш ход" : `Ход: ${issue.ball.label}`}
             </span>
           )}
           {issue.red_zone && (
-            <span className="rounded-full bg-red-50 px-3 py-1 font-semibold text-red-800">
+            <span className="rounded-full bg-danger-tint px-3 py-1 font-semibold text-danger-ink">
               Красная зона
             </span>
           )}
-          <span className="text-stone-600">
+          <span className="text-ink-2">
             {describeLocation(issue.location)} · открыл {issue.author_name}
           </span>
         </div>
@@ -119,10 +119,10 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             key={label}
             aria-current={idx === step ? "step" : undefined}
             className={cn(
-              "rounded-lg px-3 py-2 text-sm font-semibold",
-              idx < step && "bg-emerald-50 text-emerald-900",
-              idx === step && "bg-slate-900 text-white",
-              idx > step && "bg-stone-100 text-stone-600",
+              "rounded-md px-3 py-2 text-body-sm font-semibold",
+              idx < step && "bg-ok-tint text-ok-ink",
+              idx === step && "bg-brand text-on-brand",
+              idx > step && "bg-sunken text-ink-2",
             )}
           >
             {idx + 1} · {label}
@@ -130,11 +130,11 @@ function IssueView({ issue }: { issue: IssueDetail }) {
         ))}
       </ol>
 
-      <div className="flex flex-wrap items-start gap-5">
-        <div className="min-w-0 flex-[999_1_560px] space-y-5">
+      <div className="flex flex-wrap items-start gap-6">
+        <div className="min-w-0 grow-999 shrink basis-140 space-y-6">
           <ProposalSection issue={issue} />
-          <Card className="space-y-4 p-5">
-            <h2 className="text-lg font-bold text-stone-900">Обсуждение</h2>
+          <Card className="space-y-4 p-6">
+            <h2 className="text-h2 font-bold text-ink">Обсуждение</h2>
             <ul className="space-y-4">
               {issue.events.map((event) => (
                 <EventItem key={event.id} event={event} />
@@ -143,27 +143,27 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             {active ? (
               <ReplyForm issue={issue} />
             ) : (
-              <p className="text-sm text-stone-600">Замечание закрыто. Чтобы продолжить, откройте его снова.</p>
+              <p className="text-body-sm text-ink-2">Замечание закрыто. Чтобы продолжить, откройте его снова.</p>
             )}
           </Card>
         </div>
 
-        <aside className="min-w-0 flex-[1_1_300px] space-y-4">
-          <Card className="space-y-3 p-5">
-            <h2 className="text-base font-bold text-stone-900">Место</h2>
-            <p className="text-sm text-stone-700">{describeLocation(issue.location)}</p>
+        <aside className="min-w-0 flex-1 basis-75 space-y-4">
+          <Card className="space-y-3 p-6">
+            <h2 className="text-body font-bold text-ink">Место</h2>
+            <p className="text-body-sm text-ink-2">{describeLocation(issue.location)}</p>
             {planLink && (
               <Link
                 to={planLink}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-stone-300 text-sm font-semibold hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                className="inline-flex min-h-control w-full items-center justify-center gap-2 rounded-md border border-line-strong text-body-sm font-semibold hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
                 <MapPin className="size-4" /> Показать на плане
               </Link>
             )}
           </Card>
-          <Card className="space-y-2 p-5">
-            <h2 className="text-base font-bold text-stone-900">Участники</h2>
-            <ul className="space-y-1 text-sm text-stone-700">
+          <Card className="space-y-2 p-6">
+            <h2 className="text-body font-bold text-ink">Участники</h2>
+            <ul className="space-y-1 text-body-sm text-ink-2">
               {issue.participants.map((p) => (
                 <li key={p.key}>
                   {p.label}
@@ -207,18 +207,18 @@ function EventItem({ event }: { event: IssueEvent }) {
     <li className="flex gap-3">
       <div
         aria-hidden="true"
-        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-stone-200 text-sm font-bold text-stone-700"
+        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-line text-body-sm font-bold text-ink-2"
       >
         {event.author_name.slice(0, 1).toUpperCase()}
       </div>
-      <div className="min-w-0 space-y-1.5">
-        <p className="text-sm">
-          <strong className="text-stone-900">{event.author_name}</strong>{" "}
-          {headline && <span className="text-stone-600">{headline}</span>}
-          <span className="text-stone-500"> · {formatWhen(event.created_at)}</span>
+      <div className="min-w-0 space-y-2">
+        <p className="text-body-sm">
+          <strong className="text-ink">{event.author_name}</strong>{" "}
+          {headline && <span className="text-ink-2">{headline}</span>}
+          <span className="text-ink-3"> · {formatWhen(event.created_at)}</span>
         </p>
         {event.body && (
-          <p className={cn("whitespace-pre-line", isMessage ? "text-[15px] text-stone-900" : "text-sm text-stone-700")}>
+          <p className={cn("whitespace-pre-line", isMessage ? "text-body-sm text-ink" : "text-body-sm text-ink-2")}>
             {event.body}
           </p>
         )}
@@ -230,7 +230,7 @@ function EventItem({ event }: { event: IssueEvent }) {
                   <img
                     src={att.url}
                     alt={att.original_name}
-                    className="h-28 w-36 rounded-lg border border-stone-200 object-cover"
+                    className="h-28 w-36 rounded-md border border-line object-cover"
                   />
                 </a>
               ) : (
@@ -239,7 +239,7 @@ function EventItem({ event }: { event: IssueEvent }) {
                   href={att.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex min-h-[44px] items-center rounded-lg border border-stone-300 px-3 text-sm font-semibold underline"
+                  className="inline-flex min-h-control items-center rounded-md border border-line-strong px-3 text-body-sm font-semibold underline"
                 >
                   {att.original_name}
                 </a>
@@ -284,16 +284,16 @@ function ReplyForm({ issue }: { issue: IssueDetail }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 border-t border-stone-200 pt-4">
+    <form onSubmit={submit} className="space-y-3 border-t border-line pt-4">
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={fieldId} className="text-sm font-semibold text-stone-900">
+        <label htmlFor={fieldId} className="text-body-sm font-semibold text-ink">
           Ответить
         </label>
         {dictation.supported && (
           <Button
             type="button"
             size="sm"
-            variant={dictation.listening ? "destructive" : "outline"}
+            variant={dictation.listening ? "danger" : "secondary"}
             onClick={dictation.start}
           >
             <Mic className="size-4" />
@@ -318,11 +318,11 @@ function ReplyForm({ issue }: { issue: IssueDetail }) {
         />
       )}
       {sendMut.isError && (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+        <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
           Не удалось отправить: {sendMut.error.message}
         </p>
       )}
-      <Button type="submit" className="min-h-[44px]" loading={sendMut.isPending} disabled={!canSend}>
+      <Button type="submit" className="min-h-control" loading={sendMut.isPending} disabled={!canSend}>
         Отправить
       </Button>
     </form>
@@ -341,23 +341,23 @@ function StatusActions({ issue }: { issue: IssueDetail }) {
   const active = isActiveIssue(issue);
   const decidingProposal = issue.proposals.some(isOpenProposal);
   return (
-    <Card className="space-y-2 p-5">
-      <h2 className="text-base font-bold text-stone-900">Состояние</h2>
+    <Card className="space-y-2 p-6">
+      <h2 className="text-body font-bold text-ink">Состояние</h2>
       {decidingProposal ? (
-        <p className="text-sm text-stone-700">Решение принимается по предложению.</p>
+        <p className="text-body-sm text-ink-2">Решение принимается по предложению.</p>
       ) : active ? (
         <>
           <Button
-            variant="outline"
-            className="min-h-[44px] w-full"
+            variant="secondary"
+            className="min-h-control w-full"
             loading={mut.isPending && mut.variables === "resolved"}
             onClick={() => mut.mutate("resolved")}
           >
             Закрыть как решённое
           </Button>
           <Button
-            variant="outline"
-            className="min-h-[44px] w-full"
+            variant="secondary"
+            className="min-h-control w-full"
             loading={mut.isPending && mut.variables === "rejected"}
             onClick={() => mut.mutate("rejected")}
           >
@@ -366,8 +366,8 @@ function StatusActions({ issue }: { issue: IssueDetail }) {
         </>
       ) : (
         <Button
-          variant="outline"
-          className="min-h-[44px] w-full"
+          variant="secondary"
+          className="min-h-control w-full"
           loading={mut.isPending}
           onClick={() => mut.mutate("open")}
         >
@@ -375,7 +375,7 @@ function StatusActions({ issue }: { issue: IssueDetail }) {
         </Button>
       )}
       {mut.isError && (
-        <p role="alert" className="text-sm text-red-800">
+        <p role="alert" className="text-body-sm text-danger-ink">
           Не удалось изменить: {mut.error.message}
         </p>
       )}

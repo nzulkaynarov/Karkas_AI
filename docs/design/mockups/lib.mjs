@@ -136,9 +136,11 @@ export const tabs = (items, active = 0) =>
     .map((t, i) => `<button type="button" role="tab" aria-selected="${i === active}" style="height: 44px; padding: 0 16px; background: transparent; border: 0; border-bottom: 2px solid ${i === active ? C.brand : "transparent"}; margin-bottom: -1px; color: ${i === active ? C.brand : C.ink2}; ${TS.label}; font-family: inherit; cursor: pointer; white-space: nowrap">${t}</button>`)
     .join("")}</div>`;
 
-export const STAGES = ["Обмер", "Проект", "Согласование", "Подготовка", "Стройка", "Сдача", "Гарантия"];
-export function stagebar(current) {
-  return `<ol style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px">${STAGES.map((s, i) => {
+export const STAGES = ["Идея", "Обмер", "Проект", "Согласование", "Подготовка", "Стройка", "Сдача", "Гарантия"];
+// The one path of any piece of work, whoever does it: a specialist, an invited company or the AI.
+export const STEPS = ["Задание", "Исходные", "Работа", "Результат", "Проверка", "Утверждение"];
+export function stagebar(current, names = STAGES) {
+  return `<ol style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(${names.length}, minmax(0, 1fr)); gap: 4px">${names.map((s, i) => {
     const done = i < current, now = i === current;
     const dot = done
       ? `<span style="display: inline-flex; width: 24px; height: 24px; border-radius: ${R.full}; background: ${C.ok}; color: ${C.onBrand}; align-items: center; justify-content: center">${ico("check", 14)}</span>`
@@ -147,17 +149,20 @@ export function stagebar(current) {
   }).join("")}</ol>`;
 }
 const initials = (n) => n.split(" ").map((p) => p[0]).slice(0, 2).join("");
+export const AI = "ИИ-ГИП";
 export const avatar = (name, size = 36) =>
-  `<span aria-hidden="true" style="display: inline-flex; width: ${size}px; height: ${size}px; border-radius: ${R.full}; background: ${C.brandTint}; color: ${C.brand}; align-items: center; justify-content: center; ${TS.caption}; font-weight: 600; flex: none">${initials(name)}</span>`;
+  name === AI
+    ? `<span aria-hidden="true" style="display: inline-flex; width: ${size}px; height: ${size}px; border-radius: ${R.full}; background: ${C.brandDeep}; color: ${C.onBrand}; align-items: center; justify-content: center; flex: none">${ico("sparkles", Math.round(size * 0.5))}</span>`
+    : `<span aria-hidden="true" style="display: inline-flex; width: ${size}px; height: ${size}px; border-radius: ${R.full}; background: ${C.brandTint}; color: ${C.brand}; align-items: center; justify-content: center; ${TS.caption}; font-weight: 600; flex: none">${initials(name)}</span>`;
 export const person = (name, role = "") =>
   row(12, [avatar(name), `<div style="min-width: 0">${tx("label", name)}${role ? tx("bodySm", role, C.ink2) : ""}</div>`]);
 export const who = (name) => `<span style="display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; ${TS.bodySm}; color: ${C.ink}">${avatar(name, 24)}${name}</span>`;
-export const plainPage = (title, sub, body) =>
-  `<div style="min-height: 100vh; background: ${C.ground}; color: ${C.ink}; font-family: ${SANS}; padding: 32px; box-sizing: border-box"><div style="max-width: 1296px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px"><div style="display: flex; align-items: center; gap: 12px">${MARK_SVG(40)}<div>${tx("h1", title, C.ink, "", "h1")}${tx("body", sub, C.ink2)}</div></div>${[].concat(body).join("")}</div></div>`;
+export const plainPage = (title, sub, body, maxW = 1296) =>
+  `<div style="min-height: 100vh; background: ${C.ground}; color: ${C.ink}; font-family: ${SANS}; padding: 32px; box-sizing: border-box"><div style="max-width: ${maxW}px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px"><div style="display: flex; align-items: center; gap: 12px">${MARK_SVG(40)}<div>${tx("h1", title, C.ink, "", "h1")}${tx("body", sub, C.ink2)}</div></div>${[].concat(body).join("")}</div></div>`;
 export const msg = (name, role, time, text, extra = "") =>
   `<div style="display: flex; gap: 12px; align-items: flex-start">${avatar(name)}<div style="flex: 1 1 0; min-width: 0">${row(8, [tx("label", name), tx("bodySm", role, C.ink2), spacer(), tx("caption", time, C.ink3)], "flex-wrap: wrap")}${tx("body", text, C.ink, "margin-top: 4px")}${extra}</div></div>`;
 export const diff = (what, was, now, stack = false) =>
-  `<div style="display: flex; flex-direction: ${stack ? "column" : "row"}; flex-wrap: ${stack ? "nowrap" : "wrap"}; gap: ${stack ? 4 : 12}px; align-items: stretch"><div style="flex: 1 1 160px; padding: 12px 16px; border-radius: ${R.md}; background: ${C.sunken}">${tx("caption", `Было · ${what}`, C.ink2)}<div style="${TS.dataLg}; color: ${C.ink2}; text-decoration: line-through">${was}</div></div><div style="display: flex; align-items: center; justify-content: center; color: ${C.ink2}">${ico(stack ? "arrow-down" : "arrow-right", 20)}</div><div style="flex: 1 1 160px; padding: 12px 16px; border-radius: ${R.md}; background: ${C.brandTint}">${tx("caption", `Станет · ${what}`, C.brand)}<div style="${TS.dataLg}; color: ${C.ink}">${now}</div></div></div>`;
+  `<div style="display: flex; flex-direction: ${stack ? "column" : "row"}; flex-wrap: ${stack ? "nowrap" : "wrap"}; gap: ${stack ? 4 : 12}px; align-items: stretch"><div style="flex: ${stack ? "0 0 auto" : "1 1 160px"}; padding: 12px 16px; border-radius: ${R.md}; background: ${C.sunken}">${tx("caption", `Было · ${what}`, C.ink2)}<div style="${TS.dataLg}; color: ${C.ink2}; text-decoration: line-through">${was}</div></div><div style="display: flex; align-items: center; justify-content: center; color: ${C.ink2}">${ico(stack ? "arrow-down" : "arrow-right", 20)}</div><div style="flex: ${stack ? "0 0 auto" : "1 1 160px"}; padding: 12px 16px; border-radius: ${R.md}; background: ${C.brandTint}">${tx("caption", `Станет · ${what}`, C.brand)}<div style="${TS.dataLg}; color: ${C.ink}">${now}</div></div></div>`;
 export const fileRow = (name, meta, right = "") =>
   `<div style="display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid ${C.line}; flex-wrap: wrap"><span style="color: ${C.ink2}; display: inline-flex">${ico("file-text", 20)}</span><div style="flex: 1 1 140px; min-width: 0">${tx("label", name)}${tx("bodySm", meta, C.ink2)}</div>${right}</div>`;
 export const listRow = (left, right = "", o = {}) =>
@@ -166,6 +171,24 @@ export const slot = (label, ratio = "4 / 3", extra = "") =>
   `<div data-picture-slot style="width: 100%; aspect-ratio: ${ratio}; background: ${C.sunken}; border-radius: ${R.md}; display: flex; align-items: center; justify-content: center; color: ${C.ink2}; ${TS.caption}; ${extra}">${label}</div>`;
 export const progress = (pct, label = "") =>
   `<div style="display: flex; flex-direction: column; gap: 6px">${label ? row(8, [tx("label", label), spacer(), mono(`${pct}%`)]) : ""}<div role="img" aria-label="Выполнено ${pct}%" style="height: 8px; border-radius: ${R.full}; background: ${C.sunken}; overflow: hidden"><div style="width: ${pct}%; height: 8px; background: ${C.brand}"></div></div></div>`;
+
+// Where a value or a document comes from. Fixed vocabulary, drawn with the status badge.
+const ORIGIN = {
+  code: ["neutral", "calculator", "Расчёт"],
+  ai: ["info", "sparkles", "Предложение ИИ-ГИП"],
+  human: ["ok", "user-check", "Утверждено"],
+  proxy: ["neutral", "user-pen", "Внесено за участника"],
+};
+export const origin = (kind, text) => badge(text ?? ORIGIN[kind][2], ORIGIN[kind][0], ORIGIN[kind][1]);
+// The rule of the product in one row: code decides, the AI proposes, a person approves.
+// Each argument is [state, text]; state: ok | wait | off | bad.
+export function trio(code, ai, human) {
+  const cell = ([state, text], icon, label) => {
+    const [bg, fg] = { ok: [C.okTint, C.okInk], wait: [C.attentionTint, C.attentionInk], off: [C.sunken, C.ink2], bad: [C.dangerTint, C.dangerInk] }[state];
+    return `<div style="flex: 1 1 96px; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: ${R.md}; background: ${bg}"><span style="display: inline-flex; align-items: center; gap: 6px; ${TS.caption}; color: ${fg}">${ico(icon, 14)}${label}</span><span style="${TS.bodySm}; color: ${C.ink}">${text}</span></div>`;
+  };
+  return `<div role="group" aria-label="Расчёт, предложение ИИ-ГИП, утверждение человеком" style="display: flex; gap: 4px; flex-wrap: wrap">${cell(code, "calculator", "Расчёт")}${cell(ai, "sparkles", AI)}${cell(human, "user-check", "Человек")}</div>`;
+}
 
 // ---------- drawings (stand in for the stock 3D viewer and the plan) ----------
 export function house(o = {}) {
@@ -203,6 +226,7 @@ const markOnDeep = (size = 28) =>
 // ---------- layout 1: the workspace (internal roles) ----------
 const OBJECT_NAV = [
   ["overview", "Обзор", "layout-dashboard", "Overview"],
+  ["tasks", "Задания", "list-checks", "Tasks"],
   ["model", "Модель", "box", "Model"],
   ["docs", "Документы", "file-text", "Documents"],
   ["issues", "Замечания", "message-square", "Issues"],
@@ -217,15 +241,19 @@ const COMPANY_NAV = [
   ["mywork", "Мои дела", "inbox", "MyWork"],
   ["people", "Люди и доступ", "user-cog", "People"],
 ];
+// Sections opened to a participant: data of the invitation, not of the program.
 export const ROLE_NAV = {
-  "ГИП": ["overview", "model", "docs", "issues", "money", "build", "supply", "team", "source"],
-  "Специалист": ["overview", "model", "docs", "issues", "team", "source"],
-  "Прораб": ["overview", "build", "model", "docs", "issues", "supply", "team"],
-  "Снабжение": ["overview", "supply", "docs", "issues", "team"],
+  "ГИП": ["overview", "tasks", "model", "docs", "issues", "money", "build", "supply", "team", "source"],
+  "Специалист": ["overview", "tasks", "model", "docs", "issues", "team", "source"],
+  "Дизайнер": ["overview", "tasks", "model", "docs", "issues", "team", "source"],
+  "Прораб": ["overview", "tasks", "build", "model", "docs", "issues", "supply", "team"],
+  "Снабжение": ["overview", "tasks", "supply", "docs", "issues", "team"],
   "Надзор": ["overview", "build", "model", "docs", "issues", "team"],
 };
-export const OBJ = { code: "KRK-004", name: "Дом на Садовой", stage: 1 };
-export const ME = { "ГИП": "Рустам Каримов", "Специалист": "Дильшод Юсупов", "Прораб": "Бахтиёр Назаров", "Снабжение": "Нодира Саидова", "Надзор": "Олег Ли" };
+export const OBJ = { code: "KRK-004", name: "Дом на Садовой", stage: 2 };
+export const ME = { "ГИП": "Рустам Каримов", "Специалист": "Дильшод Юсупов", "Дизайнер": "Камила Ахмедова", "Прораб": "Бахтиёр Назаров", "Снабжение": "Нодира Саидова", "Надзор": "Олег Ли" };
+// What the participant is on this object (free text) and the access level (one of five fixed in code).
+const ME_LABEL = { "ГИП": "ГИП · ведёт объект", "Специалист": "Электрика · ведёт раздел", "Дизайнер": "Дизайн · ведёт раздел", "Прораб": "Прораб · ведёт раздел", "Снабжение": "Снабжение · ведёт раздел", "Надзор": "Технадзор · проверяет" };
 
 function navItem([id, label, icon, file], active, count) {
   const on = id === active;
@@ -239,9 +267,11 @@ export function shell(o) {
     ? `<div style="display: flex; flex-direction: column; gap: 2px"><a href="Objects.dc.html" style="display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: ${R.md}; background: rgba(255, 255, 255, 0.08); color: ${C.onBrand}; text-decoration: none; margin-bottom: 8px"><span style="${TS.caption}; font-family: ${MONO}; color: ${C.onDeep2}">${obj.code} · стадия «${STAGES[obj.stage]}»</span><span style="display: flex; align-items: center; gap: 8px; ${TS.label}"><span style="flex: 1 1 0">${obj.name}</span>${ico("chevrons-up-down", 16)}</span></a>${OBJECT_NAV.filter((n) => ROLE_NAV[role].includes(n[0])).sort((a, b) => ROLE_NAV[role].indexOf(a[0]) - ROLE_NAV[role].indexOf(b[0])).map((n) => navItem(n, o.active, counts[n[0]])).join("")}</div>`
     : "";
   const company = COMPANY_NAV.filter((n) => n[0] !== "people" || role === "ГИП").map((n) => navItem(n, o.active, counts[n[0]])).join("");
-  const rail = `<nav aria-label="Разделы" style="flex: 1 1 248px; max-width: 100%; box-sizing: border-box; background: ${C.brandDeep}; color: ${C.onBrand}; padding: 16px 12px; display: flex; flex-direction: column; gap: 16px"><div style="display: flex; align-items: center; gap: 8px; padding: 4px 8px">${markOnDeep()}<span style="font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -0.01em">Каркас</span></div><div style="display: flex; flex-direction: column; gap: 2px">${company}</div>${objNav}<div style="flex: 1 1 0"></div><div style="display: flex; align-items: center; gap: 12px; padding: 8px; border-top: 1px solid rgba(255, 255, 255, 0.16)">${avatar(ME[role], 32)}<div style="min-width: 0"><div style="${TS.label}">${ME[role]}</div><div style="${TS.caption}; color: ${C.onDeep2}">${o.roleLabel ?? role}</div></div></div></nav>`;
-  const crumbs = (o.crumbs ?? (obj ? ["Объекты", `${obj.code} ${obj.name}`] : [])).map((c) => `<span>${c}</span>`).join(`<span aria-hidden="true">/</span>`);
-  const top = `<div style="display: flex; align-items: center; gap: 8px; min-height: 44px; flex-wrap: wrap"><div style="display: flex; gap: 8px; ${TS.bodySm}; color: ${C.ink2}; flex: 1 1 200px">${crumbs}</div>${role === "Надзор" ? "" : btn("Помощник", "quiet", { icon: "message-circle-question", sm: true, href: "Assistant.dc.html" })}<a href="Notifications.dc.html" aria-label="Уведомления: 3 новых" style="position: relative; display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; color: ${C.ink2}">${ico("bell", 20)}<span style="position: absolute; top: 6px; right: 4px; min-width: 16px; height: 16px; border-radius: ${R.full}; background: ${C.attention}; color: ${C.ink}; ${TS.caption}; font-weight: 600; text-align: center">3</span></a></div>`;
+  const aiOn = o.active === "ai";
+  const aiLink = `<a href="AiDesk.dc.html" ${aiOn ? 'aria-current="page"' : ""} style="display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: ${R.md}; background: ${aiOn ? "rgba(255, 255, 255, 0.2)" : "rgba(255, 255, 255, 0.08)"}; border: 1px solid rgba(255, 255, 255, 0.16); color: ${C.onBrand}; text-decoration: none"><span style="display: inline-flex; width: 32px; height: 32px; border-radius: ${R.full}; background: ${C.onBrand}; color: ${C.brandDeep}; align-items: center; justify-content: center; flex: none">${ico("sparkles", 16)}</span><span style="flex: 1 1 0; min-width: 0"><span style="display: block; ${TS.label}">${AI}</span><span style="display: block; ${TS.caption}; color: ${C.onDeep2}">готовит, вы утверждаете</span></span>${(counts.ai ?? 3) ? `<span style="padding: 0 8px; border-radius: ${R.full}; background: ${C.attention}; color: ${C.ink}; ${TS.caption}; font-weight: 600">${counts.ai ?? 3}</span>` : ""}</a>`;
+  const rail = `<nav aria-label="Разделы" style="flex: 1 1 248px; max-width: 100%; box-sizing: border-box; background: ${C.brandDeep}; color: ${C.onBrand}; padding: 16px 12px; display: flex; flex-direction: column; gap: 16px"><div style="display: flex; align-items: center; gap: 8px; padding: 4px 8px">${markOnDeep()}<span style="font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -0.01em">Каркас</span></div>${aiLink}<div style="display: flex; flex-direction: column; gap: 2px">${company}</div>${objNav}<div style="flex: 1 1 0"></div><div style="display: flex; align-items: center; gap: 12px; padding: 8px; border-top: 1px solid rgba(255, 255, 255, 0.16)">${avatar(ME[role], 32)}<div style="min-width: 0"><div style="${TS.label}">${ME[role]}</div><div style="${TS.caption}; color: ${C.onDeep2}">${o.roleLabel ?? ME_LABEL[role]}</div></div></div></nav>`;
+  const crumbs = (o.crumbs ?? (obj ? ["Объекты", `${obj.code} ${obj.name}`] : [])).map((c) => `<span style="white-space: nowrap">${c}</span>`).join(`<span aria-hidden="true">/</span>`);
+  const top = `<div style="display: flex; align-items: center; gap: 8px; min-height: 44px; flex-wrap: wrap"><div style="display: flex; flex-wrap: wrap; gap: 4px 8px; ${TS.bodySm}; color: ${C.ink2}; flex: 1 1 320px; min-width: 0">${crumbs}</div><a href="Assistant.dc.html" style="flex: 0 1 380px; min-width: 240px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid ${C.lineStrong}; border-radius: ${R.md}; background: ${C.surface}; color: ${C.ink2}; ${TS.bodySm}; text-decoration: none"><span style="display: inline-flex; color: ${C.brand}">${ico("sparkles", 18)}</span><span style="flex: 1 1 0">Поручить ИИ-ГИП или спросить</span><span style="display: inline-flex; color: ${C.ink3}">${ico("mic", 16)}</span></a><a href="Notifications.dc.html" aria-label="Уведомления: 3 новых" style="position: relative; display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; color: ${C.ink2}">${ico("bell", 20)}<span style="position: absolute; top: 6px; right: 4px; min-width: 16px; height: 16px; border-radius: ${R.full}; background: ${C.attention}; color: ${C.ink}; ${TS.caption}; font-weight: 600; text-align: center">3</span></a></div>`;
   const head = `<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap"><div style="flex: 1 1 320px; min-width: 0">${tx("h1", o.title, C.ink, "", "h1")}${o.sub ? tx("body", o.sub, C.ink2, "margin-top: 4px") : ""}</div>${[].concat(o.actions ?? []).join("")}</div>`;
   const main = `<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 16px 32px 48px"><div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px">${top}${head}${[].concat(o.body).join("")}</div></main>`;
   return `<div style="position: relative; display: flex; flex-wrap: wrap; min-height: ${o.minH ? `${o.minH}px` : "100vh"}; background: ${C.ground}; color: ${C.ink}; font-family: ${SANS}">${rail}${main}${o.overlay ?? ""}</div>`;

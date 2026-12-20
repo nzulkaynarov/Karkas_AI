@@ -1,5 +1,5 @@
 // Page 3: joint work — issues, proposals, the ГИП's decision, the assistant, notifications.
-import { C, badge, board, btn, card, check, col, dialog, diff, field, figure, kv, listRow, mono, msg, notice, person, row, sheet, shell, spacer, split, tabs, tbl, turn, tx, who } from "./lib.mjs";
+import { AI, C, origin, trio, badge, board, btn, card, check, col, dialog, diff, field, figure, kv, listRow, mono, msg, notice, person, row, sheet, shell, spacer, split, tabs, tbl, turn, tx, who } from "./lib.mjs";
 
 const COUNTS = { issues: 2 };
 
@@ -34,7 +34,8 @@ const issueMain = [
       ["Розетка под окном", "Электрика", "Проверить расстояние до откоса"],
     ], { dense: true, minW: 560 }),
     row(32, [figure("Смета", "+ 185 $", "окно и откосы"), figure("Срок", "+ 0 дней", "проём не начат"), figure("Выданные документы", "2 пакета", "нужно выдать заново")], "flex-wrap: wrap; align-items: flex-start"),
-  ], { title: "Что изменится" }),
+    `<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-radius: 8px; background: ${C.ground}">${row(8, [origin("ai", "Сводка ИИ-ГИП")])}${tx("bodySm", "Проём не начат, переделок на объекте нет. Риск один: при 1400 мм текущий уголок перемычки не проходит по длине. Розетка под окном остаётся в 180 мм от откоса, это допустимо.", C.ink)}</div>`,
+  ], { title: "Что изменится", meta: origin("code", "Посчитано расчётом") }),
   card([
     msg("Бахтиёр Назаров", "Прораб", "09:40", "Предлагаю расширить, пока стена не закрыта. Фото проёма приложил."),
     msg("Тимур Алиев", "Конструктор", "10:15", "Перемычку надо пересчитать: при 1400 мм текущий уголок не проходит. Дам расчёт до завтра."),
@@ -45,6 +46,7 @@ const issueMain = [
 const issueSide = [
   card([
     row(8, [turn(), tx("label", "Решение за вами")]),
+    trio(["ok", "Затронутое посчитано"], ["ok", "Сводка готова"], ["wait", "Нет подписи инженера"]),
     tx("bodySm", "Принять можно после подписи конструктора по перемычке. Сейчас доступно «Вернуть» и «Отклонить».", C.ink2),
     btn("Принять и пересобрать документы", "off", { block: true }),
     btn("Вернуть на доработку", "secondary", { block: true }),
@@ -53,8 +55,8 @@ const issueSide = [
   card(kv([["Элемент", `${mono("О8")} · окно, кухня, стена 3`], ["Размер сейчас", mono("1200 × 1500 мм")], ["Откуда размер", "Замер на объекте, 18 декабря"], ["Стадия объекта", "Проект"]]), { title: "Элемент" }),
   card([
     listRow(tx("label", "Создано") + tx("bodySm", "Бахтиёр Назаров · 09:40", C.ink2), badge("Готово", "ok")),
-    listRow(tx("label", "Проверка смежных разделов") + tx("bodySm", "Конструктор, электрик", C.ink2), badge("Идёт", "attention")),
-    listRow(tx("label", "Решение ГИПа") + tx("bodySm", "Рустам Каримов", C.ink2), badge("Ждёт", "neutral", false)),
+    listRow(tx("label", "Проверка смежных разделов") + tx("bodySm", "ИИ-ГИП проверил 4 раздела · ждём конструктора", C.ink2), badge("Идёт", "attention")),
+    listRow(tx("label", "Решение ведущего объекта") + tx("bodySm", "Рустам Каримов", C.ink2), badge("Ждёт", "neutral", false)),
     listRow(tx("label", "Документы пересобраны"), badge("Ждёт", "neutral", false)),
     listRow(tx("label", "Выдано заново") + tx("bodySm", "Электрика, Общестрой", C.ink2), badge("Ждёт", "neutral", false), { last: true }),
   ], { title: "Ход замечания", gap: 0 }),
@@ -70,16 +72,6 @@ board("Decision", "Подтверждение решения (диалог)", "c
   check("Я проверил размер и последствия", true),
   check("Сообщить заказчику об изменении сметы на + 185 $", true),
 ], [btn("Отмена", "secondary", { href: "Issue.dc.html" }), btn("Да, принять изменение", "primary", { href: "Issue.dc.html" })])));
-
-board("Assistant", "Помощник (боковая панель)", "collab", 1360, shell({
-  active: "model", counts: COUNTS, title: "Модель", sub: "Помощник открывается поверх любой страницы и закрывается одним нажатием.",
-  body: [card(tx("body", "Страница под панелью остаётся на месте.", C.ink2))],
-  overlay: sheet("Помощник", [
-    msg("Рустам Каримов", "ГИП", "11:20", "Сделай окно О8 на кухне шириной 1400 мм"),
-    `<div style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid ${C.line}; border-radius: 12px">${tx("label", "Черновик изменения")}${diff("ширина окна О8", "1200 мм", "1400 мм", true)}${tx("bodySm", "Помощник ничего не меняет сам. Черновик станет замечанием № 13 и пройдёт тот же путь: проверка, решение, пересборка.", C.ink2)}${row(12, [btn("Создать замечание", "primary", { sm: true, href: "Issue.dc.html" }), btn("Не нужно", "quiet", { sm: true })])}</div>`,
-    notice("info", "Что умеет помощник", "Найти размер или документ, объяснить расхождение, подготовить черновик изменения."),
-  ], [field("Вопрос или задача", "", { ph: "Например: какая высота подоконника у О3?", extra: "flex: 1 1 240px" }), btn("Спросить", "primary")], "Отвечает по данным объекта KRK-004"),
-}));
 
 board("Notifications", "Уведомления и их настройка", "collab", 1360, shell({
   object: null, active: "mywork", title: "Уведомления", sub: "Каждое событие приходит один раз: сюда и в выбранный мессенджер.",

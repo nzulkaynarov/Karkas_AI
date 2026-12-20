@@ -1,5 +1,5 @@
 // Page 4: the client — showing the project, the client's edits, the offer, approval for construction, money.
-import { C, badge, board, btn, cabinet, card, check, col, dialog, field, figure, grid, house, kv, listRow, mono, notice, person, plan, row, shell, slot, spacer, split, tabs, tbl, turn, tx } from "./lib.mjs";
+import { C, origin, badge, board, btn, cabinet, card, check, col, dialog, field, figure, grid, house, kv, listRow, mono, notice, person, plan, row, shell, slot, spacer, split, tabs, tbl, turn, tx } from "./lib.mjs";
 
 const WHO = "Азиз Рахимов · заказчик";
 const CT = ["Проект", "Цена и договор", "Ход стройки", "Документы"];
@@ -40,9 +40,9 @@ board("ClientComment", "Правка заказчика на плане", "clien
 }), { interactive: true });
 
 board("Offer", "КП: сборка из сметы", "client", 1360, shell({
-  object: { stage: 2 }, active: "money", crumbs: ["Объекты", "KRK-004 Дом на Садовой", "Деньги", "КП № 1"], title: "Коммерческое предложение № 1",
+  object: { stage: 3 }, active: "money", crumbs: ["Объекты", "KRK-004 Дом на Садовой", "Деньги", "КП № 1"], title: "Коммерческое предложение № 1",
   sub: "Собирается из сметы затрат. Заказчик видит только цену, состав работ и этапы оплаты.",
-  actions: [badge("Черновик", "attention"), btn("Посмотреть глазами заказчика", "secondary", { icon: "eye", href: "ClientOffer.dc.html" }), btn("Отправить заказчику", "primary", { icon: "send" })],
+  actions: [origin("ai", "Черновик подготовил ИИ-ГИП"), origin("code", "Суммы из сметы"), btn("Посмотреть глазами заказчика", "secondary", { icon: "eye", href: "ClientOffer.dc.html" }), btn("Отправить заказчику", "primary", { icon: "send" })],
   body: split([
     card([tbl([{ h: "Раздел", w: 34 }, { h: "Затраты", w: 18, right: true }, { h: "Наценка", w: 14, right: true }, { h: "Цена заказчику", w: 20, right: true }, { h: "Источник", w: 14 }], [
       ["Общестрой", mono("18 451 $"), mono("18 %"), mono("21 772 $"), "v1.5"],
@@ -87,7 +87,7 @@ board("ClientApprove", "Одобрение на строительство (ди
 }), { interactive: true });
 
 board("Money", "Деньги: смета, договор, оплаты, допсоглашения", "client", 1360, shell({
-  object: { stage: 4 }, active: "money", title: "Деньги", sub: "Затраты, цена заказчику и оплаты по этапам в одном месте.",
+  object: { stage: 5 }, active: "money", title: "Деньги", sub: "Затраты, цена заказчику и оплаты по этапам в одном месте.",
   body: [
     tabs(["Сводка", "Смета затрат", "КП · 1", "Договор и оплаты", "Допсоглашения · 1"], 0),
     grid(4, 24, [card(figure("Цена заказчику", "50 284 $", "КП № 1 и допсоглашение № 1"), { pad: 20 }), card(figure("Смета затрат", "42 614 $", "по свежим пакетам"), { pad: 20 }), card(figure("Получено", "30 060 $", "2 этапа из 4", C.okInk), { pad: 20 }), card(figure("Потрачено", "24 870 $", "58 % сметы"), { pad: 20 })]),

@@ -216,6 +216,8 @@ export const api = {
   furnishTakeoff: (slug: string) => apiFetch<FurnishTakeoff>(`/api/furnishing/${slug}/takeoff`),
   /** The furnish scene (house + plot) built on the server from the current models. */
   furnishBase: () => apiFetch<FurnishBase>("/api/furnish-base"),
+  /** Trial scene built by Pascal's own commands (compare with the current one; view only). */
+  furnishProbe: () => apiFetch<FurnishBase>("/api/furnish-probe"),
   requestFurnishPhoto: (scene: Blob, camera: PhotoCamera, quality: FurnishPhoto["quality"], variant: string) => {
     const form = new FormData();
     form.append("scene", scene, "scene.glb");

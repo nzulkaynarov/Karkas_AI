@@ -424,7 +424,7 @@ export interface FurnishTakeoff {
 
 /** The furnish scene built on the server (`furnish_base`): sources are SHA-256 by file. */
 export interface FurnishBase {
-  kind: "furnish_base";
+  kind: "furnish_base" | "furnish_probe";
   built_at: string;
   sources: Record<string, string>;
   report: Record<string, unknown>;

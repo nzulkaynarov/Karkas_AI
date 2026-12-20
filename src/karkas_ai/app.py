@@ -729,6 +729,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"},
         )
 
+    @app.get("/api/furnish-probe")
+    def api_furnish_probe() -> FileResponse:
+        """Trial scene: EH built by Pascal's own commands from the measurement table.
+
+        A draft for comparing with the current scene (`/furnish?probe=1`, view only): Pascal's
+        `author_scene` run on the payload of `scripts/eh_table_to_pascal.py`; kept outside Git.
+        """
+        probe = cfg.wip_dir / "D01_Architecture_Layout" / "furnishing" / "probe" / "scene.json"
+        if not probe.is_file():
+            raise HTTPException(status_code=404, detail="Пробная сцена ещё не собрана.")
+        return FileResponse(
+            probe, media_type="application/json", headers={"Cache-Control": "no-store"}
+        )
+
     def _variant_or_404(slug: str) -> dict[str, Any]:
         try:
             return furnishing_service.get_variant(cfg.wip_dir, cfg.base_geometry_dir, slug)

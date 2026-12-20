@@ -28,6 +28,9 @@ registerCompiledMessages("ru", "", pascalRu as unknown as Parameters<typeof regi
 
 /** One variant for now; the API already keeps several (`/api/furnishing/{slug}`). */
 const VARIANT = { slug: "main", name: "Основной" };
+// `/furnish?probe=1`: the trial scene (EH built by Pascal's own commands from the measurement
+// table), without the plot underlay and the saved items; nothing is saved from it.
+const PROBE = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("probe");
 const PROJECT_ID = "krk-001-eh";
 /** Photo frame: Full HD 16:9, the editor's standard capture. */
 const PHOTO_SIZE = { w: 1920, h: 1080 };
@@ -130,7 +133,7 @@ export function FurnishApp() {
       .me()
       .then((user) => {
         // On an insecure page the editor cannot build the house: nothing is saved from there.
-        canSave.current = INSECURE_PAGE ? false : !user.auth_enabled || user.role === "gip";
+        canSave.current = INSECURE_PAGE || PROBE ? false : !user.auth_enabled || user.role === "gip";
         canPhoto.current = !user.auth_enabled || user.role === "gip" || user.role === "foreman";
         setViewRights(canPhoto.current, user.name, user.role);
         setEngineeringRights(canSave.current);
@@ -153,12 +156,15 @@ export function FurnishApp() {
   const onLoad = useCallback(async (): Promise<SceneGraph | null> => {
     try {
       setStatus("Получаю сцену дома и участка с сервера…");
-      const [index, base] = await Promise.all([api.furnishingIndex(), api.furnishBase()]);
+      const [index, base] = await Promise.all([
+        api.furnishingIndex(),
+        PROBE ? api.furnishProbe() : api.furnishBase(),
+      ]);
       setMirror(index.assets_mirror);
       setSecureUrl(index.secure_url);
       setHttpsPort(index.https_port);
       const scene = base.scene as unknown as SceneGraph & SceneGraphLike;
-      if (index.variants.some((v) => v.slug === VARIANT.slug)) {
+      if (!PROBE && index.variants.some((v) => v.slug === VARIANT.slug)) {
         const variant = await api.getFurnishing(VARIANT.slug);
         setSaved(variant);
         // (variants saved before the house came from the server hold a whole scene)
@@ -267,8 +273,10 @@ export function FurnishApp() {
         </a>
       </div>
       <p role="status" className="text-muted-foreground">
-        Вариант «{VARIANT.name}», черновик ·{" "}
-        {INSECURE_PAGE
+        {PROBE ? "Проба: дом собран командами Pascal по таблице обмеров" : `Вариант «${VARIANT.name}», черновик`} ·{" "}
+        {PROBE
+          ? "только просмотр"
+          : INSECURE_PAGE
           ? "сохранение отключено: незащищённый адрес"
           : !canSave.current
             ? "только просмотр, сохраняет ГИП"

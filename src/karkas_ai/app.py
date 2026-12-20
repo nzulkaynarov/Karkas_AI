@@ -706,6 +706,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Geometry file not found.")
         return _file_response(candidate)
 
+    @app.get("/karkas-ca.crt", include_in_schema=False)
+    def karkas_ca_cert() -> FileResponse:
+        """The server's own CA certificate (public): installed once, devices trust its https."""
+        ca = cfg.tls_dir / "ca.crt"
+        if not cfg.https_port or not ca.is_file():
+            raise HTTPException(status_code=404, detail="HTTPS не настроен.")
+        return FileResponse(
+            ca, media_type="application/x-x509-ca-cert", filename="karkas-desk-ca.crt"
+        )
+
     @app.get("/api/furnish-base")
     def api_furnish_base() -> Response:
         """The furnish scene for the current models (built on the server, gzipped JSON)."""
@@ -753,6 +763,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             base_ifc_sha256=furnishing_service.base_model_hash(cfg.base_geometry_dir),
             assets_mirror=(cfg.pascal_assets_dir / "manifest.json").is_file(),
             secure_url=cfg.secure_url,
+            https_port=cfg.https_port,
             variants=[
                 FurnishingVariantSummary(**v)
                 for v in furnishing_service.list_variants(cfg.wip_dir, cfg.base_geometry_dir)

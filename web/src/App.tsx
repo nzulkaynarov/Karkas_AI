@@ -85,6 +85,12 @@ function AuthGate() {
     return (
       <LoginPage
         onLoggedIn={(me) => {
+          // Sent here from a page outside the portal (the furnish editor): go back to it.
+          const next = new URLSearchParams(window.location.search).get("next");
+          if (next?.startsWith("/") && !next.startsWith("//")) {
+            window.location.assign(next);
+            return;
+          }
           qc.setQueryData(["me"], me);
           void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "me" });
         }}
@@ -238,6 +244,8 @@ function ShellLayout() {
           <Route path="/packages" element={<Navigate to="/documents" replace />} />
           <Route path="/rfc" element={<Navigate to="/issues" replace />} />
           <Route path="/status/:pkg/:version" element={<StatusPage />} />
+          {/* Unknown or old addresses (e.g. /login after signing in) lead home, not to a blank page. */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
 

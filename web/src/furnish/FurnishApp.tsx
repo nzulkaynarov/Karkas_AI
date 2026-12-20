@@ -5,7 +5,7 @@ import { useViewer } from "@pascal-app/viewer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import type { AuthMe, FurnishingVariantSummary, FurnishPhoto } from "@/types/api";
 
 import { captureFrame, onFrameCaptured } from "./capture";
@@ -111,6 +111,7 @@ export function FurnishApp() {
   const [saved, setSaved] = useState<FurnishingVariantSummary | null>(null);
   const [mirror, setMirror] = useState(true);
   const [secureUrl, setSecureUrl] = useState<string | null>(null);
+  const [httpsPort, setHttpsPort] = useState<number | null>(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [placementNote, setPlacementNote] = useState("");
@@ -136,7 +137,14 @@ export function FurnishApp() {
         pinStore.update({ canCreate: !user.auth_enabled || user.role !== "guest" });
         setMe(user);
       })
-      .catch(() => setMe(null));
+      .catch((exc) => {
+        // Not signed in (e.g. first visit on the https address): sign in, then come back.
+        if (exc instanceof ApiError && exc.status === 401) {
+          window.location.replace(`/?next=${encodeURIComponent("/furnish")}`);
+          return;
+        }
+        setMe(null);
+      });
   }, []);
 
   // Stable: the editor reloads the scene whenever onLoad changes identity.
@@ -148,6 +156,7 @@ export function FurnishApp() {
       const [index, base] = await Promise.all([api.furnishingIndex(), api.furnishBase()]);
       setMirror(index.assets_mirror);
       setSecureUrl(index.secure_url);
+      setHttpsPort(index.https_port);
       const scene = base.scene as unknown as SceneGraph & SceneGraphLike;
       if (index.variants.some((v) => v.slug === VARIANT.slug)) {
         const variant = await api.getFurnishing(VARIANT.slug);
@@ -370,7 +379,7 @@ export function FurnishApp() {
 
   return (
     <>
-      {INSECURE_PAGE && <InsecurePageNotice secureUrl={secureUrl} />}
+      {INSECURE_PAGE && <InsecurePageNotice secureUrl={secureUrl} httpsPort={httpsPort} />}
       <Editor
       projectId={PROJECT_ID}
       projectName="Старый дом EH"
@@ -407,30 +416,42 @@ export function FurnishApp() {
  */
 const INSECURE_PAGE = typeof window !== "undefined" && !window.isSecureContext;
 
-function InsecurePageNotice({ secureUrl }: { secureUrl: string | null }) {
-  const target = secureUrl ? `${secureUrl.replace(/\/$/, "")}/furnish` : null;
+function InsecurePageNotice({ secureUrl, httpsPort }: { secureUrl: string | null; httpsPort: number | null }) {
+  // The same address over https (the server's own certificate), unless a public one is set.
+  const base = secureUrl ?? (httpsPort ? `https://${window.location.hostname}:${httpsPort}` : null);
+  const target = base ? `${base.replace(/\/$/, "")}/furnish` : null;
   return (
     <div
       role="alert"
-      className="fixed inset-x-0 top-4 z-[1000] mx-auto w-[min(92vw,560px)] rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 text-sm shadow-lg"
+      className="fixed top-4 right-4 z-[1000] w-[min(calc(100vw-2rem),560px)] rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 text-sm shadow-lg"
     >
-      <p className="font-semibold">3D-сцена не откроется по этому адресу</p>
+      <p className="font-semibold">3D-сцена открывается только по защищённому адресу</p>
       <p className="mt-1">
-        Страница открыта по незащищённому адресу (http). Браузер не даёт редактору построить дом, поэтому
-        сцена пустая, а сохранение отключено.
+        Эта страница открыта по http: браузер не даёт редактору построить дом, сцена пустая, сохранение отключено.
       </p>
       {target ? (
-        <a
-          href={target}
-          className="mt-3 inline-flex min-h-[40px] items-center rounded-lg bg-amber-900 px-4 font-medium text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-        >
-          Открыть по защищённому адресу
-        </a>
+        <>
+          <a
+            href={target}
+            className="mt-3 inline-flex min-h-[40px] items-center rounded-lg bg-amber-900 px-4 font-medium text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          >
+            Открыть по https
+          </a>
+          {!secureUrl && (
+            <p className="mt-3 text-amber-900 text-xs leading-relaxed">
+              Сертификат выдан самим сервером, поэтому браузер один раз предупредит. Safari: «Показать подробности» →
+              «посетить этот веб-сайт». Чтобы предупреждения не было, установите на это устройство{" "}
+              <a href="/karkas-ca.crt" className="font-medium underline">
+                сертификат сервера
+              </a>{" "}
+              и включите доверие к нему: на Mac — двойной щелчок, в «Связке ключей» «Доверять всегда»; на iPhone —
+              «Настройки» → «Профиль загружен» → «Установить», затем «Основные» → «Об этом устройстве» →
+              «Доверие сертификатам».
+            </p>
+          )}
+        </>
       ) : (
-        <p className="mt-2">
-          Защищённый адрес (https) ещё не настроен — сообщите ГИП. На самом сервере страница работает по адресу
-          http://localhost:8090/furnish.
-        </p>
+        <p className="mt-2">Защищённый адрес (https) ещё не настроен — сообщите ГИП.</p>
       )}
     </div>
   );

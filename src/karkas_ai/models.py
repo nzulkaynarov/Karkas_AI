@@ -431,6 +431,8 @@ class FurnishingIndex(BaseModel):
     base_ifc_sha256: str | None
     assets_mirror: bool
     secure_url: str | None = None
+    # https port on this server (own CA): the page builds https://<same host>:<port>
+    https_port: int | None = None
     variants: list[FurnishingVariantSummary]
 
 

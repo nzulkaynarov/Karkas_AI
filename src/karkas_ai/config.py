@@ -42,6 +42,14 @@ class Settings(BaseSettings):
     # opened over plain http on a network address it shows an empty scene, so /furnish points
     # people there.
     secure_url: str | None = Field(default=None, validation_alias="KARKAS_SECURE_URL")
+    # https next to http (scripts/serve_desk.py), with the server's own CA (services/local_tls)
+    https_port: int | None = Field(default=None, validation_alias="KARKAS_HTTPS_PORT")
+    tls_dir: Path = Field(
+        default=Path.home() / ".local" / "share" / "karkas-desk" / "tls",
+        validation_alias="KARKAS_TLS_DIR",
+    )
+    # Addresses for the certificate, comma-separated; empty: this machine's IPs and names
+    tls_hosts: str = Field(default="", validation_alias="KARKAS_TLS_HOSTS")
     litellm_base_url: str = Field(
         default="http://127.0.0.1:4000",
         validation_alias="LITELLM_BASE_URL",
@@ -127,6 +135,9 @@ class Settings(BaseSettings):
         validation_alias="KARKAS_AUTH_DISABLED",
         description="Local development only: treat every request as ГИП without a token.",
     )
+
+    def tls_hosts_list(self) -> list[str]:
+        return [h.strip() for h in self.tls_hosts.split(",") if h.strip()]
 
     @property
     def pascal_assets_dir(self) -> Path:

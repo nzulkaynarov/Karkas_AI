@@ -65,6 +65,8 @@ export function SceneViewport({
   const [placing, setPlacing] = useState(false);
   const [draftLocation, setDraftLocation] = useState<Partial<IssueLocation> | null>(null);
   const issuesQ = useQuery({ queryKey: ["issues"], queryFn: () => api.listIssues() });
+  const furnishQ = useQuery({ queryKey: ["furnishing"], queryFn: () => api.furnishingIndex() });
+  const furnishHref = furnishPageUrl(furnishQ.data?.secure_url ?? null, furnishQ.data?.https_port ?? null);
   const [scope, setScope] = useState<"eh" | "site">("eh");
   const [mode, setMode] = useState<"2d" | "pascal" | "mobile">("2d");
   const [pascalError, setPascalError] = useState<string | null>(null);
@@ -152,7 +154,7 @@ export function SceneViewport({
                 </Button>
                 {/* Full page load: the furnish editor is a separate entry (furnish.html). */}
                 <a
-                  href="/furnish"
+                  href={furnishHref}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-sm font-medium text-stone-900 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                 >
                   <Sofa className="size-3.5" aria-hidden="true" />
@@ -298,4 +300,15 @@ function MobileGlbViewer({ glbUrl }: { glbUrl: string }) {
       </div>
     </div>
   );
+}
+
+/**
+ * The furnish editor builds the house only on a secure page: from a plain-http portal on a
+ * network address go straight to the https one (the login cookie is shared across ports).
+ */
+function furnishPageUrl(secureUrl: string | null, httpsPort: number | null): string {
+  if (window.isSecureContext) return "/furnish";
+  if (secureUrl) return `${secureUrl.replace(/\/$/, "")}/furnish`;
+  if (httpsPort) return `https://${window.location.hostname}:${httpsPort}/furnish`;
+  return "/furnish";
 }

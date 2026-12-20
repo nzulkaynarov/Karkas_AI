@@ -37,4 +37,5 @@ if [ "${KARKAS_AUTH_DISABLED:-false}" != "true" ] && [ -z "${KARKAS_AUTH_TOKENS:
 fi
 
 echo "Starting Karkas Desk at http://192.168.88.241:${PORT} (bind ${HOST}:${PORT})"
-exec uv run uvicorn karkas_ai.app:app --host "$HOST" --port "$PORT"
+# http, and https next to it when KARKAS_HTTPS_PORT is set (the 3D editor needs https)
+exec uv run python scripts/serve_desk.py --host "$HOST" --port "$PORT"

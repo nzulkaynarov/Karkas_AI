@@ -388,6 +388,8 @@ export interface FurnishingIndex {
   assets_mirror: boolean;
   /** The portal's https address, when one is set up (the 3D editor needs a secure page). */
   secure_url: string | null;
+  /** https port of this server (its own CA); the page builds https://<same host>:<port>. */
+  https_port: number | null;
   variants: FurnishingVariantSummary[];
 }
 

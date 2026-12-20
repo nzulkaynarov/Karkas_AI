@@ -168,7 +168,8 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     const external: string[] = [];
     page.on("request", (r) => {
       const url = new URL(r.url());
-      if (url.protocol.startsWith("http") && url.hostname !== "127.0.0.1") external.push(r.url());
+      const own = new URL(page.url() === "about:blank" ? (test.info().project.use.baseURL ?? "") : page.url());
+      if (url.protocol.startsWith("http") && url.hostname !== own.hostname) external.push(r.url());
     });
     const saves: string[] = [];
     page.on("request", (r) => {
@@ -196,6 +197,31 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     const toilet = page.locator('img[src*="/pascal-assets/items/system/toilet/"]').first();
     await expect(toilet).toBeVisible();
     expect(await toilet.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    // The house is actually drawn, not just its room labels: over plain http on a network
+    // address the editor built nothing and the canvas showed only the sky (contrast ~6 vs ~45).
+    await expect(page.getByText("3D-сцена открывается только по защищённому адресу")).toHaveCount(0);
+    const shot = (await page.locator("canvas").first().screenshot()).toString("base64");
+    const contrast = await page.evaluate(async (png) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const px = ctx.getImageData(0, 0, c.width, c.height).data;
+      let sum = 0;
+      let sq = 0;
+      const n = px.length / 4;
+      for (let i = 0; i < px.length; i += 4) {
+        const y = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        sum += y;
+        sq += y * y;
+      }
+      return Math.sqrt(sq / n - (sum / n) ** 2);
+    }, shot);
+    expect(contrast).toBeGreaterThan(20);
     // The rest of the plot comes from the site model (yangibazar.ifc) without a warning.
     await expect(page.getByText(/Участок не показан/)).toHaveCount(0);
     // The foreman may order a Blender photo of the view (not rendered here: it would add live data).

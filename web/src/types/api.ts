@@ -386,6 +386,8 @@ export interface FurnishingVariant extends FurnishingVariantSummary {
 export interface FurnishingIndex {
   base_ifc_sha256: string | null;
   assets_mirror: boolean;
+  /** The portal's https address, when one is set up (the 3D editor needs a secure page). */
+  secure_url: string | null;
   variants: FurnishingVariantSummary[];
 }
 

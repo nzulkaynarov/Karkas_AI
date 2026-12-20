@@ -430,6 +430,7 @@ class FurnishingSaveRequest(BaseModel):
 class FurnishingIndex(BaseModel):
     base_ifc_sha256: str | None
     assets_mirror: bool
+    secure_url: str | None = None
     variants: list[FurnishingVariantSummary]
 
 

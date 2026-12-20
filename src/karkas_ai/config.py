@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     )
     # Node.js for the furnish scene builder (web/dist-server); empty: found on PATH or in nvm
     node_cmd: Path | None = Field(default=None, validation_alias="KARKAS_NODE_CMD")
+    # The portal's https address (e.g. Tailscale Serve). The 3D editor needs a secure page:
+    # opened over plain http on a network address it shows an empty scene, so /furnish points
+    # people there.
+    secure_url: str | None = Field(default=None, validation_alias="KARKAS_SECURE_URL")
     litellm_base_url: str = Field(
         default="http://127.0.0.1:4000",
         validation_alias="LITELLM_BASE_URL",

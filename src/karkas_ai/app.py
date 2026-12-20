@@ -208,6 +208,22 @@ def _render_qr_fallback_html(status: QrStatusResponse) -> str:
 """
 
 
+# Files a browser shows itself open in place (the drawing preview embeds the PDF: served as an
+# attachment, Safari downloads it on every visit); spreadsheets, archives, CAD files download.
+# SVG may carry scripts, so only our own generated SVG (WireViz) opens in place.
+_INLINE_SUFFIXES = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".txt"}
+
+
+def _file_response(path: Path, *, generated_svg: bool = False) -> FileResponse:
+    suffix = path.suffix.lower()
+    inline = suffix in _INLINE_SUFFIXES or (generated_svg and suffix == ".svg")
+    return FileResponse(
+        path,
+        filename=path.name,
+        content_disposition_type="inline" if inline else "attachment",
+    )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Construct and configure the Karkas Desk FastAPI application."""
     cfg = settings or get_settings()
@@ -363,7 +379,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        return FileResponse(path, filename=path.name)
+        return _file_response(path)
 
     @app.get("/api/geometry", response_model=GeometryStatusResponse)
     def api_get_geometry() -> GeometryStatusResponse:
@@ -465,7 +481,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         candidate = (d02_dir / f"{safe_stem}.svg").resolve()
         if candidate.parent != d02_dir or not candidate.is_file():
             raise HTTPException(status_code=404, detail="WireViz SVG not found.")
-        return FileResponse(candidate, media_type="image/svg+xml", filename=candidate.name)
+        return _file_response(candidate, generated_svg=True)
 
     @app.get("/api/jobs", response_model=list[JobRecord])
     def api_list_jobs() -> list[JobRecord]:
@@ -670,7 +686,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         candidate = (renders_dir / safe_name).resolve()
         if candidate.parent != renders_dir or not candidate.is_file():
             raise HTTPException(status_code=404, detail="Visual render not found.")
-        return FileResponse(candidate, filename=candidate.name)
+        return _file_response(candidate)
 
     @app.get("/api/datasheets/search", response_model=DatasheetSearchResponse)
     async def api_search_datasheets(
@@ -688,7 +704,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Invalid geometry file path.") from exc
         if not candidate.is_file():
             raise HTTPException(status_code=404, detail="Geometry file not found.")
-        return FileResponse(candidate, filename=candidate.name)
+        return _file_response(candidate)
 
     @app.get("/api/furnish-base")
     def api_furnish_base() -> Response:
@@ -736,6 +752,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FurnishingIndex(
             base_ifc_sha256=furnishing_service.base_model_hash(cfg.base_geometry_dir),
             assets_mirror=(cfg.pascal_assets_dir / "manifest.json").is_file(),
+            secure_url=cfg.secure_url,
             variants=[
                 FurnishingVariantSummary(**v)
                 for v in furnishing_service.list_variants(cfg.wip_dir, cfg.base_geometry_dir)
@@ -1007,7 +1024,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             build_master_budget(cfg.repo_root)
         if not xlsx_path.is_file():
             raise HTTPException(status_code=404, detail="Master budget workbook not found.")
-        return FileResponse(xlsx_path, filename=xlsx_path.name)
+        return _file_response(xlsx_path)
 
     @app.get("/api/packages/{pkg}/files/{filename}")
     def api_download_package_file(pkg: str, filename: str) -> FileResponse:
@@ -1021,7 +1038,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         candidate = (pkg_dir / safe_name).resolve()
         if candidate.parent != pkg_dir or not candidate.is_file():
             raise HTTPException(status_code=404, detail="Package file not found.")
-        return FileResponse(candidate, filename=candidate.name)
+        return _file_response(candidate)
 
     @app.get("/api/rfcs", response_model=list[RfcItem])
     def api_list_rfcs() -> list[RfcItem]:
@@ -1083,7 +1100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         candidate = (att_dir / safe_name).resolve()
         if candidate.parent != att_dir or not candidate.is_file():
             raise HTTPException(status_code=404, detail="Attachment not found.")
-        return FileResponse(candidate, filename=candidate.name)
+        return _file_response(candidate)
 
     # --- Location-bound issues -----------------------------------------------------
 
@@ -1148,7 +1165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             path = issue_store.attachment_path(cfg.wip_dir, stored_name)
         except (ValueError, issue_store.IssueNotFoundError) as exc:
             raise HTTPException(status_code=404, detail="Attachment not found.") from exc
-        return FileResponse(path, filename=path.name)
+        return _file_response(path)
 
     @app.get("/api/issues/{issue_id}", response_model=IssueDetail)
     def api_get_issue(issue_id: int, request: Request) -> IssueDetail:

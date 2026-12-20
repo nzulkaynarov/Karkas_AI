@@ -246,6 +246,7 @@ export function IntakePage() {
                       )}
                       <a
                         href={item.download_url}
+                        download
                         className="inline-flex min-h-[36px] items-center rounded-lg border border-stone-200 px-2.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
                       >
                         <Download className="size-3.5" />

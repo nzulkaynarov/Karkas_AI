@@ -33,8 +33,8 @@ const PROJECT_ID = "krk-001-eh";
 const PHOTO_SIZE = { w: 1920, h: 1080 };
 
 const QUALITY_LABEL: Record<FurnishPhoto["quality"], string> = {
-  fast: "быстро — видеокарта, секунды",
-  high: "максимум — Cycles, минуты",
+  fast: "быстро, секунды",
+  high: "качественно, минуты",
 };
 const PHOTO_STATUS: Record<FurnishPhoto["status"], string> = {
   queued: "в очереди",
@@ -110,6 +110,7 @@ export function FurnishApp() {
   const [me, setMe] = useState<AuthMe | null | undefined>(undefined);
   const [saved, setSaved] = useState<FurnishingVariantSummary | null>(null);
   const [mirror, setMirror] = useState(true);
+  const [secureUrl, setSecureUrl] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [placementNote, setPlacementNote] = useState("");
@@ -127,7 +128,8 @@ export function FurnishApp() {
     api
       .me()
       .then((user) => {
-        canSave.current = !user.auth_enabled || user.role === "gip";
+        // On an insecure page the editor cannot build the house: nothing is saved from there.
+        canSave.current = INSECURE_PAGE ? false : !user.auth_enabled || user.role === "gip";
         canPhoto.current = !user.auth_enabled || user.role === "gip" || user.role === "foreman";
         setViewRights(canPhoto.current, user.name, user.role);
         setEngineeringRights(canSave.current);
@@ -145,6 +147,7 @@ export function FurnishApp() {
       setStatus("Получаю сцену дома и участка с сервера…");
       const [index, base] = await Promise.all([api.furnishingIndex(), api.furnishBase()]);
       setMirror(index.assets_mirror);
+      setSecureUrl(index.secure_url);
       const scene = base.scene as unknown as SceneGraph & SceneGraphLike;
       if (index.variants.some((v) => v.slug === VARIANT.slug)) {
         const variant = await api.getFurnishing(VARIANT.slug);
@@ -243,21 +246,26 @@ export function FurnishApp() {
     );
   }
 
+  // Kept short: on a laptop screen the editor's own panels below it must stay in view.
+  const button =
+    "inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2";
   const panel = (
-    <div className="space-y-2 border-b border-border/60 p-3 text-xs leading-relaxed">
-      <a href="/" className="font-medium underline">
-        ← Karkas Desk
-      </a>
-      <p className="font-semibold text-sm">Обставить · Старый дом EH на участке</p>
-      <p>
-        Вариант «{VARIANT.name}» — черновик расстановки. Модель дома (01_BASE_GEOMETRY) от него не меняется.
-      </p>
-      <p role="status">
-        {!canSave.current
-          ? "Только просмотр: сохраняет ГИП."
-          : saved
-            ? `Сохранено ${formatTime(saved.saved_at)} · ${saved.saved_by}`
-            : "Ещё не сохранялся."}
+    <div className="space-y-1.5 border-b border-border/60 px-3 py-2 text-xs leading-snug">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="font-semibold text-sm">Обставить · дом EH</p>
+        <a href="/" className="shrink-0 underline">
+          ← Karkas Desk
+        </a>
+      </div>
+      <p role="status" className="text-muted-foreground">
+        Вариант «{VARIANT.name}», черновик ·{" "}
+        {INSECURE_PAGE
+          ? "сохранение отключено: незащищённый адрес"
+          : !canSave.current
+            ? "только просмотр, сохраняет ГИП"
+            : saved
+              ? `сохранено ${formatTime(saved.saved_at)}`
+              : "ещё не сохранялся"}
       </p>
       {saved?.model_changed && (
         <p role="alert" className="rounded bg-amber-100 p-2 text-amber-900">
@@ -270,41 +278,32 @@ export function FurnishApp() {
           Каталог не скачан на сервер: запустите scripts/mirror_pascal_assets.py.
         </p>
       )}
-      <div className="flex flex-wrap gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => startWalkthrough("walk")}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2"
-        >
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="button" onClick={() => startWalkthrough("walk")} className={button}>
           <Footprints className="h-3.5 w-3.5" aria-hidden="true" />
           Прогулка
         </button>
-        <button
-          type="button"
-          onClick={() => startWalkthrough("drone")}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2"
-        >
+        <button type="button" onClick={() => startWalkthrough("drone")} className={button}>
           <Plane className="h-3.5 w-3.5" aria-hidden="true" />
           Облёт
         </button>
-      </div>
-      {canPhoto.current && (
-        <div className="space-y-1.5 rounded-md border border-border p-2">
-          <div className="flex flex-wrap items-center gap-2">
+        {canPhoto.current && (
+          <>
             <button
               type="button"
               onClick={() => void shootPhoto()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-2.5 py-1.5 font-medium text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2"
+              title="Blender на сервере отрисует текущий вид реалистично"
+              className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-2 py-1 font-medium text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2"
             >
               <Camera className="h-3.5 w-3.5" aria-hidden="true" />
               Фото
             </button>
-            <label className="inline-flex items-center gap-1">
+            <label className="inline-flex min-w-0 items-center">
               <span className="sr-only">Качество фото</span>
               <select
                 value={quality}
                 onChange={(e) => setQuality(e.target.value as FurnishPhoto["quality"])}
-                className="rounded border border-border bg-background px-1 py-1"
+                className="max-w-[9.5rem] truncate rounded border border-border bg-background px-1 py-1"
               >
                 {(Object.keys(QUALITY_LABEL) as FurnishPhoto["quality"][]).map((q) => (
                   <option key={q} value={q}>
@@ -313,17 +312,13 @@ export function FurnishApp() {
                 ))}
               </select>
             </label>
-          </div>
-          <p className="text-muted-foreground">
-            Выберите вид и нажмите «Фото»: Blender на сервере отрисует его реалистично. На прогулке сначала P — освободить
-            курсор. Скрытые слои и сечение на фото тоже не попадут.
-          </p>
-          {photoNote && <p role="status">{photoNote}</p>}
-        </div>
-      )}
+          </>
+        )}
+      </div>
+      {photoNote && <p role="status">{photoNote}</p>}
       {photos.length > 0 && (
-        <ul className="grid grid-cols-2 gap-1.5" aria-label="Фото сцены">
-          {photos.slice(0, 6).map((p) => (
+        <ul className="grid grid-cols-3 gap-1" aria-label="Фото сцены">
+          {photos.slice(0, 3).map((p) => (
             <li key={p.id} className="overflow-hidden rounded border border-border">
               {p.status === "done" ? (
                 <a href={`/api/furnish-photos/${p.id}/photo.png`} target="_blank" rel="noreferrer">
@@ -338,17 +333,27 @@ export function FurnishApp() {
                   {PHOTO_STATUS[p.status]}
                 </div>
               )}
-              <p className="truncate px-1 py-0.5" title={p.error ?? undefined}>
-                {formatTime(p.requested_at)} · {p.status === "done" ? `${p.render_seconds ?? "?"} с` : PHOTO_STATUS[p.status]}
+              <p className="truncate px-1" title={p.error ?? undefined}>
+                {formatTime(p.requested_at)}
               </p>
             </li>
           ))}
         </ul>
       )}
-      <p className="text-muted-foreground">
-        Прогулка: WASD — идти, мышь — смотреть, Shift — бегом, пробел — прыжок, Ctrl — присесть, E — открыть
-        дверь, Esc — выйти. Облёт: пробел/E — вверх, Q — вниз.
-      </p>
+      <details className="text-muted-foreground">
+        <summary className="cursor-pointer select-none hover:text-foreground">Подсказки</summary>
+        <div className="mt-1 space-y-1">
+          <p>Модель дома (01_BASE_GEOMETRY) от варианта не меняется: в нём только расставленные предметы.</p>
+          <p>
+            Прогулка: WASD — идти, мышь — смотреть, Shift — бегом, пробел — прыжок, Ctrl — присесть, E — открыть
+            дверь, Esc — выйти. Облёт: пробел/E — вверх, Q — вниз.
+          </p>
+          <p>
+            «Фото»: Blender на сервере отрисует текущий вид; скрытые слои и сечение на фото не попадут. На прогулке
+            сначала P — освободить курсор.
+          </p>
+        </div>
+      </details>
       {status && <p>{status}</p>}
       {placementNote && (
         <p role="alert" className="rounded bg-amber-100 p-2 text-amber-900">
@@ -364,7 +369,9 @@ export function FurnishApp() {
   );
 
   return (
-    <Editor
+    <>
+      {INSECURE_PAGE && <InsecurePageNotice secureUrl={secureUrl} />}
+      <Editor
       projectId={PROJECT_ID}
       projectName="Старый дом EH"
       guardAgainstSceneWipe
@@ -388,6 +395,43 @@ export function FurnishApp() {
         useEditor.getState().setPhase("building");
         showSidebarPanel(ITEMS_PANEL.id);
       }}
-    />
+      />
+    </>
+  );
+}
+
+/**
+ * The editor builds walls, floors and openings only on a secure page (https, or this computer's
+ * own localhost): over plain http on a network address the browser withholds what it needs and the
+ * scene stays empty. Say so and point to the https address instead of showing an empty scene.
+ */
+const INSECURE_PAGE = typeof window !== "undefined" && !window.isSecureContext;
+
+function InsecurePageNotice({ secureUrl }: { secureUrl: string | null }) {
+  const target = secureUrl ? `${secureUrl.replace(/\/$/, "")}/furnish` : null;
+  return (
+    <div
+      role="alert"
+      className="fixed inset-x-0 top-4 z-[1000] mx-auto w-[min(92vw,560px)] rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 text-sm shadow-lg"
+    >
+      <p className="font-semibold">3D-сцена не откроется по этому адресу</p>
+      <p className="mt-1">
+        Страница открыта по незащищённому адресу (http). Браузер не даёт редактору построить дом, поэтому
+        сцена пустая, а сохранение отключено.
+      </p>
+      {target ? (
+        <a
+          href={target}
+          className="mt-3 inline-flex min-h-[40px] items-center rounded-lg bg-amber-900 px-4 font-medium text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+        >
+          Открыть по защищённому адресу
+        </a>
+      ) : (
+        <p className="mt-2">
+          Защищённый адрес (https) ещё не настроен — сообщите ГИП. На самом сервере страница работает по адресу
+          http://localhost:8090/furnish.
+        </p>
+      )}
+    </div>
   );
 }

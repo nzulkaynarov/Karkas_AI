@@ -179,7 +179,10 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await page.getByRole("button", { name: /^2\s*Обмер LiDAR и 2D\/3D/ }).click();
     await page.getByRole("link", { name: "Обставить" }).click();
     await expect(page).toHaveURL(/\/furnish$/);
-    await expect(page.getByRole("status")).toHaveText("Только просмотр: сохраняет ГИП.", { timeout: 30_000 });
+    await expect(page.getByRole("status").filter({ hasText: "Вариант" })).toHaveText(
+      "Вариант «Основной», черновик · только просмотр, сохраняет ГИП",
+      { timeout: 30_000 },
+    );
     // Rooms come from IfcSpace in dream_home.ifc, converted in the browser.
     // (room labels over the scene; the room list sits behind the catalog panel)
     await expect(page.getByText("Кухня", { exact: true }).first()).toBeVisible({ timeout: 60_000 });

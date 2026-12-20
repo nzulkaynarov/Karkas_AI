@@ -153,6 +153,7 @@ export function PackagesPage() {
           <div className="flex justify-end">
             <a
               href={row.original.download_url}
+              download
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-200 px-3 text-xs font-medium text-stone-800 hover:bg-stone-100"
             >
               <Download className="size-3.5" />

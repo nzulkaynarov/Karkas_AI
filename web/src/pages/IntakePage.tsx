@@ -339,6 +339,19 @@ export function IntakePage() {
                 </div>
               )}
 
+              {(geom.stale_artifacts?.length ?? 0) > 0 && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                >
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                  <span>
+                    Устарело после изменения базовой модели: {geom.stale_artifacts?.join(", ")}.
+                    Обновится при следующей пересборке EH.
+                  </span>
+                </div>
+              )}
+
               {(geom.preview_glb_url || geom.preview_eh_glb_url) && (
                 <div className="space-y-2">
                   {geom.preview_glb_url && geom.preview_eh_glb_url && (

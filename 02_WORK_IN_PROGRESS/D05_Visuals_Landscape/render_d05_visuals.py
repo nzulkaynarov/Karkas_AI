@@ -6,6 +6,10 @@ Outputs into 02_WORK_IN_PROGRESS/D05_Visuals_Landscape/renders/:
   - 02_eh_veranda_courtyard_1080p.png (Courtyard view of Old House EH + Veranda +Y)
   - 03_site_masterplan_1080p.png (Orthographic top-down masterplan with insolation shadows)
   - ../visuals_manifest.json
+
+preview.glb is the whole-plot composite (scripts/build_site_composite.py); the manifest copies
+the source hashes recorded in 01_BASE_GEOMETRY/scene_inventory.json, so the renders show up as
+stale once the base models change.
 """
 
 from __future__ import annotations
@@ -267,6 +271,11 @@ def render_d05_visuals() -> list[dict[str, Any]]:
         ),
     ]
     now = datetime.now(tz=UTC).isoformat()
+    inventory_path = BASE_DIR / "scene_inventory.json"
+    inventory = (
+        json.loads(inventory_path.read_text(encoding="utf-8")) if inventory_path.is_file() else {}
+    )
+    sources = inventory.get("sources")
     items: list[dict[str, Any]] = []
     for rid, filename, title, subtitle in specs:
         fpath = RENDERS_DIR / filename
@@ -280,9 +289,11 @@ def render_d05_visuals() -> list[dict[str, Any]]:
                 "size_bytes": fpath.stat().st_size if fpath.is_file() else 0,
                 "rendered_at": now,
                 "bounds_m": meta["bounds_m"],
+                "sources": sources,
                 "assumption_note": (
-                    "[ASSUMPTION] Рендер выполнен по облегчённой модели "
-                    "01_BASE_GEOMETRY/preview.glb (59 материалов); постройки Оч.2 показаны концептуально."
+                    "[ASSUMPTION] Рендер выполнен по облегчённой сводной модели участка "
+                    "01_BASE_GEOMETRY/preview.glb (EH — по обмеру LiDAR, dream_home.ifc); "
+                    "постройки Оч.2 показаны концептуально."
                 ),
             }
         )

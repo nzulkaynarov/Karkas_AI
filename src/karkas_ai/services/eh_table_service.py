@@ -17,6 +17,7 @@ from typing import Any
 from karkas_ai.models import EhOpeningItem
 from karkas_ai.services.deliverables_service import build_package_pdfs
 from karkas_ai.services.rebuild_tx import run_rebuild_transaction
+from scripts.build_site_composite import build_site_composite
 from scripts.run_dh_engine import resolve_freecad_python, run_dh_pipeline
 
 EH_VALID_STATUSES = {"замер", "решение", "предварительно", "sketchup", "неизвестно"}
@@ -378,57 +379,53 @@ def _refresh_preview_eh_glb(repo_root: Path, freecad_cmd: Path, blender_cmd: Pat
     if not fc_py.is_file() or not blender_cmd.is_file() or not ifc_path.is_file():
         return False
 
+    # The IFC goes to glTF through ifcopenshell's own serializer (materials kept, glTF Y-up
+    # axes); Blender only re-exports it with Draco. (An OBJ hop lost the materials and laid
+    # the house on its side.)
     with tempfile.TemporaryDirectory() as tmp:
-        obj_path = Path(tmp) / "eh.obj"
+        raw_glb = Path(tmp) / "eh_raw.glb"
         mesh_code = r"""
-import os, ifcopenshell, ifcopenshell.geom
+import multiprocessing, os
+import ifcopenshell, ifcopenshell.geom as geom
 f = ifcopenshell.open(os.environ["IFC_PATH"])
-settings = ifcopenshell.geom.settings()
-settings.set(settings.USE_WORLD_COORDS, True)
-verts = []
-faces = []
-offset = 1
-for elem in f.by_type("IfcProduct"):
-    if elem.is_a("IfcOpeningElement") or elem.is_a("IfcSpace") or not elem.Representation:
-        continue
-    try:
-        shape = ifcopenshell.geom.create_shape(settings, elem)
-    except Exception:
-        continue
-    vs = shape.geometry.verts
-    fs = shape.geometry.faces
-    for i in range(0, len(vs), 3):
-        verts.append((vs[i], vs[i + 1], vs[i + 2]))
-    for i in range(0, len(fs), 3):
-        faces.append((fs[i] + offset, fs[i + 1] + offset, fs[i + 2] + offset))
-    offset += len(vs) // 3
-with open(os.environ["OBJ_OUT"], "w", encoding="utf-8") as fh:
-    for v in verts:
-        fh.write(f"v {v[0]:.4f} {v[1]:.4f} {v[2]:.4f}\n")
-    for fc in faces:
-        fh.write(f"f {fc[0]} {fc[1]} {fc[2]}\n")
+skip = ("IfcSpace", "IfcOpeningElement", "IfcVirtualElement")
+elements = [
+    e for e in f.by_type("IfcProduct")
+    if e.Representation and not any(e.is_a(c) for c in skip)
+]
+settings = geom.settings()
+ser = geom.serializers.glb(os.environ["GLB_RAW"], settings)
+ser.setFile(f)
+ser.writeHeader()
+it = geom.iterator(settings, f, multiprocessing.cpu_count(), include=elements)
+if it.initialize():
+    while True:
+        ser.write(it.get())
+        if not it.next():
+            break
+ser.finalize()
 """
         res1 = subprocess.run(
             [str(fc_py), "-c", mesh_code],
-            env={**os.environ, "IFC_PATH": str(ifc_path), "OBJ_OUT": str(obj_path)},
+            env={**os.environ, "IFC_PATH": str(ifc_path), "GLB_RAW": str(raw_glb)},
             capture_output=True,
             text=True,
             timeout=90,
             check=False,
         )
-        if res1.returncode != 0 or not obj_path.is_file() or obj_path.stat().st_size == 0:
+        if res1.returncode != 0 or not raw_glb.is_file() or raw_glb.stat().st_size == 0:
             return False
 
         blender_code = (
             "import bpy, os\n"
             "bpy.ops.wm.read_factory_settings(use_empty=True)\n"
-            "bpy.ops.wm.obj_import(filepath=os.environ['OBJ_IN'])\n"
+            "bpy.ops.import_scene.gltf(filepath=os.environ['GLB_IN'])\n"
             "bpy.ops.export_scene.gltf(filepath=os.environ['GLB_OUT'], "
             "export_format='GLB', export_draco_mesh_compression_enable=True)\n"
         )
         res2 = subprocess.run(
-            [str(blender_cmd), "--background", "--python-expr", blender_code],
-            env={**os.environ, "OBJ_IN": str(obj_path), "GLB_OUT": str(glb_out)},
+            [str(blender_cmd), "--background", "--factory-startup", "--python-expr", blender_code],
+            env={**os.environ, "GLB_IN": str(raw_glb), "GLB_OUT": str(glb_out)},
             capture_output=True,
             text=True,
             timeout=120,
@@ -554,6 +551,26 @@ def _refresh_eh_derived_artifacts_unlocked(
         summary["preview_eh_glb_refreshed"] = _refresh_preview_eh_glb(
             repo_root, freecad_cmd, blender_cmd
         )
+
+        if blender_cmd.is_file() and resolve_freecad_python(freecad_cmd).is_file():
+            step(62, "Сводная модель участка с EH по обмеру (preview.glb, виды)...")
+            site = build_site_composite(repo_root, freecad_cmd, blender_cmd)
+            summary["site_composite_built_at"] = site["built_at"]
+            d05 = (
+                repo_root
+                / "02_WORK_IN_PROGRESS"
+                / "D05_Visuals_Landscape"
+                / "render_d05_visuals.py"
+            )
+            if d05.is_file():
+                step(66, "Перерисовка рендеров D05 по сводной модели...")
+                subprocess.run(
+                    [sys.executable, str(d05)],
+                    cwd=str(repo_root),
+                    env={**os.environ, "KARKAS_BLENDER_CMD": str(blender_cmd)},
+                    check=True,
+                    timeout=300,
+                )
 
     step(72, "Пересчёт электрики и ведомости материалов (PKG_01)...")
     calc_script = (

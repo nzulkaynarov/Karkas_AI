@@ -35,7 +35,7 @@
   "fcstd_file": "base_shell.FCStd",
   "step_file": null,
   "preview_glb": "preview.glb",
-  "preview_glb_kb": 744.4,
+  "preview_glb_kb": 1253,
   "preview_eh_glb": "preview_eh.glb",
   "preview_eh_glb_kb": 60.5,
   "eh_status_summary": {
@@ -47,13 +47,12 @@
     "views/front.png",
     "views/top.png",
     "views/side.png",
-    "views/iso.png",
-    "views/cut_eh.jpg",
-    "views/plan_e1.png"
+    "views/iso.png"
   ],
   "blender_bounds_mm": {
     "x": 30640.2,
     "y": 30410.0,
-    "z": 8340.8
-  }
+    "z": 9341.0
+  },
+  "site_composite_built_at": "2026-12-20T11:13:32.072788+00:00"
 }

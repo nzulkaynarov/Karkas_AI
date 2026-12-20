@@ -5,16 +5,16 @@
     "title": "Общий вид усадьбы KRK-001",
     "subtitle": "Юго-восточная перспектива (Оч.1 EH + концепт Оч.2 NH/SB/Бассейн)",
     "resolution": "1920x1080",
-    "size_bytes": 2133278,
-    "rendered_at": "2026-12-19T04:08:55.760033+00:00",
+    "size_bytes": 1980142,
+    "rendered_at": "2026-12-20T11:14:27.094381+00:00",
     "bounds_m": {
       "x": 30.64,
       "y": 30.41,
-      "z": 8.34,
+      "z": 9.34,
       "min": [
         -0.34,
         -2.01,
-        0.0
+        -1.0
       ],
       "max": [
         30.3,
@@ -22,7 +22,11 @@
         8.34
       ]
     },
-    "assumption_note": "[ASSUMPTION] Рендер выполнен по облегчённой модели 01_BASE_GEOMETRY/preview.glb (59 материалов); постройки Оч.2 показаны концептуально."
+    "sources": {
+      "yangibazar.ifc": "32af38ea3fa7e974cf649516629a11202f9c8ed11d08a6ed9abf2677ff5de8a7",
+      "dream_home.ifc": "86e0c83739748aa83169f38c62447618df317be76071689a324b0d90fb012f1d"
+    },
+    "assumption_note": "[ASSUMPTION] Рендер выполнен по облегчённой сводной модели участка 01_BASE_GEOMETRY/preview.glb (EH — по обмеру LiDAR, dream_home.ifc); постройки Оч.2 показаны концептуально."
   },
   {
     "id": "eh-veranda-courtyard",
@@ -30,16 +34,16 @@
     "title": "Двор, Старый дом EH и веранда",
     "subtitle": "Ракурс Очереди 1 (стена +Y, входные двери Д1/Д2, остекление ВГ-1)",
     "resolution": "1920x1080",
-    "size_bytes": 1857983,
-    "rendered_at": "2026-12-19T04:08:55.760033+00:00",
+    "size_bytes": 1851688,
+    "rendered_at": "2026-12-20T11:14:27.094381+00:00",
     "bounds_m": {
       "x": 30.64,
       "y": 30.41,
-      "z": 8.34,
+      "z": 9.34,
       "min": [
         -0.34,
         -2.01,
-        0.0
+        -1.0
       ],
       "max": [
         30.3,
@@ -47,7 +51,11 @@
         8.34
       ]
     },
-    "assumption_note": "[ASSUMPTION] Рендер выполнен по облегчённой модели 01_BASE_GEOMETRY/preview.glb (59 материалов); постройки Оч.2 показаны концептуально."
+    "sources": {
+      "yangibazar.ifc": "32af38ea3fa7e974cf649516629a11202f9c8ed11d08a6ed9abf2677ff5de8a7",
+      "dream_home.ifc": "86e0c83739748aa83169f38c62447618df317be76071689a324b0d90fb012f1d"
+    },
+    "assumption_note": "[ASSUMPTION] Рендер выполнен по облегчённой сводной модели участка 01_BASE_GEOMETRY/preview.glb (EH — по обмеру LiDAR, dream_home.ifc); постройки Оч.2 показаны концептуально."
   },
   {
     "id": "site-masterplan",
@@ -55,16 +63,16 @@
     "title": "Генплан участка и инсоляция",
     "subtitle": "Ортогональный вид сверху (30.6 × 30.4 м, тени от дневного солнца)",
     "resolution": "1920x1080",
-    "size_bytes": 2069472,
-    "rendered_at": "2026-12-19T04:08:55.760033+00:00",
+    "size_bytes": 2008738,
+    "rendered_at": "2026-12-20T11:14:27.094381+00:00",
     "bounds_m": {
       "x": 30.64,
       "y": 30.41,
-      "z": 8.34,
+      "z": 9.34,
       "min": [
         -0.34,
         -2.01,
-        0.0
+        -1.0
       ],
       "max": [
         30.3,
@@ -72,6 +80,10 @@
         8.34
       ]
     },
-    "assumption_note": "[ASSUMPTION] Рендер выполнен по облегчённой модели 01_BASE_GEOMETRY/preview.glb (59 материалов); постройки Оч.2 показаны концептуально."
+    "sources": {
+      "yangibazar.ifc": "32af38ea3fa7e974cf649516629a11202f9c8ed11d08a6ed9abf2677ff5de8a7",
+      "dream_home.ifc": "86e0c83739748aa83169f38c62447618df317be76071689a324b0d90fb012f1d"
+    },
+    "assumption_note": "[ASSUMPTION] Рендер выполнен по облегчённой сводной модели участка 01_BASE_GEOMETRY/preview.glb (EH — по обмеру LiDAR, dream_home.ifc); постройки Оч.2 показаны концептуально."
   }
 ]

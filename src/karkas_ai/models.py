@@ -88,6 +88,8 @@ class GeometryStatusResponse(BaseModel):
     views_urls: dict[str, str] = Field(default_factory=dict)
     preview_glb_url: str | None = None
     preview_eh_glb_url: str | None = None
+    #: Site-wide artifacts built from other versions of the base models (to rebuild).
+    stale_artifacts: list[str] = Field(default_factory=list)
 
 
 class MandatorySlotStatus(BaseModel):

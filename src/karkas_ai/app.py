@@ -123,6 +123,7 @@ from karkas_ai.services.roomplan_service import (
     mark_scan_applied,
     parse_roomplan_upload,
 )
+from karkas_ai.services.site_freshness import stale_site_artifacts
 from karkas_ai.services.wireviz_service import is_wireviz_available, list_wireviz_diagrams
 from scripts.build_master_budget import build_master_budget
 from scripts.import_base_geometry import BaseGeometryLockError, import_base_geometry
@@ -386,6 +387,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             views_urls=views_urls,
             preview_glb_url=preview_glb,
             preview_eh_glb_url=preview_eh_glb,
+            stale_artifacts=stale_site_artifacts(cfg.repo_root),
         )
 
     @app.post("/api/geometry/import", response_model=GeometryStatusResponse)

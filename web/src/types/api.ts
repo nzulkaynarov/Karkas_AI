@@ -93,6 +93,8 @@ export interface GeometryStatusResponse {
   views_urls: Record<string, string>;
   preview_glb_url: string | null;
   preview_eh_glb_url?: string | null;
+  /** Site-wide artifacts built from older base models: rebuild before trusting them. */
+  stale_artifacts?: string[];
 }
 
 export interface MandatorySlotStatus {

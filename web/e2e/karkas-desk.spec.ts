@@ -194,6 +194,13 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page.getByText(/Участок не показан/)).toHaveCount(0);
     // The foreman may order a Blender photo of the view (not rendered here: it would add live data).
     await expect(page.getByRole("button", { name: "Фото", exact: true })).toBeVisible();
+    // «Вид»: layers by trade work for a read-only viewer too (view setting, not a scene edit).
+    await page.locator("button:has(svg.lucide-layers)").first().click();
+    const siteLayer = page.getByLabel(/Участок \(NH, SB, двор\)/);
+    await expect(siteLayer).toBeChecked();
+    await siteLayer.uncheck();
+    await expect(siteLayer).not.toBeChecked();
+    await siteLayer.check();
     // Read-only for the foreman: no building tools, nothing saved.
     await expect(page.getByRole("button", { name: "Select" })).toHaveCount(0);
     expect(saves).toEqual([]);

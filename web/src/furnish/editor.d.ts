@@ -37,6 +37,8 @@ declare module "@pascal-app/editor" {
     onThumbnailCapture?: (blob: Blob, camera: SnapshotCameraData) => void;
     /** v1 sidebar: extra rail entries with their panels. */
     extraSidebarPanels?: { id: string; icon: ReactNode; label: string; component: ComponentType }[];
+    /** React Three Fiber children mounted inside the 3D viewer's canvas. */
+    viewerSceneSlot?: ReactNode;
   }
 
   export interface SnapshotCameraData {
@@ -54,20 +56,25 @@ declare module "@pascal-app/editor" {
   export const Editor: ComponentType<EditorProps>;
 
   /** Editor UI store: `site` shows only site tools; `building` has walls, openings, items. */
+  export interface EditorState {
+    phase: "site" | "building";
+    /** 3D, the 2D plan, or the plan beside 3D. */
+    viewMode: "3d" | "2d" | "split";
+    setViewMode(mode: "3d" | "2d" | "split"): void;
+    setPhase(phase: "site" | "building"): void;
+    /** First-person walkthrough: collisions with walls and items, E opens doors, Esc exits. */
+    setFirstPersonMode(enabled: boolean): void;
+    setFirstPersonMovementMode(mode: "walk" | "drone"): void;
+    /** Export of the scene as shown; `download: false` returns the file instead. */
+    modelExport:
+      | ((
+          format: "glb",
+          options?: { download?: boolean; onlyVisible?: boolean; excludedNodeTypes?: readonly string[] },
+        ) => Promise<{ blob: Blob } | null>)
+      | null;
+  }
   export const useEditor: {
-    getState(): {
-      phase: "site" | "building";
-      setPhase(phase: "site" | "building"): void;
-      /** First-person walkthrough: collisions with walls and items, E opens doors, Esc exits. */
-      setFirstPersonMode(enabled: boolean): void;
-      setFirstPersonMovementMode(mode: "walk" | "drone"): void;
-      /** Export of the scene as shown; `download: false` returns the file instead. */
-      modelExport:
-        | ((
-            format: "glb",
-            options?: { download?: boolean; onlyVisible?: boolean; excludedNodeTypes?: readonly string[] },
-          ) => Promise<{ blob: Blob } | null>)
-        | null;
-    };
+    <T>(selector: (state: EditorState) => T): T;
+    getState(): EditorState;
   };
 }

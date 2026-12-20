@@ -1,7 +1,7 @@
 import { emitter, useScene } from "@pascal-app/core";
 import { convertIfcToPascal } from "@pascal-app/ifc-converter";
 import { Editor, ItemsPanel, type SceneGraph, showSidebarPanel, useEditor } from "@pascal-app/editor";
-import { Camera, Footprints, Plane, Sofa } from "lucide-react";
+import { Camera, Footprints, Layers, Plane, Sofa } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -11,7 +11,9 @@ import type { AuthMe, FurnishingVariantSummary, FurnishPhoto } from "@/types/api
 import { adaptEhScene, addSpawn, applyPlates, keepLevels } from "./ehScene";
 import { readPlates } from "./ifcPlates";
 import { photoCamera } from "./photo";
+import { LayerVisibility } from "./LayerVisibility";
 import { addSiteContext, readSiteMeshes, stripSiteContext } from "./siteContext";
+import { ViewPanel } from "./ViewPanel";
 
 /** One variant for now; the API already keeps several (`/api/furnishing/{slug}`). */
 const VARIANT = { slug: "main", name: "Основной" };
@@ -52,6 +54,14 @@ const ITEMS_PANEL = {
   icon: <Sofa className="h-4 w-4" aria-hidden="true" />,
   label: "Предметы",
   component: () => <ItemsPanel showSourceFilter={false} showTagFilters={false} />,
+};
+
+/** View settings: layers by trade, walls, section cut, 2D plan. Open to every role. */
+const VIEW_PANEL = {
+  id: "karkas-view",
+  icon: <Layers className="h-4 w-4" aria-hidden="true" />,
+  label: "Вид",
+  component: ViewPanel,
 };
 
 /**
@@ -287,7 +297,7 @@ export function FurnishApp() {
           </div>
           <p className="text-muted-foreground">
             Выберите вид и нажмите «Фото»: Blender на сервере отрисует его реалистично. На прогулке сначала P — освободить
-            курсор.
+            курсор. Скрытые слои и сечение на фото пока не учитываются.
           </p>
           {photoNote && <p role="status">{photoNote}</p>}
         </div>
@@ -342,7 +352,8 @@ export function FurnishApp() {
       sidebarTop={panel}
       onLoad={onLoad}
       onSave={onSave}
-      extraSidebarPanels={[ITEMS_PANEL]}
+      extraSidebarPanels={[ITEMS_PANEL, VIEW_PANEL]}
+      viewerSceneSlot={<LayerVisibility />}
       onThumbnailCapture={onThumbnailCapture}
       // Open in the building phase with the catalog shown.
       onLoaderChange={(visible) => {

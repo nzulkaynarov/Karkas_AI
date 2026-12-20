@@ -20,7 +20,7 @@ from karkas_ai.models import (
     AiStatusResponse,
     DomainCode,
 )
-from karkas_ai.services import llm_trace
+from karkas_ai.services import ai_prompt, llm_trace
 from karkas_ai.services.datasheet_rag_service import search_datasheets_hybrid
 from karkas_ai.services.eh_table_service import (
     list_eh_openings,
@@ -31,14 +31,6 @@ from karkas_ai.services.eh_table_service import (
 from karkas_ai.services.job_queue import JobQueueManager
 from karkas_ai.services.llm_gateway import LlmGateway, LlmUnavailable, install
 from karkas_ai.services.rfc_service import create_rfc
-
-_SYSTEM_PROMPT = (
-    "Ты — ИИ-ГИП (Главный инженер проекта) платформы Karkas Desk для объекта Дом мечты "
-    "в Янгибазаре (KRK-001). Отвечай кратко, по-деловому, строго на русском языке. "
-    "Не выдумывай размеры и расчёты: опирайся только на переданный контекст и предлагаемые "
-    "структурированные правки (Diff). Всегда предупреждай о Красной зоне (газ, котёл 28 кВт, "
-    "САКЗ, заземление R<=4 Ом, УЗО 10 мА, СЭС, сауна/бассейн)."
-)
 
 
 def rooms_brief(repo_root: Path) -> str:
@@ -484,30 +476,30 @@ class AiAssistantService:
             mep = self._load_mep_summary()
             fab = self._load_fabrication_summary()
             budget = self._load_budget_summary()
-            context_brief = (
-                f"Объект: {summary.get('object_name', 'KRK-001')}. "
-                f"Готово пакетов: {budget.get('packages_complete', 4)}/"
-                f"{budget.get('packages_total', 4)}. "
-                f"Линий в Старом доме: {summary.get('eh_circuits_count', 8)} "
-                f"(расч. {summary.get('eh_simultaneous_kw', 9.26)} кВт, "
-                f"перекос {summary.get('eh_unbalance_pct', 8.2)}%). "
-                f"Отопление Старого дома: котёл {mep.get('boiler_kw', 28)} кВт, "
-                f"БКН {mep.get('bkn_liters', 150)} л, "
-                f"теплопотери {mep.get('total_heat_loss_kw', 11.16)} кВт. "
-                f"Изделия: кухня КХ-1 {fab.get('kitchen_length_mm', 3600)} мм, "
-                f"столешница {fab.get('countertop_height_mm', 900)} мм, "
-                f"замерено проёмов {fab.get('openings_measured', 0)}/"
-                f"{fab.get('openings_total', 16)}. "
-                f"Сводная смета с резервом 15%: ${budget.get('grand_total_usd', 0):,.2f} "
-                f"(Оч.1 ${budget.get('subtotal_phase1_usd', 0):,.2f}, "
-                f"Оч.2 ${budget.get('subtotal_phase2_usd', 0):,.2f}). "
-                f"Предложений «было → станет»: {len(proposals)}."
+            # Only facts the calculations wrote; no object's numbers live in code.
+            facts = [
+                ("Пакетов собрано", budget.get("packages_complete"), budget.get("packages_total")),
+                ("Линий электрики", summary.get("eh_circuits_count"), None),
+                ("Расчётная мощность, кВт", summary.get("eh_simultaneous_kw"), None),
+                ("Перекос фаз, %", summary.get("eh_unbalance_pct"), None),
+                ("Котёл, кВт", mep.get("boiler_kw"), None),
+                ("Бойлер, л", mep.get("bkn_liters"), None),
+                ("Теплопотери, кВт", mep.get("total_heat_loss_kw"), None),
+                ("Кухня, длина мм", fab.get("kitchen_length_mm"), None),
+                ("Проёмов замерено", fab.get("openings_measured"), fab.get("openings_total")),
+                ("Смета с резервом, $", budget.get("grand_total_usd"), None),
+            ]
+            context_brief = "; ".join(
+                f"{label}: {value}" + (f" из {total}" if total is not None else "")
+                for label, value, total in facts
+                if value is not None
             )
+            context_brief += f". Предложений «было → станет»: {len(proposals)}."
             if proposals:
                 context_brief += " Предложения: " + "; ".join(p.title for p in proposals)
             rooms = rooms_brief(self._cfg.repo_root)
             if rooms:
-                context_brief += f"\nПомещения Старого дома (по модели): {rooms}."
+                context_brief += f"\nПомещения дома (по модели): {rooms}."
 
             try:
                 rag = await search_datasheets_hybrid(self._cfg, request.message, limit=2)
@@ -519,8 +511,9 @@ class AiAssistantService:
             except Exception:
                 pass
 
+            prompt = await ai_prompt.system_prompt(self._cfg)
             messages: list[dict[str, str]] = [
-                {"role": "system", "content": f"{_SYSTEM_PROMPT}\n\nКонтекст:\n{context_brief}"},
+                {"role": "system", "content": f"{prompt.text}\n\nКонтекст:\n{context_brief}"},
                 *[{"role": m.role, "content": m.content} for m in request.history[-6:]],
                 {"role": "user", "content": request.message},
             ]
@@ -531,6 +524,7 @@ class AiAssistantService:
                 user=user,
                 session_id=request.session_id,
                 max_tokens=700,
+                metadata={"prompt_name": ai_prompt.PROMPT_NAME, "prompt_version": prompt.version},
             )
             return (result.text or None), provider, result.route.name, None
         except LlmUnavailable as exc:

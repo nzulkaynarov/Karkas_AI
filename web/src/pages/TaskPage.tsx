@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Send, Upload } from "lucide-react";
+import { ArrowUpRight, RotateCw, Send, Upload } from "lucide-react";
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { PageHeader } from "@/components/layout";
 import { TaskStateMark } from "@/components/tasks";
 import {
+  AI_NAME,
   Badge,
   Button,
   Checkbox,
@@ -33,7 +34,13 @@ import type { TaskDetail, TaskEvent, TaskResult } from "@/types/api";
 export function TaskPage() {
   const { taskId } = useParams();
   const id = Number(taskId);
-  const taskQ = useQuery({ queryKey: ["task", id], queryFn: () => api.getTask(id), enabled: Number.isFinite(id) });
+  const taskQ = useQuery({
+    queryKey: ["task", id],
+    queryFn: () => api.getTask(id),
+    enabled: Number.isFinite(id),
+    // While the ИИ-ГИП prepares a version, the page follows it.
+    refetchInterval: (q) => (q.state.data?.ai_working ? 2000 : false),
+  });
   const task = taskQ.data;
 
   if (taskQ.isError) {
@@ -55,9 +62,10 @@ export function TaskPage() {
       </nav>
       <PageHeader
         title={task.title}
-        sub={task.brief}
+        sub={task.brief !== task.title ? task.brief : undefined}
         actions={
           <>
+            {isAi(task) && <OriginMark kind="ai">Поручение {AI_NAME}</OriginMark>}
             <TaskStateMark task={task} />
             {task.due_date && <span className="text-body-sm text-ink-2">срок {formatDay(task.due_date)}</span>}
           </>
@@ -147,7 +155,7 @@ function InputsPanel({ task }: { task: TaskDetail }) {
           </Notice>
         )
       )}
-      {task.can_confirm_inputs && task.inputs.length > 0 && (!confirmed || changed.length > 0) && (
+      {task.can_confirm_inputs && !isAi(task) && task.inputs.length > 0 && (!confirmed || changed.length > 0) && (
         <div>
           <Button loading={confirmM.isPending} onClick={() => confirmM.mutate()}>
             {confirmed ? "Подтвердить получение новых версий" : "Подтвердить получение исходных"}
@@ -189,6 +197,40 @@ const RESULT_STATUS: Record<TaskResult["status"], React.ReactNode> = {
   superseded: <Badge>Заменён новой версией</Badge>,
 };
 
+function isAi(task: TaskDetail): boolean {
+  return task.assignee.key === "ai:gip";
+}
+
+/** What the ИИ-ГИП is doing with the assignment: preparing, or waiting and why. */
+function AiProgress({ task }: { task: TaskDetail }) {
+  const onDone = useTaskUpdate(task.id);
+  const retryM = useMutation({ mutationFn: () => api.retryAi(task.id), onSuccess: onDone });
+  if (task.ai_working) {
+    return (
+      <Notice tone="info" title={`${AI_NAME} готовит версию`}>
+        Сверяет исходные и пишет ответ. Страница обновится сама.
+      </Notice>
+    );
+  }
+  const last = task.events[task.events.length - 1];
+  if (task.state === "approved" || task.state === "approval" || last?.kind !== "ai_waiting") return null;
+  return (
+    <Notice
+      tone="attention"
+      title={`${AI_NAME} ждёт`}
+      action={
+        <Button size="sm" variant="secondary" loading={retryM.isPending} onClick={() => retryM.mutate()}>
+          <RotateCw aria-hidden="true" />
+          Повторить
+        </Button>
+      }
+    >
+      {last.body}
+      {retryM.isError && ` ${retryM.error.message}`}
+    </Notice>
+  );
+}
+
 function ResultPanel({ task }: { task: TaskDetail }) {
   const { user } = useAuth();
   const onDone = useTaskUpdate(task.id);
@@ -223,7 +265,7 @@ function ResultPanel({ task }: { task: TaskDetail }) {
               {r.made_by !== r.entered_by && ` · внёс ${r.entered_by}`}
             </span>
           </div>
-          {r.note && <p className="text-body-sm text-ink">{r.note}</p>}
+          {r.note && <p className="text-body-sm whitespace-pre-line text-ink">{r.note}</p>}
           {r.return_note && (
             <Notice tone="attention" title="Вернули на доработку">
               {r.return_note}
@@ -236,7 +278,8 @@ function ResultPanel({ task }: { task: TaskDetail }) {
           </div>
         </div>
       ))}
-      {task.can_submit && (
+      {isAi(task) && <AiProgress task={task} />}
+      {task.can_submit && !isAi(task) && (
         <form
           className="flex flex-col gap-4 rounded-md bg-sunken p-4"
           onSubmit={(e) => {
@@ -349,7 +392,11 @@ function DecisionPanel({ task }: { task: TaskDetail }) {
 
   return (
     <Panel title="Утверждение">
-      <RuleRow code={code} ai={["off", "Не участвует"]} human={human} />
+      <RuleRow
+        code={code}
+        ai={isAi(task) ? (latest ? ["ok", "Предложено"] : ["wait", "Готовит"]) : ["off", "Не участвует"]}
+        human={human}
+      />
       <p className="text-body-sm text-ink-2">
         Утверждает {task.approver.label}. После утверждения результат ляжет в «Документы» версией.
       </p>
@@ -423,7 +470,7 @@ function DecisionPanel({ task }: { task: TaskDetail }) {
 
 function FactsPanel({ task }: { task: TaskDetail }) {
   const rows: [string, React.ReactNode][] = [
-    ["Выдал", task.issued_by],
+    [isAi(task) ? "Поручил" : "Выдал", task.issued_by],
     ["Раздел", task.domain_label],
     ["Стадия", task.stage_label],
     ["Исполнитель", task.assignee.label],
@@ -460,10 +507,15 @@ function eventText(e: TaskEvent): string {
       return "вернул на доработку";
     case "approved":
       return `утвердил ${v}`;
+    case "ai_waiting":
+      return "ждёт";
     default:
       return "";
   }
 }
+
+// The brief and results have their own panels: the history repeats only what is said here.
+const SHOWN_BODY = new Set(["comment", "returned", "ai_waiting", "checks_failed"]);
 
 function QuestionsPanel({ task }: { task: TaskDetail }) {
   const onDone = useTaskUpdate(task.id);
@@ -484,7 +536,7 @@ function QuestionsPanel({ task }: { task: TaskDetail }) {
             <span className="text-ink-2">
               {e.kind === "comment" ? "спрашивает" : eventText(e)} · {formatDay(e.created_at, true)}
             </span>
-            {e.body && e.kind !== "issued" && <p className="mt-1 text-ink">{e.body}</p>}
+            {e.body && SHOWN_BODY.has(e.kind) && <p className="mt-1 text-ink">{e.body}</p>}
           </li>
         ))}
       </ol>

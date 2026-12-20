@@ -54,6 +54,22 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page.getByRole("tab", { name: /Результаты заданий/, selected: true })).toBeVisible();
   });
 
+  test("The ИИ-ГИП desk: instruct, waiting for approval, in work, done; no model names", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const rail = page.getByRole("navigation", { name: "Разделы" }).first();
+    await rail.getByRole("link", { name: /ИИ-ГИП/ }).click();
+    await expect(page).toHaveURL(/\/ai$/);
+    await expect(page.getByRole("heading", { name: "ИИ-ГИП", level: 1 })).toBeVisible();
+    await expect(page.getByLabel("Что поручить")).toBeVisible();
+    await expect(page.getByText(/Часто поручают на стадии/)).toBeVisible();
+    for (const title of ["Ждёт утверждения", "В работе", "Сделано", "Чего ИИ-ГИП не делает"]) {
+      await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    }
+    await expect(page.locator("body")).not.toContainText(/luna-|sonnet|opus|gemini/i);
+  });
+
   test("Overview shows the object and its figures; datasheets are searched on Sources", async ({
     page,
   }) => {

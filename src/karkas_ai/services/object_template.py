@@ -1,4 +1,4 @@
-"""The object template: stages of the object and the assignments each stage issues.
+"""The object template: stages, the assignments each stage issues, the ИИ-ГИП's instructions.
 
 One JSON file per kind of object (``templates/objects/``); the portal's object uses the one
 named by ``KARKAS_OBJECT_TEMPLATE``. Stages, sections and transition rules come from here,
@@ -33,11 +33,28 @@ class TemplateTask:
     checks: list[str] = field(default_factory=list)
 
 
+AI_CLASSES = ("reference", "work", "heavy", "fast")
+
+
+@dataclass(frozen=True)
+class AiInstruction:
+    """A frequent instruction to the ИИ-ГИП; ``stage`` ``*`` means every stage."""
+
+    key: str
+    stage: str
+    title: str
+    ai_class: str
+    domain: str
+    brief: str
+    inputs: list[dict[str, str]] = field(default_factory=list)
+
+
 @dataclass(frozen=True)
 class ObjectTemplate:
     name: str
     stages: list[tuple[str, str]]
     tasks: list[TemplateTask]
+    ai_instructions: list[AiInstruction] = field(default_factory=list)
 
     def stage_name(self, key: str) -> str:
         return dict(self.stages).get(key, key)
@@ -47,6 +64,12 @@ class ObjectTemplate:
 
     def task(self, key: str) -> TemplateTask | None:
         return next((t for t in self.tasks if t.key == key), None)
+
+    def ai_instruction(self, key: str) -> AiInstruction | None:
+        return next((a for a in self.ai_instructions if a.key == key), None)
+
+    def ai_instructions_for(self, stage: str | None) -> list[AiInstruction]:
+        return [a for a in self.ai_instructions if a.stage in {"*", stage}]
 
 
 def _parse(data: dict[str, Any]) -> ObjectTemplate:
@@ -71,11 +94,34 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
             if task.stage not in keys:
                 raise TemplateError(f"Task '{task.key}' names an unknown stage '{task.stage}'.")
             tasks.append(task)
+        instructions = []
+        for raw in data.get("ai_instructions", []):
+            item = AiInstruction(
+                key=str(raw["key"]),
+                stage=str(raw["stage"]),
+                title=str(raw["title"]),
+                ai_class=str(raw["class"]),
+                domain=str(raw["domain"]),
+                brief=str(raw["brief"]),
+                inputs=[dict(i) for i in raw.get("inputs", [])],
+            )
+            if item.stage != "*" and item.stage not in keys:
+                raise TemplateError(f"Instruction '{item.key}' names an unknown stage.")
+            if item.ai_class not in AI_CLASSES:
+                raise TemplateError(f"Instruction '{item.key}' has an unknown class.")
+            instructions.append(item)
     except (KeyError, TypeError) as exc:
         raise TemplateError(f"Malformed object template: {exc}") from exc
     if len({t.key for t in tasks}) != len(tasks):
         raise TemplateError("Task keys in the object template must be unique.")
-    return ObjectTemplate(name=str(data.get("name", "")), stages=stages, tasks=tasks)
+    if len({a.key for a in instructions}) != len(instructions):
+        raise TemplateError("Instruction keys in the object template must be unique.")
+    return ObjectTemplate(
+        name=str(data.get("name", "")),
+        stages=stages,
+        tasks=tasks,
+        ai_instructions=instructions,
+    )
 
 
 @lru_cache(maxsize=4)

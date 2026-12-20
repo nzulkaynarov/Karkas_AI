@@ -125,6 +125,11 @@ def _acts_as(principal: Principal, party: str) -> bool:
     return principal.role == "gip" or issue_store.principal_party(principal) == party
 
 
+def _who(principal: Principal) -> str:
+    """What the records keep as the actor's role: a non-human actor by its own party."""
+    return principal.party or principal.role
+
+
 # --- Inputs --------------------------------------------------------------------------
 
 INPUT_KINDS = ("passport", "house_model", "package", "task")
@@ -325,7 +330,12 @@ def _summary_fields(
 
 def _result(row: RowMapping, task_id: int) -> TaskResult:
     entered = row["entered_by_name"]
-    how = "Сдан в портале" if row["made_by"] == entered else f"Внёс {entered}"
+    if row["entered_by_role"] == AI_PARTY:
+        how = f"Подготовил {AI_LABEL}"
+    elif row["made_by"] == entered:
+        how = "Сдан в портале"
+    else:
+        how = f"Внёс {entered}"
     return TaskResult(
         version=row["version"],
         note=row["note"],
@@ -357,7 +367,7 @@ def _event(
             task_id=task_id,
             kind=kind,
             author_name=principal.name,
-            author_role=principal.role,
+            author_role=_who(principal),
             body=body,
             data=data,
         )
@@ -406,6 +416,7 @@ def _detail(
     )
     return TaskDetail(
         **_summary_fields(ctx, row, principal),
+        ai_class=row["ai_class"],
         latest_version=results[0].version if results else None,
         brief=row["brief"],
         issued_by=row["issued_by_name"],
@@ -555,6 +566,7 @@ def _insert_task(
     template_key: str | None = None,
     work_hint: str = "",
     work_link: str = "",
+    ai_class: str | None = None,
 ) -> int:
     task_id = conn.execute(
         insert(tasks)
@@ -567,7 +579,7 @@ def _insert_task(
             assignee=assignee,
             approver=approver,
             issued_by_name=principal.name,
-            issued_by_role=principal.role,
+            issued_by_role=_who(principal),
             due_date=due,
             state="inputs" if inputs else "work",
             ball_party=assignee,
@@ -575,6 +587,7 @@ def _insert_task(
             checks=checks,
             work_hint=work_hint,
             work_link=work_link,
+            ai_class=ai_class,
         )
         .returning(tasks.c.id)
     ).scalar_one()
@@ -702,6 +715,7 @@ def submit_result(
     files: list[tuple[str, bytes]],
     note: str = "",
     made_by: str | None = None,
+    trace_id: str | None = None,
 ) -> TaskDetail:
     """Hand in a result version; calculation checks it and passes the move on."""
     if not files:
@@ -751,10 +765,11 @@ def submit_result(
                     note=note.strip(),
                     made_by=maker,
                     entered_by_name=principal.name,
-                    entered_by_role=principal.role,
+                    entered_by_role=_who(principal),
                     files=stored,
                     checks=[c.model_dump() for c in checks],
                     inputs={i.key: i.version for i in inputs},
+                    trace_id=trace_id,
                 )
             )
             conn.execute(
@@ -873,7 +888,56 @@ def return_for_rework(
 def comment(ctx: TaskContext, task_id: int, principal: Principal, body: str) -> TaskDetail:
     if not body.strip():
         raise TaskError("Пустой вопрос.")
+    return record_event(ctx, task_id, principal, "comment", body.strip())
+
+
+def record_event(
+    ctx: TaskContext, task_id: int, principal: Principal, kind: str, body: str = "", **data: Any
+) -> TaskDetail:
+    """A line in the assignment's history (a question, or why the ИИ-ГИП is waiting)."""
     with transaction() as conn:
         _load(conn, task_id)
-        _event(conn, task_id, principal, "comment", body.strip())
+        _event(conn, task_id, principal, kind, body, **data)
         return _detail(ctx, conn, _load(conn, task_id), principal)
+
+
+def issue_to_ai(
+    ctx: TaskContext,
+    principal: Principal,
+    *,
+    title: str,
+    brief: str,
+    domain: str,
+    stage: str,
+    inputs: list[TaskInputSpec],
+    ai_class: str,
+) -> TaskDetail:
+    """An instruction to the ИИ-ГИП: an assignment like any other, approved by who gave it."""
+    approver = issue_store.principal_party(principal)
+    checks = ["result_files", "inputs_current"]
+    _validate_common(ctx, domain, stage, [AI_PARTY, approver], checks)
+    with transaction() as conn:
+        task_id = _insert_task(
+            conn,
+            principal,
+            title=title,
+            brief=brief,
+            domain=domain,
+            stage=stage,
+            assignee=AI_PARTY,
+            approver=approver,
+            due=None,
+            inputs=_validate_inputs(inputs, ctx),
+            checks=checks,
+            work_hint=f"Делает {AI_LABEL}: готовит ответ по исходным и сдаёт его версией.",
+            ai_class=ai_class,
+        )
+        return _detail(ctx, conn, _load(conn, task_id), principal)
+
+
+def latest_trace(task_id: int) -> tuple[str | None, str]:
+    """Langfuse trace of the latest result and the assignment's kind of instruction."""
+    with transaction() as conn:
+        row = _load(conn, task_id)
+        latest = _latest_result(conn, task_id)
+    return (latest["trace_id"] if latest is not None else None), row["ai_class"] or ""

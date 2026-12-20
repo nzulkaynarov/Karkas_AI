@@ -110,7 +110,7 @@ def list_parties() -> list[IssueParty]:
 
 
 def principal_party(principal: Principal) -> str:
-    return f"role:{principal.role}"
+    return principal.party or f"role:{principal.role}"
 
 
 def _is_mine(ball_party: str | None, principal: Principal | None) -> bool:

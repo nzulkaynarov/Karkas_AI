@@ -153,6 +153,8 @@ tasks = Table(
     Column("checks", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     Column("work_hint", Text, nullable=False, server_default=""),
     Column("work_link", Text, nullable=False, server_default=""),
+    # Assignments of the ИИ-ГИП: kind of instruction (reference/work/heavy/fast).
+    Column("ai_class", Text, nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=NOW),
     Index("ix_tasks_stage", "stage"),
@@ -182,6 +184,8 @@ task_results = Table(
     Column("status", Text, nullable=False, server_default="submitted"),
     Column("return_note", Text, nullable=False, server_default=""),
     Column("submitted_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+    # Langfuse trace of the model call that made this version (ИИ-ГИП results only).
+    Column("trace_id", Text, nullable=True),
     Column("approved_by", Text),
     Column("approved_at", DateTime(timezone=True)),
     Index("ix_task_results_task_id", "task_id"),

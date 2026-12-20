@@ -66,6 +66,8 @@ const TASK: TaskDetail = {
   can_confirm_inputs: false,
   can_submit: true,
   can_decide: true,
+  ai_class: null,
+  ai_working: false,
 };
 
 function renderTask() {

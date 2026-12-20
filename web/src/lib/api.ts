@@ -3,6 +3,7 @@ import type {
   ApprovedResult,
   TaskBoard,
   TaskCreatePayload,
+  AiDesk,
   TaskDetail,
   TaskSummary,
   AiApplyResponse,
@@ -377,4 +378,12 @@ export const api = {
     form.append("body", body);
     return apiFetch<TaskDetail>(`/api/tasks/${id}/comments`, { method: "POST", body: form });
   },
+  getAiDesk: () => apiFetch<AiDesk>("/api/ai/desk"),
+  instructAi: (payload: { text?: string; key?: string }) =>
+    apiFetch<TaskDetail>("/api/ai/assignments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  retryAi: (id: number) => apiFetch<TaskDetail>(`/api/ai/assignments/${id}/retry`, { method: "POST" }),
 };

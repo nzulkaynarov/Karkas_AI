@@ -840,6 +840,8 @@ class TaskSummary(BaseModel):
 
 
 class TaskDetail(TaskSummary):
+    ai_class: str | None = None  # kind of instruction, for the ИИ-ГИП's assignments
+    ai_working: bool = False  # the ИИ-ГИП is preparing a version right now
     brief: str = ""
     issued_by: str
     work_hint: str = ""
@@ -906,3 +908,60 @@ class ApprovedResult(BaseModel):
     approved_by: str
     approved_at: str
     files: list[TaskResultFile] = Field(default_factory=list)
+
+
+class AiInstructRequest(BaseModel):
+    """An instruction to the ИИ-ГИП: free text, or a frequent one from the object template."""
+
+    text: str = Field(default="", max_length=4000)
+    key: str | None = None
+
+
+class AiDeskItem(BaseModel):
+    """One instruction on the ИИ-ГИП desk."""
+
+    id: int
+    title: str
+    issued_by: str
+    state: TaskState
+    state_label: str
+    class_label: str
+    excerpt: str = ""
+    checks_ok: bool | None = None
+    decided_by: str | None = None
+    decision: Literal["approved", "returned"] | None = None
+    waiting_reason: str = ""
+    working: bool = False
+    my_turn: bool = False
+    updated_at: str
+
+
+class AiClassStat(BaseModel):
+    """Decisions on the ИИ-ГИП's results by kind of instruction."""
+
+    ai_class: str
+    label: str
+    decided: int = 0
+    returned: int = 0
+
+
+class AiQuickInstruction(BaseModel):
+    key: str
+    title: str
+    class_label: str
+
+
+class AiDesk(BaseModel):
+    """The ИИ-ГИП's desk: what waits for approval, what is in work, what was done."""
+
+    stage_label: str
+    waiting: list[AiDeskItem]
+    working: list[AiDeskItem]
+    done: list[AiDeskItem]
+    waiting_oldest_at: str | None = None
+    done_week: int = 0
+    decided: int = 0
+    returned: int = 0
+    classes: list[AiClassStat]
+    quick: list[AiQuickInstruction]
+    gateway_ready: bool

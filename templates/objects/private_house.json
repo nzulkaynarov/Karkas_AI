@@ -2,14 +2,38 @@
   "$comment": "Object template: stages of the object and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas.",
   "name": "Частный дом",
   "stages": [
-    { "key": "idea", "name": "Идея" },
-    { "key": "survey", "name": "Обмер" },
-    { "key": "project", "name": "Проект" },
-    { "key": "agreement", "name": "Согласование" },
-    { "key": "preparation", "name": "Подготовка" },
-    { "key": "build", "name": "Стройка" },
-    { "key": "handover", "name": "Сдача" },
-    { "key": "warranty", "name": "Гарантия" }
+    {
+      "key": "idea",
+      "name": "Идея"
+    },
+    {
+      "key": "survey",
+      "name": "Обмер"
+    },
+    {
+      "key": "project",
+      "name": "Проект"
+    },
+    {
+      "key": "agreement",
+      "name": "Согласование"
+    },
+    {
+      "key": "preparation",
+      "name": "Подготовка"
+    },
+    {
+      "key": "build",
+      "name": "Стройка"
+    },
+    {
+      "key": "handover",
+      "name": "Сдача"
+    },
+    {
+      "key": "warranty",
+      "name": "Гарантия"
+    }
   ],
   "tasks": [
     {
@@ -22,8 +46,15 @@
       "brief": "Обмерить все помещения и проёмы: сканер телефона и контрольный замер рулеткой. Результат — скан и листы обмера с цифрами.",
       "work_hint": "Скан загружается в «Исходные» → «Обмеры»: портал сравнит его с моделью.",
       "work_link": "/source?tab=measurements",
-      "inputs": [{ "kind": "passport" }],
-      "checks": ["result_files", "inputs_current"]
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
     },
     {
       "key": "house_model",
@@ -35,8 +66,19 @@
       "brief": "Перенести обмер в модель дома: стены, проёмы, отметки. Результат — модель и её виды.",
       "work_hint": "Модель пересобирается расчётом из таблицы обмеров.",
       "work_link": "/model",
-      "inputs": [{ "kind": "passport" }, { "kind": "task", "ref": "survey" }],
-      "checks": ["result_files", "inputs_current"]
+      "inputs": [
+        {
+          "kind": "passport"
+        },
+        {
+          "kind": "task",
+          "ref": "survey"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
     },
     {
       "key": "layout",
@@ -48,8 +90,19 @@
       "brief": "Планировка помещений по брифу заказчика и обмерам: перегородки, двери, мокрые зоны.",
       "work_hint": "План и модель — в разделе «Модель».",
       "work_link": "/model?tab=plan",
-      "inputs": [{ "kind": "passport" }, { "kind": "house_model" }],
-      "checks": ["result_files", "inputs_current", "pdf_readable"]
+      "inputs": [
+        {
+          "kind": "passport"
+        },
+        {
+          "kind": "house_model"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current",
+        "pdf_readable"
+      ]
     },
     {
       "key": "electrical",
@@ -61,8 +114,21 @@
       "brief": "Щит, линии, розетки и свет по планировке; баланс фаз. Результат — пакет «Электрика»: чертежи, схемы, ведомость материалов.",
       "work_hint": "Пакет собирается расчётом из модели; правки линий — через ИИ-ГИП или замечание.",
       "work_link": "/documents/PKG_01_Electrical",
-      "inputs": [{ "kind": "house_model" }, { "kind": "package", "ref": "PKG_01_Electrical" }],
-      "checks": ["result_files", "inputs_current", "pdf_readable", "bom_formulas"]
+      "inputs": [
+        {
+          "kind": "house_model"
+        },
+        {
+          "kind": "package",
+          "ref": "PKG_01_Electrical"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current",
+        "pdf_readable",
+        "bom_formulas"
+      ]
     },
     {
       "key": "heating",
@@ -74,8 +140,21 @@
       "brief": "Теплопотери, котельная, тёплый пол, водоснабжение и канализация. Результат — пакет «Отопление и вода».",
       "work_hint": "Пакет собирается расчётом из модели.",
       "work_link": "/documents/PKG_02_MEP_HVAC",
-      "inputs": [{ "kind": "house_model" }, { "kind": "package", "ref": "PKG_02_MEP_HVAC" }],
-      "checks": ["result_files", "inputs_current", "pdf_readable", "bom_formulas"]
+      "inputs": [
+        {
+          "kind": "house_model"
+        },
+        {
+          "kind": "package",
+          "ref": "PKG_02_MEP_HVAC"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current",
+        "pdf_readable",
+        "bom_formulas"
+      ]
     },
     {
       "key": "fabrication",
@@ -87,8 +166,21 @@
       "brief": "Кухня и шкафы по замерам: модули, раскрой, файлы для цеха и цена.",
       "work_hint": "Пакет «Изделия и мебель» собирается расчётом из модели.",
       "work_link": "/documents/PKG_03_Fabrication",
-      "inputs": [{ "kind": "house_model" }, { "kind": "package", "ref": "PKG_03_Fabrication" }],
-      "checks": ["result_files", "inputs_current", "pdf_readable", "bom_formulas"]
+      "inputs": [
+        {
+          "kind": "house_model"
+        },
+        {
+          "kind": "package",
+          "ref": "PKG_03_Fabrication"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current",
+        "pdf_readable",
+        "bom_formulas"
+      ]
     },
     {
       "key": "site_views",
@@ -100,8 +192,104 @@
       "brief": "Виды участка и дома для показа заказчику: с воздуха, с улицы, двор.",
       "work_hint": "Фото модели снимаются в «Модель» → «Фото».",
       "work_link": "/model?tab=photos",
-      "inputs": [{ "kind": "house_model" }],
-      "checks": ["result_files", "inputs_current"]
+      "inputs": [
+        {
+          "kind": "house_model"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    }
+  ],
+  "ai_instructions": [
+    {
+      "key": "remeasure",
+      "stage": "survey",
+      "title": "Что перемерить после обмера",
+      "class": "work",
+      "domain": "D01_Architecture_Layout",
+      "brief": "Сверь обмер с моделью дома и паспортом объекта: какие размеры помечены предварительными или расходятся, что перемерить на объекте и чем.",
+      "inputs": [
+        {
+          "kind": "passport"
+        },
+        {
+          "kind": "house_model"
+        }
+      ]
+    },
+    {
+      "key": "stage_blockers",
+      "stage": "project",
+      "title": "Что мешает перейти к согласованию",
+      "class": "work",
+      "domain": "D01_Architecture_Layout",
+      "brief": "Перечисли, что не готово для перехода к согласованию: задания стадии, свежесть пакетов, открытые замечания. Для каждого — кто ходит и что сделать.",
+      "inputs": [
+        {
+          "kind": "passport"
+        },
+        {
+          "kind": "house_model"
+        }
+      ]
+    },
+    {
+      "key": "cross_check",
+      "stage": "project",
+      "title": "Проверить стыки разделов",
+      "class": "heavy",
+      "domain": "D01_Architecture_Layout",
+      "brief": "Проверь стыки разделов «Электрика», «Отопление и вода», «Изделия и мебель» и «Общестрой»: где решения одного раздела задевают другой. Каждый стык — с пакетом, версией и тем, кому его решать.",
+      "inputs": [
+        {
+          "kind": "house_model"
+        },
+        {
+          "kind": "package",
+          "ref": "PKG_01_Electrical"
+        },
+        {
+          "kind": "package",
+          "ref": "PKG_02_MEP_HVAC"
+        },
+        {
+          "kind": "package",
+          "ref": "PKG_03_Fabrication"
+        },
+        {
+          "kind": "package",
+          "ref": "PKG_04_General_Works"
+        }
+      ]
+    },
+    {
+      "key": "day_summary",
+      "stage": "*",
+      "title": "Сводка за день",
+      "class": "fast",
+      "domain": "D01_Architecture_Layout",
+      "brief": "Коротко: что сделано по объекту, что ждёт чьего хода, что горит. Не больше десяти строк.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ]
+    },
+    {
+      "key": "passport_lookup",
+      "stage": "*",
+      "title": "Справка по паспорту объекта",
+      "class": "reference",
+      "domain": "D01_Architecture_Layout",
+      "brief": "Перескажи паспорт объекта: что заполнено, чего не хватает и кто должен дать недостающее.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ]
     }
   ]
 }

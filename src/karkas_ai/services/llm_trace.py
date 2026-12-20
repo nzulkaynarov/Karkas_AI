@@ -121,3 +121,31 @@ def schedule(cfg: Settings, **event: Any) -> None:
     task = loop.create_task(send(cfg, build_batch(**event)))
     _pending.add(task)
     task.add_done_callback(_pending.discard)
+
+
+def schedule_score(
+    cfg: Settings, *, trace_id: str, name: str, value: float, comment: str = ""
+) -> None:
+    """Attach a human decision to a call's trace (e.g. approved 1 / returned 0)."""
+    if not enabled(cfg):
+        return
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    now = _iso(datetime.now(UTC).timestamp())
+    event = {
+        "id": uuid.uuid4().hex,
+        "timestamp": now,
+        "type": "score-create",
+        "body": {
+            "id": uuid.uuid4().hex,
+            "traceId": trace_id,
+            "name": name,
+            "value": value,
+            "comment": comment,
+        },
+    }
+    task = loop.create_task(send(cfg, [event]))
+    _pending.add(task)
+    task.add_done_callback(_pending.discard)

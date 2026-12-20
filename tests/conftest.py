@@ -36,6 +36,9 @@ def _test_database_url() -> str:
 TEST_DATABASE_URL = _test_database_url()
 # Settings read the environment before .env: every Settings() in the suite gets this URL.
 os.environ["KARKAS_DATABASE_URL"] = TEST_DATABASE_URL
+# Tests never write to the portal's Langfuse project (traces, prompt versions, scores).
+os.environ["LANGFUSE_PUBLIC_KEY"] = ""
+os.environ["LANGFUSE_SECRET_KEY"] = ""
 
 
 @pytest.fixture(scope="session")

@@ -21,6 +21,7 @@ import { ApiError, api, UNAUTHORIZED_EVENT } from "@/lib/api";
 import { AuthContext, type AuthState, hasRole, useAuth } from "@/lib/auth";
 import { discardIssue } from "@/lib/outbox";
 import { useOutbox } from "@/lib/useOutbox";
+import { AiDeskPage } from "@/pages/AiDeskPage";
 import { DesignSamplePage } from "@/pages/DesignSamplePage";
 import { IssuePage } from "@/pages/IssuePage";
 import { IssuesPage } from "@/pages/IssuesPage";
@@ -129,6 +130,7 @@ const DATA_QUERIES = [
   "tasks",
   "task-board",
   "task-results",
+  "ai-desk",
 ];
 
 function ShellLayout() {
@@ -171,6 +173,8 @@ function ShellLayout() {
   const team = hasRole(user, "foreman");
   const tasksQ = useQuery({ queryKey: ["tasks"], queryFn: () => api.listTasks(), enabled: team });
   const myTasks = (tasksQ.data ?? []).filter((t) => t.my_turn).length;
+  const deskQ = useQuery({ queryKey: ["ai-desk"], queryFn: api.getAiDesk, enabled: team });
+  const aiWaiting = (deskQ.data?.waiting ?? []).filter((w) => w.my_turn).length;
 
   const myWork: NavItem = { to: "/", label: "Мои дела", icon: Inbox, count: myMoves + myTasks };
   const model: NavItem = { to: "/model", label: "Модель", icon: Box };
@@ -201,6 +205,7 @@ function ShellLayout() {
       object={passport ? { code: passport.project_code, name: passport.object_name } : undefined}
       top={[myWork]}
       sections={sections}
+      ai={team ? { to: "/ai", waiting: aiWaiting } : undefined}
       phoneMain={phoneMain}
       user={user ? { name: user.name, role: user.role_label } : undefined}
       onAsk={() => setAsking(true)}
@@ -241,6 +246,7 @@ function ShellLayout() {
         <Route path="/issues/:issueId" element={<IssuePage />} />
         <Route path="/tasks" element={<TasksPage />} />
         <Route path="/tasks/:taskId" element={<TaskPage />} />
+        <Route path="/ai" element={<AiDeskPage />} />
         {/* Former addresses, kept for links and bookmarks. */}
         <Route path="/plan" element={<RedirectKeepingQuery to="/model" add={{ tab: "plan" }} />} />
         <Route path="/intake" element={<Navigate to="/source" replace />} />

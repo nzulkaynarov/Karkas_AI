@@ -25,6 +25,8 @@ from karkas_ai.models import (
     AiApplyResponse,
     AiChatRequest,
     AiChatResponse,
+    AiDesk,
+    AiInstructRequest,
     AiStatusResponse,
     ApprovedResult,
     ApprovePackageRequest,
@@ -75,6 +77,7 @@ from karkas_ai.models import (
     WireVizDiagramItem,
 )
 from karkas_ai.services import (
+    ai_desk,
     furnish_takeoff,
     issue_store,
     pascal_models,
@@ -1423,7 +1426,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/tasks/{task_id}", response_model=TaskDetail)
     def api_get_task(task_id: int, request: Request) -> TaskDetail:
-        return _task_call(lambda: task_store.get_task(_task_ctx(), task_id, _principal(request)))
+        return ai_desk.with_working(
+            _task_call(lambda: task_store.get_task(_task_ctx(), task_id, _principal(request)))
+        )
 
     @app.post("/api/tasks/{task_id}/inputs/confirm", response_model=TaskDetail)
     def api_confirm_task_inputs(task_id: int, request: Request) -> TaskDetail:
@@ -1452,20 +1457,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.post("/api/tasks/{task_id}/approve", response_model=TaskDetail)
-    def api_approve_task(
+    async def api_approve_task(
         task_id: int, request: Request, version: Annotated[int, Form()]
     ) -> TaskDetail:
-        return _task_call(
-            lambda: task_store.approve(_task_ctx(), task_id, _principal(request), version)
+        ctx, principal = _task_ctx(), _principal(request)
+        detail: TaskDetail = await asyncio.to_thread(
+            _task_call, lambda: task_store.approve(ctx, task_id, principal, version)
         )
+        if detail.assignee.key == task_store.AI_PARTY and detail.state == "approved":
+            ai_desk.record_decision(cfg, task_id, approved=True)
+        return detail
 
     @app.post("/api/tasks/{task_id}/return", response_model=TaskDetail)
-    def api_return_task(
+    async def api_return_task(
         task_id: int, request: Request, note: Annotated[str, Form()] = ""
     ) -> TaskDetail:
-        return _task_call(
-            lambda: task_store.return_for_rework(_task_ctx(), task_id, _principal(request), note)
+        ctx, principal = _task_ctx(), _principal(request)
+        detail: TaskDetail = await asyncio.to_thread(
+            _task_call, lambda: task_store.return_for_rework(ctx, task_id, principal, note)
         )
+        if detail.assignee.key == task_store.AI_PARTY:
+            # The ИИ-ГИП takes the remark and prepares the next version by itself.
+            ai_desk.record_decision(cfg, task_id, approved=False, note=note)
+            ai_desk.start(ctx, cfg, ai_service.llm, task_id)
+            detail = ai_desk.with_working(detail)
+        return detail
+
+    @app.get("/api/ai/desk", response_model=AiDesk)
+    def api_ai_desk(request: Request) -> AiDesk:
+        return ai_desk.desk(_task_ctx(), _principal(request), ai_service.llm.gateway_ready)
+
+    @app.post("/api/ai/assignments", response_model=TaskDetail)
+    async def api_ai_instruct(payload: AiInstructRequest, request: Request) -> TaskDetail:
+        ctx, principal = _task_ctx(), _principal(request)
+        detail: TaskDetail = await asyncio.to_thread(
+            _task_call,
+            lambda: ai_desk.instruct(ctx, principal, text=payload.text, key=payload.key),
+        )
+        ai_desk.start(ctx, cfg, ai_service.llm, detail.id)
+        return ai_desk.with_working(detail)
+
+    @app.post("/api/ai/assignments/{task_id}/retry", response_model=TaskDetail)
+    async def api_ai_retry(task_id: int, request: Request) -> TaskDetail:
+        ctx, principal = _task_ctx(), _principal(request)
+        detail: TaskDetail = await asyncio.to_thread(
+            _task_call, lambda: task_store.get_task(ctx, task_id, principal)
+        )
+        _task_call(lambda: ai_desk.retry_allowed(detail, principal))
+        ai_desk.start(ctx, cfg, ai_service.llm, task_id)
+        return ai_desk.with_working(detail)
 
     @app.post("/api/tasks/{task_id}/comments", response_model=TaskDetail)
     def api_comment_task(

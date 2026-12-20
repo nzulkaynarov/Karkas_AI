@@ -748,6 +748,10 @@ export interface TaskSummary {
 }
 
 export interface TaskDetail extends TaskSummary {
+  /** Kind of instruction for the ИИ-ГИП's assignments; null for people's. */
+  ai_class: string | null;
+  /** The ИИ-ГИП is preparing a version right now. */
+  ai_working: boolean;
   brief: string;
   issued_by: string;
   work_hint: string;
@@ -803,4 +807,35 @@ export interface ApprovedResult {
   approved_by: string;
   approved_at: string;
   files: TaskResultFile[];
+}
+
+export interface AiDeskItem {
+  id: number;
+  title: string;
+  issued_by: string;
+  state: TaskState;
+  state_label: string;
+  class_label: string;
+  excerpt: string;
+  checks_ok: boolean | null;
+  decided_by: string | null;
+  decision: "approved" | "returned" | null;
+  waiting_reason: string;
+  working: boolean;
+  my_turn: boolean;
+  updated_at: string;
+}
+
+export interface AiDesk {
+  stage_label: string;
+  waiting: AiDeskItem[];
+  working: AiDeskItem[];
+  done: AiDeskItem[];
+  waiting_oldest_at: string | null;
+  done_week: number;
+  decided: number;
+  returned: number;
+  classes: { ai_class: string; label: string; decided: number; returned: number }[];
+  quick: { key: string; title: string; class_label: string }[];
+  gateway_ready: boolean;
 }

@@ -61,7 +61,12 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
           role: "assistant",
           content: res.reply,
           proposals: res.proposals,
-          meta: `${res.provider} · ${res.model}${res.llm_used ? " · LLM" : " · Diff Engine"}`,
+          // What the turn is, in people's words: model names stay off the screen.
+          meta: res.proposals.length
+            ? "предлагает, сам ничего не менял"
+            : res.llm_used
+              ? "отвечает"
+              : "отвечает без модели",
         },
       ]);
     },

@@ -2,8 +2,8 @@
 
 Roles (ascending privileges):
   guest   — read-only access to the workspace, packages, budget and files;
-  foreman — field role (прораб / мастер): RFCs and issues, assignment steps, intake/LiDAR
-            uploads, AI chat, voice webhook;
+  foreman — field role (прораб / мастер): RFCs and issues, assignment steps (deciding the
+            ones they approve), intake/LiDAR uploads, AI chat and instructions, voice webhook;
   gip     — chief engineer (ГИП): builds, Sign-Off, rebuilds, base-geometry changes.
 
 Tokens are configured in KARKAS_AUTH_TOKENS as `role:Display Name:token` entries
@@ -11,8 +11,8 @@ separated by `;`. Clients authenticate with `Authorization: Bearer <token>` or w
 HttpOnly session cookie set by POST /api/auth/login (needed for <img>/<a> downloads).
 
 The policy is default-deny: any /api route not listed as public requires a guest token
-for GET/HEAD (assignments: foreman) and the gip role for other methods unless explicitly
-relaxed below.
+for GET/HEAD (assignments and the ИИ-ГИП desk: foreman) and the gip role for other
+methods unless explicitly relaxed below.
 """
 
 from __future__ import annotations
@@ -33,6 +33,8 @@ MIN_TOKEN_LENGTH = 24
 class Principal:
     name: str
     role: Role
+    # Own party for a non-human participant (the ИИ-ГИП); people are parties by role.
+    party: str | None = None
 
     def has_role(self, required: str) -> bool:
         return ROLE_RANK[self.role] >= ROLE_RANK[required]
@@ -108,12 +110,16 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/pascal/photos$")),
     ("POST", re.compile(r"^/api/tasks/\d+/inputs/confirm$")),
     ("POST", re.compile(r"^/api/tasks/\d+/results$")),
+    # The approver decides: the store lets only the assignment's approver party through.
+    ("POST", re.compile(r"^/api/tasks/\d+/(approve|return)$")),
+    ("POST", re.compile(r"^/api/ai/assignments(/\d+/retry)?$")),
     ("POST", re.compile(r"^/api/tasks/\d+/comments$")),
 )
 
 # Internal work of the team: not shown to the client (guest).
 _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/tasks(/.*)?$")),
+    ("GET", re.compile(r"^/api/ai/desk$")),
 )
 
 

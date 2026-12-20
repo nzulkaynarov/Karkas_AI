@@ -2,7 +2,8 @@
 
 Roles (ascending privileges):
   guest   — read-only access to the workspace, packages, budget and files;
-  foreman — field role (прораб / мастер): RFCs, intake/LiDAR uploads, AI chat, voice webhook;
+  foreman — field role (прораб / мастер): RFCs and issues, intake/LiDAR uploads, AI chat,
+            voice webhook;
   gip     — chief engineer (ГИП): builds, Sign-Off, rebuilds, base-geometry changes.
 
 Tokens are configured in KARKAS_AUTH_TOKENS as `role:Display Name:token` entries
@@ -92,6 +93,9 @@ _PUBLIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/rfcs$")),
     ("PATCH", re.compile(r"^/api/rfcs/[^/]+$")),
+    ("POST", re.compile(r"^/api/issues$")),
+    ("POST", re.compile(r"^/api/issues/\d+/comments$")),
+    ("PATCH", re.compile(r"^/api/issues/\d+$")),
     ("POST", re.compile(r"^/api/intake/upload$")),
     ("POST", re.compile(r"^/api/lidar/upload$")),
     ("POST", re.compile(r"^/api/lidar/demo$")),

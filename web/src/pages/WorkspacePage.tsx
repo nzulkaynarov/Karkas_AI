@@ -16,7 +16,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { AiCopilotPanel } from "@/components/AiCopilotPanel";
 import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
@@ -41,7 +41,9 @@ const PKG_OPTIONS = [
 
 export function WorkspacePage() {
   const queryClient = useQueryClient();
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [searchParams] = useSearchParams();
+  const highlightIssueId = Number(searchParams.get("issue")) || null;
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(highlightIssueId ? 2 : 1);
   const [selectedRoom, setSelectedRoom] = useState<number | null>(null);
   const [lidarRoom, setLidarRoom] = useState<number>(8);
   const [lidarReport, setLidarReport] = useState<RoomPlanPuzzleReport | null>(null);
@@ -417,6 +419,7 @@ export function WorkspacePage() {
                 ehSection={ehSectionQ.data}
                 selectedRoom={selectedRoom}
                 onSelectRoom={setSelectedRoom}
+                highlightIssueId={highlightIssueId}
               />
             </Card>
 

@@ -1,10 +1,27 @@
 import "@google/model-viewer";
 
-import { AlertTriangle, Box, Compass, Layers, Smartphone } from "lucide-react";
-import React, { Suspense, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, Box, Compass, Layers, MapPinPlus, Smartphone } from "lucide-react";
+import React, { Suspense, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
+import {
+  ISSUE_PIN_COLOR,
+  ISSUE_STATUS_LABEL,
+  NewIssueSheet,
+  isActiveIssue,
+} from "@/components/issues";
 import { Badge, Button } from "@/components/ui";
-import type { EhSectionResponse, GeometryStatusResponse } from "@/types/api";
+import { api } from "@/lib/api";
+import type {
+  EhSectionResponse,
+  GeometryStatusResponse,
+  IssueLocation,
+  IssueSummary,
+} from "@/types/api";
+
+/** Openings (and rooms, for taps inside walls) closer than this are taken as the place. */
+const OPENING_SNAP_MM = 700;
 
 const LazyPascalCanvas = React.lazy(() => import("@/components/PascalWebGpuCanvas"));
 
@@ -48,11 +65,65 @@ function polyToPath(poly: { ext: [number, number][]; holes: [number, number][][]
   return [ring(poly.ext), ...(poly.holes || []).map(ring)].filter(Boolean).join(" ");
 }
 
+type Opening = EhSectionResponse["openings"][number];
+
+function openingMark(op: Opening): string {
+  const num = op.name.split("_").pop()?.replace(/^0/, "") ?? "";
+  return op.kind === "IfcWindow" ? `О${num}` : `Д${num}`;
+}
+
+function openingCenter(op: Opening): [number, number] {
+  const [x0, y0, x1, y1] = op.bbox;
+  return [(x0 + x1) / 2, (y0 + y1) / 2];
+}
+
+/** Resolves a tapped plan point (model mm) to room + nearest opening. */
+function locateOnPlan(section: EhSectionResponse, x: number, y: number): Partial<IssueLocation> {
+  // A tap inside a wall (e.g. on a window) belongs to the closest room within snap range.
+  let room: { num: number; dist: number } | null = null;
+  for (const rm of section.rooms) {
+    const [x0, y0, x1, y1] = rm.bounds;
+    const dist = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+    if (dist <= OPENING_SNAP_MM && (!room || dist < room.dist)) room = { num: rm.num, dist };
+  }
+  let nearest: { mark: string; dist: number } | null = null;
+  for (const op of section.openings) {
+    const [cx, cy] = openingCenter(op);
+    const dist = Math.hypot(cx - x, cy - y);
+    if (dist <= OPENING_SNAP_MM && (!nearest || dist < nearest.dist)) {
+      nearest = { mark: openingMark(op), dist };
+    }
+  }
+  return {
+    room_num: room?.num ?? null,
+    element_mark: nearest?.mark ?? null,
+    plan_x_mm: Math.round(x),
+    plan_y_mm: Math.round(y),
+  };
+}
+
+/** Where to draw an issue pin: its own point, else its element, else its room centre. */
+function pinPosition(issue: IssueSummary, section: EhSectionResponse): [number, number] | null {
+  const loc = issue.location;
+  if (loc.plan_x_mm != null && loc.plan_y_mm != null) return [loc.plan_x_mm, loc.plan_y_mm];
+  if (loc.element_mark) {
+    const op = section.openings.find((o) => openingMark(o) === loc.element_mark);
+    if (op) return openingCenter(op);
+  }
+  if (loc.room_num != null) {
+    const room = section.rooms.find((rm) => rm.num === loc.room_num);
+    if (room) return [room.center[0], room.center[1]];
+  }
+  return null;
+}
+
 interface SceneViewportProps {
   geometry?: GeometryStatusResponse;
   ehSection?: EhSectionResponse;
   selectedRoom: number | null;
   onSelectRoom: (roomNum: number | null) => void;
+  /** Issue to emphasise (e.g. opened from an issue card via "Показать на плане"). */
+  highlightIssueId?: number | null;
 }
 
 export function SceneViewport({
@@ -60,7 +131,13 @@ export function SceneViewport({
   ehSection,
   selectedRoom,
   onSelectRoom,
+  highlightIssueId = null,
 }: SceneViewportProps) {
+  const navigate = useNavigate();
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [placing, setPlacing] = useState(false);
+  const [draftLocation, setDraftLocation] = useState<Partial<IssueLocation> | null>(null);
+  const issuesQ = useQuery({ queryKey: ["issues"], queryFn: () => api.listIssues() });
   const [scope, setScope] = useState<"eh" | "site">("eh");
   const [mode, setMode] = useState<"2d" | "pascal" | "mobile">("2d");
   const [pascalError, setPascalError] = useState<string | null>(null);
@@ -84,6 +161,25 @@ export function SceneViewport({
     }
     return map;
   }, [ehSection]);
+
+  const pins = useMemo(() => {
+    if (!ehSection) return [];
+    return (issuesQ.data ?? [])
+      .filter((issue) => isActiveIssue(issue) || issue.id === highlightIssueId)
+      .flatMap((issue) => {
+        const pos = pinPosition(issue, ehSection);
+        return pos ? [{ issue, x: pos[0], y: pos[1] }] : [];
+      });
+  }, [issuesQ.data, ehSection, highlightIssueId]);
+
+  function handlePlanClick(e: React.MouseEvent<SVGSVGElement>) {
+    if (!placing || !ehSection || !svgRef.current) return;
+    const ctm = svgRef.current.getScreenCTM();
+    if (!ctm) return;
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
+    setDraftLocation(locateOnPlan(ehSection, pt.x, -pt.y));
+    setPlacing(false);
+  }
 
   return (
     <div className="space-y-3">
@@ -142,6 +238,28 @@ export function SceneViewport({
         <div className="overflow-hidden rounded-xl border border-stone-200 bg-white p-3">
           {ehSection && ehSection.wall_polys.length > 0 ? (
             <>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  size="sm"
+                  variant={placing ? "default" : "outline"}
+                  onClick={() => setPlacing((v) => !v)}
+                  aria-pressed={placing}
+                >
+                  <MapPinPlus className="size-3.5" />
+                  {placing ? "Нажмите на место на плане… (отмена)" : "Поставить замечание"}
+                </Button>
+                {pins.length > 0 && (
+                  <span className="text-xs text-stone-600">
+                    Замечаний на плане: {pins.length} ·{" "}
+                    <span className="font-semibold" style={{ color: ISSUE_PIN_COLOR.open }}>
+                      ● открыто
+                    </span>{" "}
+                    <span className="font-semibold" style={{ color: ISSUE_PIN_COLOR.proposed }}>
+                      ● предложение
+                    </span>
+                  </span>
+                )}
+              </div>
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
                 <span>
                   Кликните на помещение для фильтрации таблицы проёмов ·{" "}
@@ -159,10 +277,12 @@ export function SceneViewport({
                 )}
               </div>
               <svg
+                ref={svgRef}
                 viewBox="12200 -11400 15200 12400"
-                className="h-[380px] w-full rounded-lg bg-stone-50"
+                className={`h-[380px] w-full rounded-lg bg-stone-50 ${placing ? "cursor-crosshair ring-2 ring-slate-900" : ""}`}
                 role="img"
                 aria-label="Интерактивный план Старого дома EH"
+                onClick={handlePlanClick}
               >
                 {ehSection.rooms.map((rm) => {
                   const [x0, y0, x1, y1] = rm.bounds;
@@ -171,7 +291,9 @@ export function SceneViewport({
                     <g
                       key={rm.num}
                       className="cursor-pointer"
-                      onClick={() => onSelectRoom(active ? null : rm.num)}
+                      onClick={() => {
+                        if (!placing) onSelectRoom(active ? null : rm.num);
+                      }}
                     >
                       <rect
                         x={x0}
@@ -221,8 +343,7 @@ export function SceneViewport({
                   const w = Math.max(x1 - x0, 260);
                   const h = Math.max(y1 - y0, 260);
                   const status = openingStatusMap.get(op.name) ?? "sketchup";
-                  const num = op.name.split("_").pop()?.replace(/^0/, "") ?? "";
-                  const mark = op.kind === "IfcWindow" ? `О${num}` : `Д${num}`;
+                  const mark = openingMark(op);
                   const fill =
                     status === "замер"
                       ? "#a7f3d0"
@@ -259,7 +380,48 @@ export function SceneViewport({
                     </g>
                   );
                 })}
+                {pins.map(({ issue, x, y }) => {
+                  const highlighted = issue.id === highlightIssueId;
+                  return (
+                    <g
+                      key={issue.id}
+                      className={placing ? "pointer-events-none" : "cursor-pointer"}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/issues/${issue.id}`);
+                      }}
+                    >
+                      <title>{`${issue.number} ${issue.title} — ${ISSUE_STATUS_LABEL[issue.status]}`}</title>
+                      {highlighted && (
+                        <circle cx={x} cy={-y} r={420} fill="none" stroke="#0f172a" strokeWidth={50} />
+                      )}
+                      <circle
+                        cx={x}
+                        cy={-y}
+                        r={250}
+                        fill={ISSUE_PIN_COLOR[issue.status]}
+                        stroke="#ffffff"
+                        strokeWidth={50}
+                      />
+                      <text
+                        x={x}
+                        y={-y + 80}
+                        textAnchor="middle"
+                        fontSize={220}
+                        fontWeight="bold"
+                        fill="#ffffff"
+                      >
+                        {issue.id}
+                      </text>
+                    </g>
+                  );
+                })}
               </svg>
+              <NewIssueSheet
+                open={draftLocation !== null}
+                onClose={() => setDraftLocation(null)}
+                location={draftLocation ?? undefined}
+              />
             </>
           ) : (
             <div className="flex h-[320px] items-center justify-center text-sm text-stone-500">

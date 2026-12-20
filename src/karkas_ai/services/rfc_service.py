@@ -1,48 +1,78 @@
-"""Service for cross-discipline change requests (RFC) under 02_WORK_IN_PROGRESS/."""
+"""Legacy RFC API kept as a thin adapter over the location-bound issue store.
+
+The old RFC page, the field-voice webhook and the AI assistant still speak `RfcItem`;
+every RFC is now an issue (see `issue_store`), so both views show the same records.
+"""
 
 from __future__ import annotations
 
-import json
-from datetime import UTC, datetime
+import mimetypes
+import re
 from pathlib import Path
-from uuid import uuid4
 
-from karkas_ai.models import DomainCode, RfcItem
-from karkas_ai.services.intake_service import sanitize_filename
+from karkas_ai.models import DomainCode, IssueStatus, IssueSummary, RfcItem
+from karkas_ai.services import issue_store
+from karkas_ai.services.auth import Principal
 
 PHOTO_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
 
+_TO_RFC_STATUS: dict[str, str] = {
+    "open": "open",
+    "proposed": "approved",
+    "resolved": "resolved",
+    "rejected": "rejected",
+}
+_FROM_RFC_STATUS: dict[str, IssueStatus] = {
+    "open": "open",
+    "approved": "proposed",
+    "resolved": "resolved",
+    "rejected": "rejected",
+}
 
-def _register_path(wip_dir: Path) -> Path:
-    return wip_dir / "rfc_register.json"
+
+def rfc_id_for(issue_id: int) -> str:
+    return f"RFC-{issue_id:03d}"
 
 
-def _attachments_dir(wip_dir: Path) -> Path:
-    return wip_dir / "rfc_attachments"
+def _issue_id_from(rfc_id: str) -> int:
+    match = re.fullmatch(r"RFC-(\d+)", rfc_id.strip())
+    if not match:
+        raise FileNotFoundError(f"RFC not found: {rfc_id}")
+    return int(match.group(1))
+
+
+def _to_rfc(issue: IssueSummary, photo_url: str | None = None) -> RfcItem:
+    return RfcItem(
+        id=rfc_id_for(issue.id),
+        title=issue.title,
+        description=getattr(issue, "description", ""),
+        origin_domain=issue.origin_domain,
+        affected_domains=issue.affected_domains or [issue.origin_domain],
+        red_zone=issue.red_zone,
+        status=_TO_RFC_STATUS[issue.status],  # type: ignore[arg-type]
+        author=issue.author_name,
+        photo_url=photo_url,
+        created_at=issue.created_at,
+        updated_at=issue.updated_at,
+    )
 
 
 def list_rfcs(wip_dir: Path) -> list[RfcItem]:
-    """Load all RFC records ordered newest first."""
-    path = _register_path(wip_dir)
-    if not path.is_file():
-        return []
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:
-        return []
-    items = [RfcItem.model_validate(item) for item in raw]
-    return list(reversed(items))
-
-
-def _save_rfcs(wip_dir: Path, items_oldest_first: list[RfcItem]) -> None:
-    path = _register_path(wip_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    serialized = json.dumps(
-        [item.model_dump() for item in items_oldest_first],
-        ensure_ascii=False,
-        indent=2,
-    )
-    path.write_text(serialized, encoding="utf-8")
+    """All issues as RFC records, newest first."""
+    items: list[RfcItem] = []
+    for summary in issue_store.list_issues(wip_dir):
+        detail = issue_store.get_issue(wip_dir, summary.id)
+        photo = next(
+            (
+                a.url
+                for ev in detail.events
+                for a in ev.attachments
+                if a.content_type.startswith("image/")
+            ),
+            None,
+        )
+        items.append(_to_rfc(detail, photo))
+    return sorted(items, key=lambda item: item.created_at, reverse=True)
 
 
 def create_rfc(
@@ -55,49 +85,45 @@ def create_rfc(
     author: str,
     photo_filename: str | None = None,
     photo_bytes: bytes | None = None,
+    principal: Principal | None = None,
 ) -> RfcItem:
-    """Create a new cross-discipline RFC item with optional site photo."""
-    now = datetime.now(UTC).isoformat()
-    existing = list(reversed(list_rfcs(wip_dir)))
-    rfc_id = f"RFC-{len(existing) + 1:03d}"
-
-    photo_url: str | None = None
+    """Create an issue from the legacy RFC form; its ball goes to the ГИП."""
+    attachments: list[tuple[str, str, bytes]] = []
     if photo_filename and photo_bytes:
-        safe_name = sanitize_filename(photo_filename)
-        ext = Path(safe_name).suffix.lower()
+        ext = Path(photo_filename).suffix.lower()
         if ext not in PHOTO_EXTENSIONS:
             raise ValueError(f"Unsupported photo extension '{ext}'.")
-        stored_name = f"{rfc_id}_{uuid4().hex[:8]}{ext}"
-        att_dir = _attachments_dir(wip_dir)
-        att_dir.mkdir(parents=True, exist_ok=True)
-        (att_dir / stored_name).write_bytes(photo_bytes)
-        photo_url = f"/api/rfcs/attachments/{stored_name}"
-
-    item = RfcItem(
-        id=rfc_id,
-        title=title.strip(),
-        description=description.strip(),
-        origin_domain=origin_domain,
-        affected_domains=affected_domains,
-        red_zone=red_zone,
-        status="open",
-        author=author.strip(),
-        photo_url=photo_url,
-        created_at=now,
-        updated_at=now,
-    )
-    existing.append(item)
-    _save_rfcs(wip_dir, existing)
-    return item
+        content_type = mimetypes.guess_type(photo_filename)[0] or "image/jpeg"
+        attachments.append((photo_filename, content_type, photo_bytes))
+    who = principal or Principal(name=author.strip() or "—", role="foreman")
+    try:
+        detail = issue_store.create_issue(
+            wip_dir,
+            who,
+            title=title,
+            description=description,
+            origin_domain=origin_domain,
+            affected_domains=list(affected_domains),
+            red_zone=red_zone,
+            attachments=attachments,
+        )
+    except issue_store.IssueValidationError as exc:
+        raise ValueError(str(exc)) from exc
+    photo = next((a.url for ev in detail.events for a in ev.attachments), None)
+    return _to_rfc(detail, photo)
 
 
-def update_rfc_status(wip_dir: Path, rfc_id: str, new_status: str) -> RfcItem:
-    """Update status of an existing RFC."""
-    items = list(reversed(list_rfcs(wip_dir)))
-    for item in items:
-        if item.id == rfc_id:
-            item.status = new_status  # type: ignore[assignment]
-            item.updated_at = datetime.now(UTC).isoformat()
-            _save_rfcs(wip_dir, items)
-            return item
-    raise FileNotFoundError(f"RFC not found: {rfc_id}")
+def update_rfc_status(
+    wip_dir: Path, rfc_id: str, new_status: str, principal: Principal | None = None
+) -> RfcItem:
+    """Map a legacy RFC status change onto the issue."""
+    issue_id = _issue_id_from(rfc_id)
+    who = principal or Principal(name="—", role="gip")
+    try:
+        detail = issue_store.update_issue(
+            wip_dir, issue_id, who, status=_FROM_RFC_STATUS[new_status]
+        )
+    except issue_store.IssueNotFoundError as exc:
+        raise FileNotFoundError(str(exc)) from exc
+    photo = next((a.url for ev in detail.events for a in ev.attachments), None)
+    return _to_rfc(detail, photo)

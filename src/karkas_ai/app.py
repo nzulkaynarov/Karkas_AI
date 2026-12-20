@@ -34,6 +34,10 @@ from karkas_ai.models import (
     GeometryStatusResponse,
     HealthResponse,
     IntakeFileItem,
+    IssueDetail,
+    IssueLocation,
+    IssueParty,
+    IssueSummary,
     JobRecord,
     LoginRequest,
     MasterBudgetResponse,
@@ -46,10 +50,12 @@ from karkas_ai.models import (
     RfcItem,
     RoomPlanApplyRequest,
     RoomPlanPuzzleReport,
+    UpdateIssueRequest,
     UpdateRfcStatusRequest,
     VisualRenderItem,
     WireVizDiagramItem,
 )
+from karkas_ai.services import issue_store
 from karkas_ai.services.ai_assistant import AiAssistantService, BaseGeometryConfirmationRequired
 from karkas_ai.services.auth import (
     ROLE_LABELS,
@@ -762,6 +768,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/rfcs", response_model=RfcItem)
     async def api_create_rfc(
+        request: Request,
         title: Annotated[str, Form()],
         description: Annotated[str, Form()],
         origin_domain: Annotated[DomainCode, Form()],
@@ -791,14 +798,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 author=author,
                 photo_filename=photo_name,
                 photo_bytes=photo_bytes,
+                principal=_principal(request),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.patch("/api/rfcs/{rfc_id}", response_model=RfcItem)
-    def api_update_rfc(rfc_id: str, payload: UpdateRfcStatusRequest) -> RfcItem:
+    def api_update_rfc(rfc_id: str, payload: UpdateRfcStatusRequest, request: Request) -> RfcItem:
         try:
-            return update_rfc_status(cfg.wip_dir, rfc_id, payload.status)
+            return update_rfc_status(cfg.wip_dir, rfc_id, payload.status, _principal(request))
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -813,6 +821,116 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if candidate.parent != att_dir or not candidate.is_file():
             raise HTTPException(status_code=404, detail="Attachment not found.")
         return FileResponse(candidate, filename=candidate.name)
+
+    # --- Location-bound issues -----------------------------------------------------
+
+    async def _read_uploads(files: list[UploadFile] | None) -> list[tuple[str, str, bytes]]:
+        out: list[tuple[str, str, bytes]] = []
+        for upload in files or []:
+            if upload and upload.filename:
+                out.append((upload.filename, upload.content_type or "", await upload.read()))
+        return out
+
+    @app.get("/api/issues/parties", response_model=list[IssueParty])
+    def api_issue_parties() -> list[IssueParty]:
+        return issue_store.list_parties()
+
+    @app.get("/api/issues", response_model=list[IssueSummary])
+    def api_list_issues(
+        request: Request,
+        status: Annotated[str | None, Query()] = None,
+        room: Annotated[int | None, Query()] = None,
+        element: Annotated[str | None, Query()] = None,
+        mine: Annotated[bool, Query()] = False,
+    ) -> list[IssueSummary]:
+        return issue_store.list_issues(
+            cfg.wip_dir, _principal(request), status, room, element, mine
+        )
+
+    @app.post("/api/issues", response_model=IssueDetail)
+    async def api_create_issue(
+        request: Request,
+        title: Annotated[str, Form()],
+        description: Annotated[str, Form()] = "",
+        ball: Annotated[str | None, Form()] = None,
+        origin_domain: Annotated[DomainCode, Form()] = "D01_Architecture_Layout",
+        affected_domains: Annotated[str, Form()] = "[]",
+        red_zone: Annotated[bool, Form()] = False,
+        location: Annotated[str, Form()] = "{}",
+        files: Annotated[list[UploadFile] | None, File()] = None,
+    ) -> IssueDetail:
+        try:
+            loc = IssueLocation.model_validate_json(location or "{}")
+            domains = json.loads(affected_domains or "[]")
+            return issue_store.create_issue(
+                cfg.wip_dir,
+                _principal(request),
+                title=title,
+                description=description,
+                location=loc,
+                ball=ball or None,
+                origin_domain=origin_domain,
+                affected_domains=domains,
+                red_zone=red_zone,
+                attachments=await _read_uploads(files),
+            )
+        except (ValueError, issue_store.IssueValidationError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/issues/attachments/{stored_name}")
+    def api_issue_attachment(stored_name: str) -> FileResponse:
+        try:
+            path = issue_store.attachment_path(cfg.wip_dir, stored_name)
+        except (ValueError, issue_store.IssueNotFoundError) as exc:
+            raise HTTPException(status_code=404, detail="Attachment not found.") from exc
+        return FileResponse(path, filename=path.name)
+
+    @app.get("/api/issues/{issue_id}", response_model=IssueDetail)
+    def api_get_issue(issue_id: int, request: Request) -> IssueDetail:
+        try:
+            return issue_store.get_issue(cfg.wip_dir, issue_id, _principal(request))
+        except issue_store.IssueNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/issues/{issue_id}/comments", response_model=IssueDetail)
+    async def api_comment_issue(
+        issue_id: int,
+        request: Request,
+        body: Annotated[str, Form()] = "",
+        pass_ball_to: Annotated[str | None, Form()] = None,
+        files: Annotated[list[UploadFile] | None, File()] = None,
+    ) -> IssueDetail:
+        try:
+            return issue_store.add_comment(
+                cfg.wip_dir,
+                issue_id,
+                _principal(request),
+                body,
+                pass_ball_to=pass_ball_to or None,
+                attachments=await _read_uploads(files),
+            )
+        except issue_store.IssueNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except (ValueError, issue_store.IssueValidationError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.patch("/api/issues/{issue_id}", response_model=IssueDetail)
+    def api_update_issue(
+        issue_id: int, payload: UpdateIssueRequest, request: Request
+    ) -> IssueDetail:
+        try:
+            return issue_store.update_issue(
+                cfg.wip_dir,
+                issue_id,
+                _principal(request),
+                status=payload.status,
+                ball=payload.ball,
+                note=payload.note,
+            )
+        except issue_store.IssueNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except issue_store.IssueValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/api/status/{pkg}/{version}", response_model=QrStatusResponse)
     def api_qr_status(pkg: str, version: str) -> QrStatusResponse:

@@ -7,11 +7,12 @@ import {
   Send,
   Sparkles,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
 import { Badge, Button, Card, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useDictation } from "@/lib/useDictation";
 import type { AiChatMessage, AiProposal, JobRecord } from "@/types/api";
 
 interface ChatTurn {
@@ -37,7 +38,6 @@ interface AiCopilotPanelProps {
 
 export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelProps) {
   const [input, setInput] = useState("");
-  const [listening, setListening] = useState(false);
   const [turns, setTurns] = useState<ChatTurn[]>([
     {
       role: "assistant",
@@ -119,45 +119,15 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
     chatMut.mutate(clean);
   }
 
-  function startVoiceDictation() {
-    const speechWin = window as unknown as {
-      SpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onend: () => void;
-        onerror: () => void;
-        start: () => void;
-      };
-      webkitSpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onend: () => void;
-        onerror: () => void;
-        start: () => void;
-      };
-    };
-    const Rec = speechWin.SpeechRecognition || speechWin.webkitSpeechRecognition;
-    if (!Rec) return;
-    const rec = new Rec();
-    rec.lang = "ru-RU";
-    rec.interimResults = false;
-    setListening(true);
-    rec.onresult = (ev) => {
-      const phrase = ev.results[0]?.[0]?.transcript;
-      if (phrase) {
-        setInput((prev) => (prev ? `${prev} ${phrase}` : phrase));
-      }
-    };
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
-    rec.start();
-  }
-
-  const speechSupported =
-    typeof window !== "undefined" &&
-    ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
+  const appendPhrase = useCallback(
+    (phrase: string) => setInput((prev) => (prev ? `${prev} ${phrase}` : phrase)),
+    [],
+  );
+  const {
+    supported: speechSupported,
+    listening,
+    start: startVoiceDictation,
+  } = useDictation(appendPhrase);
 
   return (
     <Card className="flex h-full min-h-[540px] flex-col overflow-hidden border-stone-200 bg-white">

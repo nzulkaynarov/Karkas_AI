@@ -71,6 +71,41 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
+  test("Tapping a window on the plan opens a new issue bound to room and element", async ({
+    page,
+  }) => {
+    type Section = {
+      openings: { name: string; kind: string; bbox: [number, number, number, number] }[];
+      rooms: { num: number; bounds: [number, number, number, number] }[];
+    };
+    const section = (await (await page.request.get("/api/geometry/eh-section")).json()) as Section;
+    const window8 = section.openings.find((o) => o.kind === "IfcWindow" && /_0?8$/.test(o.name));
+    expect(window8, "window О8 in eh_section").toBeTruthy();
+    const [x0, y0, x1, y1] = window8!.bbox;
+    const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+
+    await page.goto("/");
+    await page.getByRole("button", { name: /^2\s*Обмер LiDAR и 2D\/3D/ }).click();
+    await page.getByRole("button", { name: "Поставить замечание" }).click();
+
+    const plan = page.getByRole("img", { name: "Интерактивный план Старого дома EH" });
+    const screen = await plan.evaluate(
+      (svg: SVGSVGElement, [x, y]) => {
+        const pt = new DOMPoint(x, -y).matrixTransform(svg.getScreenCTM()!);
+        return { x: pt.x, y: pt.y };
+      },
+      [mx, my] as [number, number],
+    );
+    await page.mouse.click(screen.x, screen.y);
+
+    // Draft only: the sheet is closed without sending, so the live issue store is untouched.
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toContainText("Новое замечание");
+    await expect(sheet).toContainText(/Место: пом\. \d+ · О8/);
+    await sheet.getByRole("button", { name: "Закрыть панель" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
   test("Step 3 previews PKG_03 BOM and AI Copilot prepares update_fabrication diff", async ({
     page,
   }) => {

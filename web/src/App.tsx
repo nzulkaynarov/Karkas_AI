@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Box, FolderCheck, GitPullRequest, Layers, Loader2, LogOut } from "lucide-react";
+import { Box, FolderCheck, Layers, Loader2, LogOut, MessageSquareWarning } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { BrowserRouter, NavLink, Route, Routes, useLocation } from "react-router-dom";
 
@@ -7,6 +7,8 @@ import { Badge, Button } from "@/components/ui";
 import { ApiError, api, UNAUTHORIZED_EVENT } from "@/lib/api";
 import { AuthContext, type AuthState, useAuth } from "@/lib/auth";
 import { IntakePage } from "@/pages/IntakePage";
+import { IssuePage } from "@/pages/IssuePage";
+import { IssuesPage } from "@/pages/IssuesPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { PackagesPage } from "@/pages/PackagesPage";
 import { RfcPage } from "@/pages/RfcPage";
@@ -113,6 +115,7 @@ function ShellLayout() {
       void qc.invalidateQueries({ queryKey: ["bom-preview"] });
       void qc.invalidateQueries({ queryKey: ["rev-diff"] });
       void qc.invalidateQueries({ queryKey: ["rfcs"] });
+      void qc.invalidateQueries({ queryKey: ["issues"] });
     }
   }, [activeJob, qc]);
 
@@ -120,7 +123,7 @@ function ShellLayout() {
     { to: "/", label: "Рабочее место", icon: Layers },
     { to: "/intake", label: "Паспорт и 3D", icon: Box },
     { to: "/packages", label: "Пакеты", icon: FolderCheck },
-    { to: "/rfc", label: "RFC", icon: GitPullRequest },
+    { to: "/issues", label: "Замечания", icon: MessageSquareWarning },
   ];
 
   return (
@@ -206,6 +209,8 @@ function ShellLayout() {
           <Route path="/" element={<WorkspacePage />} />
           <Route path="/intake" element={<IntakePage />} />
           <Route path="/packages" element={<PackagesPage />} />
+          <Route path="/issues" element={<IssuesPage />} />
+          <Route path="/issues/:issueId" element={<IssuePage />} />
           <Route path="/rfc" element={<RfcPage />} />
           <Route path="/status/:pkg/:version" element={<StatusPage />} />
         </Routes>

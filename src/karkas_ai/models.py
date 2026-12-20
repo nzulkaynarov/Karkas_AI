@@ -173,6 +173,83 @@ class UpdateRfcStatusRequest(BaseModel):
     status: Literal["open", "approved", "rejected", "resolved"]
 
 
+# --- Location-bound issues (BCF-like topics) ------------------------------------------
+
+IssueStatus = Literal["open", "proposed", "resolved", "rejected"]
+IssueEventKind = Literal["created", "comment", "ball", "status", "proposal"]
+
+
+class IssueLocation(BaseModel):
+    """Where an issue lives: a room, an element mark, a plan point and/or a sheet point."""
+
+    room_num: int | None = None
+    element_mark: str | None = None
+    plan_x_mm: float | None = None
+    plan_y_mm: float | None = None
+    sheet_pkg: str | None = None
+    sheet_file: str | None = None
+    sheet_page: int | None = None
+    sheet_x: float | None = Field(default=None, ge=0.0, le=1.0)
+    sheet_y: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class IssueAttachment(BaseModel):
+    id: int
+    url: str
+    original_name: str
+    content_type: str
+
+
+class IssueEvent(BaseModel):
+    id: int
+    kind: IssueEventKind
+    author_name: str
+    author_role: str
+    body: str = ""
+    data: dict[str, Any] = Field(default_factory=dict)
+    attachments: list[IssueAttachment] = Field(default_factory=list)
+    created_at: str
+
+
+class IssueParty(BaseModel):
+    """Someone an issue can wait on: a portal role or a project discipline."""
+
+    key: str
+    label: str
+
+
+class IssueSummary(BaseModel):
+    id: int
+    number: str
+    title: str
+    status: IssueStatus
+    location: IssueLocation
+    ball: IssueParty | None = None
+    ball_is_mine: bool = False
+    author_name: str
+    origin_domain: DomainCode
+    affected_domains: list[DomainCode] = Field(default_factory=list)
+    red_zone: bool = False
+    proposal_id: str | None = None
+    resolved_versions: list[str] = Field(default_factory=list)
+    comment_count: int = 0
+    attachment_count: int = 0
+    created_at: str
+    updated_at: str
+
+
+class IssueDetail(IssueSummary):
+    description: str = ""
+    participants: list[IssueParty] = Field(default_factory=list)
+    events: list[IssueEvent] = Field(default_factory=list)
+
+
+class UpdateIssueRequest(BaseModel):
+    status: IssueStatus | None = None
+    ball: str | None = Field(default=None, description="Party key, e.g. 'role:gip'.")
+    note: str = ""
+
+
 class QrStatusResponse(BaseModel):
     pkg: str
     version: str

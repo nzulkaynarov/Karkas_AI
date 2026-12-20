@@ -159,6 +159,70 @@ export interface RfcItem {
   updated_at: string;
 }
 
+export type IssueStatus = "open" | "proposed" | "resolved" | "rejected";
+export type IssueEventKind = "created" | "comment" | "ball" | "status" | "proposal";
+
+export interface IssueLocation {
+  room_num: number | null;
+  element_mark: string | null;
+  plan_x_mm: number | null;
+  plan_y_mm: number | null;
+  sheet_pkg: string | null;
+  sheet_file: string | null;
+  sheet_page: number | null;
+  sheet_x: number | null;
+  sheet_y: number | null;
+}
+
+export interface IssueParty {
+  key: string;
+  label: string;
+}
+
+export interface IssueAttachment {
+  id: number;
+  url: string;
+  original_name: string;
+  content_type: string;
+}
+
+export interface IssueEvent {
+  id: number;
+  kind: IssueEventKind;
+  author_name: string;
+  author_role: UserRole;
+  body: string;
+  data: Record<string, unknown>;
+  attachments: IssueAttachment[];
+  created_at: string;
+}
+
+export interface IssueSummary {
+  id: number;
+  number: string;
+  title: string;
+  status: IssueStatus;
+  location: IssueLocation;
+  ball: IssueParty | null;
+  ball_is_mine: boolean;
+  author_name: string;
+  origin_domain: DomainCode;
+  affected_domains: DomainCode[];
+  red_zone: boolean;
+  proposal_id: string | null;
+  resolved_versions: string[];
+  comment_count: number;
+  attachment_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IssueDetail extends IssueSummary {
+  description: string;
+  participants: IssueParty[];
+  events: IssueEvent[];
+}
+
 export interface QrStatusResponse {
   pkg: string;
   version: string;

@@ -1,0 +1,138 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { IssuePage } from "@/pages/IssuePage";
+import { IssuesPage } from "@/pages/IssuesPage";
+import type { IssueDetail, IssueSummary } from "@/types/api";
+
+const LOCATION = {
+  room_num: 8,
+  element_mark: "О8",
+  plan_x_mm: 25400,
+  plan_y_mm: -3100,
+  sheet_pkg: null,
+  sheet_file: null,
+  sheet_page: null,
+  sheet_x: null,
+  sheet_y: null,
+};
+
+function summary(overrides: Partial<IssueSummary>): IssueSummary {
+  return {
+    id: 1,
+    number: "№1",
+    title: "Фартук упирается в окно",
+    status: "open",
+    location: LOCATION,
+    ball: { key: "role:gip", label: "ГИП" },
+    ball_is_mine: true,
+    author_name: "Прораб",
+    origin_domain: "D01_Architecture_Layout",
+    affected_domains: [],
+    red_zone: false,
+    proposal_id: null,
+    resolved_versions: [],
+    comment_count: 0,
+    attachment_count: 1,
+    created_at: "2026-12-20T08:00:00Z",
+    updated_at: "2026-12-20T08:00:00Z",
+    ...overrides,
+  };
+}
+
+function renderAt(route: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[route]}>
+        <Routes>
+          <Route path="/issues" element={<IssuesPage />} />
+          <Route path="/issues/:issueId" element={<IssuePage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status });
+}
+
+describe("Issues", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("filters the list by whose move it is", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      json([
+        summary({}),
+        summary({ id: 2, number: "№2", title: "Розетка за шкафом", ball_is_mine: false, ball: { key: "role:foreman", label: "Прораб" } }),
+        summary({ id: 3, number: "№3", title: "Старое", status: "resolved" }),
+      ]),
+    );
+    renderAt("/issues");
+
+    await waitFor(() => expect(screen.getByText("Розетка за шкафом")).toBeInTheDocument());
+    expect(screen.queryByText("Старое")).not.toBeInTheDocument();
+    expect(screen.getByText("Ход: Прораб")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Мой ход · 1/ }));
+    expect(screen.queryByText("Розетка за шкафом")).not.toBeInTheDocument();
+    expect(screen.getByText("Фартук упирается в окно")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Закрытые · 1/ }));
+    expect(screen.getByText("Старое")).toBeInTheDocument();
+  });
+
+  it("shows the edit path and sends a reply that passes the move", async () => {
+    const detail: IssueDetail = {
+      ...summary({}),
+      description: "Низ окна 988 мм",
+      participants: [
+        { key: "role:foreman", label: "Прораб" },
+        { key: "role:gip", label: "ГИП" },
+      ],
+      events: [
+        {
+          id: 1,
+          kind: "created",
+          author_name: "Прораб",
+          author_role: "foreman",
+          body: "Низ окна 988 мм",
+          data: {},
+          attachments: [],
+          created_at: "2026-12-20T08:00:00Z",
+        },
+      ],
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/issues/parties") {
+        return json([
+          { key: "role:gip", label: "ГИП" },
+          { key: "role:foreman", label: "Прораб" },
+        ]);
+      }
+      if (url === "/api/issues/1/comments" && init?.method === "POST") {
+        return json({ ...detail, ball: { key: "role:foreman", label: "Прораб" }, ball_is_mine: false });
+      }
+      return json(detail);
+    });
+    renderAt("/issues/1");
+
+    await waitFor(() => expect(screen.getByText("Сейчас ваш ход")).toBeInTheDocument());
+    expect(screen.getByText("1 · Замечание")).toHaveAttribute("aria-current", "step");
+
+    fireEvent.change(screen.getByLabelText("Ответить"), { target: { value: "Посмотрю на месте" } });
+    await waitFor(() => expect(screen.getAllByRole("radio", { name: "Прораб" }).length).toBe(1));
+    fireEvent.click(screen.getByRole("radio", { name: "Прораб" }));
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+
+    await waitFor(() => expect(screen.getByText("Ход: Прораб")).toBeInTheDocument());
+    const call = fetchMock.mock.calls.find(([u]) => String(u) === "/api/issues/1/comments");
+    const form = call?.[1]?.body as FormData;
+    expect(form.get("body")).toBe("Посмотрю на месте");
+    expect(form.get("pass_ball_to")).toBe("role:foreman");
+  });
+});

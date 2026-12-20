@@ -13,6 +13,11 @@ import type {
   HealthResponse,
   IntakeCategory,
   IntakeFileItem,
+  IssueDetail,
+  IssueLocation,
+  IssueParty,
+  IssueStatus,
+  IssueSummary,
   JobRecord,
   MasterBudgetResponse,
   PackageSummary,
@@ -122,6 +127,51 @@ export const api = {
   ) =>
     apiFetch<PackageSummary>(`/api/packages/${pkg}/approve`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  listIssues: (filters: { status?: string; room?: number; element?: string; mine?: boolean } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.status) params.set("status", filters.status);
+    if (filters.room != null) params.set("room", String(filters.room));
+    if (filters.element) params.set("element", filters.element);
+    if (filters.mine) params.set("mine", "true");
+    const qs = params.toString();
+    return apiFetch<IssueSummary[]>(`/api/issues${qs ? `?${qs}` : ""}`);
+  },
+  getIssue: (id: number) => apiFetch<IssueDetail>(`/api/issues/${id}`),
+  listIssueParties: () => apiFetch<IssueParty[]>("/api/issues/parties"),
+  createIssue: (payload: {
+    title: string;
+    description?: string;
+    ball?: string;
+    location?: Partial<IssueLocation>;
+    originDomain?: DomainCode;
+    affectedDomains?: DomainCode[];
+    redZone?: boolean;
+    files?: File[];
+  }) => {
+    const form = new FormData();
+    form.append("title", payload.title);
+    form.append("description", payload.description ?? "");
+    if (payload.ball) form.append("ball", payload.ball);
+    if (payload.originDomain) form.append("origin_domain", payload.originDomain);
+    form.append("affected_domains", JSON.stringify(payload.affectedDomains ?? []));
+    form.append("red_zone", String(Boolean(payload.redZone)));
+    form.append("location", JSON.stringify(payload.location ?? {}));
+    for (const file of payload.files ?? []) form.append("files", file);
+    return apiFetch<IssueDetail>("/api/issues", { method: "POST", body: form });
+  },
+  commentIssue: (id: number, payload: { body: string; passBallTo?: string; files?: File[] }) => {
+    const form = new FormData();
+    form.append("body", payload.body);
+    if (payload.passBallTo) form.append("pass_ball_to", payload.passBallTo);
+    for (const file of payload.files ?? []) form.append("files", file);
+    return apiFetch<IssueDetail>(`/api/issues/${id}/comments`, { method: "POST", body: form });
+  },
+  updateIssue: (id: number, payload: { status?: IssueStatus; ball?: string; note?: string }) =>
+    apiFetch<IssueDetail>(`/api/issues/${id}`, {
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),

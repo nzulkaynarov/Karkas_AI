@@ -6,8 +6,9 @@ with a mix of old and new artifacts (and package versions pointing at files that
 exist). This module snapshots every derived location before the rebuild and restores it
 on failure, so a rebuild either completes or leaves the previous consistent state.
 
-User-generated runtime data that may change concurrently (LiDAR scan uploads, RFC
-register and attachments) is excluded from the snapshot and never rolled back.
+User-generated runtime data that may change concurrently (LiDAR scan uploads, the issue
+store with its attachments, the legacy RFC register) is excluded from the snapshot and
+never rolled back.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ EXCLUDED_PREFIXES: tuple[str, ...] = (
     "02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/reference",
     "02_WORK_IN_PROGRESS/rfc_attachments",
     "02_WORK_IN_PROGRESS/rfc_register.json",
+    "02_WORK_IN_PROGRESS/issues",
 )
 EXCLUDED_DIR_NAMES: frozenset[str] = frozenset({"__pycache__"})
 

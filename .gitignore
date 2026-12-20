@@ -47,3 +47,6 @@ Thumbs.db
 
 # Rebuild transaction lock
 .karkas_rebuild.lock
+
+# Issue store (SQLite + attachments): runtime field data, backed up separately
+02_WORK_IN_PROGRESS/issues/

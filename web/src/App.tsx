@@ -115,11 +115,11 @@ function ShellLayout() {
     queryFn: api.listJobs,
     refetchInterval: (query) => {
       const list = query.state.data ?? [];
-      return list.some((j) => j.status === "queued" || j.status === "running") ? 1500 : 15000;
+      return list.some((j) => j.status !== "succeeded" && j.status !== "failed") ? 1500 : 15000;
     },
   });
 
-  const activeJob = (jobsQ.data ?? []).find((j) => j.status === "running" || j.status === "queued");
+  const activeJob = (jobsQ.data ?? []).find((j) => j.status !== "succeeded" && j.status !== "failed");
   const prevActiveId = useRef<string | null>(null);
 
   useEffect(() => {

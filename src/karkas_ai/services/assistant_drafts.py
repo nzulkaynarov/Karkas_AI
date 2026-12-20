@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from karkas_ai.config import Settings
-from karkas_ai.services.ai_assistant import llm_call_kwargs, resolve_ai_route
 from karkas_ai.services.eh_table_service import resolve_opening_record_id
+from karkas_ai.services.llm_gateway import get_gateway
 from karkas_ai.services.proposal_service import (
     OpeningDraft,
     ProposalDraftError,
@@ -72,25 +72,19 @@ def parse_change_rules(text: str) -> dict[str, Any]:
 async def _parse_change_llm(
     cfg: Settings, text: str, user: str | None
 ) -> tuple[dict[str, Any], str]:
-    import litellm
-
-    route = resolve_ai_route(cfg)
-    resp = await litellm.acompletion(
-        **llm_call_kwargs(
-            cfg,
-            route,
-            messages=[
-                {"role": "system", "content": _EXTRACT_PROMPT},
-                {"role": "user", "content": text},
-            ],
-            task="issue-proposal-draft",
-            user=user,
-            max_tokens=120,
-            temperature=0.0,
-        )
+    # Pulling a mark and sizes out of a sentence is simple extraction: the fast kind.
+    result = await get_gateway(cfg).complete(
+        "fast",
+        [
+            {"role": "system", "content": _EXTRACT_PROMPT},
+            {"role": "user", "content": text},
+        ],
+        task="issue-proposal-draft",
+        user=user,
+        max_tokens=120,
+        temperature=0.0,
     )
-    content = resp.choices[0].message.content or ""
-    content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL)
+    content = result.text
     found = re.search(r"\{.*\}", content, flags=re.DOTALL)
     if not found:
         raise ValueError("model returned no JSON")
@@ -105,7 +99,7 @@ async def _parse_change_llm(
         out["mark"] = _normalise_mark(m.group(1) + m.group(2))
     else:
         out["mark"] = None
-    return out, str(route["model"])
+    return out, result.route.name
 
 
 async def draft_from_issue_text(

@@ -77,18 +77,38 @@ class Settings(BaseSettings):
         default=None,
         validation_alias="DOCLING_API_KEY",
     )
+    # Key of the shared host model gateway (LiteLLM proxy). Without it only reference
+    # lookups work (straight to local Ollama); every other kind of instruction waits.
     litellm_api_key: str | None = Field(
         default=None,
         validation_alias="LITELLM_API_KEY",
     )
+    # Local model used for reference lookups when the gateway key is missing.
     default_llm_model: str = Field(
         default="ollama_chat/qwen2.5-coder:7b",
         validation_alias="KARKAS_DEFAULT_LLM_MODEL",
     )
-    cloud_llm_model: str = Field(
-        default="gemini/gemini-2.5-flash",
-        validation_alias="KARKAS_CLOUD_LLM_MODEL",
+    # Owner's rule 2026-12-21: a local model only for reference lookups; everything else
+    # goes to external frontier models. Values are model names of the gateway.
+    llm_model_reference: str = Field(
+        default="luna-local", validation_alias="KARKAS_LLM_MODEL_REFERENCE"
     )
+    llm_model_work: str = Field(default="luna-smart", validation_alias="KARKAS_LLM_MODEL_WORK")
+    llm_model_heavy: str = Field(default="luna-pro", validation_alias="KARKAS_LLM_MODEL_HEAVY")
+    llm_model_fast: str = Field(default="luna-fast", validation_alias="KARKAS_LLM_MODEL_FAST")
+    llm_external_parallel: int = Field(
+        default=3,
+        validation_alias="KARKAS_LLM_EXTERNAL_PARALLEL",
+        ge=1,
+        description="External model requests in flight at once; the gateway key's own limit.",
+    )
+    llm_local_parallel: int = Field(
+        default=1,
+        validation_alias="KARKAS_LLM_LOCAL_PARALLEL",
+        ge=1,
+        description="Requests to the local model in flight at once (shares the GPU with Blender).",
+    )
+    llm_timeout_s: int = Field(default=120, validation_alias="KARKAS_LLM_TIMEOUT_S", ge=10)
     embedding_model: str = Field(
         default="ollama/bge-m3",
         validation_alias="KARKAS_EMBEDDING_MODEL",
@@ -100,6 +120,34 @@ class Settings(BaseSettings):
     langfuse_secret_key: str | None = Field(
         default=None,
         validation_alias="LANGFUSE_SECRET_KEY",
+    )
+    # The host also runs other services: a heavy job starts only when the machine has room.
+    host_max_load_per_core: float = Field(
+        default=0.85,
+        validation_alias="KARKAS_HOST_MAX_LOAD_PER_CORE",
+        gt=0,
+        description="1-minute load average per CPU core above which heavy jobs wait.",
+    )
+    host_min_free_mem_mb: int = Field(
+        default=3072,
+        validation_alias="KARKAS_HOST_MIN_FREE_MEM_MB",
+        ge=0,
+        description="Available memory below which heavy jobs wait.",
+    )
+    host_min_free_vram_mb: int = Field(
+        default=2048,
+        validation_alias="KARKAS_HOST_MIN_FREE_VRAM_MB",
+        ge=0,
+        description="Free video memory below which GPU jobs (EEVEE renders) wait.",
+    )
+    host_resource_poll_s: float = Field(
+        default=10.0, validation_alias="KARKAS_HOST_RESOURCE_POLL_S", gt=0
+    )
+    host_resource_max_wait_s: float = Field(
+        default=1800.0,
+        validation_alias="KARKAS_HOST_RESOURCE_MAX_WAIT_S",
+        gt=0,
+        description="How long a job may wait for the machine before it fails with the reason.",
     )
     job_concurrency: int = Field(
         default=1,

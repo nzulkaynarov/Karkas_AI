@@ -357,7 +357,11 @@ class JobRecord(BaseModel):
     id: str
     kind: str
     title: str
-    status: Literal["queued", "running", "succeeded", "failed"]
+    status: Literal["queued", "waiting_resources", "running", "succeeded", "failed"]
+    # cpu: FreeCAD, Cycles, PDF; gpu: EEVEE renders (share the card with the local model)
+    resource: Literal["cpu", "gpu"] = "cpu"
+    # Place in the line while queued (1 = next), otherwise empty
+    queue_position: int | None = None
     progress_pct: int = 0
     step_message: str = ""
     result: dict[str, Any] | None = None
@@ -497,6 +501,13 @@ class AiStatusResponse(BaseModel):
     ollama_base_url: str
     langfuse_enabled: bool
     concurrency_limit: int
+    # The gateway key is set: work, heavy and fast instructions can run
+    gateway_ready: bool = False
+    # Kind of instruction → gateway model name (reference, work, heavy, fast)
+    model_classes: dict[str, str] = Field(default_factory=dict)
+    # Requests to models in flight and waiting for a free lane right now
+    in_flight: int = 0
+    waiting: int = 0
 
 
 class AiProposalDiff(BaseModel):

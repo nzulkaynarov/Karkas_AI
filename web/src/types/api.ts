@@ -288,7 +288,10 @@ export interface JobRecord {
   id: string;
   kind: string;
   title: string;
-  status: "queued" | "running" | "succeeded" | "failed";
+  status: "queued" | "waiting_resources" | "running" | "succeeded" | "failed";
+  resource?: "cpu" | "gpu";
+  /** Place in the line while queued (1 = next) */
+  queue_position?: number | null;
   progress_pct: number;
   step_message: string;
   result: Record<string, unknown> | null;
@@ -455,6 +458,10 @@ export interface AiStatusResponse {
   ollama_base_url: string;
   langfuse_enabled: boolean;
   concurrency_limit: number;
+  gateway_ready?: boolean;
+  model_classes?: Record<string, string>;
+  in_flight?: number;
+  waiting?: number;
 }
 
 export interface AiProposalDiff {

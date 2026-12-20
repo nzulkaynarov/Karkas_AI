@@ -1,9 +1,8 @@
-"""Server AI Copilot using LiteLLM + optional Langfuse with deterministic tool proposals."""
+"""ИИ-ГИП chat: deterministic Diff proposals first, then a model answer via the host gateway."""
 
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 import uuid
@@ -20,6 +19,7 @@ from karkas_ai.models import (
     AiStatusResponse,
     DomainCode,
 )
+from karkas_ai.services import llm_trace
 from karkas_ai.services.datasheet_rag_service import search_datasheets_hybrid
 from karkas_ai.services.eh_table_service import (
     list_eh_openings,
@@ -28,6 +28,7 @@ from karkas_ai.services.eh_table_service import (
     update_eh_openings,
 )
 from karkas_ai.services.job_queue import JobQueueManager
+from karkas_ai.services.llm_gateway import LlmGateway, LlmUnavailable, install
 from karkas_ai.services.rfc_service import create_rfc
 
 _SYSTEM_PROMPT = (
@@ -37,81 +38,6 @@ _SYSTEM_PROMPT = (
     "структурированные правки (Diff). Всегда предупреждай о Красной зоне (газ, котёл 28 кВт, "
     "САКЗ, заземление R<=4 Ом, УЗО 10 мА, СЭС, сауна/бассейн)."
 )
-
-
-def resolve_ai_route(cfg: Settings) -> dict[str, Any]:
-    """Select active LLM route: LiteLLM Proxy -> direct cloud key -> local Ollama."""
-    if cfg.litellm_api_key:
-        model = cfg.default_llm_model
-        if model.startswith("ollama"):
-            model = f"openai/{model.split('/', 1)[-1]}"
-        return {
-            "provider": "litellm_proxy",
-            "model": model,
-            "api_base": f"{cfg.litellm_base_url.rstrip('/')}/v1",
-            "api_key": cfg.litellm_api_key,
-        }
-    if os.environ.get("GEMINI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY"):
-        return {
-            "provider": "cloud_direct",
-            "model": cfg.cloud_llm_model,
-            "api_base": None,
-            "api_key": None,
-        }
-    return {
-        "provider": "local_ollama",
-        "model": cfg.default_llm_model,
-        "api_base": cfg.ollama_base_url,
-        "api_key": None,
-    }
-
-
-def _langfuse_enabled(cfg: Settings) -> bool:
-    return bool(cfg.langfuse_public_key and cfg.langfuse_secret_key)
-
-
-def llm_call_kwargs(
-    cfg: Settings,
-    route: dict[str, Any],
-    *,
-    messages: list[dict[str, str]],
-    task: str,
-    user: str | None = None,
-    session_id: str | None = None,
-    max_tokens: int = 220,
-    temperature: float = 0.2,
-    timeout: int = 45,
-) -> dict[str, Any]:
-    """Arguments for one `litellm.acompletion` call on the active route.
-
-    Every call carries Langfuse trace metadata (task as tag and generation name, session,
-    user); tracing itself is switched on only when Langfuse keys are configured.
-    """
-    import litellm
-
-    litellm.drop_params = True
-    if _langfuse_enabled(cfg):
-        litellm.success_callback = ["langfuse"]
-        litellm.failure_callback = ["langfuse"]
-    kwargs: dict[str, Any] = {
-        "model": route["model"],
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-        "timeout": timeout,
-        "num_retries": 0,
-        "metadata": {
-            "generation_name": task,
-            "session_id": session_id or "karkas-desk",
-            "trace_user_id": user or "anonymous",
-            "tags": ["karkas-desk", task, route["provider"]],
-        },
-    }
-    if route["api_base"]:
-        kwargs["api_base"] = route["api_base"]
-    if route["api_key"]:
-        kwargs["api_key"] = route["api_key"]
-    return kwargs
 
 
 def rooms_brief(repo_root: Path) -> str:
@@ -139,16 +65,22 @@ class AiAssistantService:
         self._jobs = job_queue
         self._lock = threading.Lock()
         self._proposals: dict[str, AiProposal] = {}
+        self.llm = LlmGateway(cfg, gpu_gate=job_queue.gpu_gate)
+        install(self.llm)
 
     def get_status(self) -> AiStatusResponse:
-        route = resolve_ai_route(self._cfg)
+        classes = self.llm.model_classes()
         return AiStatusResponse(
-            provider=route["provider"],
-            model=route["model"],
+            provider="gateway" if self.llm.gateway_ready else "local_only",
+            model=classes.get("work", classes.get("reference", "")),
             litellm_base_url=self._cfg.litellm_base_url,
             ollama_base_url=self._cfg.ollama_base_url,
-            langfuse_enabled=_langfuse_enabled(self._cfg),
+            langfuse_enabled=llm_trace.enabled(self._cfg),
             concurrency_limit=self._jobs.concurrency_limit,
+            gateway_ready=self.llm.gateway_ready,
+            model_classes=classes,
+            in_flight=self.llm.in_flight,
+            waiting=self.llm.waiting,
         )
 
     def _store_proposal(self, proposal: AiProposal) -> AiProposal:
@@ -543,11 +475,11 @@ class AiAssistantService:
         request: AiChatRequest,
         proposals: list[AiProposal],
         user: str | None = None,
-    ) -> tuple[str | None, str, str]:
-        route = resolve_ai_route(self._cfg)
+    ) -> tuple[str | None, str, str, str | None]:
+        """Model answer, provider, model and, when it could not answer, the reason."""
+        provider = "gateway" if self.llm.gateway_ready else "local_only"
+        model = self.llm.model_classes().get("work", "")
         try:
-            import litellm
-
             summary = self._load_electrical_summary()
             mep = self._load_mep_summary()
             fab = self._load_fabrication_summary()
@@ -592,31 +524,41 @@ class AiAssistantService:
                 *[{"role": m.role, "content": m.content} for m in request.history[-6:]],
                 {"role": "user", "content": request.message},
             ]
-            kwargs = llm_call_kwargs(
-                self._cfg,
-                route,
-                messages=messages,
+            result = await self.llm.complete(
+                "work",
+                messages,
                 task="assistant-chat",
                 user=user,
                 session_id=request.session_id,
+                max_tokens=700,
             )
-            resp = await litellm.acompletion(**kwargs)
-            content = (resp.choices[0].message.content or "").strip()
-            content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
-            return (content or None), route["provider"], route["model"]
-        except Exception:
-            return None, route["provider"], route["model"]
+            return (result.text or None), provider, result.route.name, None
+        except LlmUnavailable as exc:
+            return None, provider, model, str(exc)
+        except Exception as exc:
+            return (
+                None,
+                provider,
+                model,
+                (
+                    f"Шлюз моделей не ответил ({type(exc).__name__}). Поручение не выполнено; "
+                    "правки размеров и пересборки работают без модели."
+                ),
+            )
 
     async def chat(self, request: AiChatRequest, user: str | None = None) -> AiChatResponse:
         """Analyze user request, produce deterministic Diff proposals, and enrich with LLM reply."""
         proposals = self._detect_proposals(request.message)
         llm_reply: str | None = None
-        provider = resolve_ai_route(self._cfg)["provider"]
-        model = resolve_ai_route(self._cfg)["model"]
+        unavailable: str | None = None
+        provider = "gateway" if self.llm.gateway_ready else "local_only"
+        model = self.llm.model_classes().get("work", "")
 
         # Skip blocking external LLM wait when a deterministic edit proposal was matched cleanly
         if not proposals:
-            llm_reply, provider, model = await self._try_llm_reply(request, proposals, user)
+            llm_reply, provider, model, unavailable = await self._try_llm_reply(
+                request, proposals, user
+            )
 
         if llm_reply:
             reply = llm_reply
@@ -636,8 +578,8 @@ class AiAssistantService:
             llm_used = False
         else:
             reply = (
-                f"Запрос принят ({provider}: {model} сейчас недоступен или работает офлайн). "
-                "Для мгновенного формирования Diff-карточки укажите, например: "
+                f"{unavailable or 'Модель не дала ответа.'} "
+                "Правку можно описать так, чтобы её поняли без модели, например: "
                 "«Окно О8 кухни 1360×1420 низ 860», «Линия 2.03 мощность 3800 Вт», "
                 "«Создай RFC: проверить фартук кухни» или «Пересобери чертежи EH»."
             )
@@ -680,6 +622,7 @@ class AiAssistantService:
             job = self._jobs.enqueue(
                 kind="rebuild_eh",
                 title=f"Пересборка EH после правки {prop.payload.get('mark', '')}",
+                resource="gpu",  # full EH rebuild: D05 renders in EEVEE
                 fn=lambda cb: refresh_eh_derived_artifacts(
                     repo_root=cfg.repo_root,
                     freecad_cmd=cfg.freecad_cmd,
@@ -810,6 +753,7 @@ class AiAssistantService:
             job = self._jobs.enqueue(
                 kind="rebuild_eh" if not packages_only else "rebuild_pkg01",
                 title=prop.title,
+                resource="cpu" if packages_only else "gpu",
                 fn=lambda cb: refresh_eh_derived_artifacts(
                     repo_root=cfg.repo_root,
                     freecad_cmd=cfg.freecad_cmd,

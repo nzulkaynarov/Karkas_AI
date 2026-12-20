@@ -228,7 +228,7 @@ def _file_response(path: Path, *, generated_svg: bool = False) -> FileResponse:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Construct and configure the Karkas Desk FastAPI application."""
     cfg = settings or get_settings()
-    job_queue = JobQueueManager(concurrency=cfg.job_concurrency)
+    job_queue = JobQueueManager(concurrency=cfg.job_concurrency, cfg=cfg)
     try:
         interrupted = issue_store.fail_interrupted_proposals(cfg.wip_dir)
         if interrupted:
@@ -508,6 +508,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return job_queue.enqueue(
             kind="rebuild_pkg01" if packages_only else "rebuild_eh",
             title=title,
+            # the full EH rebuild re-renders D05 in Blender EEVEE (GPU)
+            resource="cpu" if packages_only else "gpu",
             fn=lambda cb: refresh_eh_derived_artifacts(
                 repo_root=cfg.repo_root,
                 freecad_cmd=cfg.freecad_cmd,
@@ -582,6 +584,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return job_queue.enqueue(
             kind="rebuild_eh_lidar",
             title=f"Пересборка EH по LiDAR ({scan_id}, правок: {len(diffs)})",
+            resource="gpu",  # full EH rebuild: D05 renders in EEVEE
             fn=lambda cb: _rebuild_then_mark_applied(scan_id, cb),
         )
 
@@ -796,7 +799,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 progress=progress,
             )
 
-        return job_queue.enqueue(kind="pascal_photo", title=f"Фото: {view['label']}", fn=run)
+        # EEVEE renders on the GPU; Cycles (high) on the CPU
+        return job_queue.enqueue(
+            kind="pascal_photo",
+            title=f"Фото: {view['label']}",
+            fn=run,
+            resource="gpu" if payload.quality == "fast" else "cpu",
+        )
 
     @app.get("/api/pascal/places", response_model=list[PascalPlace])
     def api_pascal_places() -> list[PascalPlace]:
@@ -1330,6 +1339,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         job = job_queue.enqueue(
             kind="apply_proposal",
             title=f"Решение по замечанию {issue_store.issue_number(issue_id)}: пересборка",
+            resource="gpu",  # full EH rebuild: D05 renders in EEVEE
             fn=lambda cb: apply_opening_proposal(
                 repo_root=cfg.repo_root,
                 wip_dir=cfg.wip_dir,

@@ -3,7 +3,7 @@
 Follows the project AI stack:
   - Document parsing/chunking: Docling Serve `/v1/chunk/hybrid/file` (`convert_do_ocr=false`)
   - Embeddings: LiteLLM (`litellm.aembedding`) targeting local Ollama `ollama/bge-m3` (1024-dim)
-  - Observability: optional Langfuse callbacks & `@observe` when keys are configured
+  - Local embeddings only (reference lookups); model answers are traced by services/llm_trace
   - Retrieval: Reciprocal Rank Fusion (RRF, k=60) combining lexical and cosine vector ranks
   - Offline fallback: pypdf / markdown heading splitter + lexical ranking when services are offline
 """
@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import math
 import mimetypes
-import os
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -32,27 +31,6 @@ _CACHE_FILENAME = ".datasheet_rag_cache.json"
 _DOCLING_EXTS = {".pdf", ".docx", ".pptx", ".html", ".htm"}
 _TEXT_EXTS = {".md", ".txt", ".json", ".csv"}
 _RRF_K = 60
-
-
-def _safe_observe(name: str) -> Callable[[F], F]:
-    """Attach Langfuse @observe only when credentials are configured."""
-
-    def decorator(func: F) -> F:
-        if not (os.environ.get("LANGFUSE_PUBLIC_KEY") and os.environ.get("LANGFUSE_SECRET_KEY")):
-            return func
-        try:
-            from langfuse import observe  # type: ignore[attr-defined]
-
-            return observe(name=name)(func)  # type: ignore[return-value]
-        except Exception:
-            try:
-                from langfuse.decorators import observe  # type: ignore[no-redef]
-
-                return observe(name=name)(func)  # type: ignore[return-value]
-            except Exception:
-                return func
-
-    return decorator
 
 
 def _cache_path(cfg: Settings) -> Path:
@@ -190,10 +168,6 @@ async def _embed_texts(cfg: Settings, texts: list[str]) -> list[list[float]] | N
         import litellm
 
         litellm.drop_params = True
-        if cfg.langfuse_public_key and cfg.langfuse_secret_key:
-            litellm.success_callback = ["langfuse"]
-            litellm.failure_callback = ["langfuse"]
-
         kwargs: dict[str, Any] = {
             "model": cfg.embedding_model,
             "input": texts,
@@ -252,7 +226,6 @@ def _collect_source_files(cfg: Settings) -> list[Path]:
     return files
 
 
-@_safe_observe(name="datasheet-hybrid-search")
 async def search_datasheets_hybrid(
     cfg: Settings,
     query: str,

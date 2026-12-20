@@ -74,7 +74,7 @@
         <mxCell id="ec_5" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_5">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c_6" value="[Оч.1] 2.07 [L2] Розетки жилой зоны (2 шлейфа: Детская 17.8 м², Спальня 15.0 м²) (2400 Вт)&#10;2× C16A 1P | УЗО 2P 40A 30мА | ВВГнг(А)-LS 3×2.5 (48 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f0fdf4;fontColor=#1c1917;strokeColor=#059669;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
+        <mxCell id="c_6" value="[Оч.1] 2.07 [L2] Розетки жилой зоны (2 шлейфа: Детская 17.89 м², Спальня 14.28 м²) (2400 Вт)&#10;2× C16A 1P | УЗО 2P 40A 30мА | ВВГнг(А)-LS 3×2.5 (48 м)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f0fdf4;fontColor=#1c1917;strokeColor=#059669;align=left;spacingLeft=6;fontSize=10;" vertex="1" parent="1">
           <mxGeometry x="60" y="719" width="450" height="46" as="geometry" />
         </mxCell>
         <mxCell id="ec_6" value="" style="strokeColor=#94a3b8;strokeWidth=1;" edge="1" parent="1" source="p2" target="c_6">

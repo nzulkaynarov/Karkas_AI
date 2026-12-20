@@ -1,6 +1,6 @@
 {
   "object_name": "Дом мечты в Янгибазаре (KRK-001)",
-  "generated_at": "2026-12-20T08:58:19.342294+00:00",
+  "generated_at": "2026-12-20T09:14:58.611924+00:00",
   "contingency_pct": 15,
   "packages_complete": 4,
   "packages_total": 4,
@@ -19,9 +19,9 @@
     {
       "pkg": "PKG_01_Electrical",
       "title": "Электрика, ВРУ, резерв СЭС/Оч.2 и кабели",
-      "version": "v1.2",
+      "version": "v1.3",
       "completeness_pct": 100,
-      "status_label": "ЧЕРНОВИК (v1.2)",
+      "status_label": "ЧЕРНОВИК (v1.3)",
       "phase1_usd": 2413.1,
       "phase2_usd": 2271.0,
       "total_usd": 4684.1,

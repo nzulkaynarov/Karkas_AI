@@ -292,8 +292,9 @@ def retry_allowed(detail: TaskDetail, principal: Principal) -> None:
         raise task_store.TaskError("Это задание человеку: повторять его ИИ-ГИП не может.")
     if detail.state not in {"inputs", "work", "check_failed"}:
         raise task_store.TaskError("Повторить можно поручение, которое ещё в работе.")
-    party = issue_store.principal_party(principal)
-    if principal.role != "gip" and party != detail.approver.key:
+    if principal.role != "gip" and detail.approver.key not in issue_store.principal_parties(
+        principal
+    ):
         raise task_store.TaskForbiddenError("Повторить может тот, кто поручил.")
 
 
@@ -317,7 +318,7 @@ def record_decision(cfg: Settings, task_id: int, approved: bool, note: str = "")
 
 
 def desk(ctx: task_store.TaskContext, principal: Principal, gateway_ready: bool) -> AiDesk:
-    me = issue_store.principal_party(principal)
+    mine = issue_store.principal_parties(principal)
     week_ago = datetime.now(UTC) - timedelta(days=7)
     with transaction() as conn:
         rows = list(
@@ -366,7 +367,7 @@ def desk(ctx: task_store.TaskContext, principal: Principal, gateway_ready: bool)
             decision=decided["status"] if decided else None,
             waiting_reason=wait["body"] if wait and not is_working(r["id"]) else "",
             working=is_working(r["id"]),
-            my_turn=r["ball_party"] == me,
+            my_turn=r["ball_party"] in mine,
             updated_at=r["updated_at"].isoformat(),
         )
 

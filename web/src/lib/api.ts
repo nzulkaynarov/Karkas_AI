@@ -28,7 +28,10 @@ import type {
   IntakeCategory,
   IntakeFileItem,
   IssueDetail,
+  InviteInfo,
   ObjectStage,
+  TeamMemberRequest,
+  TeamView,
   ProposalEffect,
   IssueLocation,
   IssueParty,
@@ -388,6 +391,35 @@ export const api = {
   },
   getAiDesk: () => apiFetch<AiDesk>("/api/ai/desk"),
   getObjectStage: () => apiFetch<ObjectStage>("/api/object/stage"),
+  getTeam: () => apiFetch<TeamView>("/api/team"),
+  addTeamMember: (body: TeamMemberRequest) =>
+    apiFetch<TeamView>("/api/team/members", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  updateTeamMember: (id: number, body: TeamMemberRequest) =>
+    apiFetch<TeamView>(`/api/team/members/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  inviteMember: (id: number) =>
+    apiFetch<{ link: string; expires_at: string }>(`/api/team/members/${id}/invite`, { method: "POST" }),
+  revokeMember: (id: number) => apiFetch<TeamView>(`/api/team/members/${id}/revoke`, { method: "POST" }),
+  addSection: (name: string) =>
+    apiFetch<TeamView>("/api/team/sections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }),
+  getInvite: (token: string) => apiFetch<InviteInfo>(`/api/auth/invite/${encodeURIComponent(token)}`),
+  join: (token: string, name: string) =>
+    apiFetch<AuthMe>("/api/auth/join", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, name }),
+    }),
   advanceStage: (to: string, note: string) =>
     apiFetch<ObjectStage>("/api/object/stage", {
       method: "POST",

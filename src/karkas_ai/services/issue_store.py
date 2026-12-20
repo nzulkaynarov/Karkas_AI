@@ -89,11 +89,17 @@ def issue_number(issue_id: int) -> str:
 
 
 def party_label(key: str) -> str:
+    from karkas_ai.services import team
+
     kind, _, value = key.partition(":")
     if kind == "role" and value in PARTY_ROLE_LABELS:
         return PARTY_ROLE_LABELS[value]
     if kind == "domain" and value in DOMAIN_LABELS:
         return DOMAIN_LABELS[value]
+    if kind == "domain" and (name := team.section_names().get(value)):
+        return name
+    if kind == "member" and value.isdigit() and (name := team.member_label(int(value))):
+        return name
     raise IssueValidationError(f"Unknown party '{key}'.")
 
 
@@ -102,19 +108,33 @@ def make_party(key: str) -> IssueParty:
 
 
 def list_parties() -> list[IssueParty]:
-    """All parties an issue can wait on: portal roles first, then disciplines."""
-    keys = [f"role:{role}" for role in PARTY_ROLE_LABELS] + [
-        f"domain:{code}" for code in DOMAIN_LABELS
-    ]
-    return [make_party(key) for key in keys]
+    """All parties a move can go to: portal roles, the object's sections, team members."""
+    from karkas_ai.services import team
+
+    sections = {**DOMAIN_LABELS, **team.section_names()}
+    return (
+        [IssueParty(key=f"role:{role}", label=label) for role, label in PARTY_ROLE_LABELS.items()]
+        + [IssueParty(key=f"domain:{code}", label=name) for code, name in sections.items()]
+        + [IssueParty(key=key, label=name) for key, name in team.member_parties()]
+    )
 
 
 def principal_party(principal: Principal) -> str:
-    return principal.party or f"role:{principal.role}"
+    if principal.party:
+        return principal.party
+    if principal.member_id is not None:
+        return f"member:{principal.member_id}"
+    return f"role:{principal.role}"
+
+
+def principal_parties(principal: Principal) -> list[str]:
+    """Every party whose move is this principal's: their own and their sections."""
+    own = principal_party(principal)
+    return [own, *[p for p in principal.acts_for if p != own]]
 
 
 def _is_mine(ball_party: str | None, principal: Principal | None) -> bool:
-    return bool(principal and ball_party and ball_party == principal_party(principal))
+    return bool(principal and ball_party and ball_party in principal_parties(principal))
 
 
 # --- Connection ------------------------------------------------------------------------
@@ -679,7 +699,7 @@ def list_issues(
     if element_mark:
         query = query.where(issues.c.element_mark == element_mark)
     if mine and principal:
-        query = query.where(issues.c.ball_party == principal_party(principal))
+        query = query.where(issues.c.ball_party.in_(principal_parties(principal)))
     query = query.order_by(issues.c.updated_at.desc(), issues.c.id.desc())
     with _connect(wip_dir) as conn:
         rows = conn.execute(query).mappings().all()

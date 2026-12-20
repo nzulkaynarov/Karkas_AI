@@ -66,6 +66,8 @@ class ObjectTemplate:
     tasks: list[TemplateTask]
     ai_instructions: list[AiInstruction] = field(default_factory=list)
     gates: dict[str, list[str]] = field(default_factory=dict)
+    #: The object's sections (disciplines): key and people's name.
+    sections: list[tuple[str, str]] = field(default_factory=list)
 
     def stage_gates(self, key: str) -> list[str]:
         return self.gates.get(key, [])
@@ -95,6 +97,7 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
             unknown = [g for g in kinds if g not in GATE_KINDS]
             if unknown:
                 raise TemplateError(f"Stage '{stage}' has unknown gates: {', '.join(unknown)}.")
+        sections = [(str(s["key"]), str(s["name"])) for s in data.get("sections", [])]
         tasks = []
         for raw in data.get("tasks", []):
             task = TemplateTask(
@@ -112,6 +115,9 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
             )
             if task.stage not in keys:
                 raise TemplateError(f"Task '{task.key}' names an unknown stage '{task.stage}'.")
+            section = task.assignee.removeprefix("domain:")
+            if sections and task.assignee.startswith("domain:") and section not in dict(sections):
+                raise TemplateError(f"Task '{task.key}' names an unknown section '{section}'.")
             tasks.append(task)
         instructions = []
         for raw in data.get("ai_instructions", []):
@@ -135,12 +141,15 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
         raise TemplateError("Task keys in the object template must be unique.")
     if len({a.key for a in instructions}) != len(instructions):
         raise TemplateError("Instruction keys in the object template must be unique.")
+    if len(dict(sections)) != len(sections):
+        raise TemplateError("Section keys in the object template must be unique.")
     return ObjectTemplate(
         name=str(data.get("name", "")),
         stages=stages,
         tasks=tasks,
         ai_instructions=instructions,
         gates=gates,
+        sections=sections,
     )
 
 

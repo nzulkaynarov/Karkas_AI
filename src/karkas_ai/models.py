@@ -678,6 +678,8 @@ class AuthMeResponse(BaseModel):
     role: Literal["guest", "foreman", "gip"]
     role_label: str
     auth_enabled: bool = True
+    # A team member signed in by a personal link: their party (member:<id>).
+    party: str | None = None
 
 
 class BomCell(BaseModel):
@@ -1050,3 +1052,89 @@ class ObjectStage(BaseModel):
 class StageAdvanceRequest(BaseModel):
     to: str = Field(..., min_length=1, max_length=64)
     note: str = Field(default="", max_length=2000)
+
+
+# --- Team as data (plan package 2.7) -------------------------------------------------------
+
+TeamAccess = Literal["lead", "section", "reviewer", "executor", "client", "none"]
+
+
+class TeamLevel(BaseModel):
+    key: TeamAccess
+    label: str
+    hint: str
+
+
+class TeamSection(BaseModel):
+    key: str
+    name: str
+    origin: Literal["template", "added"]
+    members: int = 0
+
+
+class TeamMember(BaseModel):
+    """A participant of the object: a person or a company; what they do is data."""
+
+    id: int | None = None
+    party: str
+    source: Literal["team", "server", "ai"] = "team"
+    kind: Literal["person", "company"] = "person"
+    name: str
+    contact_name: str = ""
+    contact: str = ""
+    works_as: str = ""
+    sections: list[str] = Field(default_factory=list)
+    section_names: list[str] = Field(default_factory=list)
+    access: TeamAccess
+    access_label: str
+    proxy_id: int | None = None
+    proxy_name: str | None = None
+    confirm_inputs: bool = True
+    active: bool = True
+    signed_in: bool = False
+    invite_until: str | None = None
+    last_seen_at: str | None = None
+    open_tasks: int = 0
+
+
+class TeamView(BaseModel):
+    members: list[TeamMember]
+    sections: list[TeamSection]
+    levels: list[TeamLevel]
+    can_edit: bool = False
+
+
+class TeamMemberRequest(BaseModel):
+    kind: Literal["person", "company"] = "person"
+    name: str = Field(..., min_length=1, max_length=200)
+    contact_name: str = Field(default="", max_length=200)
+    contact: str = Field(default="", max_length=200)
+    works_as: str = Field(default="", max_length=200)
+    sections: list[str] = Field(default_factory=list, max_length=50)
+    access: TeamAccess
+    proxy_id: int | None = None
+    confirm_inputs: bool = True
+    active: bool = True
+
+
+class TeamSectionRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+
+
+class InviteLink(BaseModel):
+    link: str
+    expires_at: str
+
+
+class InviteInfo(BaseModel):
+    object_name: str
+    invited_by: str
+    name: str
+    works_as: str
+    access_label: str
+    expires_at: str
+
+
+class JoinRequest(BaseModel):
+    token: str = Field(..., min_length=20, max_length=200)
+    name: str = Field(..., min_length=1, max_length=200)

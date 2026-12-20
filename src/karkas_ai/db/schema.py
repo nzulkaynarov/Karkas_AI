@@ -225,3 +225,54 @@ object_stage_events = Table(
     Column("gates", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
 )
+
+
+# The object's sections: those of the template and those the lead engineer added.
+object_sections = Table(
+    "object_sections",
+    metadata,
+    Column("key", Text, primary_key=True),
+    Column("name", Text, nullable=False),
+    Column("origin", Text, nullable=False, server_default="added"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+)
+
+# Team as data: any specialist or company, what they work as, their sections and one of the
+# five access levels fixed in code (or no access, with someone who enters for them).
+team_members = Table(
+    "team_members",
+    metadata,
+    _id(),
+    Column("kind", Text, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("contact_name", Text, nullable=False, server_default=""),
+    Column("contact", Text, nullable=False, server_default=""),
+    Column("works_as", Text, nullable=False, server_default=""),
+    Column("sections", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("access", Text, nullable=False),
+    Column("proxy_id", BigInteger, ForeignKey("team_members.id")),
+    Column("confirm_inputs", Boolean, nullable=False, server_default=text("true")),
+    Column("active", Boolean, nullable=False, server_default=text("true")),
+    Column("created_by", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+    Column("last_seen_at", DateTime(timezone=True)),
+)
+
+# Personal sign-in links (invite, single use) and the sessions they open; only hashes kept.
+member_tokens = Table(
+    "member_tokens",
+    metadata,
+    _id(),
+    Column(
+        "member_id", BigInteger, ForeignKey("team_members.id", ondelete="CASCADE"), nullable=False
+    ),
+    Column("kind", Text, nullable=False),
+    Column("token_hash", Text, nullable=False, unique=True),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("used_at", DateTime(timezone=True)),
+    Column("revoked_at", DateTime(timezone=True)),
+    Column("created_by", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+    Index("ix_member_tokens_member_id", "member_id"),
+)

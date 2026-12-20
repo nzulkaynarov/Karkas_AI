@@ -1,6 +1,40 @@
 {
-  "$comment": "Object template: stages of the object and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas. Gates: conditions to leave a stage, checked by code (services/object_stage.py): passport_filled, tasks_approved, openings_measured, packages_fresh, no_open_issues, engineer_signatures, model_fresh.",
+  "$comment": "Object template: stages of the object and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas. Gates: conditions to leave a stage, checked by code (services/object_stage.py): passport_filled, tasks_approved, openings_measured, packages_fresh, no_open_issues, engineer_signatures, model_fresh. Sections are the object's disciplines (data, not code): the team picks from them and the lead engineer may add more on the «Команда» page; a task's assignee 'domain:<key>' must name one.",
   "name": "Частный дом",
+  "sections": [
+    {
+      "key": "D01_Architecture_Layout",
+      "name": "Общестрой"
+    },
+    {
+      "key": "D02_Electrical_Automation",
+      "name": "Электрика"
+    },
+    {
+      "key": "D03_MEP_HVAC_Plumbing",
+      "name": "Отопление и вода"
+    },
+    {
+      "key": "D04_Custom_Fabrication",
+      "name": "Изделия и мебель"
+    },
+    {
+      "key": "D05_Visuals_Landscape",
+      "name": "Участок и виды"
+    },
+    {
+      "key": "design",
+      "name": "Дизайн и визуализация"
+    },
+    {
+      "key": "structure",
+      "name": "Конструкции"
+    },
+    {
+      "key": "construction",
+      "name": "Стройка"
+    }
+  ],
   "stages": [
     {
       "key": "idea",

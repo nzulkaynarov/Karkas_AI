@@ -691,6 +691,8 @@ export interface AuthMe {
   role: UserRole;
   role_label: string;
   auth_enabled: boolean;
+  /** A team member signed in by a personal link: member:<id>. */
+  party?: string | null;
 }
 
 export interface ActivityItem {
@@ -893,4 +895,68 @@ export interface ObjectStage {
   can_advance: boolean;
   can_change: boolean;
   history: { stage: string; stage_name: string; from_stage: string | null; by_name: string; note: string; at: string }[];
+}
+
+// --- Team as data (plan package 2.7) ---
+
+export type TeamAccess = "lead" | "section" | "reviewer" | "executor" | "client" | "none";
+
+export interface TeamMember {
+  id: number | null;
+  party: string;
+  /** team — added on the object; server — sign-in set up on the server; ai — the ИИ-ГИП. */
+  source: "team" | "server" | "ai";
+  kind: "person" | "company";
+  name: string;
+  contact_name: string;
+  contact: string;
+  works_as: string;
+  sections: string[];
+  section_names: string[];
+  access: TeamAccess;
+  access_label: string;
+  proxy_id: number | null;
+  proxy_name: string | null;
+  confirm_inputs: boolean;
+  active: boolean;
+  signed_in: boolean;
+  invite_until: string | null;
+  last_seen_at: string | null;
+  open_tasks: number;
+}
+
+export interface TeamSection {
+  key: string;
+  name: string;
+  origin: "template" | "added";
+  members: number;
+}
+
+export interface TeamView {
+  members: TeamMember[];
+  sections: TeamSection[];
+  levels: { key: TeamAccess; label: string; hint: string }[];
+  can_edit: boolean;
+}
+
+export interface TeamMemberRequest {
+  kind: "person" | "company";
+  name: string;
+  contact_name: string;
+  contact: string;
+  works_as: string;
+  sections: string[];
+  access: TeamAccess;
+  proxy_id: number | null;
+  confirm_inputs: boolean;
+  active: boolean;
+}
+
+export interface InviteInfo {
+  object_name: string;
+  invited_by: string;
+  name: string;
+  works_as: string;
+  access_label: string;
+  expires_at: string;
 }

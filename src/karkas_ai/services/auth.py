@@ -35,6 +35,11 @@ class Principal:
     role: Role
     # Own party for a non-human participant (the ИИ-ГИП); people are parties by role.
     party: str | None = None
+    # A team member who signed in by a personal link (services/team.py): their own party
+    # is `member:<id>`; they also act for their sections and for those they enter for.
+    member_id: int | None = None
+    acts_for: tuple[str, ...] = ()
+    level_label: str | None = None
 
     def has_role(self, required: str) -> bool:
         return ROLE_RANK[self.role] >= ROLE_RANK[required]
@@ -91,6 +96,9 @@ _PUBLIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/status/[^/]+/[^/]+$")),
     ("POST", re.compile(r"^/api/auth/(login|logout)$")),
     ("GET", re.compile(r"^/api/auth/me$")),
+    # A personal invitation link: what it is for, and signing in with it.
+    ("GET", re.compile(r"^/api/auth/invite/[A-Za-z0-9_-]+$")),
+    ("POST", re.compile(r"^/api/auth/join$")),
 )
 
 _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -122,6 +130,7 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/tasks(/.*)?$")),
     ("GET", re.compile(r"^/api/ai/desk$")),
     ("GET", re.compile(r"^/api/object/stage$")),
+    ("GET", re.compile(r"^/api/team$")),
 )
 
 

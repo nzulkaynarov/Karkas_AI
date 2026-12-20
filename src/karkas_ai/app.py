@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -45,11 +46,14 @@ from karkas_ai.models import (
     GeometryStatusResponse,
     HealthResponse,
     IntakeFileItem,
+    InviteInfo,
+    InviteLink,
     IssueDetail,
     IssueLocation,
     IssueParty,
     IssueSummary,
     JobRecord,
+    JoinRequest,
     LoginRequest,
     MasterBudgetResponse,
     ObjectStage,
@@ -74,6 +78,10 @@ from karkas_ai.models import (
     TaskCreateRequest,
     TaskDetail,
     TaskSummary,
+    TeamMember,
+    TeamMemberRequest,
+    TeamSectionRequest,
+    TeamView,
     UpdateIssueRequest,
     UpdateRfcStatusRequest,
     VisualRenderItem,
@@ -89,6 +97,7 @@ from karkas_ai.services import (
     photo_render,
     proposal_summary,
     task_store,
+    team,
 )
 from karkas_ai.services.activity_service import list_activity
 from karkas_ai.services.ai_assistant import AiAssistantService
@@ -266,19 +275,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if not auth_enabled:
         logger.warning("KARKAS_AUTH_DISABLED=true: every request is treated as ГИП (dev only)")
     local_principal = Principal(name="Локальный режим (без авторизации)", role="gip")
+    team.use_template(cfg.object_template_path)
 
-    def _resolve_principal(request: Request) -> Principal | None:
+    async def _resolve_principal(request: Request) -> Principal | None:
         if not auth_enabled:
             return local_principal
         header = request.headers.get("authorization", "")
         bearer = header[7:].strip() if header.lower().startswith("bearer ") else None
-        return lookup_token(tokens, bearer) or lookup_token(
-            tokens, request.cookies.get(SESSION_COOKIE)
+        cookie = request.cookies.get(SESSION_COOKIE)
+        found = lookup_token(tokens, bearer) or lookup_token(tokens, cookie)
+        if found is not None:
+            return found
+        # A team member's session opened by a personal link (services/team.py).
+        for candidate in (bearer, cookie):
+            if candidate:
+                try:
+                    member = await run_in_threadpool(team.principal_for_session, candidate)
+                except Exception:  # the record store is down: no member sessions
+                    logger.exception("Team session lookup failed")
+                    return None
+                if member is not None:
+                    return member
+        return None
+
+    def _me(principal: Principal) -> AuthMeResponse:
+        return AuthMeResponse(
+            name=principal.name,
+            role=principal.role,
+            role_label=principal.level_label or ROLE_LABELS[principal.role],
+            auth_enabled=auth_enabled,
+            party=f"member:{principal.member_id}" if principal.member_id is not None else None,
         )
 
     @app.middleware("http")
     async def auth_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
-        principal = _resolve_principal(request)
+        principal = await _resolve_principal(request)
         request.state.principal = principal
         needed = required_role(request.method, request.url.path)
         if needed is not None:
@@ -313,24 +344,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             samesite="strict",
             path="/",
         )
-        return AuthMeResponse(
-            name=principal.name, role=principal.role, role_label=ROLE_LABELS[principal.role]
-        )
+        return _me(principal)
 
     @app.post("/api/auth/logout")
-    def api_logout(response: Response) -> dict[str, bool]:
+    def api_logout(request: Request, response: Response) -> dict[str, bool]:
+        principal = getattr(request.state, "principal", None)
+        if principal is not None and principal.member_id is not None:
+            team.end_session(request.cookies.get(SESSION_COOKIE))
         response.delete_cookie(SESSION_COOKIE, path="/")
         return {"ok": True}
 
     @app.get("/api/auth/me", response_model=AuthMeResponse)
     def api_me(request: Request) -> AuthMeResponse:
-        principal = _principal(request)
-        return AuthMeResponse(
-            name=principal.name,
-            role=principal.role,
-            role_label=ROLE_LABELS[principal.role],
-            auth_enabled=auth_enabled,
+        return _me(_principal(request))
+
+    def _object_name() -> str:
+        return read_passport(cfg.master_context_dir).object_name or "Объект"
+
+    @app.get("/api/auth/invite/{token}", response_model=InviteInfo)
+    def api_invite_info(token: str) -> InviteInfo:
+        """What a personal link is for: shown before signing in with it."""
+        try:
+            return team.invite_info(token, _object_name())
+        except team.TeamError as exc:
+            raise HTTPException(status_code=410, detail=str(exc)) from exc
+
+    @app.post("/api/auth/join", response_model=AuthMeResponse)
+    def api_join(payload: JoinRequest, response: Response) -> AuthMeResponse:
+        """Sign in once by the personal link; the device then keeps a session."""
+        try:
+            session = team.join(payload.token.strip(), payload.name)
+        except team.TeamError as exc:
+            raise HTTPException(status_code=410, detail=str(exc)) from exc
+        principal = team.principal_for_session(session)
+        if principal is None:  # pragma: no cover - the session was just written
+            raise HTTPException(status_code=410, detail="Вход не удался. Попросите новую ссылку.")
+        response.set_cookie(
+            SESSION_COOKIE,
+            session,
+            max_age=team.SESSION_DAYS * 24 * 3600,
+            httponly=True,
+            samesite="strict",
+            path="/",
         )
+        return _me(principal)
 
     app.add_middleware(
         CORSMiddleware,
@@ -1438,6 +1495,92 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             deliverables_dir=cfg.deliverables_dir,
             template=load_template(cfg.object_template_path),
         )
+
+    def _team_view(request: Request) -> TeamView:
+        template = load_template(cfg.object_template_path)
+        principal = _principal(request)
+        members = team.list_members(template)
+        # People whose sign-in is set up on the server (.env) are in the team too.
+        server: list[TeamMember] = []
+        seen: set[tuple[str, str]] = set()
+        for p in tokens.values():
+            if (p.name, p.role) in seen:
+                continue
+            seen.add((p.name, p.role))
+            access = {"gip": "lead", "foreman": "section", "guest": "client"}[p.role]
+            server.append(
+                TeamMember(
+                    party=f"role:{p.role}",
+                    source="server",
+                    name=p.name,
+                    works_as=issue_store.PARTY_ROLE_LABELS[p.role],
+                    section_names=["Весь объект"] if p.role == "gip" else [],
+                    access=access,  # type: ignore[arg-type]
+                    access_label=team.level_label(access),
+                    signed_in=True,
+                    open_tasks=task_store.open_task_count(f"role:{p.role}"),
+                )
+            )
+        ai = TeamMember(
+            party=task_store.AI_PARTY,
+            source="ai",
+            name=task_store.AI_LABEL,
+            works_as="Готовит и предлагает по поручениям",
+            section_names=["Все"],
+            access="reviewer",
+            access_label="Предлагает, не утверждает",
+            signed_in=True,
+            open_tasks=task_store.open_task_count(task_store.AI_PARTY),
+        )
+        return TeamView(
+            members=[ai, *server, *members],
+            sections=team.sections(template),
+            levels=team.levels(),
+            can_edit=principal.role == "gip",
+        )
+
+    def _team_call(fn: Callable[[], Any]) -> Any:
+        try:
+            return fn()
+        except team.TeamNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Участник не найден.") from exc
+        except team.TeamError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.get("/api/team", response_model=TeamView)
+    def api_team(request: Request) -> TeamView:
+        """The object's team: who, what they work as, sections, access."""
+        return _team_view(request)
+
+    @app.post("/api/team/members", response_model=TeamView)
+    def api_add_member(payload: TeamMemberRequest, request: Request) -> TeamView:
+        template = load_template(cfg.object_template_path)
+        _team_call(lambda: team.create_member(template, payload, _principal(request)))
+        return _team_view(request)
+
+    @app.put("/api/team/members/{member_id}", response_model=TeamView)
+    def api_update_member(member_id: int, payload: TeamMemberRequest, request: Request) -> TeamView:
+        template = load_template(cfg.object_template_path)
+        _team_call(lambda: team.update_member(template, member_id, payload))
+        return _team_view(request)
+
+    @app.post("/api/team/members/{member_id}/invite", response_model=InviteLink)
+    def api_invite(member_id: int, request: Request) -> InviteLink:
+        """A personal sign-in link, shown once to the lead engineer to pass on."""
+        token, expires = _team_call(lambda: team.invite(member_id, _principal(request)))
+        base = str(request.base_url).rstrip("/")
+        return InviteLink(link=f"{base}/join/{token}", expires_at=expires.isoformat())
+
+    @app.post("/api/team/members/{member_id}/revoke", response_model=TeamView)
+    def api_revoke(member_id: int, request: Request) -> TeamView:
+        team.revoke(member_id)
+        return _team_view(request)
+
+    @app.post("/api/team/sections", response_model=TeamView)
+    def api_add_section(payload: TeamSectionRequest, request: Request) -> TeamView:
+        template = load_template(cfg.object_template_path)
+        _team_call(lambda: team.add_section(template, payload.name))
+        return _team_view(request)
 
     @app.get("/api/object/stage", response_model=ObjectStage)
     def api_object_stage(request: Request) -> ObjectStage:

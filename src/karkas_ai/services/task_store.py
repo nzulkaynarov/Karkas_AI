@@ -42,13 +42,15 @@ from karkas_ai.models import (
     TaskStageInfo,
     TaskSummary,
 )
-from karkas_ai.services import issue_store
+from karkas_ai.services import issue_store, team
 from karkas_ai.services.auth import Principal
 from karkas_ai.services.object_template import ObjectTemplate, TemplateTask
 from scripts.verify_bom import verify_bom_workbook
 
 TASKS_DIRNAME = "tasks"
 AI_PARTY = "ai:gip"
+# Team access levels that may approve an assignment.
+APPROVERS = {"lead", "section", "reviewer"}
 AI_LABEL = "ИИ-ГИП"
 MAX_RESULT_BYTES = 200 * 1024 * 1024
 _SAFE_NAME = re.compile(r"[^\w.\-() ]+", re.UNICODE)
@@ -120,9 +122,24 @@ def list_parties() -> list[TaskParty]:
     return [TaskParty(key=k, label=party_label(k)) for k in keys]
 
 
+def section_label(code: str) -> str:
+    """People's name of a section: the glossary's, or one the object added."""
+    return DOMAIN_NAMES.get(code) or team.section_names().get(code, code)
+
+
+def open_task_count(party: str) -> int:
+    """Assignments given to this party and not approved yet."""
+    with transaction() as conn:
+        return int(
+            conn.execute(
+                select(func.count()).where(tasks.c.assignee == party, tasks.c.state != "approved")
+            ).scalar_one()
+        )
+
+
 def _acts_as(principal: Principal, party: str) -> bool:
     """The ГИП acts for anyone (and is recorded as the one who entered it)."""
-    return principal.role == "gip" or issue_store.principal_party(principal) == party
+    return principal.role == "gip" or party in issue_store.principal_parties(principal)
 
 
 def _who(principal: Principal) -> str:
@@ -312,7 +329,7 @@ def _summary_fields(
         "id": row["id"],
         "title": row["title"],
         "domain": row["domain"],
-        "domain_label": DOMAIN_NAMES.get(row["domain"], row["domain"]),
+        "domain_label": section_label(row["domain"]),
         "stage": row["stage"],
         "stage_label": ctx.template.stage_name(row["stage"]),
         "template_key": row["template_key"],
@@ -323,7 +340,7 @@ def _summary_fields(
         "step": STATE_STEP[row["state"]],
         "due_date": row["due_date"].isoformat() if row["due_date"] else None,
         "ball": _party(ball),
-        "my_turn": bool(principal and ball and issue_store.principal_party(principal) == ball),
+        "my_turn": bool(principal and ball and ball in issue_store.principal_parties(principal)),
         "updated_at": row["updated_at"].isoformat(),
     }
 
@@ -411,8 +428,8 @@ def _detail(
     ]
     state = row["state"]
     assignee_ok = principal is not None and _acts_as(principal, row["assignee"])
-    approver_ok = (
-        principal is not None and issue_store.principal_party(principal) == row["approver"]
+    approver_ok = principal is not None and row["approver"] in issue_store.principal_parties(
+        principal
     )
     return TaskDetail(
         **_summary_fields(ctx, row, principal),
@@ -449,7 +466,7 @@ def list_tasks(
         if stage:
             query = query.where(tasks.c.stage == stage)
         if mine and principal is not None:
-            query = query.where(tasks.c.ball_party == issue_store.principal_party(principal))
+            query = query.where(tasks.c.ball_party.in_(issue_store.principal_parties(principal)))
         rows = list(conn.execute(query).mappings())
         latest = dict(
             conn.execute(
@@ -519,7 +536,7 @@ def approved_results(ctx: TaskContext) -> list[ApprovedResult]:
                 ApprovedResult(
                     task_id=r["task_id"],
                     task_title=r["title"],
-                    domain_label=DOMAIN_NAMES.get(r["domain"], r["domain"]),
+                    domain_label=section_label(r["domain"]),
                     version=result.version,
                     made_by=result.made_by,
                     entered_by=result.entered_by,
@@ -598,7 +615,7 @@ def _insert_task(
 def _validate_common(
     ctx: TaskContext, domain: str, stage: str, parties: list[str], checks: list[str]
 ) -> None:
-    if domain not in DOMAIN_NAMES:
+    if domain not in DOMAIN_NAMES and domain not in team.section_names():
         raise TaskError(f"Нет такого раздела: {domain}.")
     if stage not in ctx.template.stage_keys():
         raise TaskError(f"Нет такой стадии: {stage}.")
@@ -613,8 +630,8 @@ def create_task(ctx: TaskContext, principal: Principal, req: TaskCreateRequest) 
     if principal.role != "gip":
         raise TaskForbiddenError("Выдать задание может ГИП.")
     _validate_common(ctx, req.domain, req.stage, [req.assignee, req.approver], req.checks)
-    if not req.approver.startswith("role:"):
-        raise TaskError("Утверждает участник с доступом к порталу.")
+    if not req.approver.startswith("role:") and team.member_access(req.approver) not in APPROVERS:
+        raise TaskError("Утверждает тот, кто ведёт объект или раздел, или проверяет.")
     due = date.fromisoformat(req.due_date) if req.due_date else None
     inputs = _validate_inputs(req.inputs, ctx)
     with transaction() as conn:
@@ -734,7 +751,10 @@ def submit_result(
         if row["state"] == "approved":
             raise TaskError("Задание уже утверждено.")
         maker = (made_by or "").strip() or principal.name
-        if issue_store.principal_party(principal) != row["assignee"] and maker == principal.name:
+        if (
+            row["assignee"] not in issue_store.principal_parties(principal)
+            and maker == principal.name
+        ):
             # Entered for someone else: who made it must be named.
             maker = party_label(row["assignee"])
         version = (
@@ -811,7 +831,7 @@ def _latest_result(conn: Connection, task_id: int) -> RowMapping | None:
 
 
 def _require_approver(principal: Principal, row: RowMapping) -> None:
-    if issue_store.principal_party(principal) != row["approver"]:
+    if row["approver"] not in issue_store.principal_parties(principal):
         raise TaskForbiddenError(f"Решение по заданию принимает {party_label(row['approver'])}.")
 
 

@@ -10,9 +10,10 @@ import {
   LogOut,
   MessageSquare,
   Sun,
+  Users,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { AssistantSheet } from "@/components/AssistantSheet";
 import { type NavItem, WorkspaceLayout } from "@/components/layout";
@@ -25,10 +26,12 @@ import { AiDeskPage } from "@/pages/AiDeskPage";
 import { DesignSamplePage } from "@/pages/DesignSamplePage";
 import { IssuePage } from "@/pages/IssuePage";
 import { IssuesPage } from "@/pages/IssuesPage";
+import { JoinPage } from "@/pages/JoinPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { DocumentsPage } from "@/pages/DocumentsPage";
 import { ModelPage } from "@/pages/ModelPage";
 import { OverviewPage } from "@/pages/OverviewPage";
+import { TeamPage } from "@/pages/TeamPage";
 import { PackagePage } from "@/pages/PackagePage";
 import { SourcePage } from "@/pages/SourcePage";
 import { StatusPage } from "@/pages/StatusPage";
@@ -55,10 +58,13 @@ function AuthGate() {
   const location = useLocation();
   const qc = useQueryClient();
   const isQrRoute = location.pathname.startsWith("/status/");
+  // A personal invitation link signs in by itself, whoever was signed in before.
+  const isJoin = location.pathname.startsWith("/join/");
+  const navigate = useNavigate();
   const meQ = useQuery({
     queryKey: ["me"],
     queryFn: api.me,
-    enabled: !isQrRoute,
+    enabled: !isQrRoute && !isJoin,
     retry: (count, err) => !(err instanceof ApiError && err.status === 401) && count < 2,
     staleTime: 5 * 60_000,
   });
@@ -83,6 +89,24 @@ function AuthGate() {
   );
 
   if (isQrRoute) return <PublicQrLayout />;
+  if (isJoin) {
+    return (
+      <Routes>
+        <Route
+          path="/join/:token"
+          element={
+            <JoinPage
+              onJoined={(me) => {
+                qc.clear();
+                qc.setQueryData(["me"], me);
+                navigate("/", { replace: true });
+              }}
+            />
+          }
+        />
+      </Routes>
+    );
+  }
   if (meQ.isPending) {
     return (
       <div className="flex min-h-screen items-center justify-center text-ink-3">
@@ -188,6 +212,7 @@ function ShellLayout() {
     model,
     documents,
     issues,
+    ...(team ? [{ to: "/team", label: "Команда", icon: Users }] : []),
     // Sources are written by the foreman (scans, photos) and the ГИП (passport, model).
     ...(team ? [{ to: "/source", label: "Исходные", icon: FolderOpen }] : []),
   ];
@@ -248,6 +273,7 @@ function ShellLayout() {
         <Route path="/tasks" element={<TasksPage />} />
         <Route path="/tasks/:taskId" element={<TaskPage />} />
         <Route path="/ai" element={<AiDeskPage />} />
+        <Route path="/team" element={<TeamPage />} />
         {/* Former addresses, kept for links and bookmarks. */}
         <Route path="/plan" element={<RedirectKeepingQuery to="/model" add={{ tab: "plan" }} />} />
         <Route path="/intake" element={<Navigate to="/source" replace />} />

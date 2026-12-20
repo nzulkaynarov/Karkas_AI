@@ -18,6 +18,7 @@ import {
   Notice,
   OriginMark,
   Panel,
+  Person,
   StageBar,
   Textarea,
   YourTurn,
@@ -28,6 +29,7 @@ import { hasRole, useAuth } from "@/lib/auth";
 import type { AiDesk, ObjectStage, StageGate } from "@/types/api";
 
 const MAX_MINE = 5;
+const MAX_PEOPLE = 6;
 const DAY_SUMMARY = "day_summary";
 
 /** «Обзор»: the stage and what it takes to move on, what the ИИ-ГИП prepared, what waits. */
@@ -42,6 +44,8 @@ export function OverviewPage() {
   const geometryQ = useQuery({ queryKey: ["geometry"], queryFn: api.getGeometry });
   const stageQ = useQuery({ queryKey: ["object-stage"], queryFn: api.getObjectStage, enabled: team });
   const deskQ = useQuery({ queryKey: ["ai-desk"], queryFn: api.getAiDesk, enabled: team });
+  const teamQ = useQuery({ queryKey: ["team"], queryFn: api.getTeam, enabled: team });
+  const people = (teamQ.data?.members ?? []).filter((m) => m.active);
 
   const passport = passportQ.data;
   const stage = stageQ.data;
@@ -159,6 +163,21 @@ export function OverviewPage() {
               <Link to="/model">Открыть модель</Link>
             </Button>
           </Panel>
+
+          {people.length > 0 && (
+            <Panel title="Команда">
+              {people.slice(0, MAX_PEOPLE).map((m) => (
+                <Person
+                  key={m.party}
+                  name={m.name}
+                  role={[m.works_as, m.section_names.join(", ")].filter(Boolean).join(" · ")}
+                />
+              ))}
+              <Button asChild variant="quiet" size="sm">
+                <Link to="/team">Вся команда · {people.length}</Link>
+              </Button>
+            </Panel>
+          )}
 
           {stage && stage.history.length > 0 && (
             <Panel title="Переходы стадий">

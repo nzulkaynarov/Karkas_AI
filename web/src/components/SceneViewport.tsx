@@ -1,7 +1,7 @@
 import "@google/model-viewer";
 
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Box, Compass, Layers, MapPinPlus, Smartphone } from "lucide-react";
+import { AlertTriangle, Box, Compass, Layers, MapPinPlus, Smartphone, Sofa } from "lucide-react";
 import React, { Suspense, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -150,6 +150,14 @@ export function SceneViewport({
                   <MapPinPlus className="size-3.5" />
                   {placing ? "Нажмите на место на плане… (отмена)" : "Поставить замечание"}
                 </Button>
+                {/* Full page load: the furnish editor is a separate entry (furnish.html). */}
+                <a
+                  href="/furnish"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-sm font-medium text-stone-900 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                >
+                  <Sofa className="size-3.5" aria-hidden="true" />
+                  Обставить
+                </a>
                 {pins.length > 0 && (
                   <span className="text-xs text-stone-600">
                     Замечаний на плане: {pins.length} ·{" "}

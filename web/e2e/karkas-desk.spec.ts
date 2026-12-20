@@ -164,7 +164,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
   test("Furnish page opens the EH floor with named rooms and the catalog, view-only for the foreman, no external requests", async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const external: string[] = [];
     page.on("request", (r) => {
       const url = new URL(r.url());
@@ -175,12 +175,17 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
       if (r.method() === "PUT") saves.push(r.url());
     });
 
-    await page.goto("/furnish");
+    await page.goto("/model");
+    await page.getByRole("button", { name: /^2\s*Обмер LiDAR и 2D\/3D/ }).click();
+    await page.getByRole("link", { name: "Обставить" }).click();
+    await expect(page).toHaveURL(/\/furnish$/);
     await expect(page.getByRole("status")).toHaveText("Только просмотр: сохраняет ГИП.", { timeout: 30_000 });
     // Rooms come from IfcSpace in dream_home.ifc, converted in the browser.
-    await expect(page.getByRole("button", { name: /^Кухня, / })).toBeVisible({ timeout: 60_000 });
+    // (room labels over the scene; the room list sits behind the catalog panel)
+    await expect(page.getByText("Кухня", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
     // The catalog is served from the local mirror.
-    await expect(page.getByText("Bathroom", { exact: true })).toBeVisible();
+    // (opens once the 3D scene has loaded: slow on the software renderer)
+    await expect(page.getByText("Bathroom", { exact: true })).toBeVisible({ timeout: 90_000 });
     await page.getByText("Bathroom", { exact: true }).click();
     const toilet = page.locator('img[src*="/pascal-assets/items/system/toilet/"]').first();
     await expect(toilet).toBeVisible();

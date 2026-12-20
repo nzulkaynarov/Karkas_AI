@@ -194,7 +194,7 @@ def read_model(f, level, floor):
     m.wall_names = [n for n, v in m.info.items() if v[0] == "IfcWall"]
     m.layers = {}                          # слои стены по IFC: {имя: [(материал, толщина в мм)]}
     for n in m.wall_names:
-        mat = ue.get_material(m.elements[n])
+        mat = ue.get_material(m.elements[n], should_skip_usage=True)      # слои стены, а не их привязка к оси
         m.layers[n] = [(layer.Material.Name, layer.LayerThickness * S.MM_PER_M) for layer in mat.MaterialLayers] if mat and mat.is_a("IfcMaterialLayerSet") else []
 
     bodies = S.bodies(f, list(m.elements.values()))

@@ -73,6 +73,10 @@ class Kit:
         model = ifcopenshell.api.context.add_context(f, context_type="Model")
         self.body = ifcopenshell.api.context.add_context(
             f, context_type="Model", context_identifier="Body", target_view="MODEL_VIEW", parent=model)
+        # Ось стены — линия в плане (представление «Axis»): по ней BIM-программы и редакторы узнают
+        # длину и направление стены, не разбирая тела слоёв
+        self.axis_context = ifcopenshell.api.context.add_context(
+            f, context_type="Model", context_identifier="Axis", target_view="GRAPH_VIEW", parent=model)
         self.materials = {}     # имя → (IfcMaterial, IfcSurfaceStyle)
         self.layers = {}        # имя слоя → IfcPresentationLayerAssignment
         self.storeys = {}
@@ -144,8 +148,10 @@ class Kit:
 
     # --- элементы --------------------------------------------------------------------------------
     def element(self, ifc_class, name, desc, parts, storey=None, predefined=None, object_type=None,
-                layer=None, sizes=None, layer_set=None):
+                layer=None, sizes=None, layer_set=None, layer_offset=None):
         """parts: [(тело, имя материала)]. layer_set: [(имя материала, толщина мм)] — слои стены.
+        layer_offset (мм): если задан, слои привязаны к оси стены (IfcMaterialLayerSetUsage) — первый слой
+        начинается на этом расстоянии от оси (у стены с осью посередине толщины это −толщина/2).
         sizes: [(размер, статус, источник)] — из каких размеров собран элемент (см. put_sizes).
 
         storey=None — без привязки к этажу.
@@ -167,7 +173,15 @@ class Kit:
             for mname, thick in layer_set:
                 ly = ifcopenshell.api.material.add_layer(f, layer_set=lset, material=self.materials[mname][0], name=mname)
                 ifcopenshell.api.material.edit_layer(f, layer=ly, attributes={"LayerThickness": thick * M})
-            ifcopenshell.api.material.assign_material(f, products=[ent], type="IfcMaterialLayerSet", material=lset)
+            if layer_offset is None:
+                ifcopenshell.api.material.assign_material(f, products=[ent], type="IfcMaterialLayerSet", material=lset)
+            else:
+                rel = ifcopenshell.api.material.assign_material(
+                    f, products=[ent], type="IfcMaterialLayerSetUsage", material=lset)
+                rel = rel[0] if isinstance(rel, list) else rel
+                usage = rel.RelatingMaterial
+                usage.LayerSetDirection, usage.DirectionSense = "AXIS2", "POSITIVE"
+                usage.OffsetFromReferenceLine = layer_offset * M
         else:
             names = list(dict.fromkeys(p[1] for p in parts))
             if len(names) == 1:
@@ -188,6 +202,32 @@ class Kit:
             if layer not in self.layers:
                 self.layers[layer] = ifcopenshell.api.layer.add_layer(f, name=layer)
             ifcopenshell.api.layer.assign_layer(f, items=[rep], layer=self.layers[layer])
+        return ent
+
+    def axis(self, ent, p0, p1):
+        """Ось элемента: отрезок в плане от p0 до p1 (мм, мировые координаты — размещение у элементов нулевое)."""
+        f = self.f
+        line = f.createIfcPolyline([f.createIfcCartesianPoint((p0[0] * M, p0[1] * M)),
+                                    f.createIfcCartesianPoint((p1[0] * M, p1[1] * M))])
+        rep = f.createIfcShapeRepresentation(self.axis_context, "Axis", "Curve2D", [line])
+        ifcopenshell.api.geometry.assign_representation(f, product=ent, representation=rep)
+        return rep
+
+    def space(self, name, long_name, desc, polygon_mm, z0, z1, storey):
+        """Помещение (IfcSpace): контур в плане [(x, y)] мм, выдавленный от z0 до z1; входит в этаж storey."""
+        f = self.f
+        ent = ifcopenshell.api.root.create_entity(f, ifc_class="IfcSpace", name=name, predefined_type="INTERNAL")
+        ent.LongName, ent.Description = long_name, desc
+        ent.CompositionType = "ELEMENT"
+        ifcopenshell.api.geometry.edit_object_placement(f, product=ent)
+        pts = [f.createIfcCartesianPoint((x * M, y * M)) for x, y in polygon_mm]
+        pts.append(pts[0])
+        prof = f.createIfcArbitraryClosedProfileDef("AREA", None, f.createIfcPolyline(pts))
+        pos = f.createIfcAxis2Placement3D(f.createIfcCartesianPoint((0.0, 0.0, z0 * M)))
+        body = f.createIfcExtrudedAreaSolid(prof, pos, f.createIfcDirection((0.0, 0.0, 1.0)), (z1 - z0) * M)
+        rep = f.createIfcShapeRepresentation(self.body, "Body", "SweptSolid", [body])
+        ifcopenshell.api.geometry.assign_representation(f, product=ent, representation=rep)
+        ifcopenshell.api.aggregate.assign_object(f, products=[ent], relating_object=self.storeys[storey])
         return ent
 
     def type(self, ifc_class, name, desc, predefined, kind, tag=None):

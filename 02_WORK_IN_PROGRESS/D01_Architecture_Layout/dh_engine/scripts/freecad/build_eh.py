@@ -20,6 +20,8 @@ sys.path.insert(0, os.path.join(os.environ["DH_ROOT"], "scripts"))
 sys.path.insert(0, os.path.join(os.environ["DH_ROOT"], "scripts", "freecad"))
 import dhlib
 import numpy as np
+import shapely
+import shapely.geometry
 import ifcopenshell
 import ifcopenshell.geom
 import ifcopenshell.util.element as ue
@@ -28,6 +30,7 @@ import ifcopenshell.util.shape as ush
 import eh_wall_types as WT
 import ifc_kit
 import params
+import plan_rooms
 import plan_table as T
 import rects
 import sketchup_dae as sd
@@ -327,7 +330,8 @@ def build_walls(kit, walls, E_, info):
             parts = wall_parts(kit, w, E_["floor"], E_["slab0"])
         w.entity = kit.element("IfcWall", w.name, WALL_DESC[w.kind], parts, storey="E1",
                                predefined="SOLIDWALL" if w.kind == "несущая" else "PARTITIONING", layer=LAYER["struct"],
-                               sizes=rec_sizes(w.rec) + par_sizes(u.names), layer_set=layers)
+                               sizes=rec_sizes(w.rec) + par_sizes(u.names), layer_set=layers, layer_offset=-w.t / 2.0)
+        kit.axis(w.entity, *wall_axis(w))
         info["elements"] += 1
         if w.kind not in wall_types:
             wall_types[w.kind] = kit.type("IfcWallType", "EH_WallType_%02d" % (len(wall_types) + 1), WALL_DESC[w.kind],
@@ -335,6 +339,33 @@ def build_walls(kit, walls, E_, info):
         kit.assign_type([w.entity], wall_types[w.kind])
         kit.common(w.entity, "Pset_WallCommon", {"IsExternal": w.outer is not None, "LoadBearing": w.kind == "несущая"})
         build_openings(kit, w.entity, w, E_, info, fill_types)
+
+
+def wall_axis(w):
+    """Ось стены в плане: середина толщины от начала до конца стены, мм. Слои стены отсчитаны от неё."""
+    if w.axis == "x":
+        return (w.a0, w.c), (w.a1, w.c)
+    return (w.c, w.a0), (w.c, w.a1)
+
+
+def space_name(room):
+    return "EH_E1_Space_%02d" % room.number
+
+
+def build_spaces(kit, walls, E_, info):
+    """Помещения (IfcSpace): контур — по стенам таблицы плана (plan_rooms.py), высота — от чистого пола до потолка."""
+    rooms = plan_rooms.rooms(walls, TOL_MM)
+    names = P("eh.room_names")
+    dhlib.check(len(rooms) == len(names), "помещений по стенам %d, названий у владельца %d" % (len(rooms), len(names)))
+    for room in rooms:
+        dhlib.check(not room.shape.interiors, "помещение %d без внутренних контуров" % room.number)
+        ring = list(shapely.geometry.polygon.orient(room.shape, 1.0).exterior.coords)[:-1]
+        sp = kit.space(space_name(room), names[room.number - 1],
+                       "Помещение %d: %s. Контур — по стенам таблицы плана, название — %s" % (
+                           room.number, names[room.number - 1], params.PARAMS["eh.room_names"].source),
+                       ring, E_["floor"], E_["ceiling"], "E1")
+        kit.put_sizes(sp, par_sizes(["eh.room_names", "eh.ceiling_height"]))
+    info["rooms"] = rooms
 
 
 def build_top(kit, walls, E_, info):
@@ -419,6 +450,7 @@ def make_model():
     inner, n = build_base(kit, walls, E_)
     info["elements"] += n
     build_walls(kit, walls, E_, info)
+    build_spaces(kit, walls, E_, info)
     build_top(kit, walls, E_, info)
     roof = build_roof(kit, m, names, E_, info)
     info.update(inner=inner, roof=roof, E=E_, nwalls=len(walls), records=records, read=set(params.READ))
@@ -494,6 +526,8 @@ def verify(kit, walls, info):
             wrong.append("%s: объём %.3f м3, а по таблице %.3f − %.3f" % (w.name, ush.get_volume(geo), solid, holes))
     dhlib.check(not wrong, "габарит, толщина и объём каждой стены — как по таблице, проёмы вычтены (стен %d, расхождений %d: %s)" % (
         len(walls), len(wrong), wrong[:3]))
+    check_axes_and_layers(by_name, walls)
+    check_spaces(g, st, info, E_)
 
     # Проёмы, окна и двери: в файле ровно то, что в таблице, и там же
     ops = g.by_type("IfcOpeningElement")
@@ -550,6 +584,57 @@ def verify(kit, walls, info):
     return g
 
 
+def check_axes_and_layers(by_name, walls):
+    """Ось каждой стены — середина её толщины по таблице плана; слои привязаны к оси и в сумме дают толщину."""
+    wrong = []
+    for w in walls:
+        el = by_name[w.name]
+        axes = [r for r in el.Representation.Representations if r.RepresentationIdentifier == "Axis"]
+        if len(axes) != 1:
+            wrong.append("%s: осей %d" % (w.name, len(axes)))
+            continue
+        pts = [tuple(c * MM_PER_M for c in p.Coordinates) for p in axes[0].Items[0].Points]
+        if len(pts) != 2 or max(abs(a - b) for p, q in zip(pts, wall_axis(w)) for a, b in zip(p, q)) > TOL_MM:
+            wrong.append("%s: ось %s" % (w.name, pts))
+        usage = ue.get_material(el, should_skip_usage=False)
+        if usage is None or not usage.is_a("IfcMaterialLayerSetUsage"):
+            wrong.append("%s: слои не привязаны к оси" % w.name)
+            continue
+        layers = usage.ForLayerSet.MaterialLayers
+        total = sum(ly.LayerThickness for ly in layers) * MM_PER_M
+        want = WT.wall_layers(w.kind)
+        want = want[::-1] if w.outer == "+" else want
+        if abs(total - w.t) > TOL_MM or abs(usage.OffsetFromReferenceLine * MM_PER_M + w.t / 2.0) > TOL_MM:
+            wrong.append("%s: толщина слоёв %.1f, сдвиг %.1f" % (w.name, total, usage.OffsetFromReferenceLine * MM_PER_M))
+        if [ly.Material.Name for ly in layers] != [n for n, _ in want]:
+            wrong.append("%s: порядок слоёв" % w.name)
+    dhlib.check(not wrong, "у каждой стены ось по середине толщины, слои привязаны к оси и в сумме дают толщину (стен %d, расхождений %d: %s)" % (
+        len(walls), len(wrong), wrong[:3] or "—"))
+
+
+def check_spaces(g, st, info, E_):
+    """Помещения в IFC — те же, что по стенам таблицы плана: номер, название владельца, площадь, высота в чистоте."""
+    rooms, names = info["rooms"], P("eh.room_names")
+    spaces = {s.Name: s for s in g.by_type("IfcSpace")}
+    dhlib.check(sorted(spaces) == sorted(space_name(r) for r in rooms),
+                "помещения в IFC — те же, что по стенам таблицы плана (%d)" % len(rooms))
+    wrong = []
+    for room in rooms:
+        sp = spaces[space_name(room)]
+        lo, hi, geo = extent(st, sp)
+        area = ush.get_volume(geo) * MM3_PER_M3 / (hi[2] - lo[2])
+        if sp.LongName != names[room.number - 1]:
+            wrong.append("%s: название %s" % (sp.Name, sp.LongName))
+        if abs(area - room.area) > TOL_MM * room.shape.length:
+            wrong.append("%s: площадь %.0f, а по плану %.0f мм2" % (sp.Name, area, room.area))
+        if abs(lo[2] - E_["floor"]) > TOL_MM or abs(hi[2] - E_["ceiling"]) > TOL_MM:
+            wrong.append("%s: высота" % sp.Name)
+        if not sp.Decomposes or sp.Decomposes[0].RelatingObject.Name != "EH_E1":
+            wrong.append("%s: не в этаже EH_E1" % sp.Name)
+    dhlib.check(not wrong, "у каждого помещения название владельца, площадь по плану и высота от пола до потолка (помещений %d, расхождений %d: %s)" % (
+        len(rooms), len(wrong), wrong[:3] or "—"))
+
+
 def check_volumes(g, st, by_name, walls, E_):
     """Объёмы фундамента, пола и потолка в IFC равны расчёту по таблице плана и params.py.
 
@@ -576,6 +661,8 @@ def ifc_boxes(el):
     """Тело элемента в IFC как ящики, мм: [(x0, y0, z0, x1, y1, z1)]. None — тело не из ящиков (сетка из SketchUp)."""
     out = []
     for rep in el.Representation.Representations:
+        if rep.RepresentationIdentifier != "Body":       # ось стены — линия, а не тело
+            continue
         for item in rep.Items:
             if not item.is_a("IfcExtrudedAreaSolid") or not item.SweptArea.is_a("IfcRectangleProfileDef"):
                 return None
@@ -695,9 +782,9 @@ def check_sizes(g, walls, info):
     own = {w.name: w.rec for w in walls}                     # элемент IFC → его запись в таблице плана
     own.update({o.name: o.rec for o in openings})
     own.update({o.element: o.rec for o in openings if o.element})
-    sizes = {e.Name: ifc_sizes(e) for e in g.by_type("IfcElement")}
+    sizes = {e.Name: ifc_sizes(e) for e in g.by_type("IfcElement") + g.by_type("IfcSpace")}
     none = [n for n, v in sizes.items() if v is None]
-    dhlib.check(not none, "у каждого элемента и проёма в IFC записаны размеры — статус и источник парами (элементов %d, без записи %d: %s)" % (
+    dhlib.check(not none, "у каждого элемента, проёма и помещения в IFC записаны размеры — статус и источник парами (элементов %d, без записи %d: %s)" % (
         len(sizes), len(none), none[:3]))
     wrong, written, total = [], set(), 0
     for name, got in sizes.items():
@@ -795,6 +882,7 @@ def report(g, walls, info):
           "| Дверей (из них входных групп из термо-стеклопакетов) | %d (%d) |" % (
               info["doors"], len([d for d in g.by_type("IfcDoor") if kind_of(d) == "входная группа"])),
           "| Проёмов без заполнения | %d |" % info["passages"],
+          "| Помещений (IfcSpace) | %d |" % len(info["rooms"]),
           "| Всего элементов IFC | %d |" % len([p for p in g.by_type("IfcElement") if not p.is_a("IfcOpeningElement")]),
           "| Значений в таблице плана по статусам | %s |" % by_status,
           "| Параметров со статусом «предварительно» | %d |" % len(pre),
@@ -812,6 +900,11 @@ def report(g, walls, info):
     for w in walls:
         L_.append("| %s | %s | %s | %s | %s | %d | %s |" % (w.name, w.kind, T.fmt(w.t), T.fmt(w.a1 - w.a0), w.rec.get("наружу").replace("нет", "—"),
                                                           len(w.openings), statuses(w.rec)))
+    L_ += ["", "## Помещения", "", "Контур — по стенам таблицы плана, название — %s." % params.PARAMS["eh.room_names"].source, "",
+           "| Имя | Номер | Название | Площадь, м² |", "|---|---|---|---|"]
+    names = P("eh.room_names")
+    for room in info["rooms"]:
+        L_.append("| %s | %d | %s | %.2f |" % (space_name(room), room.number, names[room.number - 1], room.area / 1e6))
     L_ += ["", "## Проёмы", "", "Привязка — расстояние вдоль стены от её начала до ближнего края проёма; низ — над чистым полом.", "",
            "| Имя | Заполнение | Элемент | Привязка, мм | Ширина, мм | Низ, мм | Высота, мм | Статусы значений в таблице |",
            "|---|---|---|---|---|---|---|---|"]

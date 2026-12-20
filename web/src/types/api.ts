@@ -668,3 +668,139 @@ export interface ActivityItem {
   at: string;
   link: string | null;
 }
+
+// --- Assignments: Задание → Исходные → Работа → Результат → Проверка → Утверждение ---
+
+export type TaskState = "inputs" | "work" | "check_failed" | "approval" | "approved";
+
+export interface TaskParty {
+  key: string;
+  label: string;
+}
+
+export interface TaskInputState {
+  key: string;
+  kind: string;
+  ref: string | null;
+  label: string;
+  version: string | null;
+  confirmed_version: string | null;
+  changed: boolean;
+  link: string | null;
+}
+
+export interface TaskCheck {
+  key: string;
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface TaskResultFile {
+  name: string;
+  size: number;
+  url: string;
+}
+
+export interface TaskResult {
+  version: number;
+  note: string;
+  made_by: string;
+  entered_by: string;
+  how: string;
+  files: TaskResultFile[];
+  checks: TaskCheck[];
+  status: "submitted" | "approved" | "returned" | "superseded";
+  return_note: string;
+  submitted_at: string;
+  approved_by: string | null;
+  approved_at: string | null;
+}
+
+export interface TaskEvent {
+  id: number;
+  kind: string;
+  author_name: string;
+  author_role: string;
+  body: string;
+  data: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface TaskSummary {
+  id: number;
+  title: string;
+  domain: string;
+  domain_label: string;
+  stage: string;
+  stage_label: string;
+  template_key: string | null;
+  assignee: TaskParty;
+  approver: TaskParty;
+  state: TaskState;
+  state_label: string;
+  step: number;
+  due_date: string | null;
+  ball: TaskParty | null;
+  my_turn: boolean;
+  latest_version: number | null;
+  updated_at: string;
+}
+
+export interface TaskDetail extends TaskSummary {
+  brief: string;
+  issued_by: string;
+  work_hint: string;
+  work_link: string;
+  inputs: TaskInputState[];
+  inputs_confirmed_at: string | null;
+  inputs_confirmed_by: string | null;
+  check_names: string[];
+  results: TaskResult[];
+  events: TaskEvent[];
+  can_confirm_inputs: boolean;
+  can_submit: boolean;
+  can_decide: boolean;
+}
+
+export interface TaskStageInfo {
+  key: string;
+  name: string;
+  template_tasks: number;
+  issued: number;
+  approved: number;
+  not_issued: string[];
+}
+
+export interface TaskBoard {
+  template_name: string;
+  stages: TaskStageInfo[];
+  parties: TaskParty[];
+  input_kinds: TaskInputState[];
+  checks: TaskCheck[];
+}
+
+export interface TaskCreatePayload {
+  title: string;
+  brief: string;
+  domain: string;
+  stage: string;
+  assignee: string;
+  approver?: string;
+  due_date?: string | null;
+  inputs: { kind: string; ref?: string | null }[];
+  checks: string[];
+}
+
+export interface ApprovedResult {
+  task_id: number;
+  task_title: string;
+  domain_label: string;
+  version: number;
+  made_by: string;
+  entered_by: string;
+  how: string;
+  approved_by: string;
+  approved_at: string;
+  files: TaskResultFile[];
+}

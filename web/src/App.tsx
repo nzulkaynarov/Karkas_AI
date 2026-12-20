@@ -5,6 +5,7 @@ import {
   FolderOpen,
   Inbox,
   LayoutDashboard,
+  ListChecks,
   Loader2,
   LogOut,
   MessageSquare,
@@ -30,6 +31,8 @@ import { OverviewPage } from "@/pages/OverviewPage";
 import { PackagePage } from "@/pages/PackagePage";
 import { SourcePage } from "@/pages/SourcePage";
 import { StatusPage } from "@/pages/StatusPage";
+import { TaskPage } from "@/pages/TaskPage";
+import { TasksPage } from "@/pages/TasksPage";
 import { TodayPage } from "@/pages/TodayPage";
 
 const queryClient = new QueryClient();
@@ -123,6 +126,9 @@ const DATA_QUERIES = [
   "activity",
   "lidar-scans",
   "visuals",
+  "tasks",
+  "task-board",
+  "task-results",
 ];
 
 function ShellLayout() {
@@ -161,17 +167,26 @@ function ShellLayout() {
     (i) => i.ball_is_mine && (i.status === "open" || i.status === "proposed"),
   ).length;
   const outbox = useOutbox();
+  // Assignments are the team's internal work: the client does not see them.
+  const team = hasRole(user, "foreman");
+  const tasksQ = useQuery({ queryKey: ["tasks"], queryFn: () => api.listTasks(), enabled: team });
+  const myTasks = (tasksQ.data ?? []).filter((t) => t.my_turn).length;
 
-  const myWork: NavItem = { to: "/", label: "Мои дела", icon: Inbox, count: myMoves };
+  const myWork: NavItem = { to: "/", label: "Мои дела", icon: Inbox, count: myMoves + myTasks };
+  const model: NavItem = { to: "/model", label: "Модель", icon: Box };
+  const documents: NavItem = { to: "/documents", label: "Документы", icon: FileText };
+  const issues: NavItem = { to: "/issues", label: "Замечания", icon: MessageSquare, count: myMoves };
+  // Order of the design code: Обзор, Задания, Модель, Документы, Замечания, …, Исходные.
   const sections: NavItem[] = [
     { to: "/overview", label: "Обзор", icon: LayoutDashboard },
-    { to: "/model", label: "Модель", icon: Box },
-    { to: "/documents", label: "Документы", icon: FileText },
-    { to: "/issues", label: "Замечания", icon: MessageSquare, count: myMoves },
+    ...(team ? [{ to: "/tasks", label: "Задания", icon: ListChecks, count: myTasks }] : []),
+    model,
+    documents,
+    issues,
     // Sources are written by the foreman (scans, photos) and the ГИП (passport, model).
-    ...(hasRole(user, "foreman") ? [{ to: "/source", label: "Исходные", icon: FolderOpen }] : []),
+    ...(team ? [{ to: "/source", label: "Исходные", icon: FolderOpen }] : []),
   ];
-  const phoneMain: NavItem[] = [{ ...myWork, label: "Сегодня", icon: Sun }, sections[1], sections[3], sections[2]];
+  const phoneMain: NavItem[] = [{ ...myWork, label: "Сегодня", icon: Sun }, model, issues, documents];
   const tools = [
     ["FreeCAD", healthQ.data?.freecad_available],
     ["Blender", healthQ.data?.blender_available],
@@ -224,6 +239,8 @@ function ShellLayout() {
         <Route path="/source" element={<SourcePage />} />
         <Route path="/issues" element={<IssuesPage />} />
         <Route path="/issues/:issueId" element={<IssuePage />} />
+        <Route path="/tasks" element={<TasksPage />} />
+        <Route path="/tasks/:taskId" element={<TaskPage />} />
         {/* Former addresses, kept for links and bookmarks. */}
         <Route path="/plan" element={<RedirectKeepingQuery to="/model" add={{ tab: "plan" }} />} />
         <Route path="/intake" element={<Navigate to="/source" replace />} />

@@ -15,3 +15,8 @@ export function domainName(code: string): string {
 export function packageName(pkg: string): string {
   return PACKAGES[pkg] ?? pkg;
 }
+
+/** Sections of the object for pickers: code and people's word. */
+export const DOMAIN_OPTIONS: { code: string; name: string }[] = Object.entries(DOMAINS).map(
+  ([code, name]) => ({ code, name }),
+);

@@ -210,6 +210,11 @@ class Settings(BaseSettings):
         ge=1,
         description="Largest scene GLB a photo job may render.",
     )
+    object_template: Path | None = Field(
+        default=None,
+        validation_alias="KARKAS_OBJECT_TEMPLATE",
+        description="Object template (stages, assignments); empty: the private house one.",
+    )
     auth_disabled: bool = Field(
         default=False,
         validation_alias="KARKAS_AUTH_DISABLED",
@@ -238,6 +243,12 @@ class Settings(BaseSettings):
     @property
     def archive_dir(self) -> Path:
         return self.repo_root / "99_ARCHIVE"
+
+    @property
+    def object_template_path(self) -> Path:
+        return (
+            self.object_template or self.repo_root / "templates" / "objects" / "private_house.json"
+        )
 
     @property
     def web_dist_dir(self) -> Path:

@@ -2,8 +2,8 @@
 
 Roles (ascending privileges):
   guest   — read-only access to the workspace, packages, budget and files;
-  foreman — field role (прораб / мастер): RFCs and issues, intake/LiDAR uploads, AI chat,
-            voice webhook;
+  foreman — field role (прораб / мастер): RFCs and issues, assignment steps, intake/LiDAR
+            uploads, AI chat, voice webhook;
   gip     — chief engineer (ГИП): builds, Sign-Off, rebuilds, base-geometry changes.
 
 Tokens are configured in KARKAS_AUTH_TOKENS as `role:Display Name:token` entries
@@ -11,7 +11,8 @@ separated by `;`. Clients authenticate with `Authorization: Bearer <token>` or w
 HttpOnly session cookie set by POST /api/auth/login (needed for <img>/<a> downloads).
 
 The policy is default-deny: any /api route not listed as public requires a guest token
-for GET/HEAD and the gip role for other methods unless explicitly relaxed below.
+for GET/HEAD (assignments: foreman) and the gip role for other methods unless explicitly
+relaxed below.
 """
 
 from __future__ import annotations
@@ -105,6 +106,14 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/webhooks/field-voice-rfc$")),
     ("POST", re.compile(r"^/api/packages/[^/]+/verify-bom$")),
     ("POST", re.compile(r"^/api/pascal/photos$")),
+    ("POST", re.compile(r"^/api/tasks/\d+/inputs/confirm$")),
+    ("POST", re.compile(r"^/api/tasks/\d+/results$")),
+    ("POST", re.compile(r"^/api/tasks/\d+/comments$")),
+)
+
+# Internal work of the team: not shown to the client (guest).
+_FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("GET", re.compile(r"^/api/tasks(/.*)?$")),
 )
 
 
@@ -123,7 +132,7 @@ def required_role(method: str, path: str) -> str | None:
     if _matches(_PUBLIC_RULES, method, path):
         return None
     if method == "GET":
-        return "guest"
+        return "foreman" if _matches(_FOREMAN_READ_RULES, method, path) else "guest"
     if _matches(_FOREMAN_WRITE_RULES, method, path):
         return "foreman"
     return "gip"

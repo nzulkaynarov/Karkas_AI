@@ -1,0 +1,516 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowUpRight, Send, Upload } from "lucide-react";
+import * as React from "react";
+import { Link, useParams } from "react-router-dom";
+
+import { PageHeader } from "@/components/layout";
+import { TaskStateMark } from "@/components/tasks";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Dialog,
+  Field,
+  FileRow,
+  Input,
+  Notice,
+  Num,
+  OriginMark,
+  Panel,
+  RuleRow,
+  STEPS,
+  StageBar,
+  Textarea,
+  formatBytes,
+  formatDay,
+  type RuleState,
+} from "@/components/ui";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import type { TaskDetail, TaskEvent, TaskResult } from "@/types/api";
+
+/** One assignment on the «Запись» template: the six steps on the left, decision and facts on the right. */
+export function TaskPage() {
+  const { taskId } = useParams();
+  const id = Number(taskId);
+  const taskQ = useQuery({ queryKey: ["task", id], queryFn: () => api.getTask(id), enabled: Number.isFinite(id) });
+  const task = taskQ.data;
+
+  if (taskQ.isError) {
+    return (
+      <Notice tone="danger" title="Задание не открылось">
+        {taskQ.error.message}
+      </Notice>
+    );
+  }
+  if (!task) return <p className="text-body-sm text-ink-2">Загрузка…</p>;
+
+  return (
+    <>
+      <nav aria-label="Путь" className="mb-2 text-body-sm text-ink-2">
+        <Link to="/tasks" className="hover:underline">
+          Задания
+        </Link>{" "}
+        / {task.title}
+      </nav>
+      <PageHeader
+        title={task.title}
+        sub={task.brief}
+        actions={
+          <>
+            <TaskStateMark task={task} />
+            {task.due_date && <span className="text-body-sm text-ink-2">срок {formatDay(task.due_date)}</span>}
+          </>
+        }
+      />
+      <div className="mb-6 rounded-lg border border-line bg-surface p-5">
+        <StageBar current={task.step} names={STEPS} label="Шаги задания" />
+      </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*96)]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <InputsPanel task={task} />
+          <WorkPanel task={task} />
+          <ResultPanel task={task} />
+          <CheckPanel task={task} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          <DecisionPanel task={task} />
+          <FactsPanel task={task} />
+          <QuestionsPanel task={task} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function useTaskUpdate(id: number) {
+  const qc = useQueryClient();
+  return (task: TaskDetail) => {
+    qc.setQueryData(["task", id], task);
+    void qc.invalidateQueries({ queryKey: ["tasks"] });
+    void qc.invalidateQueries({ queryKey: ["task-board"] });
+    void qc.invalidateQueries({ queryKey: ["task-results"] });
+  };
+}
+
+function InputsPanel({ task }: { task: TaskDetail }) {
+  const onDone = useTaskUpdate(task.id);
+  const confirmM = useMutation({ mutationFn: () => api.confirmTaskInputs(task.id), onSuccess: onDone });
+  const changed = task.inputs.filter((i) => i.changed);
+  const confirmed = task.inputs_confirmed_at !== null;
+
+  return (
+    <Panel title="Исходные">
+      {task.inputs.length === 0 ? (
+        <p className="text-body-sm text-ink-2">Задание без исходных: работа начинается сразу.</p>
+      ) : (
+        <div>
+          {task.inputs.map((i) => (
+            <FileRow
+              key={i.key}
+              name={i.label}
+              meta={
+                i.version === null ? (
+                  "ещё не готово"
+                ) : i.changed ? (
+                  <>
+                    получена версия <Num>{i.confirmed_version}</Num>, теперь <Num>{i.version}</Num>
+                  </>
+                ) : (
+                  <>
+                    версия <Num>{i.version}</Num>
+                  </>
+                )
+              }
+              right={
+                <>
+                  {i.changed && <Badge variant="attention">Изменилось</Badge>}
+                  {i.link && (
+                    <Button asChild variant="secondary" size="sm">
+                      <Link to={i.link}>Открыть</Link>
+                    </Button>
+                  )}
+                </>
+              }
+            />
+          ))}
+        </div>
+      )}
+      {changed.length > 0 ? (
+        <Notice tone="attention" title="Исходные изменились после получения">
+          Подтвердите получение новых версий, иначе результат не пройдёт проверку.
+        </Notice>
+      ) : (
+        confirmed && (
+          <Notice tone="ok" title="У исполнителя действующие версии">
+            Получение подтвердил {task.inputs_confirmed_by}, {formatDay(task.inputs_confirmed_at!, true)}.
+          </Notice>
+        )
+      )}
+      {task.can_confirm_inputs && task.inputs.length > 0 && (!confirmed || changed.length > 0) && (
+        <div>
+          <Button loading={confirmM.isPending} onClick={() => confirmM.mutate()}>
+            {confirmed ? "Подтвердить получение новых версий" : "Подтвердить получение исходных"}
+          </Button>
+        </div>
+      )}
+      {confirmM.isError && (
+        <Notice tone="danger" title="Получение не подтверждено">
+          {confirmM.error.message}
+        </Notice>
+      )}
+    </Panel>
+  );
+}
+
+function WorkPanel({ task }: { task: TaskDetail }) {
+  if (!task.work_hint && !task.work_link) return null;
+  return (
+    <Panel title="Работа">
+      {task.work_hint && <p className="text-body-sm text-ink">{task.work_hint}</p>}
+      {task.work_link && (
+        <div>
+          <Button asChild variant="secondary" size="sm">
+            <Link to={task.work_link}>
+              <ArrowUpRight aria-hidden="true" />
+              Перейти к работе
+            </Link>
+          </Button>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+const RESULT_STATUS: Record<TaskResult["status"], React.ReactNode> = {
+  submitted: <Badge variant="info">Сдан</Badge>,
+  approved: <OriginMark kind="human">Утверждён</OriginMark>,
+  returned: <Badge variant="attention">Возвращён</Badge>,
+  superseded: <Badge>Заменён новой версией</Badge>,
+};
+
+function ResultPanel({ task }: { task: TaskDetail }) {
+  const { user } = useAuth();
+  const onDone = useTaskUpdate(task.id);
+  const [files, setFiles] = React.useState<File[]>([]);
+  const [note, setNote] = React.useState("");
+  const forSomeoneElse = task.assignee.key !== `role:${user?.role}`;
+  // Entering a result for someone else: the author is named, not assumed.
+  const [madeBy, setMadeBy] = React.useState(forSomeoneElse ? "" : (user?.name ?? ""));
+  const fileInput = React.useRef<HTMLInputElement>(null);
+  const submitM = useMutation({
+    mutationFn: () => api.submitTaskResult(task.id, { files, note, madeBy }),
+    onSuccess: (t) => {
+      setFiles([]);
+      setNote("");
+      if (fileInput.current) fileInput.current.value = "";
+      onDone(t);
+    },
+  });
+  return (
+    <Panel
+      title="Результат"
+      meta={task.latest_version ? <Badge>версий: {task.results.length}</Badge> : undefined}
+    >
+      {task.results.length === 0 && <p className="text-body-sm text-ink-2">Результат ещё не сдан.</p>}
+      {task.results.map((r) => (
+        <div key={r.version} className="flex flex-col gap-2 border-b border-line pb-4 last:border-b-0 last:pb-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Num className="text-label">v{r.version}</Num>
+            {RESULT_STATUS[r.status]}
+            <span className="text-body-sm text-ink-2">
+              сдан {formatDay(r.submitted_at, true)} · сделал {r.made_by}
+              {r.made_by !== r.entered_by && ` · внёс ${r.entered_by}`}
+            </span>
+          </div>
+          {r.note && <p className="text-body-sm text-ink">{r.note}</p>}
+          {r.return_note && (
+            <Notice tone="attention" title="Вернули на доработку">
+              {r.return_note}
+            </Notice>
+          )}
+          <div>
+            {r.files.map((f) => (
+              <FileRow key={f.name} name={f.name} href={f.url} meta={formatBytes(f.size)} />
+            ))}
+          </div>
+        </div>
+      ))}
+      {task.can_submit && (
+        <form
+          className="flex flex-col gap-4 rounded-md bg-sunken p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitM.mutate();
+          }}
+        >
+          <Field label="Файлы результата" htmlFor="task-files" hint="Чертежи, ведомости, фото — всё, что сдаёте этой версией.">
+            <Input
+              id="task-files"
+              ref={fileInput}
+              type="file"
+              multiple
+              onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+            />
+          </Field>
+          {forSomeoneElse && (
+            <Field label="Кто сделал" htmlFor="task-made-by" hint="Вы вносите результат за исполнителя: назовите автора.">
+              <Input
+                id="task-made-by"
+                value={madeBy}
+                placeholder={`Например: специалист раздела «${task.domain_label}»`}
+                onChange={(e) => setMadeBy(e.target.value)}
+              />
+            </Field>
+          )}
+          <Field label="Что в этой версии" htmlFor="task-note">
+            <Textarea id="task-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          {submitM.isError && (
+            <Notice tone="danger" title="Результат не сдан">
+              {submitM.error.message}
+            </Notice>
+          )}
+          <div>
+            <Button
+              type="submit"
+              disabled={files.length === 0 || (forSomeoneElse && !madeBy.trim())}
+              loading={submitM.isPending}
+            >
+              <Upload aria-hidden="true" />
+              Сдать на проверку
+            </Button>
+          </div>
+        </form>
+      )}
+    </Panel>
+  );
+}
+
+function CheckPanel({ task }: { task: TaskDetail }) {
+  const latest = task.results[0];
+  return (
+    <Panel title="Проверка" meta={<OriginMark kind="code">Проверяет расчёт</OriginMark>}>
+      {!latest ? (
+        <p className="text-body-sm text-ink-2">Проверки запустятся, когда результат сдадут.</p>
+      ) : (
+        <div>
+          {latest.checks.map((c) => (
+            <div key={c.key} className="flex flex-wrap items-center gap-3 border-b border-line py-3 last:border-b-0">
+              <div className="min-w-48 flex-1">
+                <div className="text-label text-ink">{c.label}</div>
+                {c.detail && <div className="text-body-sm text-ink-2">{c.detail}</div>}
+              </div>
+              <Badge variant={c.ok ? "ok" : "danger"}>{c.ok ? "Сходится" : "Не сходится"}</Badge>
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function DecisionPanel({ task }: { task: TaskDetail }) {
+  const { user } = useAuth();
+  const onDone = useTaskUpdate(task.id);
+  const latest = task.results[0];
+  const [open, setOpen] = React.useState(false);
+  const [sure, setSure] = React.useState(false);
+  const [returning, setReturning] = React.useState(false);
+  const [why, setWhy] = React.useState("");
+  const approveM = useMutation({
+    mutationFn: () => api.approveTask(task.id, latest!.version),
+    onSuccess: (t) => {
+      setOpen(false);
+      onDone(t);
+    },
+  });
+  const returnM = useMutation({
+    mutationFn: () => api.returnTask(task.id, why),
+    onSuccess: (t) => {
+      setReturning(false);
+      setWhy("");
+      onDone(t);
+    },
+  });
+
+  const failed = latest?.checks.filter((c) => !c.ok).length ?? 0;
+  const code: [RuleState, React.ReactNode] = !latest
+    ? ["off", "После сдачи"]
+    : failed
+      ? ["bad", `Не сходится: ${failed}`]
+      : ["ok", "Всё сходится"];
+  const approvedBy = task.results.find((r) => r.status === "approved");
+  const human: [RuleState, React.ReactNode] = approvedBy
+    ? ["ok", `Утвердил ${approvedBy.approved_by}`]
+    : task.state === "approval"
+      ? ["wait", "Ждёт решения"]
+      : ["off", "После проверки"];
+
+  return (
+    <Panel title="Утверждение">
+      <RuleRow code={code} ai={["off", "Не участвует"]} human={human} />
+      <p className="text-body-sm text-ink-2">
+        Утверждает {task.approver.label}. После утверждения результат ляжет в «Документы» версией.
+      </p>
+      {task.can_decide && latest && (
+        <div className="flex flex-col gap-3">
+          <Button block onClick={() => setOpen(true)}>
+            Утвердить v{latest.version}
+          </Button>
+          {!returning ? (
+            <Button block variant="secondary" onClick={() => setReturning(true)}>
+              Вернуть на доработку
+            </Button>
+          ) : (
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                returnM.mutate();
+              }}
+            >
+              <Field label="Что доработать" htmlFor="task-return">
+                <Textarea id="task-return" rows={3} value={why} onChange={(e) => setWhy(e.target.value)} />
+              </Field>
+              <div className="flex gap-3">
+                <Button type="submit" variant="secondary" disabled={!why.trim()} loading={returnM.isPending}>
+                  Вернуть
+                </Button>
+                <Button type="button" variant="quiet" onClick={() => setReturning(false)}>
+                  Отмена
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+      {(approveM.error ?? returnM.error) && (
+        <Notice tone="danger" title="Решение не записано">
+          {(approveM.error ?? returnM.error)?.message}
+        </Notice>
+      )}
+      {latest && (
+        <Dialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title={`Утвердить «${task.title}» v${latest.version}?`}
+          description="Версия станет действующей и ляжет в «Документы». Отменить утверждение нельзя: изменения пойдут новой версией."
+        >
+          <div className="flex flex-col gap-4">
+            <p className="text-body-sm text-ink-2">
+              Утверждает: <strong>{user?.name}</strong>. Сделал: {latest.made_by}
+              {latest.made_by !== latest.entered_by && `, внёс: ${latest.entered_by}`}.
+            </p>
+            <label className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
+              <Checkbox checked={sure} onCheckedChange={(v) => setSure(v === true)} />
+              <span>Я посмотрел результат и утверждаю версию v{latest.version}.</span>
+            </label>
+            <div className="flex justify-end gap-3">
+              <Button variant="secondary" onClick={() => setOpen(false)}>
+                Отмена
+              </Button>
+              <Button disabled={!sure} loading={approveM.isPending} onClick={() => approveM.mutate()}>
+                Утвердить
+              </Button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </Panel>
+  );
+}
+
+function FactsPanel({ task }: { task: TaskDetail }) {
+  const rows: [string, React.ReactNode][] = [
+    ["Выдал", task.issued_by],
+    ["Раздел", task.domain_label],
+    ["Стадия", task.stage_label],
+    ["Исполнитель", task.assignee.label],
+    ["Утверждает", task.approver.label],
+    ["Срок", task.due_date ? formatDay(task.due_date) : "не задан"],
+    ["Чей ход", task.ball?.label ?? "ничей: задание закрыто"],
+  ];
+  return (
+    <Panel title="Факты">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-body-sm">
+        {rows.map(([k, v]) => (
+          <React.Fragment key={k}>
+            <dt className="text-ink-2">{k}</dt>
+            <dd className="text-ink">{v}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+    </Panel>
+  );
+}
+
+function eventText(e: TaskEvent): string {
+  const v = e.data.version ? `v${String(e.data.version)}` : "";
+  switch (e.kind) {
+    case "issued":
+      return "выдал задание";
+    case "inputs_confirmed":
+      return "подтвердил получение исходных";
+    case "result":
+      return `сдал результат ${v}${e.data.passed ? "" : " — проверка не прошла"}`;
+    case "checks_failed":
+      return `при утверждении ${v} проверка не прошла`;
+    case "returned":
+      return "вернул на доработку";
+    case "approved":
+      return `утвердил ${v}`;
+    default:
+      return "";
+  }
+}
+
+function QuestionsPanel({ task }: { task: TaskDetail }) {
+  const onDone = useTaskUpdate(task.id);
+  const [body, setBody] = React.useState("");
+  const askM = useMutation({
+    mutationFn: () => api.commentTask(task.id, body),
+    onSuccess: (t) => {
+      setBody("");
+      onDone(t);
+    },
+  });
+  return (
+    <Panel title="Ход и вопросы">
+      <ol className="flex flex-col gap-3">
+        {task.events.map((e) => (
+          <li key={e.id} className="text-body-sm">
+            <span className="text-label text-ink">{e.author_name}</span>{" "}
+            <span className="text-ink-2">
+              {e.kind === "comment" ? "спрашивает" : eventText(e)} · {formatDay(e.created_at, true)}
+            </span>
+            {e.body && e.kind !== "issued" && <p className="mt-1 text-ink">{e.body}</p>}
+          </li>
+        ))}
+      </ol>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          askM.mutate();
+        }}
+      >
+        <Field label="Вопрос" htmlFor="task-question">
+          <Textarea
+            id="task-question"
+            rows={2}
+            value={body}
+            placeholder="Вопрос ведущему объекта или исполнителю"
+            onChange={(e) => setBody(e.target.value)}
+          />
+        </Field>
+        <div>
+          <Button type="submit" variant="secondary" size="sm" disabled={!body.trim()} loading={askM.isPending}>
+            <Send aria-hidden="true" />
+            Спросить
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  );
+}

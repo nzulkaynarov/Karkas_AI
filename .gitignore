@@ -48,8 +48,9 @@ Thumbs.db
 # Rebuild transaction lock
 .karkas_rebuild.lock
 
-# Issue store (SQLite + attachments): runtime field data, backed up separately
+# Issue attachments and task result files: runtime field data, backed up separately
 02_WORK_IN_PROGRESS/issues/
+02_WORK_IN_PROGRESS/tasks/
 # Photos of the Pascal model rendered on request (scene, camera, PNG): live service data
 02_WORK_IN_PROGRESS/D05_Visuals_Landscape/furnish_photos/
 # Bundled RoomPlan demo, re-parsed on every "load demo" (incl. E2E runs)

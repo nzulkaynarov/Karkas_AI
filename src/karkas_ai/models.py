@@ -750,3 +750,159 @@ class MasterBudgetResponse(BaseModel):
     pkg04_excluded_openings_usd: float = 0.0
     xlsx_file: str = "Master_Budget_KRK001.xlsx"
     packages: list[MasterBudgetPackageRow] = Field(default_factory=list)
+
+
+# --- Assignments: task → inputs → work → result → check → approval ---------------------
+
+TaskState = Literal["inputs", "work", "check_failed", "approval", "approved"]
+
+
+class TaskParty(BaseModel):
+    """Who an assignment can be issued to or approved by."""
+
+    key: str
+    label: str
+
+
+class TaskInputState(BaseModel):
+    """One input of an assignment: what it is, its version now and the one received."""
+
+    key: str
+    kind: str
+    ref: str | None = None
+    label: str
+    version: str | None = None
+    confirmed_version: str | None = None
+    changed: bool = False
+    link: str | None = None
+
+
+class TaskCheck(BaseModel):
+    """One check run by calculation on a handed-in result."""
+
+    key: str
+    label: str
+    ok: bool
+    detail: str = ""
+
+
+class TaskResultFile(BaseModel):
+    name: str
+    size: int
+    url: str
+
+
+class TaskResult(BaseModel):
+    """A version of an assignment's result: who made it, who entered it, who approved it."""
+
+    version: int
+    note: str = ""
+    made_by: str
+    entered_by: str
+    how: str
+    files: list[TaskResultFile] = Field(default_factory=list)
+    checks: list[TaskCheck] = Field(default_factory=list)
+    status: Literal["submitted", "approved", "returned", "superseded"]
+    return_note: str = ""
+    submitted_at: str
+    approved_by: str | None = None
+    approved_at: str | None = None
+
+
+class TaskEvent(BaseModel):
+    id: int
+    kind: str
+    author_name: str
+    author_role: str
+    body: str = ""
+    data: dict[str, Any] = Field(default_factory=dict)
+    created_at: str
+
+
+class TaskSummary(BaseModel):
+    id: int
+    title: str
+    domain: str
+    domain_label: str
+    stage: str
+    stage_label: str
+    template_key: str | None = None
+    assignee: TaskParty
+    approver: TaskParty
+    state: TaskState
+    state_label: str
+    step: int = Field(description="Index of the current step 0..5; 6 when approved.")
+    due_date: str | None = None
+    ball: TaskParty | None = None
+    my_turn: bool = False
+    latest_version: int | None = None
+    updated_at: str
+
+
+class TaskDetail(TaskSummary):
+    brief: str = ""
+    issued_by: str
+    work_hint: str = ""
+    work_link: str = ""
+    inputs: list[TaskInputState] = Field(default_factory=list)
+    inputs_confirmed_at: str | None = None
+    inputs_confirmed_by: str | None = None
+    check_names: list[str] = Field(default_factory=list)
+    results: list[TaskResult] = Field(default_factory=list)
+    events: list[TaskEvent] = Field(default_factory=list)
+    can_confirm_inputs: bool = False
+    can_submit: bool = False
+    can_decide: bool = False
+
+
+class TaskInputSpec(BaseModel):
+    kind: str
+    ref: str | None = None
+
+
+class TaskCreateRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    brief: str = ""
+    domain: str
+    stage: str
+    assignee: str
+    approver: str = "role:gip"
+    due_date: str | None = None
+    inputs: list[TaskInputSpec] = Field(default_factory=list)
+    checks: list[str] = Field(default_factory=lambda: ["result_files", "inputs_current"])
+
+
+class TaskStageInfo(BaseModel):
+    """A stage of the object template and its assignments."""
+
+    key: str
+    name: str
+    template_tasks: int = 0
+    issued: int = 0
+    approved: int = 0
+    not_issued: list[str] = Field(default_factory=list)
+
+
+class TaskBoard(BaseModel):
+    """Everything the Tasks page needs: template stages, parties, inputs and checks to pick."""
+
+    template_name: str
+    stages: list[TaskStageInfo]
+    parties: list[TaskParty]
+    input_kinds: list[TaskInputState]
+    checks: list[TaskCheck]
+
+
+class ApprovedResult(BaseModel):
+    """An approved result in the object's documents."""
+
+    task_id: int
+    task_title: str
+    domain_label: str
+    version: int
+    made_by: str
+    entered_by: str
+    how: str
+    approved_by: str
+    approved_at: str
+    files: list[TaskResultFile] = Field(default_factory=list)

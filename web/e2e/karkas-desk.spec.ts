@@ -22,7 +22,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     const feed = page.getByRole("region", { name: "Что изменилось" });
     await expect(feed.getByRole("link").first()).toBeVisible();
     const rail = page.getByRole("navigation", { name: "Разделы" }).first();
-    for (const name of ["Обзор", "Модель", "Документы", "Замечания", "Исходные"]) {
+    for (const name of ["Обзор", "Задания", "Модель", "Документы", "Замечания", "Исходные"]) {
       await expect(rail.getByRole("link", { name })).toBeVisible();
     }
 
@@ -36,6 +36,22 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page).toHaveURL(/\/model\?issue=1&tab=plan$/);
     await page.goto("/documents?pkg=PKG_03_Fabrication");
     await expect(page).toHaveURL(/\/documents\/PKG_03_Fabrication$/);
+  });
+
+  test("Tasks: stages of the object template and the six steps; results tab in Documents", async ({
+    page,
+  }) => {
+    await page.goto("/tasks");
+    await expect(page.getByRole("heading", { name: "Задания", level: 1 })).toBeVisible();
+    const tabs = page.getByRole("tablist", { name: "Задания" });
+    await expect(tabs.getByRole("tab", { name: /Стадия «Проект»/ })).toBeVisible();
+    await expect(tabs.getByRole("tab", { name: /Ждут меня/ })).toBeVisible();
+    await expect(page.getByText("Каждое задание проходит одни и те же шесть шагов")).toBeVisible();
+    // The foreman does not issue assignments: that is the ГИП's.
+    await expect(page.getByRole("button", { name: "Выдать задание" })).toHaveCount(0);
+
+    await page.goto("/documents?tab=results");
+    await expect(page.getByRole("tab", { name: /Результаты заданий/, selected: true })).toBeVisible();
   });
 
   test("Overview shows the object and its figures; datasheets are searched on Sources", async ({

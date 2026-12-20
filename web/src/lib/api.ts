@@ -1,5 +1,10 @@
 import type {
   ActivityItem,
+  ApprovedResult,
+  TaskBoard,
+  TaskCreatePayload,
+  TaskDetail,
+  TaskSummary,
   AiApplyResponse,
   AiChatMessage,
   AiChatResponse,
@@ -328,4 +333,48 @@ export const api = {
     apiFetch<DatasheetSearchResponse>(`/api/datasheets/search?q=${encodeURIComponent(q)}`),
   getBudget: () => apiFetch<MasterBudgetResponse>("/api/budget"),
   listVisuals: () => apiFetch<VisualRenderItem[]>("/api/visuals"),
+
+  // Assignments
+  getTaskBoard: () => apiFetch<TaskBoard>("/api/tasks/board"),
+  listTasks: (filters: { stage?: string; mine?: boolean } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.stage) params.set("stage", filters.stage);
+    if (filters.mine) params.set("mine", "true");
+    const qs = params.toString();
+    return apiFetch<TaskSummary[]>(`/api/tasks${qs ? `?${qs}` : ""}`);
+  },
+  listApprovedResults: () => apiFetch<ApprovedResult[]>("/api/tasks/results"),
+  getTask: (id: number) => apiFetch<TaskDetail>(`/api/tasks/${id}`),
+  createTask: (payload: TaskCreatePayload) =>
+    apiFetch<TaskDetail>("/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  issueStage: (stage: string) =>
+    apiFetch<TaskSummary[]>(`/api/tasks/stages/${stage}/issue`, { method: "POST" }),
+  confirmTaskInputs: (id: number) =>
+    apiFetch<TaskDetail>(`/api/tasks/${id}/inputs/confirm`, { method: "POST" }),
+  submitTaskResult: (id: number, payload: { files: File[]; note: string; madeBy: string }) => {
+    const form = new FormData();
+    payload.files.forEach((f) => form.append("files", f));
+    form.append("note", payload.note);
+    form.append("made_by", payload.madeBy);
+    return apiFetch<TaskDetail>(`/api/tasks/${id}/results`, { method: "POST", body: form });
+  },
+  approveTask: (id: number, version: number) => {
+    const form = new FormData();
+    form.append("version", String(version));
+    return apiFetch<TaskDetail>(`/api/tasks/${id}/approve`, { method: "POST", body: form });
+  },
+  returnTask: (id: number, note: string) => {
+    const form = new FormData();
+    form.append("note", note);
+    return apiFetch<TaskDetail>(`/api/tasks/${id}/return`, { method: "POST", body: form });
+  },
+  commentTask: (id: number, body: string) => {
+    const form = new FormData();
+    form.append("body", body);
+    return apiFetch<TaskDetail>(`/api/tasks/${id}/comments`, { method: "POST", body: form });
+  },
 };

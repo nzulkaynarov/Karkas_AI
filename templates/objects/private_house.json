@@ -1,0 +1,107 @@
+{
+  "$comment": "Object template: stages of the object and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas.",
+  "name": "Частный дом",
+  "stages": [
+    { "key": "idea", "name": "Идея" },
+    { "key": "survey", "name": "Обмер" },
+    { "key": "project", "name": "Проект" },
+    { "key": "agreement", "name": "Согласование" },
+    { "key": "preparation", "name": "Подготовка" },
+    { "key": "build", "name": "Стройка" },
+    { "key": "handover", "name": "Сдача" },
+    { "key": "warranty", "name": "Гарантия" }
+  ],
+  "tasks": [
+    {
+      "key": "survey",
+      "stage": "survey",
+      "title": "Обмер дома",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "role:foreman",
+      "approver": "role:gip",
+      "brief": "Обмерить все помещения и проёмы: сканер телефона и контрольный замер рулеткой. Результат — скан и листы обмера с цифрами.",
+      "work_hint": "Скан загружается в «Исходные» → «Обмеры»: портал сравнит его с моделью.",
+      "work_link": "/source?tab=measurements",
+      "inputs": [{ "kind": "passport" }],
+      "checks": ["result_files", "inputs_current"]
+    },
+    {
+      "key": "house_model",
+      "stage": "survey",
+      "title": "Модель дома по обмерам",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "role:gip",
+      "approver": "role:gip",
+      "brief": "Перенести обмер в модель дома: стены, проёмы, отметки. Результат — модель и её виды.",
+      "work_hint": "Модель пересобирается расчётом из таблицы обмеров.",
+      "work_link": "/model",
+      "inputs": [{ "kind": "passport" }, { "kind": "task", "ref": "survey" }],
+      "checks": ["result_files", "inputs_current"]
+    },
+    {
+      "key": "layout",
+      "stage": "project",
+      "title": "Планировка",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "role:gip",
+      "approver": "role:gip",
+      "brief": "Планировка помещений по брифу заказчика и обмерам: перегородки, двери, мокрые зоны.",
+      "work_hint": "План и модель — в разделе «Модель».",
+      "work_link": "/model?tab=plan",
+      "inputs": [{ "kind": "passport" }, { "kind": "house_model" }],
+      "checks": ["result_files", "inputs_current", "pdf_readable"]
+    },
+    {
+      "key": "electrical",
+      "stage": "project",
+      "title": "Электрика",
+      "domain": "D02_Electrical_Automation",
+      "assignee": "domain:D02_Electrical_Automation",
+      "approver": "role:gip",
+      "brief": "Щит, линии, розетки и свет по планировке; баланс фаз. Результат — пакет «Электрика»: чертежи, схемы, ведомость материалов.",
+      "work_hint": "Пакет собирается расчётом из модели; правки линий — через ИИ-ГИП или замечание.",
+      "work_link": "/documents/PKG_01_Electrical",
+      "inputs": [{ "kind": "house_model" }, { "kind": "package", "ref": "PKG_01_Electrical" }],
+      "checks": ["result_files", "inputs_current", "pdf_readable", "bom_formulas"]
+    },
+    {
+      "key": "heating",
+      "stage": "project",
+      "title": "Отопление и вода",
+      "domain": "D03_MEP_HVAC_Plumbing",
+      "assignee": "domain:D03_MEP_HVAC_Plumbing",
+      "approver": "role:gip",
+      "brief": "Теплопотери, котельная, тёплый пол, водоснабжение и канализация. Результат — пакет «Отопление и вода».",
+      "work_hint": "Пакет собирается расчётом из модели.",
+      "work_link": "/documents/PKG_02_MEP_HVAC",
+      "inputs": [{ "kind": "house_model" }, { "kind": "package", "ref": "PKG_02_MEP_HVAC" }],
+      "checks": ["result_files", "inputs_current", "pdf_readable", "bom_formulas"]
+    },
+    {
+      "key": "fabrication",
+      "stage": "project",
+      "title": "Кухня и шкафы: раскрой и цена",
+      "domain": "D04_Custom_Fabrication",
+      "assignee": "domain:D04_Custom_Fabrication",
+      "approver": "role:gip",
+      "brief": "Кухня и шкафы по замерам: модули, раскрой, файлы для цеха и цена.",
+      "work_hint": "Пакет «Изделия и мебель» собирается расчётом из модели.",
+      "work_link": "/documents/PKG_03_Fabrication",
+      "inputs": [{ "kind": "house_model" }, { "kind": "package", "ref": "PKG_03_Fabrication" }],
+      "checks": ["result_files", "inputs_current", "pdf_readable", "bom_formulas"]
+    },
+    {
+      "key": "site_views",
+      "stage": "project",
+      "title": "Участок и виды",
+      "domain": "D05_Visuals_Landscape",
+      "assignee": "domain:D05_Visuals_Landscape",
+      "approver": "role:gip",
+      "brief": "Виды участка и дома для показа заказчику: с воздуха, с улицы, двор.",
+      "work_hint": "Фото модели снимаются в «Модель» → «Фото».",
+      "work_link": "/model?tab=photos",
+      "inputs": [{ "kind": "house_model" }],
+      "checks": ["result_files", "inputs_current"]
+    }
+  ]
+}

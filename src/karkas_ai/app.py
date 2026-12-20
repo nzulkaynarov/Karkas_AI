@@ -26,6 +26,7 @@ from karkas_ai.models import (
     AiChatRequest,
     AiChatResponse,
     AiStatusResponse,
+    ApprovedResult,
     ApprovePackageRequest,
     AssistantProposalDraft,
     AuthMeResponse,
@@ -64,6 +65,10 @@ from karkas_ai.models import (
     RfcItem,
     RoomPlanApplyRequest,
     RoomPlanPuzzleReport,
+    TaskBoard,
+    TaskCreateRequest,
+    TaskDetail,
+    TaskSummary,
     UpdateIssueRequest,
     UpdateRfcStatusRequest,
     VisualRenderItem,
@@ -75,6 +80,7 @@ from karkas_ai.services import (
     pascal_models,
     pascal_scene,
     photo_render,
+    task_store,
 )
 from karkas_ai.services.activity_service import list_activity
 from karkas_ai.services.ai_assistant import AiAssistantService, BaseGeometryConfirmationRequired
@@ -114,6 +120,7 @@ from karkas_ai.services.intake_service import (
     save_intake_file,
 )
 from karkas_ai.services.job_queue import JobQueueManager
+from karkas_ai.services.object_template import load_template
 from karkas_ai.services.pascal_mcp import PascalMcp, PascalMcpError
 from karkas_ai.services.passport_service import read_passport, update_passport
 from karkas_ai.services.proposal_service import (
@@ -1368,6 +1375,110 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except issue_store.IssueValidationError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # --- Assignments: six steps ------------------------------------------------------
+
+    def _task_ctx() -> task_store.TaskContext:
+        return task_store.TaskContext(
+            wip_dir=cfg.wip_dir,
+            master_context_dir=cfg.master_context_dir,
+            base_geometry_dir=cfg.base_geometry_dir,
+            deliverables_dir=cfg.deliverables_dir,
+            template=load_template(cfg.object_template_path),
+        )
+
+    def _task_call(fn: Callable[[], Any]) -> Any:
+        try:
+            return fn()
+        except task_store.TaskNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except task_store.TaskForbiddenError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (task_store.TaskError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/tasks/board", response_model=TaskBoard)
+    def api_task_board() -> TaskBoard:
+        return task_store.board(_task_ctx())
+
+    @app.get("/api/tasks/results", response_model=list[ApprovedResult])
+    def api_task_results() -> list[ApprovedResult]:
+        return task_store.approved_results(_task_ctx())
+
+    @app.get("/api/tasks", response_model=list[TaskSummary])
+    def api_list_tasks(
+        request: Request,
+        stage: Annotated[str | None, Query()] = None,
+        mine: Annotated[bool, Query()] = False,
+    ) -> list[TaskSummary]:
+        return task_store.list_tasks(_task_ctx(), _principal(request), stage=stage, mine=mine)
+
+    @app.post("/api/tasks", response_model=TaskDetail)
+    def api_create_task(payload: TaskCreateRequest, request: Request) -> TaskDetail:
+        return _task_call(lambda: task_store.create_task(_task_ctx(), _principal(request), payload))
+
+    @app.post("/api/tasks/stages/{stage}/issue", response_model=list[TaskSummary])
+    def api_issue_stage(stage: str, request: Request) -> list[TaskSummary]:
+        return _task_call(lambda: task_store.issue_stage(_task_ctx(), _principal(request), stage))
+
+    @app.get("/api/tasks/{task_id}", response_model=TaskDetail)
+    def api_get_task(task_id: int, request: Request) -> TaskDetail:
+        return _task_call(lambda: task_store.get_task(_task_ctx(), task_id, _principal(request)))
+
+    @app.post("/api/tasks/{task_id}/inputs/confirm", response_model=TaskDetail)
+    def api_confirm_task_inputs(task_id: int, request: Request) -> TaskDetail:
+        return _task_call(
+            lambda: task_store.confirm_inputs(_task_ctx(), task_id, _principal(request))
+        )
+
+    @app.post("/api/tasks/{task_id}/results", response_model=TaskDetail)
+    async def api_submit_task_result(
+        task_id: int,
+        request: Request,
+        note: Annotated[str, Form()] = "",
+        made_by: Annotated[str, Form()] = "",
+        files: Annotated[list[UploadFile] | None, File()] = None,
+    ) -> TaskDetail:
+        uploads = [(name, data) for name, _type, data in await _read_uploads(files)]
+        return _task_call(
+            lambda: task_store.submit_result(
+                _task_ctx(),
+                task_id,
+                _principal(request),
+                files=uploads,
+                note=note,
+                made_by=made_by or None,
+            )
+        )
+
+    @app.post("/api/tasks/{task_id}/approve", response_model=TaskDetail)
+    def api_approve_task(
+        task_id: int, request: Request, version: Annotated[int, Form()]
+    ) -> TaskDetail:
+        return _task_call(
+            lambda: task_store.approve(_task_ctx(), task_id, _principal(request), version)
+        )
+
+    @app.post("/api/tasks/{task_id}/return", response_model=TaskDetail)
+    def api_return_task(
+        task_id: int, request: Request, note: Annotated[str, Form()] = ""
+    ) -> TaskDetail:
+        return _task_call(
+            lambda: task_store.return_for_rework(_task_ctx(), task_id, _principal(request), note)
+        )
+
+    @app.post("/api/tasks/{task_id}/comments", response_model=TaskDetail)
+    def api_comment_task(
+        task_id: int, request: Request, body: Annotated[str, Form()] = ""
+    ) -> TaskDetail:
+        return _task_call(
+            lambda: task_store.comment(_task_ctx(), task_id, _principal(request), body)
+        )
+
+    @app.get("/api/tasks/{task_id}/results/{version}/files/{name}")
+    def api_task_result_file(task_id: int, version: int, name: str) -> FileResponse:
+        path = _task_call(lambda: task_store.result_file(_task_ctx(), task_id, version, name))
+        return _file_response(path)
 
     @app.get("/api/status/{pkg}/{version}", response_model=QrStatusResponse)
     def api_qr_status(pkg: str, version: str) -> QrStatusResponse:

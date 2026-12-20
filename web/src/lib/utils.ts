@@ -25,3 +25,20 @@ export function formatBytes(bytes: number): string {
 export function formatUsd(usd: number): string {
   return `${Math.round(usd).toLocaleString("ru-RU")} $`;
 }
+
+/**
+ * A date in words (design code «Язык»): «сегодня, 09:40», «20 декабря»; the year only when
+ * it is not the current one. `withTime` adds the time to other days too.
+ */
+export function formatDay(iso: string, withTime = false): string {
+  const date = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
+  const now = new Date();
+  const time = date.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  if (iso.length > 10 && date.toDateString() === now.toDateString()) return `сегодня, ${time}`;
+  const day = date.toLocaleDateString("ru-RU", {
+    day: "numeric",
+    month: "long",
+    ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+  });
+  return withTime && iso.length > 10 ? `${day}, ${time}` : day;
+}

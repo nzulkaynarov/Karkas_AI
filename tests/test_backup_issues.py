@@ -25,12 +25,20 @@ def _attachments(root: Path) -> Path:
     return att
 
 
-def test_backup_holds_dump_and_attachments(tmp_path: Path) -> None:
+def test_backup_holds_dump_attachments_and_task_results(tmp_path: Path) -> None:
+    results = tmp_path / "tasks" / "4" / "v1"
+    results.mkdir(parents=True)
+    (results / "plan.pdf").write_bytes(b"%PDF")
     target = backup_record_store(
-        "postgresql://u@h/db", _attachments(tmp_path), tmp_path / "b", dump=_fake_dump
+        "postgresql://u@h/db",
+        _attachments(tmp_path),
+        tmp_path / "b",
+        dump=_fake_dump,
+        task_files=tmp_path / "tasks",
     )
     assert (target / DUMP_NAME).read_bytes().startswith(b"PGDMP")
     assert (target / "attachments" / "photo.jpg").read_bytes() == b"jpeg"
+    assert (target / "tasks" / "4" / "v1" / "plan.pdf").read_bytes() == b"%PDF"
 
 
 def test_backup_keeps_only_the_newest(tmp_path: Path) -> None:

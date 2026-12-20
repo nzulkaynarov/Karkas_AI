@@ -34,4 +34,4 @@ export {
   type OriginKind,
   type RuleState,
 } from "./process";
-export { cn, formatBytes, formatUsd } from "@/lib/utils";
+export { cn, formatBytes, formatDay, formatUsd } from "@/lib/utils";

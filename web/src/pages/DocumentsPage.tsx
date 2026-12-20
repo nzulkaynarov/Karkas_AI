@@ -19,7 +19,9 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  OriginMark,
   type Tone,
+  formatDay,
   formatUsd,
 } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -46,10 +48,13 @@ export function DocumentsPage() {
   const { user } = useAuth();
   const isGip = hasRole(user, "gip");
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "views" ? "views" : "packages";
+  const tab = (["views", "results"] as const).find((t) => t === params.get("tab")) ?? "packages";
+  const team = hasRole(user, "foreman");
   const packagesQ = useQuery({ queryKey: ["packages"], queryFn: api.listPackages });
   const budgetQ = useQuery({ queryKey: ["budget"], queryFn: api.getBudget });
   const visualsQ = useQuery({ queryKey: ["visuals"], queryFn: api.listVisuals });
+  const resultsQ = useQuery({ queryKey: ["task-results"], queryFn: api.listApprovedResults, enabled: team });
+  const results = resultsQ.data ?? [];
   const rebuildM = useMutation({
     mutationFn: () => api.triggerRebuild("packages_only"),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["jobs"] }),
@@ -68,7 +73,7 @@ export function DocumentsPage() {
     <>
       <PageHeader
         title="Документы"
-        sub="Архив материалов объекта. Пакеты исполнителям собирает расчёт из модели; у каждого видно версию, состояние и затраты."
+        sub="Архив материалов объекта. Пакеты собирает расчёт из модели; результаты заданий ложатся сюда после утверждения. У каждого видно, кто сделал, кто внёс и кто утвердил."
         actions={
           isGip && (
             <Button loading={rebuildM.isPending} onClick={() => rebuildM.mutate()}>
@@ -90,12 +95,17 @@ export function DocumentsPage() {
       )}
       <Tabs
         value={tab}
-        onValueChange={(value) => setParams(value === "views" ? { tab: "views" } : {}, { replace: true })}
+        onValueChange={(value) => setParams(value === "packages" ? {} : { tab: value }, { replace: true })}
       >
         <TabsList aria-label="Документы">
           <TabsTrigger value="packages">
             Пакеты исполнителям <span className="text-ink-3">· {packages.length}</span>
           </TabsTrigger>
+          {team && (
+            <TabsTrigger value="results">
+              Результаты заданий <span className="text-ink-3">· {results.length}</span>
+            </TabsTrigger>
+          )}
           <TabsTrigger value="views">
             Виды <span className="text-ink-3">· {visuals.length}</span>
           </TabsTrigger>
@@ -183,6 +193,64 @@ export function DocumentsPage() {
             В каждом пакете четыре документа: задание и запрос цены, чертежи, схемы, ведомость
             материалов. На каждом листе QR-код: по нему видно, действует ли версия.
           </p>
+        </TabsContent>
+
+        <TabsContent value="results" className="pt-6">
+          {results.length === 0 ? (
+            <p className="text-body-sm text-ink-2">
+              Утверждённых результатов пока нет. Они появляются здесь, когда ГИП утверждает задание.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+              <Table>
+                <THead>
+                  <TR>
+                    <TH>Материал</TH>
+                    <TH>Из задания</TH>
+                    <TH>Кто сделал</TH>
+                    <TH>Как попал в архив</TH>
+                    <TH>Утвердил</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {results.map((r) => (
+                    <TR key={`${r.task_id}-${r.version}`}>
+                      <TD>
+                        <div className="text-label text-ink">
+                          {r.task_title} <Num>v{r.version}</Num>
+                        </div>
+                        <div className="flex flex-wrap gap-x-3">
+                          {r.files.map((f) => (
+                            <a key={f.name} href={f.url} className="text-body-sm text-brand hover:underline">
+                              {f.name}
+                            </a>
+                          ))}
+                        </div>
+                      </TD>
+                      <TD>
+                        <Link to={`/tasks/${r.task_id}`} className="text-body-sm text-brand hover:underline">
+                          {r.task_title}
+                        </Link>
+                        <div className="text-caption text-ink-3">{r.domain_label}</div>
+                      </TD>
+                      <TD className="text-body-sm">{r.made_by}</TD>
+                      <TD>
+                        {r.made_by === r.entered_by ? (
+                          <span className="text-body-sm">{r.how}</span>
+                        ) : (
+                          <OriginMark kind="proxy">{r.how}</OriginMark>
+                        )}
+                      </TD>
+                      <TD>
+                        <OriginMark kind="human">{r.approved_by}</OriginMark>
+                        <div className="text-caption text-ink-3">{formatDay(r.approved_at)}</div>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="views" className="pt-6">

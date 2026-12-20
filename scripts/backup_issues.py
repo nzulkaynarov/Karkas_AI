@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Back up the record store (PostgreSQL dump + issue attachments) outside the repository.
+"""Back up the record store (PostgreSQL dump + record files) outside the repository.
 
-Records live in PostgreSQL (plan package 2.2), attachments in
-02_WORK_IN_PROGRESS/issues/attachments/; both are outside Git and outside the rebuild
+Records live in PostgreSQL (plan package 2.2), their files on disk: issue attachments in
+02_WORK_IN_PROGRESS/issues/attachments/ and assignment results in
+02_WORK_IN_PROGRESS/tasks/; all are outside Git and outside the rebuild
 rollback, so they need their own copy. The database is dumped with pg_dump in its custom
 format (consistent snapshot while the portal writes; restore with pg_restore). pg_dump runs
 inside the database container (`docker exec`), or from PATH when KARKAS_PG_CONTAINER is
@@ -67,8 +68,9 @@ def backup_record_store(
     dest_root: Path,
     keep: int = 30,
     dump: Dumper = pg_dump,
+    task_files: Path | None = None,
 ) -> Path:
-    """Dump the database and copy attachments into dest_root/records-<UTC stamp>/."""
+    """Dump the database and copy record files into dest_root/records-<UTC stamp>/."""
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     target = dest_root / f"{PREFIX}{stamp}"
     tmp = dest_root / f".{PREFIX}{stamp}.partial"
@@ -77,6 +79,8 @@ def backup_record_store(
         dump(url, tmp / DUMP_NAME)
         if attachments.is_dir():
             shutil.copytree(attachments, tmp / "attachments")
+        if task_files is not None and task_files.is_dir():
+            shutil.copytree(task_files, tmp / "tasks")
         tmp.rename(target)  # a backup folder is either complete or absent
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -107,7 +111,9 @@ def main() -> int:
         print("KARKAS_DATABASE_URL is not set; nothing to back up.", file=sys.stderr)
         return 1
     attachments = cfg.wip_dir / "issues" / "attachments"
-    result = backup_record_store(cfg.database_url, attachments, args.dest, args.keep)
+    result = backup_record_store(
+        cfg.database_url, attachments, args.dest, args.keep, task_files=cfg.wip_dir / "tasks"
+    )
     print(f"Record store backed up to {result}")
     return 0
 

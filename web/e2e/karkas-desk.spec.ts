@@ -170,6 +170,11 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await page.getByRole("button", { name: /Обмер LiDAR/ }).first().click();
     await page.getByRole("button", { name: "3D-модель (Pascal)" }).click();
 
+    // Own models: everyone sees and downloads them; only the ГИП uploads.
+    const own = page.getByRole("region", { name: "Свои модели" });
+    await expect(own).toBeVisible();
+    await expect(own.getByRole("button", { name: "Загрузить" })).toHaveCount(0);
+
     const takeoff = page.getByRole("region", { name: "Ведомость по модели" });
     await expect(takeoff.getByRole("link", { name: /Скачать ведомость/ })).toBeVisible({ timeout: 30_000 });
 

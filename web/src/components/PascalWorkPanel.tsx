@@ -1,15 +1,15 @@
 /**
- * Work on the master Pascal project beside its viewer: photos (Blender, on the server) and
- * the takeoff by trade. Both read the scene on the server, so they always match the model.
+ * Work on the master Pascal project beside its viewer: photos (Blender, on the server), the
+ * takeoff by trade and own 3D models. All read the scene on the server, so they match the model.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, Download, ListChecks } from "lucide-react";
+import { Camera, Download, ListChecks, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 
-import { Button } from "@/components/ui";
+import { Button, Dialog, Input } from "@/components/ui";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
-import type { FurnishPhoto } from "@/types/api";
+import type { FurnishPhoto, PascalModel } from "@/types/api";
 
 const QUALITY_LABEL: Record<FurnishPhoto["quality"], string> = {
   fast: "Быстро (секунды)",
@@ -21,6 +21,9 @@ export function PascalWorkPanel() {
     <div className="grid gap-4 lg:grid-cols-2">
       <PhotoSection />
       <TakeoffSection />
+      <div className="lg:col-span-2">
+        <OwnModelsSection />
+      </div>
     </div>
   );
 }
@@ -204,6 +207,220 @@ function TakeoffSection() {
           ))}
         </>
       )}
+    </section>
+  );
+}
+
+const UNIT_LABEL: Record<PascalModel["units"], string> = { m: "метры", cm: "сантиметры", mm: "миллиметры" };
+const FORMATS = ".glb,.obj,.fbx,.stl,.ply";
+
+const metres = (v: number) => v.toFixed(2).replace(".", ",");
+const count = (v: number) => v.toLocaleString("ru-RU");
+
+function modelState(m: PascalModel): { text: string; tone: string } {
+  if (m.status === "failed") return { text: m.error ?? "Не получилось", tone: "text-red-700" };
+  if (m.status !== "placed") return { text: "Готовится…", tone: "text-stone-500" };
+  if (m.in_scene === false) return { text: "Удалена из модели в редакторе", tone: "text-amber-700" };
+  return { text: `В модели: ${m.placed_in ?? ""}`, tone: "text-emerald-700" };
+}
+
+function OwnModelsSection() {
+  const { user } = useAuth();
+  const canUpload = hasRole(user, "gip");
+  const queryClient = useQueryClient();
+  const placesQ = useQuery({ queryKey: ["pascal-places"], queryFn: () => api.pascalPlaces(), enabled: canUpload });
+  const [file, setFile] = useState<File | null>(null);
+  const [name, setName] = useState("");
+  const [place, setPlace] = useState("");
+  const [units, setUnits] = useState<PascalModel["units"]>("m");
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<PascalModel | null>(null);
+  const jobQ = useQuery({
+    queryKey: ["job", jobId],
+    queryFn: () => api.getJob(jobId as string),
+    enabled: jobId !== null,
+    refetchInterval: (q) => {
+      const status = q.state.data?.status;
+      return status === "succeeded" || status === "failed" ? false : 2000;
+    },
+  });
+  const job = jobQ.data;
+  const running = jobId !== null && job?.status !== "succeeded" && job?.status !== "failed";
+  const modelsQ = useQuery({ queryKey: ["pascal-models", job?.status], queryFn: () => api.pascalModels() });
+  const upload = useMutation({
+    mutationFn: () =>
+      api.uploadPascalModel(file as File, place || (placesQ.data?.[0]?.id ?? ""), units, name),
+    onSuccess: (model) => {
+      setJobId(model.job_id);
+      setFile(null);
+      setName("");
+      void queryClient.invalidateQueries({ queryKey: ["pascal-models"] });
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => api.deletePascalModel(id),
+    onSuccess: () => {
+      setRemoving(null);
+      void queryClient.invalidateQueries({ queryKey: ["pascal-models"] });
+      void queryClient.invalidateQueries({ queryKey: ["pascal-takeoff"] });
+    },
+  });
+  const pickFile = (picked: File | null) => {
+    setFile(picked);
+    // GLB is in metres by its standard; STL files are usually drawn in millimetres
+    if (picked) setUnits(picked.name.toLowerCase().endsWith(".stl") ? "mm" : "m");
+  };
+  const models = modelsQ.data ?? [];
+
+  return (
+    <section className="space-y-3 rounded-xl border border-stone-200 p-4" aria-label="Свои модели">
+      <h3 className="flex items-center gap-2 font-semibold text-stone-900">
+        <Upload className="size-4" aria-hidden="true" />
+        Свои модели
+      </h3>
+      <p className="text-sm text-stone-600">
+        Мебель, оборудование и другие предметы из своих файлов: GLB, OBJ, FBX, STL или PLY. Сервер упрощает
+        модель, заменяет текстуры средним цветом и ставит её в центр выбранного помещения. Видят все, кто
+        открывает 3D-модель. Передвинуть или повернуть её ГИП может в редакторе Pascal.
+      </p>
+      {canUpload && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (file) upload.mutate();
+          }}
+        >
+          <label className="grid gap-1 text-sm">
+            <span className="text-stone-600">Файл модели</span>
+            <input
+              type="file"
+              accept={FORMATS}
+              className="text-sm file:mr-2 file:rounded-md file:border file:border-stone-300 file:bg-white file:px-2 file:py-1"
+              onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+              key={jobId ?? "new"}
+            />
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="text-stone-600">Название</span>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Как в файле"
+              className="h-9 min-h-0 w-48"
+              maxLength={120}
+            />
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="text-stone-600">Куда поставить</span>
+            <select
+              className="h-9 rounded-md border border-stone-300 bg-white px-2 focus-visible:outline-none focus-visible:ring-2"
+              value={place || (placesQ.data?.[0]?.id ?? "")}
+              onChange={(e) => setPlace(e.target.value)}
+            >
+              {(placesQ.data ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="text-stone-600">Размеры в файле</span>
+            <select
+              className="h-9 rounded-md border border-stone-300 bg-white px-2 focus-visible:outline-none focus-visible:ring-2"
+              value={units}
+              onChange={(e) => setUnits(e.target.value as PascalModel["units"])}
+            >
+              {(Object.keys(UNIT_LABEL) as PascalModel["units"][]).map((u) => (
+                <option key={u} value={u}>
+                  {UNIT_LABEL[u]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={!file || !placesQ.data?.length || upload.isPending || running}
+            loading={upload.isPending || running}
+          >
+            Загрузить
+          </Button>
+        </form>
+      )}
+      {upload.isError && <p className="text-sm text-red-700">{(upload.error as Error).message}</p>}
+      {job && (
+        <p className="text-sm text-stone-600" role="status">
+          {job.status === "failed"
+            ? `Модель не добавлена: ${job.error ?? "ошибка"}`
+            : job.status === "succeeded"
+              ? "Модель добавлена в 3D-модель."
+              : `${job.step_message} · ${job.progress_pct}%`}
+        </p>
+      )}
+      {models.length === 0 ? (
+        <p className="text-sm text-stone-500">Своих моделей пока нет.</p>
+      ) : (
+        <ul className="divide-y divide-stone-200 text-sm">
+          {models.map((m) => {
+            const state = modelState(m);
+            return (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div className="min-w-0">
+                  <p className="font-medium text-stone-900">{m.name}</p>
+                  <p className={`text-xs ${state.tone}`}>{state.text}</p>
+                  {m.size_m && m.triangles !== null && (
+                    <p className="text-xs text-stone-500">
+                      {m.size_m.map(metres).join(" × ")} м (ширина × высота × глубина) ·{" "}
+                      {count(m.triangles)} треугольников
+                      {m.triangles_in !== null && m.triangles_in > m.triangles && ` (было ${count(m.triangles_in)})`}
+                      {" · "}
+                      {m.uploaded_by}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {m.size_m && (
+                    <a
+                      className="inline-flex items-center gap-1 underline"
+                      href={`/api/pascal/models/${m.id}/model.glb`}
+                    >
+                      <Download className="size-4" aria-hidden="true" />
+                      GLB
+                    </a>
+                  )}
+                  {canUpload && (
+                    <Button size="sm" variant="ghost" onClick={() => setRemoving(m)} aria-label={`Удалить ${m.name}`}>
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Dialog
+        open={removing !== null}
+        onClose={() => setRemoving(null)}
+        title={`Удалить «${removing?.name ?? ""}»?`}
+        description="Модель уберётся из 3D-модели Pascal, её файл удалится с сервера."
+      >
+        {remove.isError && <p className="mb-2 text-sm text-red-700">{(remove.error as Error).message}</p>}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setRemoving(null)}>
+            Отмена
+          </Button>
+          <Button
+            variant="destructive"
+            loading={remove.isPending}
+            onClick={() => removing && remove.mutate(removing.id)}
+          >
+            Удалить
+          </Button>
+        </div>
+      </Dialog>
     </section>
   );
 }

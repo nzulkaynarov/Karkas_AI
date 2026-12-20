@@ -6,6 +6,7 @@ import asyncio
 import html
 import json
 import logging
+import re
 import shutil
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -50,8 +51,10 @@ from karkas_ai.models import (
     MasterBudgetResponse,
     PackageSummary,
     PascalAccess,
+    PascalModel,
     PascalPhotoRequest,
     PascalPhotoView,
+    PascalPlace,
     PassportData,
     PassportUpdateRequest,
     ProposalDecisionRequest,
@@ -69,6 +72,7 @@ from karkas_ai.models import (
 from karkas_ai.services import (
     furnish_takeoff,
     issue_store,
+    pascal_models,
     pascal_scene,
     photo_render,
 )
@@ -110,6 +114,7 @@ from karkas_ai.services.intake_service import (
     save_intake_file,
 )
 from karkas_ai.services.job_queue import JobQueueManager
+from karkas_ai.services.pascal_mcp import PascalMcp, PascalMcpError
 from karkas_ai.services.passport_service import read_passport, update_passport
 from karkas_ai.services.proposal_service import (
     ProposalDraftError,
@@ -792,6 +797,125 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
 
         return job_queue.enqueue(kind="pascal_photo", title=f"Фото: {view['label']}", fn=run)
+
+    @app.get("/api/pascal/places", response_model=list[PascalPlace])
+    def api_pascal_places() -> list[PascalPlace]:
+        """Where an own model may go: each room of the model, or the plot beside the house."""
+        zones = [
+            n
+            for n in _master_scene()["nodes"].values()
+            if n.get("type") == "zone" and len(n.get("polygon") or []) >= 3
+        ]
+        rooms = sorted(zones, key=lambda n: str(n.get("name") or ""))
+        return [
+            *(PascalPlace(id=n["id"], label=str(n.get("name") or "Помещение")) for n in rooms),
+            PascalPlace(id=pascal_models.OUTSIDE, label="Участок, у южной стены дома"),
+        ]
+
+    @app.get("/api/pascal/models", response_model=list[PascalModel])
+    async def api_pascal_models() -> list[PascalModel]:
+        """Own models of the master project, newest first, with whether each is still there."""
+        try:
+            present: set[str] | None = pascal_models.in_scene(
+                await asyncio.to_thread(_master_scene)
+            )
+        except HTTPException:
+            present = None
+        return [
+            PascalModel(
+                **r,
+                in_scene=None if present is None or r["status"] != "placed" else r["id"] in present,
+            )
+            for r in pascal_models.list_models(cfg.wip_dir)
+        ]
+
+    @app.post("/api/pascal/models", response_model=PascalModel, status_code=202)
+    async def api_pascal_model_upload(
+        request: Request,
+        file: Annotated[UploadFile, File()],
+        place: Annotated[str, Form()],
+        units: Annotated[str, Form()] = "m",
+        name: Annotated[str, Form()] = "",
+    ) -> PascalModel:
+        """Upload an own 3D model (ГИП): Blender prepares it, then it goes into the room."""
+        scene = await asyncio.to_thread(_master_scene)
+        try:
+            pascal_models.placement(scene, place)
+            record = pascal_models.create_model(
+                cfg.wip_dir,
+                data=await file.read(),
+                filename=file.filename or "model",
+                name=name,
+                units=units,
+                place=place,
+                uploaded_by=_principal(request).name,
+                max_bytes=cfg.pascal_model_max_mb * 1024 * 1024,
+            )
+        except pascal_models.ModelError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        model_id = record["id"]
+
+        def run(progress: Callable[[int, str], None]) -> dict[str, Any]:
+            try:
+                progress(10, "Blender готовит модель")
+                pascal_models.prepare_model(
+                    cfg.wip_dir,
+                    model_id,
+                    blender_cmd=cfg.blender_cmd,
+                    script=cfg.repo_root / "scripts" / "prepare_pascal_model.py",
+                    max_triangles=cfg.pascal_model_max_triangles,
+                    timeout_s=cfg.pascal_model_timeout_s,
+                )
+                progress(70, "Pascal добавляет модель в проект")
+                graph = pascal_scene.fetch_scene(cfg.pascal_upstream, cfg.pascal_project)
+                with PascalMcp() as pascal:
+                    return pascal_models.place_model(
+                        cfg.wip_dir,
+                        model_id,
+                        project=cfg.pascal_project,
+                        graph=graph,
+                        pascal=pascal,
+                    )
+            except (pascal_models.ModelError, pascal_scene.PascalSceneError, PascalMcpError) as exc:
+                pascal_models.fail(cfg.wip_dir, model_id, str(exc))
+                raise
+
+        job = job_queue.enqueue(kind="pascal_model", title=f"Своя модель: {record['name']}", fn=run)
+        return PascalModel(**record, job_id=job.id)
+
+    @app.get("/api/pascal/models/{model_id}/model.glb")
+    def api_pascal_model_file(model_id: str) -> FileResponse:
+        """The prepared model (GLB, metres, Y up), as it went into the project."""
+        try:
+            path = pascal_models.model_glb(cfg.wip_dir, model_id)
+            record = pascal_models.get_model(cfg.wip_dir, model_id)
+        except pascal_models.ModelError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except pascal_models.ModelNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        stem = re.sub(r"[^\w.-]+", "_", Path(record["filename"]).stem, flags=re.ASCII) or "model"
+        return FileResponse(path, media_type="model/gltf-binary", filename=f"{stem}.glb")
+
+    @app.delete("/api/pascal/models/{model_id}", status_code=204)
+    async def api_pascal_model_delete(model_id: str) -> Response:
+        """Take an own model out of the project and delete its files (ГИП)."""
+        graph = await asyncio.to_thread(_master_scene)
+
+        def remove() -> None:
+            with PascalMcp() as pascal:
+                pascal_models.remove_model(
+                    cfg.wip_dir, model_id, project=cfg.pascal_project, graph=graph, pascal=pascal
+                )
+
+        try:
+            await asyncio.to_thread(remove)
+        except pascal_models.ModelError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except pascal_models.ModelNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PascalMcpError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return Response(status_code=204)
 
     @app.get("/go/pascal/{path:path}", include_in_schema=False)
     def go_pascal(path: str, request: Request) -> RedirectResponse:

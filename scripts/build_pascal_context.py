@@ -24,7 +24,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import struct
 import subprocess
 import sys
 import tempfile
@@ -34,8 +33,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO_ROOT / "src"), str(REPO_ROOT)]
 
+from karkas_ai.services.pascal_mcp import PascalMcp  # noqa: E402
+from karkas_ai.services.pascal_models import glb_primitives  # noqa: E402
 from karkas_ai.services.site_freshness import current_sources  # noqa: E402
-from scripts.pascal_build_eh import PascalMcp  # noqa: E402
 from scripts.render_views import DEFAULT_BLENDER_CMD  # noqa: E402
 from scripts.run_dh_engine import resolve_freecad_python  # noqa: E402
 
@@ -107,71 +107,6 @@ def build_glb(tmp: Path) -> tuple[Path, dict[str, int]]:
     )
     counts = json.loads(inventory.read_text(encoding="utf-8"))["from_site_model"]
     return joined, {b: sum(c.values()) for b, c in counts.items()}
-
-
-_COMPONENTS = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
-_WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
-
-
-def glb_primitives(data: bytes) -> list[dict[str, object]]:
-    """The GLB's triangles as Pascal imported-mesh primitives: positions in Pascal's frame
-    (node rotation applied, Y up, metres rounded to mm), indices, the material's colour."""
-    length = struct.unpack("<I", data[12:16])[0]
-    gltf = json.loads(data[20 : 20 + length])
-    blob = data[20 + length + 8 :]
-
-    def read(index: int) -> list[float]:
-        acc = gltf["accessors"][index]
-        view = gltf["bufferViews"][acc["bufferView"]]
-        fmt = _COMPONENTS[acc["componentType"]]
-        count = acc["count"] * _WIDTH[acc["type"]]
-        start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
-        return list(struct.unpack_from(f"<{count}{fmt}", blob, start))
-
-    out: list[dict[str, object]] = []
-    for node in gltf["nodes"]:
-        if "mesh" not in node:
-            continue
-        if node.get("translation") or node.get("scale") or node.get("matrix"):
-            raise ValueError("the joined model is expected at the origin, unscaled")
-        q = tuple(node.get("rotation", [0.0, 0.0, 0.0, 1.0]))
-        for prim in gltf["meshes"][node["mesh"]]["primitives"]:
-            raw = read(prim["attributes"]["POSITION"])
-            positions: list[float] = []
-            for i in range(0, len(raw), 3):
-                positions.extend(round(c, 3) for c in _rotate(q, tuple(raw[i : i + 3])))
-            material = gltf["materials"][prim["material"]] if "material" in prim else {}
-            pbr = material.get("pbrMetallicRoughness", {})
-            r, g, b, alpha = pbr.get("baseColorFactor", [0.58, 0.64, 0.72, 1.0])
-            out.append(
-                {
-                    "positions": positions,
-                    "indices": [int(i) for i in read(prim["indices"])],
-                    "color": "#{:02x}{:02x}{:02x}".format(
-                        *(round(255 * _to_srgb(c)) for c in (r, g, b))
-                    ),
-                    "opacity": round(alpha, 3),
-                }
-            )
-    return out
-
-
-def _to_srgb(linear: float) -> float:
-    """glTF colour factors are linear; Pascal's primitive colour is an sRGB hex."""
-    linear = min(max(linear, 0.0), 1.0)
-    return 12.92 * linear if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055
-
-
-def _rotate(q: tuple[float, ...], v: tuple[float, ...]) -> tuple[float, float, float]:
-    x, y, z, w = q
-    vx, vy, vz = v
-    # v' = v + 2w(q×v) + 2q×(q×v)
-    tx, ty, tz = 2 * (y * vz - z * vy), 2 * (z * vx - x * vz), 2 * (x * vy - y * vx)
-    return (
-        vx + w * tx + (y * tz - z * ty),
-        vy + w * ty + (z * tx - x * tz),
-        vz + w * tz + (x * ty - y * tx),
-    )
 
 
 def attach_plot_context(scene: str) -> None:

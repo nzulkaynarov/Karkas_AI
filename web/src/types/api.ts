@@ -363,6 +363,34 @@ export interface PascalPhotoView {
   label: string;
 }
 
+/** Where an own model may go: a room of the model, or the plot beside the house. */
+export interface PascalPlace {
+  id: string;
+  label: string;
+}
+
+/** An own 3D model uploaded by the ГИП into the master Pascal project (D01 draft). */
+export interface PascalModel {
+  id: string;
+  name: string;
+  filename: string;
+  units: "m" | "cm" | "mm";
+  place: string;
+  uploaded_by: string;
+  uploaded_at: string;
+  status: "queued" | "preparing" | "prepared" | "placed" | "failed";
+  triangles_in: number | null;
+  triangles: number | null;
+  /** x, height, z in metres */
+  size_m: [number, number, number] | null;
+  node_id: string | null;
+  placed_in: string | null;
+  error: string | null;
+  /** the node is still in the Pascal project (null: Pascal did not answer) */
+  in_scene: boolean | null;
+  job_id: string | null;
+}
+
 /** Where the stock Pascal editor (ГИП) or the project's viewer answers (portal gateway). */
 export interface PascalAccess {
   available: boolean;

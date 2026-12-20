@@ -13,7 +13,9 @@ import type {
   EhSectionResponse,
   FurnishPhoto,
   PascalAccess,
+  PascalModel,
   PascalPhotoView,
+  PascalPlace,
   PascalTakeoff,
   GeometryStatusResponse,
   HealthResponse,
@@ -65,6 +67,7 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError(detail, res.status);
   }
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 
@@ -204,6 +207,20 @@ export const api = {
       body: JSON.stringify({ view, quality }),
     }),
   getJob: (id: string) => apiFetch<JobRecord>(`/api/jobs/${id}`),
+  /** Rooms of the model (and the plot) where an own model may go. */
+  pascalPlaces: () => apiFetch<PascalPlace[]>("/api/pascal/places"),
+  /** Own 3D models of the master project, newest first. */
+  pascalModels: () => apiFetch<PascalModel[]>("/api/pascal/models"),
+  /** Upload an own model (ГИП): the server prepares it in Blender and puts it into the room. */
+  uploadPascalModel: (file: File, place: string, units: PascalModel["units"], name: string) => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    form.append("place", place);
+    form.append("units", units);
+    form.append("name", name);
+    return apiFetch<PascalModel>("/api/pascal/models", { method: "POST", body: form });
+  },
+  deletePascalModel: (id: string) => apiFetch<void>(`/api/pascal/models/${id}`, { method: "DELETE" }),
   assistProposal: (issueId: number) =>
     apiFetch<AssistantProposalDraft>(`/api/issues/${issueId}/assist`, { method: "POST" }),
   decideProposal: (

@@ -435,6 +435,36 @@ class PascalPhotoRequest(BaseModel):
     quality: Literal["fast", "high"] = "fast"
 
 
+class PascalPlace(BaseModel):
+    """Where an own model may be put: a room of the model, or the plot beside the house."""
+
+    id: str
+    label: str
+
+
+class PascalModel(BaseModel):
+    """An own 3D model uploaded by the ГИП into the master Pascal project (D01 draft)."""
+
+    id: str
+    name: str
+    filename: str
+    units: Literal["m", "cm", "mm"]
+    place: str
+    uploaded_by: str
+    uploaded_at: str
+    status: Literal["queued", "preparing", "prepared", "placed", "failed"]
+    triangles_in: int | None = None
+    triangles: int | None = None
+    # x, height, z in metres
+    size_m: list[float] | None = None
+    node_id: str | None = None
+    placed_in: str | None = None
+    error: str | None = None
+    # the node is still in the Pascal project (None: Pascal did not answer)
+    in_scene: bool | None = None
+    job_id: str | None = None
+
+
 class SectionCut(BaseModel):
     """The editor's section plane: `position` in metres along `axis` (y up)."""
 

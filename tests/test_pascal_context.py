@@ -6,7 +6,7 @@ import json
 import math
 import struct
 
-from scripts.build_pascal_context import glb_primitives
+from karkas_ai.services.pascal_models import glb_primitives
 
 
 def _glb(positions: list[float], indices: list[int], rotation: list[float]) -> bytes:

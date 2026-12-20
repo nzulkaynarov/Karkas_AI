@@ -132,6 +132,27 @@ class Settings(BaseSettings):
         ge=30,
         description="Upper bound for one headless GLB export of the Pascal project.",
     )
+    pascal_model_max_mb: int = Field(
+        default=100,
+        validation_alias="KARKAS_PASCAL_MODEL_MAX_MB",
+        ge=1,
+        description="Largest own 3D model file the ГИП may upload.",
+    )
+    pascal_model_max_triangles: int = Field(
+        default=20000,
+        validation_alias="KARKAS_PASCAL_MODEL_MAX_TRIANGLES",
+        ge=100,
+        description=(
+            "Own models are simplified to this many triangles: they live inline in every "
+            "revision of the Pascal project."
+        ),
+    )
+    pascal_model_timeout_s: int = Field(
+        default=600,
+        validation_alias="KARKAS_PASCAL_MODEL_TIMEOUT_S",
+        ge=30,
+        description="Upper bound for preparing one own model in Blender.",
+    )
     photo_max_scene_mb: int = Field(
         default=300,
         validation_alias="KARKAS_PHOTO_MAX_SCENE_MB",

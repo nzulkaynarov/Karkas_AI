@@ -136,7 +136,7 @@ MASTER = {
             "elevation": 0.5,
         },
         **{
-            f"w{i}": {"id": f"w{i}", "type": "wall", "start": a, "end": b}
+            f"w{i}": {"id": f"w{i}", "type": "wall", "parentId": "lvl", "start": a, "end": b}
             for i, (a, b) in enumerate(
                 [([10, 5], [20, 5]), ([20, 5], [20, 12]), ([20, 12], [10, 12]), ([10, 12], [10, 5])]
             )

@@ -18,6 +18,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from karkas_ai.services.pascal_models import NODE_KIND as OWN_MODEL_KIND
+
 CATALOG_DIR = Path("src") / "karkas_ai" / "pascal_catalog"
 INCH_MM = 25.4
 
@@ -156,6 +158,11 @@ def compute_takeoff(repo_root: Path, scene: dict[str, Any]) -> dict[str, Any]:
             base = asset_id[:-9] if len(asset_id) > 9 and asset_id[-9] == "-" else asset_id
             name = names.get(asset_id) or names.get(base) or str(asset.get("name") or asset_id)
             sums[(_item_trade(asset_id, trades), name, "", "шт")] += 1
+            continue
+        metadata = node.get("metadata") if isinstance(node.get("metadata"), dict) else {}
+        if node.get("type") == "imported-mesh" and metadata.get("kind") == OWN_MODEL_KIND:
+            # an own model the ГИП uploaded (services/pascal_models): one piece each
+            sums[("furniture", str(node.get("name") or "Своя модель"), "своя модель", "шт")] += 1
             continue
         row = _row(node)
         if row is not None:

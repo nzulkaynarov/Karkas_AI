@@ -25,7 +25,7 @@ function ValueBox({ title, lines, tone }: { title: string; lines: string[]; tone
           : "rounded-md border-2 border-brand bg-surface p-4"
       }
     >
-      <p className="text-caption font-bold uppercase tracking-wide text-ink-2">{title}</p>
+      <p className="text-caption font-bold text-ink-2">{title}</p>
       {lines.map((line) => (
         <p key={line} className="text-h2 font-bold text-ink">
           {line}
@@ -145,7 +145,7 @@ function ProposalCard({ issue, proposal }: { issue: IssueDetail; proposal: Issue
 
       {proposal.status === "pending" && (
         <div className="space-y-2">
-          <h3 className="text-body-sm font-bold uppercase tracking-wide text-ink-2">
+          <h3 className="text-body-sm font-bold text-ink-2">
             Что изменится, если принять
           </h3>
           <ul className="list-disc space-y-1 pl-6 text-body-sm text-ink">

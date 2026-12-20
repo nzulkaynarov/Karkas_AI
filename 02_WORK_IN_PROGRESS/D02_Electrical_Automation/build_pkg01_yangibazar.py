@@ -148,7 +148,7 @@ def generate_drawio_xml(summary: dict[str, Any], out_path: Path) -> None:
         "vru",
         "ОЧЕРЕДЬ 1: ВРУ-Участок (пом. 5 EH, стена С6 вне котельной)\n"
         "Рубильник 63А 4P + C40A 4P + УЗИП Тип 1+2 + 3×РН-63А\n"
-        "Контур заземления R <= 4 Ом [RED ZONE]",
+        "Контур заземления R <= 4 Ом [Нужна подпись инженера]",
         560,
         135,
         460,
@@ -159,7 +159,7 @@ def generate_drawio_xml(summary: dict[str, Any], out_path: Path) -> None:
 
     add_box(
         "ses",
-        "ОЧЕРЕДЬ 2 (ПЛАН): СЭС 3 кВт (кровля NH)\n7 панелей + инвертор + УЗИП DC/AC [RED ZONE]",
+        "ОЧЕРЕДЬ 2 (ПЛАН): СЭС 3 кВт (кровля NH)\n7 панелей + инвертор + УЗИП DC/AC [Нужна подпись инженера]",
         1110,
         145,
         290,
@@ -567,9 +567,9 @@ def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
 </style>
 </head>
 <body>
-  <h1>ТЕХНИЧЕСКОЕ ЗАДАНИЕ И ЗАЯВКА НА КП (RFQ) · {PKG_VERSION}</h1>
+  <h1>ТЕХНИЧЕСКОЕ ЗАДАНИЕ И ЗАЯВКА НА КП · {PKG_VERSION}</h1>
   <div class="meta">
-    <strong>Пакет:</strong> PKG_01_Electrical — Поэтапное электроснабжение усадьбы KRK-001<br/>
+    <strong>Пакет:</strong> «Электрика» — Поэтапное электроснабжение усадьбы KRK-001<br/>
     <strong>Объект:</strong> {html.escape(summary["object_name"])} · Ташкент, пос. Янгибазар (участок 30.6 × 30.4 м)<br/>
     <strong>Старт (Очередь 1 · EH):</strong> {summary["eh_circuits_count"]} линий · P<sub>расч</sub> = {summary["eh_simultaneous_kw"]} кВт · Перекос фаз = {summary["eh_unbalance_pct"]}% · База материалов: <strong>${summary["bom_phase1_usd"]}</strong><br/>
     <strong>Полное развитие (Очередь 1 + 2):</strong> {summary["total_circuits"]} линий · P<sub>расч. участка</sub> = {summary["site_simultaneous_kw"]} кВт · Перекос = {summary["phase_unbalance_pct"]}% · План Оч.2: <strong>${summary["bom_phase2_usd"]}</strong>
@@ -596,7 +596,7 @@ def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
   <div class="assump">
     <strong>Допущения и риски обмера ([ASSUMPTION]):</strong>
     1) Выделенная мощность РЭС принята 15 кВт (для полной Очереди 1+2 требуется запрос ТУ 25 кВт либо реле приоритета на каменку).
-    2) Окна и подоконники <strong>пом. 8 Кухни (О8, О9)</strong> в модели <code>dream_home.ifc</code> имеют статус «из SketchUp / предварительно» — разметку фартука и розеток кухни (лин. 2.05) выполнять после натурного обмера по <code>PKG_04_General_Works</code>.
+    2) Окна и подоконники <strong>пом. 8 Кухни (О8, О9)</strong> в модели <code>dream_home.ifc</code> имеют статус «из SketchUp / предварительно» — разметку фартука и розеток кухни (лин. 2.05) выполнять после натурного обмера по <code>«Общестрой»</code>.
   </div>
 
   <div class="alert">
@@ -609,7 +609,7 @@ def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
     <tbody>{red_rows}</tbody>
   </table>
 
-  <h2>2. Поэтапная заявка на КП (RFQ) для подрядчиков (привязка к <code>04_BOM_Spec.xlsx</code>)</h2>
+  <h2>2. Поэтапная заявка на КП для подрядчиков (привязка к <code>04_BOM_Spec.xlsx</code>)</h2>
   <table>
     <thead>
       <tr><th>№</th><th>Очередь / Этап работ</th><th>Ед.</th><th>Объём</th><th>Цена работ, USD</th><th>Срок, дн.</th></tr>
@@ -650,12 +650,12 @@ def build_drawings_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
       <div class="title">ЛИСТ ЭМ-1 ({PKG_VERSION}): План электроснабжения Старого дома EH (М 1:50, сечение IFC +1200 мм)</div>
       <div class="sub">{html.escape(summary["object_name"])} · Единицы: мм · База: 01_BASE_GEOMETRY/dream_home.ifc (пом. 1–8)</div>
     </div>
-    <div class="sub"><strong>Пакет:</strong> PKG_01_Electrical · <strong>Очередь 1:</strong> габарит EH 13 000 × 10 300 мм</div>
+    <div class="sub"><strong>Пакет:</strong> «Электрика» · <strong>Очередь 1:</strong> габарит EH 13 000 × 10 300 мм</div>
   </div>
   {svg_plan}
   <div class="legend">
     <span><strong style="color:#059669;">■ ВРУ + ЩР-2:</strong> стена С6 в пом. 5 (вне котельной)</span>
-    <span><strong style="color:#dc2626;">▬ Ввод 5×10 / Котёл + САКЗ [RED ZONE]:</strong> повышенная ответственность</span>
+    <span><strong style="color:#dc2626;">▬ Ввод 5×10 / Котёл + САКЗ [Нужна подпись инженера]:</strong> повышенная ответственность</span>
     <span><strong style="color:#0284c7;">● Мокрые зоны (пом. 2, 7):</strong> УЗО 10 мА + ДСУП</span>
     <span><strong style="color:#2563eb;">┈ Очередь 2 (NH / SB):</strong> закладные гильзы ПНД Ø50 до заливки отмостки</span>
     <span><strong>О1–О9 / Д1–Д7:</strong> проёмы по IFC (высоту О8/О9 кухни уточнить по обмеру)</span>
@@ -713,7 +713,6 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
 <body>
   <h1>ПРИНЦИПИАЛЬНАЯ СХЕМА, КАБЕЛЬНЫЙ ЖУРНАЛ И СТЫКОВКА СМЕЖНИКОВ ({PKG_VERSION})</h1>
   <div class="kpi">
-    <div><strong>Draw.io:</strong> <code>PKG_01_Single_Line.drawio</code></div>
     <div><strong>Очередь 1 (EH):</strong> L1={ph_eh["L1"]} / L2={ph_eh["L2"]} / L3={ph_eh["L3"]} Вт (перекос {summary["eh_unbalance_pct"]}%)</div>
     <div><strong>Очередь 1+2 (Полная):</strong> L1={ph_full["L1"]} / L2={ph_full["L2"]} / L3={ph_full["L3"]} Вт (перекос {summary["phase_unbalance_pct"]}%)</div>
   </div>
@@ -725,7 +724,7 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
 
     <rect x="815" y="12" width="250" height="40" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
     <text x="940" y="29" text-anchor="middle" fill="#991b1b" font-size="9.5" font-weight="bold" font-family="DejaVu Sans">Оч.2: СЭС 3 кВт (кровля NH)</text>
-    <text x="940" y="43" text-anchor="middle" fill="#991b1b" font-size="8.3" font-family="DejaVu Sans">C16A 2P двунапр. [RED ZONE]</text>
+    <text x="940" y="43" text-anchor="middle" fill="#991b1b" font-size="8.3" font-family="DejaVu Sans">C16A 2P двунапр. [Нужна подпись инженера]</text>
     <line x1="695" y1="32" x2="815" y2="32" stroke="#dc2626" stroke-width="2" stroke-dasharray="5,4"/>
 
     <line x1="550" y1="54" x2="550" y2="80" stroke="#0f172a" stroke-width="2"/>
@@ -758,14 +757,14 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
     <tbody>{rows_html}</tbody>
   </table>
 
-  <h2>Таблица стыковки со смежными разделами (D01–D05 и PKG_04_General_Works)</h2>
+  <h2>Таблица стыковки со смежными разделами </h2>
   <table>
-    <thead><tr><th>Смежный домен</th><th>Точка стыковки</th><th>Требование до начала монтажа</th></tr></thead>
+    <thead><tr><th>Смежный раздел</th><th>Точка стыковки</th><th>Требование до начала монтажа</th></tr></thead>
     <tbody>
-      <tr><td><strong>D01 (Обмер EH / PKG_04)</strong></td><td>Стена С6 в пом. 5, проёмы О8/О9 Кухни (пом. 8), гильзы ПНД</td><td>Провести контрольный обмер по листам PKG_04 и заложить 2 гильзы ПНД Ø50 до отмостки</td></tr>
-      <tr><td><strong>D03 (ОВ / ВК / Газ)</strong></td><td>Котельная пом. 6 (котёл 28 кВт + САКЗ), ТН 3Ф в NH, насосы бассейна</td><td>Разместить ИБП/САКЗ вне зоны конденсата, увязать клемму котла и клапана газа</td></tr>
-      <tr><td><strong>D04 (Мебель / Кухня)</strong></td><td>Кухня EH (пом. 8: 2440×5379 мм (LiDAR)), шкафы в пом. 1 и пом. 3</td><td>Уточнить высоты розеток столешницы (линия 2.05) после сверки подоконников О8/О9</td></tr>
-      <tr><td><strong>D05 (Двор / Ландшафт)</strong></td><td>Веранда 27.3 м² (линия 2.08), привод ворот 2.8 м, барбекю 7.3×3.4 м</td><td>Траншея 700 мм с сигнальной лентой до укладки брусчатки и бетонирования въезда</td></tr>
+      <tr><td><strong>Общестрой (обмер Старого дома)</strong></td><td>Стена С6 в пом. 5, проёмы О8/О9 Кухни (пом. 8), гильзы ПНД</td><td>Провести контрольный обмер по листам пакета «Общестрой» и заложить 2 гильзы ПНД Ø50 до отмостки</td></tr>
+      <tr><td><strong>Отопление и вода (ОВ / ВК / Газ)</strong></td><td>Котельная пом. 6 (котёл 28 кВт + САКЗ), ТН 3Ф в NH, насосы бассейна</td><td>Разместить ИБП/САКЗ вне зоны конденсата, увязать клемму котла и клапана газа</td></tr>
+      <tr><td><strong>Изделия и мебель (Мебель / Кухня)</strong></td><td>Кухня EH (пом. 8: 2440×5379 мм (LiDAR)), шкафы в пом. 1 и пом. 3</td><td>Уточнить высоты розеток столешницы (линия 2.05) после сверки подоконников О8/О9</td></tr>
+      <tr><td><strong>Участок и виды (Двор / Ландшафт)</strong></td><td>Веранда 27.3 м² (линия 2.08), привод ворот 2.8 м, барбекю 7.3×3.4 м</td><td>Траншея 700 мм с сигнальной лентой до укладки брусчатки и бетонирования въезда</td></tr>
     </tbody>
   </table>
 </body>

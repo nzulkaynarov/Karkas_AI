@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from karkas_ai.config import Settings
+from karkas_ai.glossary import domain_name
 from karkas_ai.models import (
     AiApplyResponse,
     AiChatRequest,
@@ -173,7 +174,7 @@ class AiAssistantService:
                     "mark": cur.mark,
                     "status": "замер",
                     "source": "ИИ-ГИП / Karkas Desk v0.2",
-                    "note": "Уточнено через чат ассистента (сверить перед заказом PKG_03)",
+                    "note": "Уточнено в разговоре с ИИ-ГИП (сверить перед заказом изделий)",
                 }
                 if w_val is not None:
                     payload["width_mm"] = w_val
@@ -217,8 +218,9 @@ class AiAssistantService:
                         action_type="update_opening",
                         title=f"Обновить проём {cur.mark} ({rec_id})",
                         summary_ru=(
-                            "Запись в eh_table.csv (статус → «замер»), проверка 212 правил "
-                            "dh_engine и фоновая пересборка IFC, 3D-превью, PKG_04 и PKG_01."
+                            "Размер записывается как замер, проверяется по правилам модели, затем "
+                            "пересобираются модель Старого дома, виды и пакеты «Общестрой» и "
+                            "«Электрика»."
                         ),
                         affected_domains=list(dict.fromkeys(affected)),
                         red_zone=(6 in cur.room_nums),
@@ -275,8 +277,8 @@ class AiAssistantService:
                         action_type="update_circuit",
                         title=f"Изменить линию {cid} ({cur_c['name']})",
                         summary_ru=(
-                            "Сохранение переопределения в circuit_overrides.json, пересчёт фазного "
-                            "баланса/BOM и перевыпуск черновика PKG_01_Electrical."
+                            "Линия сохраняется, пересчитываются баланс фаз и ведомость материалов, "
+                            "выпускается новый черновик пакета «Электрика»."
                         ),
                         affected_domains=["D02_Electrical_Automation"],
                         red_zone=bool(cur_c.get("red_zone", False)),
@@ -323,10 +325,10 @@ class AiAssistantService:
                 prop = AiProposal(
                     proposal_id=f"prop-{uuid.uuid4().hex[:8]}",
                     action_type="update_mep",
-                    title="Обновить оборудование котельной пом. 6 (PKG_02)",
+                    title="Обновить оборудование котельной пом. 6",
                     summary_ru=(
-                        "Сохранение параметров в mep_overrides.json, пересчёт баланса "
-                        "тепла/BOM и перевыпуск черновика PKG_02_MEP_HVAC."
+                        "Параметры сохраняются, пересчитываются баланс тепла и ведомость "
+                        "материалов, выпускается новый черновик пакета «Отопление и вода»."
                     ),
                     affected_domains=[
                         "D03_MEP_HVAC_Plumbing",
@@ -376,10 +378,10 @@ class AiAssistantService:
                 prop = AiProposal(
                     proposal_id=f"prop-{uuid.uuid4().hex[:8]}",
                     action_type="update_fabrication",
-                    title="Обновить параметры кухни КХ-1 (PKG_03)",
+                    title="Обновить параметры кухни КХ-1",
                     summary_ru=(
-                        "Сохранение параметров в fabrication_overrides.json, пересчёт модулей/BOM, "
-                        "перевыпуск STEP/DXF 1:1 и черновика PKG_03_Fabrication."
+                        "Параметры сохраняются, пересчитываются модули и ведомость материалов, "
+                        "заново выпускаются файлы для цеха и черновик пакета «Изделия и мебель»."
                     ),
                     affected_domains=[
                         "D04_Custom_Fabrication",
@@ -394,7 +396,8 @@ class AiAssistantService:
 
         # Pattern 3: Create RFC
         if not proposals and any(
-            kw in lower for kw in ("rfc", "запрос на правк", "согласовать", "проверить высоту")
+            kw in lower
+            for kw in ("замечани", "rfc", "запрос на правк", "согласовать", "проверить высоту")
         ):
             affected_rfc: list[DomainCode] = ["D01_Architecture_Layout"]
             if any(k in lower for k in ("электр", "розет", "щит", "лини", "узо", "фартук")):
@@ -403,22 +406,22 @@ class AiAssistantService:
                 affected_rfc.append("D03_MEP_HVAC_Plumbing")
             if any(k in lower for k in ("кухн", "мебел", "шкаф", "фартук")):
                 affected_rfc.append("D04_Custom_Fabrication")
-            clean_title = re.sub(r"^(создай\s+rfc\s*[:\-–]?\s*)", "", text, flags=re.IGNORECASE)
+            clean_title = re.sub(
+                r"^(создай\s+(?:rfc|замечание)\s*[:\-–]?\s*)", "", text, flags=re.IGNORECASE
+            )
             clean_title = (clean_title[:78] + "…") if len(clean_title) > 80 else clean_title
             red = any(k in lower for k in ("газ", "сакз", "котл", "заземл", "10ма", "бассейн"))
             prop = AiProposal(
                 proposal_id=f"prop-{uuid.uuid4().hex[:8]}",
                 action_type="create_rfc",
-                title=f"Создать RFC: {clean_title}",
-                summary_ru=(
-                    "Будет зафиксирована карточка междоменного запроса с трассировкой смежников."
-                ),
+                title=f"Создать замечание: {clean_title}",
+                summary_ru=("Появится замечание, его увидят все затронутые разделы."),
                 affected_domains=list(dict.fromkeys(affected_rfc)),
                 red_zone=red,
                 diffs=[
                     AiProposalDiff(
-                        field="новый RFC",
-                        target=", ".join(affected_rfc),
+                        field="новое замечание",
+                        target=", ".join(domain_name(d) for d in affected_rfc),
                         before="—",
                         after=clean_title,
                     )
@@ -443,14 +446,11 @@ class AiAssistantService:
                 proposal_id=f"prop-{uuid.uuid4().hex[:8]}",
                 action_type="rebuild_packages",
                 title=(
-                    "Пересобрать пакет электрики PKG_01"
+                    "Пересобрать пакет «Электрика»"
                     if target == "packages_only"
-                    else "Полная пересборка модели EH, PKG_04 и PKG_01"
+                    else "Пересобрать модель Старого дома и пакеты"
                 ),
-                summary_ru=(
-                    "Постановка в очередь (concurrency=1) для безопасной пересборки "
-                    "без перегруза сервера."
-                ),
+                summary_ru=("Пересборка встанет в очередь и начнётся, когда сервер свободен."),
                 affected_domains=[
                     "D01_Architecture_Layout",
                     "D02_Electrical_Automation",
@@ -488,26 +488,26 @@ class AiAssistantService:
                 f"Объект: {summary.get('object_name', 'KRK-001')}. "
                 f"Готово пакетов: {budget.get('packages_complete', 4)}/"
                 f"{budget.get('packages_total', 4)}. "
-                f"Линий EH: {summary.get('eh_circuits_count', 8)} "
+                f"Линий в Старом доме: {summary.get('eh_circuits_count', 8)} "
                 f"(расч. {summary.get('eh_simultaneous_kw', 9.26)} кВт, "
                 f"перекос {summary.get('eh_unbalance_pct', 8.2)}%). "
-                f"ОВ/ВК EH: котёл {mep.get('boiler_kw', 28)} кВт, "
+                f"Отопление Старого дома: котёл {mep.get('boiler_kw', 28)} кВт, "
                 f"БКН {mep.get('bkn_liters', 150)} л, "
                 f"теплопотери {mep.get('total_heat_loss_kw', 11.16)} кВт. "
-                f"PKG_03: кухня КХ-1 {fab.get('kitchen_length_mm', 3600)} мм, "
+                f"Изделия: кухня КХ-1 {fab.get('kitchen_length_mm', 3600)} мм, "
                 f"столешница {fab.get('countertop_height_mm', 900)} мм, "
                 f"замерено проёмов {fab.get('openings_measured', 0)}/"
                 f"{fab.get('openings_total', 16)}. "
                 f"Сводная смета с резервом 15%: ${budget.get('grand_total_usd', 0):,.2f} "
                 f"(Оч.1 ${budget.get('subtotal_phase1_usd', 0):,.2f}, "
                 f"Оч.2 ${budget.get('subtotal_phase2_usd', 0):,.2f}). "
-                f"Сформировано предложений (Diff): {len(proposals)}."
+                f"Предложений «было → станет»: {len(proposals)}."
             )
             if proposals:
                 context_brief += " Предложения: " + "; ".join(p.title for p in proposals)
             rooms = rooms_brief(self._cfg.repo_root)
             if rooms:
-                context_brief += f"\nПомещения Старого дома EH (по модели): {rooms}."
+                context_brief += f"\nПомещения Старого дома (по модели): {rooms}."
 
             try:
                 rag = await search_datasheets_hybrid(self._cfg, request.message, limit=2)
@@ -581,7 +581,7 @@ class AiAssistantService:
                 f"{unavailable or 'Модель не дала ответа.'} "
                 "Правку можно описать так, чтобы её поняли без модели, например: "
                 "«Окно О8 кухни 1360×1420 низ 860», «Линия 2.03 мощность 3800 Вт», "
-                "«Создай RFC: проверить фартук кухни» или «Пересобери чертежи EH»."
+                "«Создай замечание: проверить фартук кухни» или «Пересобери чертежи Старого дома»."
             )
             llm_used = False
 
@@ -621,7 +621,7 @@ class AiAssistantService:
             cfg = self._cfg
             job = self._jobs.enqueue(
                 kind="rebuild_eh",
-                title=f"Пересборка EH после правки {prop.payload.get('mark', '')}",
+                title=f"Пересборка Старого дома после правки {prop.payload.get('mark', '')}",
                 resource="gpu",  # full EH rebuild: D05 renders in EEVEE
                 fn=lambda cb: refresh_eh_derived_artifacts(
                     repo_root=cfg.repo_root,
@@ -633,7 +633,7 @@ class AiAssistantService:
                     bump_versions=True,
                 ),
             )
-            msg = "eh_table.csv обновлён, проверки dh_engine пройдены. Запущена фоновая пересборка."
+            msg = "Размер записан, проверки пройдены. Пересборка запущена."
 
         elif prop.action_type == "update_circuit":
             d02_dir = self._cfg.wip_dir / "D02_Electrical_Automation"
@@ -656,7 +656,7 @@ class AiAssistantService:
             cfg = self._cfg
             job = self._jobs.enqueue(
                 kind="rebuild_pkg01",
-                title=f"Пересчёт PKG_01 после правки линии {cid}",
+                title=f"Пересборка пакета «Электрика» после правки линии {cid}",
                 fn=lambda cb: refresh_eh_derived_artifacts(
                     repo_root=cfg.repo_root,
                     freecad_cmd=cfg.freecad_cmd,
@@ -667,7 +667,7 @@ class AiAssistantService:
                     bump_versions=True,
                 ),
             )
-            msg = f"Линия {cid} обновлена в circuit_overrides.json. Запущен перевыпуск PKG_01."
+            msg = f"Линия {cid} обновлена. Пакет «Электрика» пересобирается."
 
         elif prop.action_type == "update_mep":
             d03_dir = self._cfg.wip_dir / "D03_MEP_HVAC_Plumbing"
@@ -687,7 +687,7 @@ class AiAssistantService:
             cfg = self._cfg
             job = self._jobs.enqueue(
                 kind="rebuild_pkg02",
-                title="Пересчёт PKG_02_MEP_HVAC после правки котельной",
+                title="Пересборка пакета «Отопление и вода» после правки котельной",
                 fn=lambda cb: refresh_eh_derived_artifacts(
                     repo_root=cfg.repo_root,
                     freecad_cmd=cfg.freecad_cmd,
@@ -698,7 +698,7 @@ class AiAssistantService:
                     bump_versions=True,
                 ),
             )
-            msg = "Параметры котельной сохранены в mep_overrides.json. Запущен перевыпуск PKG_02."
+            msg = "Параметры котельной сохранены. Пакет «Отопление и вода» пересобирается."
 
         elif prop.action_type == "update_fabrication":
             d04_dir = self._cfg.wip_dir / "D04_Custom_Fabrication"
@@ -718,7 +718,7 @@ class AiAssistantService:
             cfg = self._cfg
             job = self._jobs.enqueue(
                 kind="rebuild_pkg03",
-                title="Пересчёт PKG_03_Fabrication после правки кухни КХ-1",
+                title="Пересборка пакета «Изделия и мебель» после правки кухни КХ-1",
                 fn=lambda cb: refresh_eh_derived_artifacts(
                     repo_root=cfg.repo_root,
                     freecad_cmd=cfg.freecad_cmd,
@@ -730,8 +730,8 @@ class AiAssistantService:
                 ),
             )
             msg = (
-                "Параметры кухни сохранены в fabrication_overrides.json. "
-                "Запущен перевыпуск STEP/DXF и PKG_03."
+                "Параметры кухни сохранены. Файлы для цеха и пакет «Изделия и мебель» "
+                "пересобираются."
             )
 
         elif prop.action_type == "create_rfc":
@@ -745,7 +745,7 @@ class AiAssistantService:
                 author=str(prop.payload.get("author", "ИИ-ГИП (чат)")),
             )
             diffs = [d.model_dump() for d in prop.diffs]
-            msg = f"Создана карточка RFC {rfc.id}."
+            msg = "Замечание создано."
 
         elif prop.action_type == "rebuild_packages":
             packages_only = prop.payload.get("target") == "packages_only"

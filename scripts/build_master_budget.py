@@ -103,8 +103,8 @@ def _read_pkg04_shell_and_volumes(repo_root: Path) -> tuple[float, float, list[d
                         "qty": round(qty, 2),
                         "unit_price_usd": round(price, 2),
                         "line_total_usd": line_sum,
-                        "included_in_master": "Нет (учтено в PKG_03)",
-                        "note": "Исключено во избежание двойного счёта с PKG_03_Fabrication",
+                        "included_in_master": "Нет (учтено в пакете «Изделия и мебель»)",
+                        "note": "Не входит, чтобы не считать дважды с пакетом «Изделия и мебель»",
                     }
                 )
     finally:
@@ -154,14 +154,14 @@ def build_master_budget(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
             "Электрика, ВРУ, резерв СЭС/Оч.2 и кабели",
             float(el.get("bom_phase1_usd", 0.0)),
             float(el.get("bom_phase2_usd", 0.0)),
-            "Red Zone: заземление R≤4 Ом, УЗО 10 мА, СЭС",
+            "Нужна подпись инженера: заземление R≤4 Ом, УЗО 10 мА, СЭС",
         ),
         (
             "PKG_02_MEP_HVAC",
             "ОВ / ВК / Газовая котельная 28 кВт и ТП",
             float(mep.get("bom_phase1_usd", 0.0)),
             float(mep.get("bom_phase2_usd", 0.0)),
-            "Red Zone: газ, дымоход/вентил. Ø150, САКЗ, 6 бар",
+            "Нужна подпись инженера: газ, дымоход/вентил. Ø150, САКЗ, 6 бар",
         ),
         (
             "PKG_03_Fabrication",
@@ -177,7 +177,7 @@ def build_master_budget(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
             0.0,
             (
                 f"[ASSUMPTION] Исключены проёмы OP-* (${pkg04_excluded_openings_usd:,.2f}) "
-                "— учтены в PKG_03"
+                "— учтены в пакете «Изделия и мебель»"
             ),
         ),
     ]
@@ -322,7 +322,7 @@ def _write_master_xlsx(
     ws1.append(
         [
             "РЕЗЕРВ 15%",
-            "Резерв непредвиденных расходов (по project_passport.md)",
+            "Резерв непредвиденных расходов (по паспорту объекта)",
             "",
             f"=ROUND(D{r_sub}*0.15,2)",
             f"=ROUND(E{r_sub}*0.15,2)",
@@ -340,7 +340,7 @@ def _write_master_xlsx(
             f"=SUM(E{r_sub}:E{r_res})",
             f"=SUM(F{r_sub}:F{r_res})",
             "",
-            "Актуализировать по КП подрядчиков (RFQ)",
+            "Актуализировать по КП подрядчиков",
         ]
     )
 
@@ -415,8 +415,8 @@ def _write_master_xlsx(
             f"=SUM(D2:D{v_last})",
             "",
             f'=SUMIF(G2:G{v_last},"Да (коробка/отделка EH)",F2:F{v_last})',
-            "Без OP-* (в PKG_03)",
-            "Физические объёмы сверены с PKG_04_General_Works",
+            "Без OP-* (в пакете «Изделия и мебель»)",
+            "Физические объёмы сверены с пакетом «Общестрой»",
         ]
     )
     for c in range(1, len(headers2) + 1):

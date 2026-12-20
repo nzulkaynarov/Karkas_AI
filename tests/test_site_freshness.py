@@ -43,14 +43,14 @@ def test_house_model_change_marks_preview_and_renders_stale(tmp_path: Path) -> N
     )
     stale = stale_site_artifacts(repo)
     assert len(stale) == 2
-    assert any("preview.glb" in s for s in stale)
-    assert any("D05" in s for s in stale)
+    assert "модель участка и её виды" in stale
+    assert "виды участка" in stale
 
 
 def test_artifact_without_recorded_sources_is_stale(tmp_path: Path) -> None:
     repo = _fake_repo(tmp_path)
     (repo / D05_MANIFEST).write_text(json.dumps([{"id": "a"}]), encoding="utf-8")
-    assert stale_site_artifacts(repo) == ["рендеры D05"]
+    assert stale_site_artifacts(repo) == ["виды участка"]
 
 
 def test_repository_site_artifacts_are_fresh() -> None:

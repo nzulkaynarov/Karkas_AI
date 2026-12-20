@@ -103,7 +103,7 @@ def create_model(
     if len(data) > max_bytes:
         raise ModelError(f"Файл больше {max_bytes // (1024 * 1024)} МБ.")
     if ext == ".glb" and not data.startswith(b"glTF"):
-        raise ModelError("Файл не похож на GLB.")
+        raise ModelError("Файл не похож на модель GLB.")
     name = " ".join(name.split())[:120] or Path(filename).stem[:120]
     model_id = f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
     folder = _model_dir(wip_dir, model_id)
@@ -183,7 +183,9 @@ def prepare_model(
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s, check=False)
     except subprocess.TimeoutExpired:
-        _update(wip_dir, model_id, status="failed", error=f"Blender дольше {timeout_s} с.")
+        _update(
+            wip_dir, model_id, status="failed", error=f"Подготовка модели дольше {timeout_s} с."
+        )
         raise ModelError(f"Подготовка модели дольше {timeout_s} с.") from None
     result = next(
         (
@@ -195,8 +197,8 @@ def prepare_model(
     )
     if proc.returncode != 0 or result is None or not (folder / "model.glb").is_file():
         detail = (result or {}).get("error") or (proc.stderr or proc.stdout).strip()[-300:]
-        _update(wip_dir, model_id, status="failed", error=f"Blender не подготовил модель: {detail}")
-        raise ModelError(f"Blender не подготовил модель: {detail}")
+        _update(wip_dir, model_id, status="failed", error=f"Сервер не подготовил модель: {detail}")
+        raise ModelError(f"Сервер не подготовил модель: {detail}")
     return _update(
         wip_dir,
         model_id,
@@ -272,7 +274,7 @@ def place_model(
     )
     node_id = (answer.get("createdIds") or [None])[0]
     if not node_id:
-        raise ModelError("Pascal не добавил модель в проект.")
+        raise ModelError("Модель не удалось добавить в проект.")
     return _update(
         wip_dir, model_id, status="placed", node_id=node_id, placed_in=where, placed_at=_now()
     )

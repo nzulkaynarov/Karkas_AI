@@ -128,7 +128,7 @@ def create_photo(
     if len(scene_glb) > max_scene_bytes:
         raise PhotoError(f"Сцена больше {max_scene_bytes // (1024 * 1024)} МБ.")
     if not scene_glb.startswith(_GLB_MAGIC):
-        raise PhotoError("Сцена должна быть файлом GLB.")
+        raise PhotoError("Сцена должна быть моделью GLB.")
     cam = _validate_camera(camera)
     photo_id = f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
     folder = _photo_dir(wip_dir, photo_id)
@@ -198,7 +198,7 @@ def render_photo(
     record = _update(wip_dir, photo_id, status="rendering", started_at=_now())
     if progress:
         engine = "EEVEE, видеокарта" if record["quality"] == "fast" else "Cycles, процессор"
-        progress(20, f"Blender рендерит фото ({engine})")
+        progress(20, f"Рендер фото ({engine})")
     cmd = [
         str(blender_cmd),
         "-b",
@@ -227,8 +227,8 @@ def render_photo(
     )
     if proc.returncode != 0 or result is None or not (folder / "photo.png").is_file():
         tail = "\n".join((proc.stderr or proc.stdout).strip().splitlines()[-5:])
-        _update(wip_dir, photo_id, status="failed", error=tail or "Blender не выдал фото.")
-        raise PhotoError(tail or "Blender не выдал фото.")
+        _update(wip_dir, photo_id, status="failed", error=tail or "Рендер не выдал фото.")
+        raise PhotoError(tail or "Рендер не выдал фото.")
     return _update(
         wip_dir,
         photo_id,

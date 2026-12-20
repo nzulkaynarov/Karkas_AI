@@ -22,7 +22,7 @@ export function PascalViewer({ access }: { access: PascalAccess | null }) {
         <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden="true" />
         <p>
           {access && !access.available
-            ? "3D-модель Pascal на сервере не настроена — сообщите ГИП."
+            ? "3D-модель на сервере не настроена — сообщите ГИП."
             : "3D-модель открывается только по защищённому адресу портала (https)."}
           {!window.isSecureContext && access?.portal_https_port && (
             <>
@@ -43,7 +43,7 @@ export function PascalViewer({ access }: { access: PascalAccess | null }) {
     <div className="space-y-2">
       <iframe
         src={viewer}
-        title="3D-модель усадьбы (Pascal)"
+        title="3D-модель усадьбы"
         className="h-140 w-full rounded-lg border border-line bg-sunken"
         allow="fullscreen; xr-spatial-tracking"
       />

@@ -53,8 +53,8 @@ def stale_site_artifacts(repo_root: Path) -> list[str]:
     now = current_sources(base_dir)
     stale = []
     for label, path in (
-        ("сводная модель участка (preview.glb, виды)", base_dir / INVENTORY_NAME),
-        ("рендеры D05", repo_root / D05_MANIFEST),
+        ("модель участка и её виды", base_dir / INVENTORY_NAME),
+        ("виды участка", repo_root / D05_MANIFEST),
     ):
         if path.is_file() and _recorded(path) != now:
             stale.append(label)

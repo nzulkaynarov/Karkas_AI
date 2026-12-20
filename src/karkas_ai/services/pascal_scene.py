@@ -33,14 +33,14 @@ def fetch_scene(upstream: str, project: str) -> dict[str, Any]:
     try:
         reply = httpx.get(f"{upstream}/api/scenes/{project}", timeout=30)
     except httpx.HTTPError as exc:
-        raise PascalSceneError("Редактор Pascal не отвечает (karkas-pascal.service).") from exc
+        raise PascalSceneError("Редактор 3D-модели не отвечает. Сообщите ГИП.") from exc
     if reply.status_code == 404:
-        raise PascalSceneError(f"В Pascal нет проекта «{project}».")
+        raise PascalSceneError(f"В редакторе 3D-модели нет проекта «{project}».")
     reply.raise_for_status()
     data = reply.json()
     graph = data.get("graph") if isinstance(data.get("graph"), dict) else data
     if not isinstance(graph.get("nodes"), dict):
-        raise PascalSceneError("Pascal вернул сцену без узлов.")
+        raise PascalSceneError("3D-модель проекта пуста.")
     return graph
 
 
@@ -81,10 +81,10 @@ def export_glb(
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:
-            raise PascalSceneError(f"Выгрузка GLB из Pascal дольше {timeout_s} с.") from exc
+            raise PascalSceneError(f"Выгрузка 3D-модели дольше {timeout_s} с.") from exc
         if proc.returncode != 0 or not out.is_file():
             detail = (proc.stderr or proc.stdout).strip()[-400:]
-            raise PascalSceneError(f"Pascal не выгрузил GLB: {detail}")
+            raise PascalSceneError(f"3D-модель не выгрузилась: {detail}")
         return out.read_bytes()
 
 

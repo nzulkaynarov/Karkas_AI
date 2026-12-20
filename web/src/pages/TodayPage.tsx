@@ -241,7 +241,7 @@ function ActionRow({ item }: { item: TodayItem }) {
     <li>
       <Card className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
         <div className="min-w-0 flex-1 basis-80 space-y-1">
-          <p className={cn("text-caption font-bold uppercase tracking-wide", TONE_LABEL[item.tone])}>{item.label}</p>
+          <p className={cn("text-caption font-bold", TONE_LABEL[item.tone])}>{item.label}</p>
           <p className="font-semibold text-ink">{item.title}</p>
           <p className="text-body-sm text-ink-2">{item.meta}</p>
         </div>

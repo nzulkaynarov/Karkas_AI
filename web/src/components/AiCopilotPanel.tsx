@@ -11,6 +11,7 @@ import { useCallback, useState } from "react";
 import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
 import { Badge, Button, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
+import { domainName } from "@/lib/glossary";
 import { useDictation } from "@/lib/useDictation";
 import type { AiChatMessage, AiProposal, JobRecord } from "@/types/api";
 
@@ -26,8 +27,8 @@ const QUICK_PROMPTS = [
   "Линия 2.03 мощность 3800 Вт",
   "БКН котельной: измени объём на 200 л",
   "Кухня пом. 8: длина гарнитура 3800 мм",
-  "Создай RFC: проверить высоту фартука кухни у окна О8",
-  "Пересобери чертежи Старого дома EH",
+  "Создай замечание: проверить высоту фартука кухни у окна О8",
+  "Пересобери чертежи Старого дома",
 ];
 
 interface AiCopilotPanelProps {
@@ -41,7 +42,7 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
     {
       role: "assistant",
       content:
-        "Я — ИИ-ГИП Karkas Desk. Напишите правку проёма, мощности линии, запрос RFC или команду пересборки: я подготовлю проверяемую карточку «Было → Станет» перед записью в модель.",
+        "Я — ИИ-ГИП. Напишите правку проёма или линии, замечание или что пересобрать: я покажу «Было → Станет», а записать в проект решите вы.",
     },
   ]);
 
@@ -184,7 +185,7 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
                 <div className="mb-2 flex flex-wrap gap-1">
                   {prop.affected_domains.map((dom) => (
                     <Badge key={dom} variant="info">
-                      {dom.split("_")[0]}
+                      {domainName(dom)}
                     </Badge>
                   ))}
                 </div>
@@ -267,7 +268,7 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
       </div>
       <BaseGeometryConfirmDialog
         open={pendingOpeningId !== null}
-        actionLabel="Применить правку проёма из ИИ-ГИПа в eh_table.csv и пересобрать проект"
+        actionLabel="Применить правку проёма от ИИ-ГИП и пересобрать проект"
         loading={applyMut.isPending}
         onCancel={() => setPendingOpeningId(null)}
         onConfirm={() => pendingOpeningId && applyMut.mutate({ id: pendingOpeningId, confirm: true })}

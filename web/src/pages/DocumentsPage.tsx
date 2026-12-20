@@ -123,7 +123,6 @@ export function DocumentsPage() {
                         <Link to={`/documents/${p.pkg}`} className="text-label text-brand hover:underline">
                           {p.title}
                         </Link>
-                        <div className="font-mono text-caption text-ink-3">{p.pkg}</div>
                       </TD>
                       <TD>
                         <Num>{p.current_version ?? "—"}</Num>

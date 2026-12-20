@@ -294,11 +294,11 @@ function ScanPanel({ scanId }: { scanId: string | null }) {
   return (
     <Panel
       title="Скан помещения"
-      meta={<span className="text-body-sm text-ink-2">iPhone LiDAR, Apple RoomPlan</span>}
+      meta={<span className="text-body-sm text-ink-2">Сканер iPhone</span>}
     >
       <p className="text-body-sm text-ink-2">
-        Загрузите CapturedRoom.json, .usdz или .zip с телефона. Скан сравнится с моделью; размеры
-        изменятся только после утверждения ГИПа.
+        Загрузите файл скана с телефона (.json, .usdz или .zip). Скан сравнится с моделью; размеры
+        изменятся только после утверждения ГИП.
       </p>
       {canScan && (
         <div className="flex flex-wrap items-end gap-3">

@@ -76,7 +76,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
 
     // Base Geometry Lock: accepting a scan opens the confirmation dialog (cancel, never apply).
     await page.getByRole("button", { name: "Принять замер и пересобрать проект" }).click();
-    await expect(page.getByRole("dialog")).toContainText("Изменение базовой геометрии");
+    await expect(page.getByRole("dialog")).toContainText("Изменение обмеров дома");
     await expect(page.getByRole("button", { name: "Подтвердить и пересобрать" })).toBeDisabled();
     await page.getByRole("button", { name: "Отмена" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -100,7 +100,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page).toHaveURL(/tab=plan/);
     await page.getByRole("button", { name: "Замечание на плане" }).click();
 
-    const plan = page.getByRole("img", { name: "Интерактивный план Старого дома EH" });
+    const plan = page.getByRole("img", { name: "План Старого дома" });
     const screen = await plan.evaluate(
       (svg: SVGSVGElement, [x, y]) => {
         const pt = new DOMPoint(x, -y).matrixTransform(svg.getScreenCTM()!);
@@ -154,7 +154,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     const assistant = page.getByRole("dialog");
     await assistant.getByRole("button", { name: "Кухня пом. 8: длина гарнитура 3800 мм" }).click();
     await expect(
-      assistant.getByText("Обновить параметры кухни КХ-1 (PKG_03)", { exact: true }),
+      assistant.getByText("Обновить параметры кухни КХ-1", { exact: true }),
     ).toBeVisible({ timeout: 60_000 });
     await expect(assistant.getByRole("cell", { name: "3800" })).toBeVisible();
   });
@@ -285,8 +285,8 @@ test.describe("Karkas Desk public access (no login)", () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/status/PKG_03_Fabrication/${version}`);
-    await expect(page.getByText("PKG_03_Fabrication").first()).toBeVisible();
-    await expect(page.getByText(/ЧЕРНОВИК/).first()).toBeVisible();
+    await expect(page.getByText("Изделия и мебель").first()).toBeVisible();
+    await expect(page.getByText(/Черновик/).first()).toBeVisible();
     await expect(page.getByLabel("Токен доступа")).toHaveCount(0);
   });
 });

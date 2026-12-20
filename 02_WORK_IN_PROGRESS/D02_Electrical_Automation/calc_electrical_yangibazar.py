@@ -72,7 +72,7 @@ CIRCUITS: list[Circuit] = [
         "ВВГнг(А)-LS 3×1.5",
         10,
         red_zone=True,
-        note="ВРУ вынесен в пом. 5 (стена С6); приёмка котельной газовой службой [RED ZONE]",
+        note="ВРУ вынесен в пом. 5 (стена С6); приёмка котельной газовой службой [Нужна подпись инженера]",
     ),
     Circuit(
         "2.02",
@@ -89,7 +89,7 @@ CIRCUITS: list[Circuit] = [
         "ВВГнг(А)-LS 3×1.5",
         8,
         red_zone=True,
-        note="Обязательная автоматика безопасности газа [RED ZONE]",
+        note="Обязательная автоматика безопасности газа [Нужна подпись инженера]",
     ),
     Circuit(
         "2.03",
@@ -120,7 +120,7 @@ CIRCUITS: list[Circuit] = [
         "УЗО 2P 40A 30мА (Тип A)",
         "ВВГнг(А)-LS 3×2.5",
         28,
-        note="Привязки уточнить после замера окон О8/О9 (PKG_04)",
+        note="Привязки уточнить после замера окон О8/О9 (пакет «Общестрой»)",
     ),
     Circuit(
         "2.05",
@@ -290,7 +290,7 @@ CIRCUITS: list[Circuit] = [
         "ВВГнг(А)-LS 3×4.0",
         20,
         red_zone=True,
-        note="Генерация до 3.0 кВт; синхронизация [RED ZONE]",
+        note="Генерация до 3.0 кВт; синхронизация [Нужна подпись инженера]",
     ),
     # --- ОЧЕРЕДЬ 2 (ПЛАН): ЩР-3 Сауна 4.2×9.0м, Бассейн 3.5×7.0м, Барбекю 7.3×3.4м ---
     Circuit(
@@ -308,7 +308,7 @@ CIRCUITS: list[Circuit] = [
         "SiHF / РКГМ 5×2.5",
         14,
         red_zone=True,
-        note="Термостойкий ввод >=180°C + ДСУП [RED ZONE]",
+        note="Термостойкий ввод >=180°C + ДСУП [Нужна подпись инженера]",
     ),
     Circuit(
         "3.02",
@@ -325,7 +325,7 @@ CIRCUITS: list[Circuit] = [
         "ВВГнг(А)-LS 3×2.5",
         16,
         red_zone=True,
-        note="Строго УЗО 10мА + ДСУП чаши/лестницы [RED ZONE]",
+        note="Строго УЗО 10мА + ДСУП чаши/лестницы [Нужна подпись инженера]",
     ),
     Circuit(
         "3.03",
@@ -477,7 +477,7 @@ BOM_ITEMS: list[tuple[str, str, str, str, str, float, float, str]] = [
         "компл",
         1,
         340.0,
-        "Резерв котельной >= 4 ч [RED ZONE]",
+        "Резерв котельной >= 4 ч [Нужна подпись инженера]",
     ),
     (
         "EARTH-KIT-EH",
@@ -487,7 +487,7 @@ BOM_ITEMS: list[tuple[str, str, str, str, str, float, float, str]] = [
         "компл",
         1,
         165.0,
-        "Контур ВРУ + акт замера [RED ZONE]",
+        "Контур ВРУ + акт замера [Нужна подпись инженера]",
     ),
     (
         "CBL-VBSHV-5X10",
@@ -598,7 +598,7 @@ BOM_ITEMS: list[tuple[str, str, str, str, str, float, float, str]] = [
         "компл",
         1,
         160.0,
-        "Мокрая зона SB [RED ZONE]",
+        "Мокрая зона SB [Нужна подпись инженера]",
     ),
     (
         "CBL-VBSHV-5X6",
@@ -789,7 +789,7 @@ def write_bom_xlsx(target_path: Path) -> None:
             f"=SUM(F2:F{last_item_row})",
             "",
             f"=SUM(H2:H{last_item_row})",
-            "Цены [ASSUMPTION] — уточняются по RFQ",
+            "Цены [ASSUMPTION] — уточняются по запросу цены",
         ]
     )
     for r in (p1_row, p2_row, tot_row):
@@ -814,7 +814,7 @@ def write_bom_xlsx(target_path: Path) -> None:
         "Дифзащита (УЗО)",
         "Кабель",
         "Длина трассы, м (Length)",
-        "Red Zone / Примечание",
+        "Подпись инженера / Примечание",
     ]
     ws_loads.append(headers_loads)
     _style_header(ws_loads, 1, len(headers_loads))

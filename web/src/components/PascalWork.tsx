@@ -56,10 +56,10 @@ export function PhotoSection() {
         Фото модели
       </h3>
       <p className="text-body-sm text-ink-2">
-        Реалистичный снимок текущей модели Pascal. Сервер выгружает модель и рендерит её в Blender.
-        Это черновик D05.
+        Реалистичный снимок текущей 3D-модели. Сервер выгружает модель и рендерит фото. Это черновик
+        для раздела «Участок и виды».
       </p>
-      {viewsQ.isError && <p className="text-body-sm text-danger-ink">Модель Pascal сейчас недоступна.</p>}
+      {viewsQ.isError && <p className="text-body-sm text-danger-ink">3D-модель сейчас недоступна.</p>}
       {canRequest && viewsQ.data && viewsQ.data.length > 0 && (
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1 text-body-sm">
@@ -150,9 +150,9 @@ export function TakeoffSection() {
         </Button>
       </div>
       <p className="text-body-sm text-ink-2">
-        Инженерия и предметы, которые ГИП расставил в Pascal, по разделам. Считается на сервере из текущей модели.
+        Инженерия и предметы, которые ГИП расставил в 3D-модели, по разделам. Считается на сервере из текущей модели.
       </p>
-      {takeoffQ.isError && <p className="text-body-sm text-danger-ink">Модель Pascal сейчас недоступна.</p>}
+      {takeoffQ.isError && <p className="text-body-sm text-danger-ink">3D-модель сейчас недоступна.</p>}
       {takeoff && takeoff.rows.length === 0 && (
         <p className="text-body-sm text-ink-3">
           В модели пока нет инженерии и предметов, поэтому ведомость пуста.
@@ -270,7 +270,7 @@ export function OwnModelsSection() {
       <p className="text-body-sm text-ink-2">
         Мебель, оборудование и другие предметы из своих файлов: GLB, OBJ, FBX, STL или PLY. Сервер упрощает
         модель, заменяет текстуры средним цветом и ставит её в центр выбранного помещения. Видят все, кто
-        открывает 3D-модель. Передвинуть или повернуть её ГИП может в редакторе Pascal.
+        открывает 3D-модель. Передвинуть или повернуть её ГИП может в редакторе модели.
       </p>
       {canUpload && (
         <form
@@ -394,7 +394,7 @@ export function OwnModelsSection() {
         open={removing !== null}
         onClose={() => setRemoving(null)}
         title={`Удалить «${removing?.name ?? ""}»?`}
-        description="Модель уберётся из 3D-модели Pascal, её файл удалится с сервера."
+        description="Модель уберётся из 3D-модели проекта, её файл удалится с сервера."
       >
         {remove.isError && <p className="mb-2 text-body-sm text-danger-ink">{(remove.error as Error).message}</p>}
         <div className="flex justify-end gap-2">

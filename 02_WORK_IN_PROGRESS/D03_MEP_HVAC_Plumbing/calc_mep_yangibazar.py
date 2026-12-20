@@ -120,7 +120,7 @@ ROOMS_HEATING: list[RoomHeating] = [
     ),
     RoomHeating(
         6,
-        "Котельная 28 кВт [RED ZONE]",
+        "Котельная 28 кВт [Нужна подпись инженера]",
         5.41,
         18.0,
         480,
@@ -280,7 +280,7 @@ BOM_ITEMS: list[tuple[str, str, str, str, str, float, float, str]] = [
         "компл",
         1,
         1350.0,
-        "пом. 6 [RED ZONE: пуск газовой службой]",
+        "пом. 6 [Нужна подпись инженера: пуск газовой службой]",
     ),
     (
         "DHW-BKN-150",
@@ -404,7 +404,7 @@ BOM_ITEMS: list[tuple[str, str, str, str, str, float, float, str]] = [
     ),
     (
         "VENT-BOIL-150",
-        "Естественная вытяжка котельной пом. 6 Ø150 + приточная решётка [RED ZONE]",
+        "Естественная вытяжка котельной пом. 6 Ø150 + приточная решётка [Нужна подпись инженера]",
         "Нерж. / оцинковка",
         "Очередь 1 (EH)",
         "компл",
@@ -472,7 +472,9 @@ def compute_summary() -> dict[str, object]:
 
     rooms = list(ROOMS_HEATING)
     if "boiler_kw" in overrides:
-        rooms[5] = replace(rooms[5], room_name=f"Котельная {boiler_kw:g} кВт [RED ZONE]")
+        rooms[5] = replace(
+            rooms[5], room_name=f"Котельная {boiler_kw:g} кВт [Нужна подпись инженера]"
+        )
 
     total_area_m2 = round(sum(r.area_m2 for r in rooms), 2)
     total_heat_loss_w = sum(r.heat_loss_w for r in rooms)
@@ -598,7 +600,7 @@ def write_bom_xlsx(summary: dict[str, object], target_path: Path) -> None:
             f"=SUM(F2:F{last_item_row})",
             "",
             f"=SUM(H2:H{last_item_row})",
-            "Цены [ASSUMPTION] — уточняются по RFQ",
+            "Цены [ASSUMPTION] — уточняются по запросу цены",
         ]
     )
     for r in (p1_row, p2_row, tot_row):

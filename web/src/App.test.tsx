@@ -65,7 +65,7 @@ describe("Karkas Desk UI", () => {
           pkg: "PKG_01_Electrical",
           version: "v1.0",
           traffic_light: "green",
-          headline: "АКТУАЛЬНАЯ ВЕРСИЯ — МОЖНО РАБОТАТЬ",
+          headline: "Версия актуальна — можно работать",
           message: "Пакет утверждён.",
           current_approved_version: "v1.0",
           current_draft_version: null,
@@ -91,7 +91,7 @@ describe("Karkas Desk UI", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("АКТУАЛЬНАЯ ВЕРСИЯ — МОЖНО РАБОТАТЬ")).toBeInTheDocument();
+      expect(screen.getByText("Версия актуальна — можно работать")).toBeInTheDocument();
     });
     expect(screen.getByText(/Умарбек/)).toBeInTheDocument();
   });
@@ -103,7 +103,7 @@ describe("Karkas Desk UI", () => {
         [
           {
             pkg: "PKG_01_Electrical",
-            title: "Электрика и автоматизация",
+            title: "Электрика",
             recommended_first: true,
             traffic_light: "amber",
             status_label: "Черновик (v1.0)",
@@ -213,7 +213,7 @@ describe("Karkas Desk UI", () => {
             },
           ],
           usdz_saved_name: null,
-          poka_yoke_notice: "LiDAR iPhone (±20 мм): нужен контрольный замер рулеткой.",
+          poka_yoke_notice: "Скан телефона ±20 мм: нужен контрольный замер рулеткой.",
           created_at: "2026-12-19T00:00:00Z",
         },
       ],
@@ -267,7 +267,7 @@ describe("Karkas Desk UI", () => {
             JSON.stringify({
               proposal_id: "prop-test1",
               applied: true,
-              message: "eh_table.csv обновлён.",
+              message: "Размер записан.",
               diffs: [],
               job: null,
               rfc: null,
@@ -289,7 +289,7 @@ describe("Karkas Desk UI", () => {
     // Opening edits rewrite base geometry: Base Geometry Lock dialog must be confirmed first.
     const confirmBtn = await screen.findByRole("button", { name: /Подтвердить и пересобрать/ });
     expect(confirmBtn).toBeDisabled();
-    fireEvent.click(screen.getByLabelText(/подтверждаю изменение базовой геометрии/));
+    fireEvent.click(screen.getByLabelText(/подтверждаю изменение обмеров дома/));
     expect(confirmBtn).toBeEnabled();
     fireEvent.click(confirmBtn);
 

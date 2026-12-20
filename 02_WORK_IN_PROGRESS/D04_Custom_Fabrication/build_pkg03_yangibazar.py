@@ -52,7 +52,7 @@ def generate_interfaces_drawio(summary: dict[str, Any], out_path: Path) -> None:
     """Create Draw.io XML showing D04 fabrication bindings to D01, D02, and D03."""
     mxfile = ET.Element("mxfile", host="app.diagrams.net", type="device")
     diagram = ET.SubElement(
-        mxfile, "diagram", id="pkg03-interfaces", name="Стыки D04 Кухня и Проёмы (KRK-001)"
+        mxfile, "diagram", id="pkg03-interfaces", name="Стыки изделий: кухня и проёмы"
     )
     model = ET.SubElement(
         diagram,
@@ -130,7 +130,7 @@ def generate_interfaces_drawio(summary: dict[str, Any], out_path: Path) -> None:
 
     add_box(
         "d04",
-        f"D04 · PKG_03_Fabrication\nКухня КХ-1 ({summary['kitchen_length_mm']}×600×2220)\n"
+        f"Изделия и мебель\nКухня КХ-1 ({summary['kitchen_length_mm']}×600×2220)\n"
         f"Окна {summary['window_marks']} ({summary['windows_area_m2']} м²) · Кожух КМ-1",
         380,
         240,
@@ -140,7 +140,7 @@ def generate_interfaces_drawio(summary: dict[str, Any], out_path: Path) -> None:
     )
     add_box(
         "d01",
-        "D01 · Архитектура (eh_table.csv)\nПом. 8 (2440×5379 мм (LiDAR)), проёмы О8/О9\n"
+        "Общестрой · обмер Старого дома\nПом. 8 (2440×5379 мм (LiDAR)), проёмы О8/О9\n"
         "Poka-Yoke: статус → «замер»",
         60,
         90,
@@ -150,7 +150,7 @@ def generate_interfaces_drawio(summary: dict[str, Any], out_path: Path) -> None:
     )
     add_box(
         "d02",
-        "D02 · Электрика (PKG_01)\nЛиния 2.03 (варка/духовка)\nЛиния 2.04 (розетки H=1100)\n"
+        "Электрика\nЛиния 2.03 (варка/духовка)\nЛиния 2.04 (розетки H=1100)\n"
         "Линия 2.05 (ПММ / холодильник)",
         790,
         90,
@@ -160,7 +160,7 @@ def generate_interfaces_drawio(summary: dict[str, Any], out_path: Path) -> None:
     )
     add_box(
         "d03",
-        "D03 · ОВ / ВК (PKG_02)\nОтступ ТП-9: 600 мм под КХ-1\nВК-11 (мойка), ВК-12 (ПММ)\n"
+        "Отопление и вода\nОтступ ТП-9: 600 мм под КХ-1\nВК-11 (мойка), ВК-12 (ПММ)\n"
         "ШК-1 закрывается кожухом КМ-1",
         60,
         400,
@@ -170,7 +170,7 @@ def generate_interfaces_drawio(summary: dict[str, Any], out_path: Path) -> None:
     )
     add_box(
         "red",
-        "Котельная пом. 6 [RED ZONE]\nДверь Д3 (900×2100 мм)\n"
+        "Котельная пом. 6 [Нужна подпись инженера]\nДверь Д3 (900×2100 мм)\n"
         "Решётка притока ≥250 см²\nСогласование газовой службы",
         790,
         400,
@@ -492,7 +492,7 @@ def build_tz_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_path: Pat
   th {{ background: #0f172a; color: #ffffff; text-align: left; }}
   .r {{ text-align: right; }}
 </style></head><body>
-  <h1>ТЗ И ЗАПРОС КОММЕРЧЕСКОГО ПРЕДЛОЖЕНИЯ (RFQ) · PKG_03_Fabrication</h1>
+  <h1>ТЗ И ЗАПРОС КОММЕРЧЕСКОГО ПРЕДЛОЖЕНИЯ · «Изделия и мебель»</h1>
   <div class="sub">Объект: {html.escape(summary["object_name"])} · Очередь 1: Старый дом EH · Версия {PKG_VERSION} · Единицы: мм / м² / USD</div>
 
   <div class="box">
@@ -500,7 +500,7 @@ def build_tz_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_path: Pat
   </div>
   {o8_note}
   <div class="red">
-    <strong>[RED ZONE — Котельная пом. 6]:</strong> наружная дверь <strong>Д3 (900×2100 мм)</strong> обязана иметь нижнюю вентиляционную решётку притока воздуха для горения (свободное сечение ≥250 см² / 0.025 м²) и доводчик. Требуется подтверждение службы газоснабжения.
+    <strong>[Нужна подпись инженера — Котельная пом. 6]:</strong> наружная дверь <strong>Д3 (900×2100 мм)</strong> обязана иметь нижнюю вентиляционную решётку притока воздуха для горения (свободное сечение ≥250 см² / 0.025 м²) и доводчик. Требуется подтверждение службы газоснабжения.
   </div>
 
   <h2>1. Состав запроса КП (3 независимых лота)</h2>
@@ -511,19 +511,19 @@ def build_tz_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_path: Pat
         <td><strong>Лот А</strong></td>
         <td>Окна {summary["window_marks"]} ({summary["windows_area_m2"]} м², алюминий RAL 7024 с терморазрывом, 2-кам. Low-E), входные двери Д1+Д2 ({summary["ext_glass_doors_area_m2"]} м²), межкомнатные Д4–Д7 (4 шт.), раздвижное остекление веранды ВГ-1 ({summary["veranda_glazing_m2"]} м² [ASSUMPTION]), подоконники/отливы.</td>
         <td><code>02_Drawings.pdf</code><br/><code>04_BOM_Spec.xlsx</code></td>
-        <td class="r">по RFQ</td>
+        <td class="r">по запросу цены</td>
       </tr>
       <tr>
         <td><strong>Лот Б</strong></td>
         <td>Кухонный гарнитур <strong>КХ-1</strong> ({summary["kitchen_length_mm"]}×600×2220 мм, МДФ эмаль / Egger E1, Blum), столешница кварц/HPL ({summary["countertop_length_mm"]}×600×38 мм) с ЧПУ-вырезами под ВК-11 и 2.03; тумба и зеркало <strong>МВ-1</strong> (пом. 2).</td>
         <td><code>KH1_Kitchen_Assembly.step</code><br/><code>KH1_Countertop_Cutouts_1to1.dxf</code></td>
-        <td class="r">по RFQ</td>
+        <td class="r">по запросу цены</td>
       </tr>
       <tr>
         <td><strong>Лот В</strong></td>
-        <td>Техническая стальная дверь котельной <strong>Д3</strong> [RED ZONE] и защитный стальной кожух коллектора ШК-1 <strong>КМ-1</strong> ({cad_ver["km1_bbox_mm"]["x"]:.0f}×{cad_ver["km1_bbox_mm"]["y"]:.0f}×{cad_ver["km1_bbox_mm"]["z"]:.0f} мм, лист S=2.0 мм, лазер + гиб + RAL 7024).</td>
+        <td>Техническая стальная дверь котельной <strong>Д3</strong> [Нужна подпись инженера] и защитный стальной кожух коллектора ШК-1 <strong>КМ-1</strong> ({cad_ver["km1_bbox_mm"]["x"]:.0f}×{cad_ver["km1_bbox_mm"]["y"]:.0f}×{cad_ver["km1_bbox_mm"]["z"]:.0f} мм, лист S=2.0 мм, лазер + гиб + RAL 7024).</td>
         <td><code>KM1_Collector_Shroud.step</code><br/><code>KM1_FlatPattern_1to1.dxf</code></td>
-        <td class="r">по RFQ</td>
+        <td class="r">по запросу цены</td>
       </tr>
     </tbody>
   </table>
@@ -544,7 +544,7 @@ def build_tz_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_path: Pat
     <tbody>
       <tr><td>Очередь 1 (Старый дом EH: Лоты А + Б + В)</td><td class="r"><strong>${summary["bom_phase1_usd"]:,.2f}</strong></td><td>Оценка материалов/изделий без монтажа и НДС</td></tr>
       <tr><td>Очередь 2 (План SB: закладные пластины остекления)</td><td class="r"><strong>${summary["bom_phase2_usd"]:,.2f}</strong></td><td>[ASSUMPTION: резерв под сауну/террасу]</td></tr>
-      <tr><td><strong>ИТОГО ПО PKG_03_Fabrication</strong></td><td class="r"><strong>${summary["bom_estimated_usd"]:,.2f}</strong></td><td>Подлежит актуализации по КП поставщиков</td></tr>
+      <tr><td><strong>ИТОГО ПО ПАКЕТУ «Изделия и мебель»</strong></td><td class="r"><strong>${summary["bom_estimated_usd"]:,.2f}</strong></td><td>Подлежит актуализации по КП поставщиков</td></tr>
     </tbody>
   </table>
 </body></html>"""
@@ -589,7 +589,7 @@ def build_drawings_pdf(
   <div class="sheet">
     <div class="hdr">
       <h1>ЛИСТ КД-1 ({PKG_VERSION}): План проёмов {summary["window_marks"]}; {summary["door_marks"]} и размещения изделий КХ-1, МВ-1, КМ-1, ВГ-1 (М 1:50)</h1>
-      <div class="meta">PKG_03_Fabrication · KRK-001 · База: 01_BASE_GEOMETRY/dream_home.ifc (+1200 мм)</div>
+      <div class="meta">«Изделия и мебель» · KRK-001 · База: 01_BASE_GEOMETRY/dream_home.ifc (+1200 мм)</div>
     </div>
     <div class="frame" style="height: 205mm; overflow: hidden;">
       {plan_svg}
@@ -597,7 +597,7 @@ def build_drawings_pdf(
     <div class="legend">
       <span><i class="sw" style="background:#bbf7d0;border-color:#15803d;"></i>Замер подтверждён (eh_table: замер)</span>
       <span><i class="sw" style="background:#fef3c7;border-color:#d97706;"></i>Требуется натурный обмер [ASSUMPTION]</span>
-      <span><i class="sw" style="background:#fecaca;border-color:#dc2626;"></i>Д3 Котельная [RED ZONE] (решётка ≥250 см²)</span>
+      <span><i class="sw" style="background:#fecaca;border-color:#dc2626;"></i>Д3 Котельная [Нужна подпись инженера] (решётка ≥250 см²)</span>
       <span><i class="sw" style="background:#fde68a;border-color:#b45309;"></i>КХ-1 Кухня ({summary["kitchen_length_mm"]}×600 мм, отступ ТП-9)</span>
       <span><i class="sw" style="background:#bae6fd;border-color:#0369a1;"></i>МВ-1 Ванная (пом. 2)</span>
       <span><i class="sw" style="background:#334155;"></i>КМ-1 Кожух ШК-1 (S=2.0 мм, DXF 1:1)</span>
@@ -606,7 +606,7 @@ def build_drawings_pdf(
 
   <div class="sheet">
     <div class="hdr">
-      <h1>ЛИСТ КД-2 ({PKG_VERSION}): Развёртка кухни КХ-1 (пом. 8), привязки ОВ/ВК/ЭО и Closed-Loop 3D-виды (FreeCAD/Blender)</h1>
+      <h1>ЛИСТ КД-2 ({PKG_VERSION}): Развёртка кухни КХ-1 (пом. 8), привязки ОВ/ВК/ЭО и 3D-виды</h1>
       <div class="meta">KH1_Kitchen_Assembly.step ({cad_ver["kh1_bbox_mm"]["x"]:.0f}×{cad_ver["kh1_bbox_mm"]["y"]:.0f}×{cad_ver["kh1_bbox_mm"]["z"]:.0f} мм) · DXF R2018 1:1</div>
     </div>
     <div class="frame">
@@ -621,7 +621,7 @@ def build_drawings_pdf(
       </div>
     </div>
     <div class="kpis">
-      <strong>Проверка Closed-Loop (FreeCAD 26.3):</strong>
+      <strong>Проверка 3D-модели:</strong>
       КХ-1 габарит = <strong>{cad_ver["kh1_bbox_mm"]["x"]:.0f} × {cad_ver["kh1_bbox_mm"]["y"]:.0f} × {cad_ver["kh1_bbox_mm"]["z"]:.0f} мм</strong>
       (объём {cad_ver["kh1_volume_m3"]} м³, помещается в пом. 8: {"OK" if cad_ver["room8_clearance_ok"] else "ПРОВЕРИТЬ!"}) ·
       Кожух КМ-1 = <strong>{cad_ver["km1_bbox_mm"]["x"]:.0f} × {cad_ver["km1_bbox_mm"]["y"]:.0f} × {cad_ver["km1_bbox_mm"]["z"]:.0f} мм</strong>
@@ -683,18 +683,18 @@ def build_schematics_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_p
     </table>
     <div class="note">
       <strong>Итого окон {summary["window_marks"]}:</strong> {summary["windows_area_m2"]} м² · <strong>Входные термодвери Д1+Д2:</strong> {summary["ext_glass_doors_area_m2"]} м² · <strong>Исходник:</strong> <code>02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts/freecad/eh_table.csv</code>.
-      Позиции со статусом <code>sketchup</code>/<code>предварительно</code> запрещено отдавать в нарезку до фактического замера (iPhone LiDAR RoomPlan или рулетка).
+      Позиции со статусом <code>sketchup</code>/<code>предварительно</code> запрещено отдавать в нарезку до фактического замера (сканер iPhone или рулетка).
     </div>
   </div>
 
   <div class="page">
     <h1>Производственный паспорт CAD/CNC (STEP + DXF 1:1) и модульная ведомость КХ-1 / КМ-1</h1>
     <table>
-      <thead><tr><th>Код</th><th>Наименование изделия / модуля</th><th class="r">Ш × Г × В, мм</th><th class="r">Кол-во</th><th class="r">Масса, кг</th><th>Междоменная привязка D01/D02/D03</th></tr></thead>
+      <thead><tr><th>Код</th><th>Наименование изделия / модуля</th><th class="r">Ш × Г × В, мм</th><th class="r">Кол-во</th><th class="r">Масса, кг</th><th>Привязка к смежным разделам</th></tr></thead>
       <tbody>{mod_rows}</tbody>
     </table>
     <table style="margin-top:9px;">
-      <thead><tr><th>Файл изготовления (D04/cad/)</th><th>Формат / Стандарт</th><th>Габарит / Параметры</th><th>Назначение</th></tr></thead>
+      <thead><tr><th>Файл для цеха</th><th>Формат / Стандарт</th><th>Габарит / Параметры</th><th>Назначение</th></tr></thead>
       <tbody>
         <tr><td><code>KH1_Kitchen_Assembly.step</code></td><td>STEP AP214 (FreeCAD 26.3 B-rep)</td><td>{cad_ver["kh1_bbox_mm"]["x"]:.0f}×{cad_ver["kh1_bbox_mm"]["y"]:.0f}×{cad_ver["kh1_bbox_mm"]["z"]:.0f} мм · {cad_ver["kh1_volume_m3"]} м³</td><td>Мастер-сборка кухни пом. 8 для цеха</td></tr>
         <tr><td><code>KM1_Collector_Shroud.step</code></td><td>STEP AP214 (FreeCAD 26.3 B-rep)</td><td>{cad_ver["km1_bbox_mm"]["x"]:.0f}×{cad_ver["km1_bbox_mm"]["y"]:.0f}×{cad_ver["km1_bbox_mm"]["z"]:.0f} мм · S=2.0 мм</td><td>Кожух ШК-1 для листогибочного участка</td></tr>
@@ -703,8 +703,7 @@ def build_schematics_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_p
       </tbody>
     </table>
     <div class="note">
-      <strong>Стыки со смежниками:</strong> схема связей сохранена в <code>02_WORK_IN_PROGRESS/D04_Custom_Fabrication/PKG_03_Kitchen_Interfaces.drawio</code>.
-      Отклонение уровня низа окна О8 от столешницы: <strong>{summary["countertop_vs_o8_delta_mm"]} мм</strong> ({html.escape(summary["o8_warning"] or "в норме")}).
+            Отклонение уровня низа окна О8 от столешницы: <strong>{summary["countertop_vs_o8_delta_mm"]} мм</strong> ({html.escape(summary["o8_warning"] or "в норме")}).
     </div>
   </div>
 </body></html>"""

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 // @ts-expect-error — plain ESM build script without type declarations
 import { BEGIN, END, themeBlock } from "../scripts/tokens-to-theme.mjs";
+import glossary from "../../docs/design/glossary.json";
 import tokens from "../../docs/design/tokens.json";
 
 const SRC = join(__dirname);
@@ -31,6 +32,7 @@ const RULES: [string, RegExp][] = [
   ["a pixel or rem length in brackets (use the 4px scale or a size token)", /\[[^\]"'`\s]*\d(?:px|rem)[^\]"'`\s]*\]/],
   ["a hex colour (use var(--color-…))", /["'`]#[0-9a-fA-F]{3,8}["'`]/],
   ["text smaller than 12px", /text-\[(?:[0-9]|1[01])px\]/],
+  ["all-caps text (DESIGN_CODE.md «Шрифт»: прописными не набираем)", /(?<![\w-])uppercase(?![\w-])/],
 ];
 
 describe("design code", () => {
@@ -79,5 +81,19 @@ describe("design code", () => {
       }
     }
     expect([...unknown]).toEqual([]);
+  });
+
+  it("no Russian text on screen uses a word from the glossary's left column (DESIGN_CODE.md «Язык»)", () => {
+    const never = new RegExp(glossary.never_shown.join("|"));
+    const hits: string[] = [];
+    for (const file of files) {
+      const text = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ""));
+      text.split("\n").forEach((line, i) => {
+        const code = line.replace(/\/\/.*$/, "");
+        const m = /[А-Яа-яЁё]/.test(code) ? never.exec(code) : null;
+        if (m) hits.push(`${relative(SRC, file)}:${i + 1}: ${m[0]}`);
+      });
+    }
+    expect(hits).toEqual([]);
   });
 });

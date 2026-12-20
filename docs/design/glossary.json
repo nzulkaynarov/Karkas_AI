@@ -1,0 +1,42 @@
+{
+  "$comment": "The design code's glossary (DESIGN_CODE.md, «Язык») as data: the server, the portal and the check read it from here.",
+  "packages": {
+    "PKG_01_Electrical": "Электрика",
+    "PKG_02_MEP_HVAC": "Отопление и вода",
+    "PKG_03_Fabrication": "Изделия и мебель",
+    "PKG_04_General_Works": "Общестрой"
+  },
+  "domains": {
+    "D01_Architecture_Layout": "Общестрой",
+    "D02_Electrical_Automation": "Электрика",
+    "D03_MEP_HVAC_Plumbing": "Отопление и вода",
+    "D04_Custom_Fabrication": "Изделия и мебель",
+    "D05_Visuals_Landscape": "Участок и виды"
+  },
+  "documents": {
+    "01_TZ_and_RFQ": "Задание и запрос цены",
+    "02_Drawings": "Рабочие чертежи",
+    "03_Schematics_Bindings": "Схемы и привязки",
+    "04_BOM_Spec": "Ведомость материалов"
+  },
+  "never_shown": [
+    "\\bPKG_0\\d",
+    "\\bD0[1-5]\\b",
+    "Sign-?Off",
+    "\\bBOM\\b",
+    "\\bRFQ\\b",
+    "\\bRFC\\b",
+    "Change Order",
+    "Base Geometry",
+    "Red Zone",
+    "RED ZONE",
+    "Copilot",
+    "[Аа]ссистент",
+    "[Пп]омощник",
+    "project_passport",
+    "Diff Gate",
+    "Closed-Loop",
+    "WireViz",
+    "RoomPlan"
+  ]
+}

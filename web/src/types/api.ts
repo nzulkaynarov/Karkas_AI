@@ -274,6 +274,7 @@ export interface IssueDetail extends IssueSummary {
 
 export interface QrStatusResponse {
   pkg: string;
+  title?: string;
   version: string;
   traffic_light: "green" | "amber" | "red";
   headline: string;

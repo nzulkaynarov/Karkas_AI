@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from karkas_ai.glossary import DOCUMENT_NAMES, PACKAGE_NAMES
 from karkas_ai.models import (
     ApprovePackageRequest,
     BomVerifyResponse,
@@ -27,17 +28,17 @@ from scripts.build_deliverable import (
 from scripts.verify_bom import verify_bom_workbook
 
 PACKAGES: list[tuple[str, str, bool]] = [
-    ("PKG_01_Electrical", "Электрика и автоматизация", True),
-    ("PKG_02_MEP_HVAC", "ОВ / ВК и котельная", False),
-    ("PKG_03_Fabrication", "Изделия / каркас / раскрой", False),
-    ("PKG_04_General_Works", "Общестроительные работы", False),
+    (pkg, name, pkg == "PKG_01_Electrical") for pkg, name in PACKAGE_NAMES.items()
 ]
 
 MANDATORY_SLOTS: list[tuple[str, str, str]] = [
-    ("01_TZ_and_RFQ", "01_TZ_and_RFQ.pdf — ТЗ и заявка КП (RFQ)", ".pdf"),
-    ("02_Drawings", "02_Drawings.pdf — Рабочие чертежи + QR", ".pdf"),
-    ("03_Schematics_Bindings", "03_Schematics_Bindings.pdf — Схемы и привязки", ".pdf"),
-    ("04_BOM_Spec", "04_BOM_Spec.xlsx — Спецификация материалов (BOM)", ".xlsx"),
+    (prefix, DOCUMENT_NAMES[prefix], ext)
+    for prefix, ext in (
+        ("01_TZ_and_RFQ", ".pdf"),
+        ("02_Drawings", ".pdf"),
+        ("03_Schematics_Bindings", ".pdf"),
+        ("04_BOM_Spec", ".xlsx"),
+    )
 ]
 
 PACKAGE_TITLE_MAP = {pkg: title for pkg, title, _ in PACKAGES}
@@ -161,14 +162,14 @@ def get_package_summary(
 
     if approved_version and current_version == approved_version:
         traffic_light = "green"
-        status_label = f"В РАБОТЕ ({approved_version})"
+        status_label = f"Утверждён, {approved_version}"
     elif draft_version or files:
         traffic_light = "amber"
         ver_str = draft_version or current_version or "черновик"
-        status_label = f"ЧЕРНОВИК ({ver_str})"
+        status_label = f"Черновик, {ver_str}"
     else:
         traffic_light = "empty"
-        status_label = "НЕ СФОРМИРОВАН"
+        status_label = "Не собран"
 
     qr_url = build_status_url(status_base_url, pkg, current_version) if current_version else None
     qr_uri = generate_qr_data_uri(qr_url) if qr_url else None
@@ -389,8 +390,8 @@ def get_qr_status(
             pkg=pkg,
             version=version,
             traffic_light="red",
-            headline="НЕИЗВЕСТНЫЙ ПАКЕТ",
-            message=f"Пакет {pkg} не найден в системе.",
+            headline="Пакет не найден",
+            message="Такого пакета нет в проекте. Сверьте распечатку с ГИП.",
         )
 
     meta = _read_meta(deliverables_dir, pkg)
@@ -415,10 +416,11 @@ def get_qr_status(
     if approved_ver == version:
         return QrStatusResponse(
             pkg=pkg,
+            title=PACKAGE_TITLE_MAP[pkg],
             version=version,
             traffic_light="green",
-            headline="АКТУАЛЬНАЯ ВЕРСИЯ — МОЖНО РАБОТАТЬ",
-            message=f"Пакет {PACKAGE_TITLE_MAP[pkg]} ({version}) утверждён и актуален.",
+            headline="Версия актуальна — можно работать",
+            message=f"Пакет «{PACKAGE_TITLE_MAP[pkg]}», версия {version}, утверждён и актуален.",
             current_approved_version=approved_ver,
             current_draft_version=draft_ver,
             signoff=signoff,
@@ -428,9 +430,10 @@ def get_qr_status(
     if approved_ver and approved_ver != version:
         return QrStatusResponse(
             pkg=pkg,
+            title=PACKAGE_TITLE_MAP[pkg],
             version=version,
             traffic_light="red",
-            headline="СТОП! ЧЕРТЁЖ УСТАРЕЛ",
+            headline="Стоп: чертёж устарел",
             message=f"Версия {version} неактуальна. Выпущена утверждённая версия {approved_ver}.",
             current_approved_version=approved_ver,
             current_draft_version=draft_ver,
@@ -441,9 +444,10 @@ def get_qr_status(
     if draft_ver == version:
         return QrStatusResponse(
             pkg=pkg,
+            title=PACKAGE_TITLE_MAP[pkg],
             version=version,
             traffic_light="amber",
-            headline="ЧЕРНОВИК — НЕ ДЛЯ ПРОИЗВОДСТВА",
+            headline="Черновик — не для производства",
             message=f"Версия {version} находится на согласовании и ещё не утверждена.",
             current_approved_version=approved_ver,
             current_draft_version=draft_ver,
@@ -453,10 +457,11 @@ def get_qr_status(
 
     return QrStatusResponse(
         pkg=pkg,
+        title=PACKAGE_TITLE_MAP[pkg],
         version=version,
         traffic_light="red",
-        headline="ВЕРСИЯ НЕ АКТУАЛЬНА",
-        message=f"Версия {version} не числится в актуальных выпусках пакета {pkg}.",
+        headline="Версия не актуальна",
+        message=(f"Версия {version} не числится в выпусках пакета «{PACKAGE_TITLE_MAP[pkg]}»."),
         current_approved_version=approved_ver,
         current_draft_version=draft_ver,
         signoff=None,

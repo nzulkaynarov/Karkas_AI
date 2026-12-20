@@ -76,7 +76,7 @@ const RESPONSES: Record<string, unknown> = {
     ],
   },
   "/api/activity": [
-    { kind: "package", title: "Общестроительные работы · v1.3", detail: "Выпущен черновик", at: "2026-12-20T06:36:27Z", link: "/documents?pkg=PKG_04_General_Works" },
+    { kind: "package", title: "Общестрой · v1.3", detail: "Выпущен черновик", at: "2026-12-20T06:36:27Z", link: "/documents?pkg=PKG_04_General_Works" },
   ],
 };
 
@@ -118,7 +118,7 @@ describe("Today", () => {
     expect(within(waiting).getByText("Ход: Электрика")).toBeInTheDocument();
 
     const feed = screen.getByRole("region", { name: "Что изменилось" });
-    await waitFor(() => expect(within(feed).getByText("Общестроительные работы · v1.3")).toBeInTheDocument());
+    await waitFor(() => expect(within(feed).getByText("Общестрой · v1.3")).toBeInTheDocument());
     expect(screen.getByText("Дом мечты · KRK-001")).toBeInTheDocument();
   });
 

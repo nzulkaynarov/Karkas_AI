@@ -66,7 +66,7 @@ function PackageView({ pkg }: { pkg: PackageSummary }) {
       </nav>
       <PageHeader
         title={pkg.title}
-        sub={<span className="font-mono">{pkg.pkg}</span>}
+        sub={pkg.current_version ? `Версия ${pkg.current_version}` : "Ещё не собран"}
         actions={
           <>
             <PackageState pkg={pkg} />

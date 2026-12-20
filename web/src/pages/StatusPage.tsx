@@ -57,8 +57,8 @@ export function StatusPage() {
         <div className="flex items-center gap-4">
           {palette.icon}
           <div>
-            <div className="text-caption font-bold uppercase tracking-wider text-ink-3">
-              QR-контроль актуальности
+            <div className="text-caption font-bold text-ink-3">
+              Проверка распечатки
             </div>
             <h1 className={`mt-1 text-h1 font-extrabold leading-tight ${palette.text}`}>
               {data.headline}
@@ -70,7 +70,7 @@ export function StatusPage() {
 
         <div className="mt-6 space-y-2 rounded-lg border border-line bg-sunken p-4 text-body-sm text-ink-2">
           <div>
-            <strong>Пакет:</strong> {data.pkg}
+            <strong>Пакет:</strong> {data.title || data.pkg}
           </div>
           <div>
             <strong>Версия на распечатке:</strong> {data.version}

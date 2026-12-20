@@ -106,7 +106,7 @@ def create_gateway(
             reply = await client.send(upstream_request, stream=True)
         except httpx.ConnectError:
             return JSONResponse(
-                {"detail": "Редактор Pascal не запущен (karkas-pascal.service)."}, status_code=502
+                {"detail": "Редактор 3D-модели не запущен. Сообщите ГИП."}, status_code=502
             )
         out = [(k, v) for k, v in reply.headers.multi_items() if k.lower() not in _HOP]
         response = StreamingResponse(

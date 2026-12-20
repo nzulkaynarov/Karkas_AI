@@ -343,6 +343,7 @@ class UpdateIssueRequest(BaseModel):
 
 class QrStatusResponse(BaseModel):
     pkg: str
+    title: str = ""
     version: str
     traffic_light: Literal["green", "amber", "red"]
     headline: str

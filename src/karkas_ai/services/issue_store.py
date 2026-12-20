@@ -25,6 +25,7 @@ from sqlalchemy import Connection, RowMapping, Select, func, insert, select, upd
 
 from karkas_ai.db import transaction
 from karkas_ai.db.schema import issue_attachments, issue_events, issue_proposals, issues
+from karkas_ai.glossary import DOMAIN_NAMES
 from karkas_ai.models import (
     DomainCode,
     IssueAttachment,
@@ -46,13 +47,7 @@ ATTACHMENTS_DIRNAME = "attachments"
 ATTACHMENT_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".pdf", ".m4a", ".mp3", ".ogg"}
 MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 
-DOMAIN_LABELS: dict[str, str] = {
-    "D01_Architecture_Layout": "Архитектура и проёмы",
-    "D02_Electrical_Automation": "Электрика",
-    "D03_MEP_HVAC_Plumbing": "Отопление и водоснабжение",
-    "D04_Custom_Fabrication": "Мебель и изделия",
-    "D05_Visuals_Landscape": "Визуализация и участок",
-}
+DOMAIN_LABELS: dict[str, str] = DOMAIN_NAMES
 PARTY_ROLE_LABELS: dict[str, str] = {"gip": "ГИП", "foreman": "Прораб", "guest": "Заказчик"}
 
 # Proposals in these states block a new one on the same issue.

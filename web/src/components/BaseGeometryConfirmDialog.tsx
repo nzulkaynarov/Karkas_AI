@@ -30,7 +30,7 @@ export function BaseGeometryConfirmDialog({
     <Dialog
       open={open}
       onClose={onCancel}
-      title="Изменение базовой геометрии"
+      title="Изменение обмеров дома"
       description={actionLabel}
     >
       <div className="space-y-4">
@@ -38,8 +38,7 @@ export function BaseGeometryConfirmDialog({
           <ShieldAlert className="mt-1 size-4 shrink-0" />
           <ul className="list-disc space-y-1 pl-4">
             <li>
-              Будет пересобран <code>01_BASE_GEOMETRY/dream_home.ifc</code> — эталон для всех
-              доменов D01–D05.
+              Пересоберётся модель дома по обмерам — от неё считаются все разделы.
             </li>
             <li>Перевыпустятся черновики всех пакетов и сводная смета.</li>
             <li>При сбое пересборки производные файлы автоматически откатятся.</li>
@@ -53,7 +52,7 @@ export function BaseGeometryConfirmDialog({
             className="mt-1 size-4"
           />
           <span>
-            Я, как ГИП, подтверждаю изменение базовой геометрии (Base Geometry Lock).
+            Я, как ГИП, подтверждаю изменение обмеров дома.
           </span>
         </label>
         <div className="flex justify-end gap-2">

@@ -174,9 +174,9 @@ def compute_summary() -> dict[str, Any]:
 
         if item.mark == "Д3":
             gate_label = (
-                "RED ZONE · вент. решётка ≥250 см²"
+                "Нужна подпись инженера · вент. решётка ≥250 см²"
                 if item.status == "замер"
-                else "RED ZONE · ЗАМЕР + решётка ≥250 см²"
+                else "Нужна подпись инженера · ЗАМЕР + решётка ≥250 см²"
             )
 
         if item.mark.startswith("О"):
@@ -346,7 +346,7 @@ def compute_summary() -> dict[str, Any]:
             "unit": "компл.",
             "qty": 1.0,
             "price_usd": 420.0,
-            "note": "[RED ZONE] пом. 6 котельная: приток горения + доводчик",
+            "note": "[Нужна подпись инженера] пом. 6 котельная: приток горения + доводчик",
         },
         {
             "phase": "Оч.1 EH",
@@ -553,7 +553,7 @@ def write_bom_xlsx(summary: dict[str, Any], out_path: Path) -> None:
             "",
             "ВСЕГО",
             "",
-            "ВСЕГО ПО ПАКЕТУ PKG_03 (Оч.1 + Оч.2)",
+            "ВСЕГО ПО ПАКЕТУ «Изделия и мебель» (Оч.1 + Оч.2)",
             "",
             f"=SUM(F2:F{last})",
             "",
@@ -656,7 +656,7 @@ def write_bom_xlsx(summary: dict[str, Any], out_path: Path) -> None:
         "Высота, мм",
         "Кол-во, шт",
         "Масса, кг",
-        "Привязка к смежникам D01/D02/D03",
+        "Привязка к смежным разделам",
     ]
     ws3.append(headers3)
     _style_header(ws3, len(headers3))

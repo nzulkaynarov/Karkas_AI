@@ -560,7 +560,7 @@ def _refresh_eh_derived_artifacts_unlocked(
         )
         summary["dh_engine_checks"] = sum(dh_res.values())
 
-        step(40, "Перерез сечения +1200 мм и обновление статусов geometry_report.json...")
+        step(40, "Сечение на отметке +1200 мм и статусы размеров...")
         _reslice_eh_section_1200(repo_root, freecad_cmd)
         report_path = repo_root / "01_BASE_GEOMETRY" / "geometry_report.json"
         if report_path.is_file():
@@ -574,7 +574,7 @@ def _refresh_eh_derived_artifacts_unlocked(
         )
 
         if blender_cmd.is_file() and resolve_freecad_python(freecad_cmd).is_file():
-            step(62, "Сводная модель участка с EH по обмеру (preview.glb, виды)...")
+            step(62, "Модель участка со Старым домом по обмеру и виды...")
             site = build_site_composite(repo_root, freecad_cmd, blender_cmd)
             summary["site_composite_built_at"] = site["built_at"]
             d05 = (
@@ -584,7 +584,7 @@ def _refresh_eh_derived_artifacts_unlocked(
                 / "render_d05_visuals.py"
             )
             if d05.is_file():
-                step(66, "Перерисовка рендеров D05 по сводной модели...")
+                step(66, "Перерисовка видов участка...")
                 subprocess.run(
                     [sys.executable, str(d05)],
                     cwd=str(repo_root),
@@ -593,7 +593,7 @@ def _refresh_eh_derived_artifacts_unlocked(
                     timeout=300,
                 )
 
-    step(72, "Пересчёт электрики и ведомости материалов (PKG_01)...")
+    step(72, "Пересчёт электрики и ведомости материалов...")
     calc_script = (
         repo_root
         / "02_WORK_IN_PROGRESS"
@@ -603,7 +603,7 @@ def _refresh_eh_derived_artifacts_unlocked(
     subprocess.run([sys.executable, str(calc_script)], cwd=str(repo_root), check=True, timeout=60)
 
     if not packages_only:
-        step(82, "Пересборка пакета обмера PKG_04_General_Works...")
+        step(82, "Пересборка пакета «Общестрой»...")
         pkg04_script = (
             repo_root
             / "02_WORK_IN_PROGRESS"
@@ -625,7 +625,7 @@ def _refresh_eh_derived_artifacts_unlocked(
         )
         summary["packages_rebuilt"].append(f"PKG_04_General_Works ({ver04})")
 
-    step(92, "Пересборка пакета электрики PKG_01_Electrical...")
+    step(92, "Пересборка пакета «Электрика»...")
     pkg01_script = (
         repo_root
         / "02_WORK_IN_PROGRESS"
@@ -652,7 +652,7 @@ def _refresh_eh_derived_artifacts_unlocked(
         repo_root / "02_WORK_IN_PROGRESS" / "D03_MEP_HVAC_Plumbing" / "build_pkg02_yangibazar.py"
     )
     if d03_calc.is_file() and d03_build.is_file():
-        step(95, "Пересчёт отопления и котельной PKG_02_MEP_HVAC...")
+        step(95, "Пересборка пакета «Отопление и вода»...")
         subprocess.run([sys.executable, str(d03_calc)], cwd=str(repo_root), check=True, timeout=60)
         subprocess.run(
             [sys.executable, str(d03_build)], cwd=str(repo_root), check=True, timeout=120
@@ -680,7 +680,7 @@ def _refresh_eh_derived_artifacts_unlocked(
         repo_root / "02_WORK_IN_PROGRESS" / "D04_Custom_Fabrication" / "build_pkg03_yangibazar.py"
     )
     if d04_calc.is_file() and d04_build.is_file():
-        step(97, "Пересчёт кухни, проёмов и ЧПУ-файлов PKG_03_Fabrication...")
+        step(97, "Пересборка пакета «Изделия и мебель» и файлов для цеха...")
         subprocess.run([sys.executable, str(d04_calc)], cwd=str(repo_root), check=True, timeout=60)
         if d04_cad.is_file() and freecad_cmd.is_file() and blender_cmd.is_file():
             subprocess.run(

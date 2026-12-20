@@ -128,12 +128,12 @@ async def draft_from_issue_text(
     mark = parsed["mark"] or rules["mark"] or fallback_mark
     if not mark or not resolve_opening_record_id(repo_root, mark):
         raise ProposalDraftError(
-            "Помощник не понял, о каком проёме речь: назовите марку (например, О8)."
+            "ИИ-ГИП не понял, о каком проёме речь: назовите марку (например, О8)."
         )
     sizes = {k: parsed[k] for k in ("width_mm", "height_mm", "sill_mm")}
     if not any(sizes.values()):
         raise ProposalDraftError(
-            "Помощник не нашёл в тексте новых размеров: напишите, например, "
+            "ИИ-ГИП не нашёл в тексте новых размеров: напишите, например, "
             "«низ 1000» или «1360×1420»."
         )
     draft = draft_opening_proposal(

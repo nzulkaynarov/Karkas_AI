@@ -121,7 +121,7 @@ def generate_pid_drawio(summary: dict[str, Any], out_path: Path) -> None:
 
     add_box(
         "gas",
-        "Ввод газа + Клапан-отсекатель САКЗ\nДатчики CH4 / CO [RED ZONE]\nПитание от линии 2.02 (ИБП)",
+        "Ввод газа + Клапан-отсекатель САКЗ\nДатчики CH4 / CO [Нужна подпись инженера]\nПитание от линии 2.02 (ИБП)",
         80,
         60,
         290,
@@ -131,7 +131,7 @@ def generate_pid_drawio(summary: dict[str, Any], out_path: Path) -> None:
     add_box(
         "boiler",
         f"Котёл газовый {boiler_kw:g} кВт (пом. 6)\nКоаксиальный дымоход + Группа 3 бар\n"
-        "Вентиляция Ø150 + приток [RED ZONE]",
+        "Вентиляция Ø150 + приток [Нужна подпись инженера]",
         440,
         55,
         340,
@@ -488,9 +488,9 @@ def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
 </style>
 </head>
 <body>
-  <h1>ТЕХНИЧЕСКОЕ ЗАДАНИЕ И ЗАЯВКА НА КП (RFQ) · ОВ / ВК / КОТЕЛЬНАЯ</h1>
+  <h1>ТЕХНИЧЕСКОЕ ЗАДАНИЕ И ЗАЯВКА НА КП · ОВ / ВК / КОТЕЛЬНАЯ</h1>
   <div class="meta">
-    <strong>Пакет:</strong> PKG_02_MEP_HVAC ({PKG_VERSION}) · <strong>Объект:</strong> {html.escape(summary["object_name"])}<br/>
+    <strong>Пакет:</strong> «Отопление и вода» ({PKG_VERSION}) · <strong>Объект:</strong> {html.escape(summary["object_name"])}<br/>
     <strong>Очередь 1 (EH, {summary["total_area_m2"]} м²):</strong> Теплопотери Q<sub>расч</sub> = {summary["total_heat_loss_kw"]} кВт · Котёл <strong>{summary["boiler_kw"]:g} кВт</strong> + БКН <strong>{summary["bkn_liters"]} л</strong> ·
     {summary["total_ufh_loops"]} петель ТП ({summary["total_ufh_pipe_m"]} м) · {summary["water_sewer_points_count"]} точек ВК/К1<br/>
     <strong>Ориент. база материалов:</strong> Оч.1 = <strong>${summary["bom_phase1_usd"]}</strong> · Закладные Оч.2 (SB) = <strong>${summary["bom_phase2_usd"]}</strong>
@@ -514,7 +514,7 @@ def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
     <strong>Допущения ([ASSUMPTION]), подлежащие проверке до закупки:</strong>
     1) Расчётная зимняя температура t<sub>нар</sub> = −14 °C (Ташкентская обл.).
     2) Давление в сети ХВС принято 2.8–3.5 бар; требуется фактический замер на вводе и выбор места септика/ЛОС.
-    3) Высота радиатора Р-5 под окном кухни <strong>О8</strong> проверяется после обмера проёма (LiDAR / PKG_04).
+    3) Высота радиатора Р-5 под окном кухни <strong>О8</strong> проверяется после обмера проёма (скан, пакет «Общестрой»).
   </div>
 
   <div class="alert">
@@ -522,7 +522,7 @@ def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
     Газоснабжение и дымоход котла {summary["boiler_kw"]:g} кВт в пом. 6 (проект газовой службы, клапан САКЗ, 3-кратная естественная вытяжка и приток, проверка площади остекления О3), а также <strong>акт гидравлической опрессовки петель ТП давлением 6 бар (24 ч)</strong> строго до заливки стяжки.
   </div>
 
-  <h2>Стандартизированная форма заявки на КП (RFQ) для подрядчиков ОВ/ВК</h2>
+  <h2>Стандартизированная форма заявки на КП для подрядчиков ОВ/ВК</h2>
   <table>
     <thead>
       <tr><th>№</th><th>Очередь / Этап работ</th><th>Ед.</th><th>Объём</th><th>Цена работ, USD</th><th>Срок, дн.</th></tr>
@@ -563,7 +563,7 @@ def build_drawings_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
       <div class="title">ЛИСТ ОВ/ВК-1 ({PKG_VERSION}): План тёплого пола, радиаторов, ХВС/ГВС и К1 Старого дома EH (М 1:50)</div>
       <div class="sub">{html.escape(summary["object_name"])} · Единицы: мм · База: 01_BASE_GEOMETRY/dream_home.ifc (+1200 мм)</div>
     </div>
-    <div class="sub"><strong>Пакет:</strong> PKG_02_MEP_HVAC · Котёл {summary["boiler_kw"]:g} кВт · {summary["total_ufh_loops"]} петель ТП</div>
+    <div class="sub"><strong>Пакет:</strong> «Отопление и вода» · Котёл {summary["boiler_kw"]:g} кВт · {summary["total_ufh_loops"]} петель ТП</div>
   </div>
   {svg_plan}
   <div class="legend">
@@ -616,8 +616,7 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
 <body>
   <h1>ПРИНЦИПИАЛЬНАЯ СХЕМА КОТЕЛЬНОЙ (P&amp;ID), ГИДРАВЛИКА ТП И СТЫКОВКА СМЕЖНИКОВ</h1>
   <div class="kpi">
-    <div><strong>Draw.io:</strong> <code>PKG_02_Boiler_PID.drawio</code></div>
-    <div><strong>Теплопотери EH:</strong> {summary["total_heat_loss_kw"]} кВт (t<sub>нар</sub> = {summary["design_t_out_c"]:g} °C)</div>
+    <div><strong>Теплопотери Старого дома:</strong> {summary["total_heat_loss_kw"]} кВт (t<sub>нар</sub> = {summary["design_t_out_c"]:g} °C)</div>
     <div><strong>Котёл / БКН:</strong> {summary["boiler_kw"]:g} кВт / {summary["bkn_liters"]} л</div>
     <div><strong>ТП (PE-Xa 16×2):</strong> {summary["total_ufh_loops"]} пет., {summary["total_ufh_pipe_m"]} м, {summary["total_ufh_flow_l_min"]} л/мин</div>
     <div><strong>Резерв на SB:</strong> ~{summary["sb_thermal_reserve_kw"]} кВт</div>
@@ -686,14 +685,14 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
     <tbody>{rad_rows}</tbody>
   </table>
 
-  <h2>Стыковка со смежными разделами (D01–D05)</h2>
+  <h2>Стыковка со смежными разделами</h2>
   <table>
-    <thead><tr><th>Смежный домен</th><th>Точка стыковки</th><th>Требование до начала работ</th></tr></thead>
+    <thead><tr><th>Смежный раздел</th><th>Точка стыковки</th><th>Требование до начала работ</th></tr></thead>
     <tbody>
-      <tr><td><strong>D01 (Обмер EH / PKG_04)</strong></td><td>Отметка чистого пола, перепад пола пом. 6 (-750?), проёмы О8/О9</td><td>Согласовать высоту стяжки над ЭППС 50 мм и размер окна О8 под радиатор Р-5</td></tr>
-      <tr><td><strong>D02 (Электрика / PKG_01)</strong></td><td>Линии 2.01 (котёл/насосы через ИБП) и 2.02 (САКЗ), УЗО 10 мА</td><td>Не заводить трубы под щитом ВРУ (стена С6); розетки ИБП в сухой зоне пом. 6</td></tr>
-      <tr><td><strong>D04 (Мебель / Кухня)</strong></td><td>пом. 8 Кухня: зона без петель ТП (600 мм), вывод мойки/ПММ ВК-11/12</td><td>Подтвердить расположение гарнитура до укладки петли ТП-9</td></tr>
-      <tr><td><strong>D05 (Двор / Ландшафт)</strong></td><td>Выпуск К1 Ø110 к септику, ввод ХВС Ø32, гильза Оч.2 к SB</td><td>Уложить все подземные гильзы до заливки отмостки и брусчатки</td></tr>
+      <tr><td><strong>Общестрой (обмер Старого дома)</strong></td><td>Отметка чистого пола, перепад пола пом. 6 (-750?), проёмы О8/О9</td><td>Согласовать высоту стяжки над ЭППС 50 мм и размер окна О8 под радиатор Р-5</td></tr>
+      <tr><td><strong>Электрика</strong></td><td>Линии 2.01 (котёл/насосы через ИБП) и 2.02 (САКЗ), УЗО 10 мА</td><td>Не заводить трубы под щитом ВРУ (стена С6); розетки ИБП в сухой зоне пом. 6</td></tr>
+      <tr><td><strong>Изделия и мебель (Мебель / Кухня)</strong></td><td>пом. 8 Кухня: зона без петель ТП (600 мм), вывод мойки/ПММ ВК-11/12</td><td>Подтвердить расположение гарнитура до укладки петли ТП-9</td></tr>
+      <tr><td><strong>Участок и виды (Двор / Ландшафт)</strong></td><td>Выпуск К1 Ø110 к септику, ввод ХВС Ø32, гильза Оч.2 к SB</td><td>Уложить все подземные гильзы до заливки отмостки и брусчатки</td></tr>
     </tbody>
   </table>
 </body>

@@ -141,10 +141,7 @@ from scripts.import_base_geometry import BaseGeometryLockError, import_base_geom
 
 logger = logging.getLogger(__name__)
 
-BASE_GEOMETRY_CONFIRM_DETAIL = (
-    "Base Geometry Lock: действие перезаписывает 01_BASE_GEOMETRY/dream_home.ifc. "
-    "Нужно явное подтверждение ГИПа (confirm_base_geometry=true)."
-)
+BASE_GEOMETRY_CONFIRM_DETAIL = "Действие меняет обмеры дома. Нужно явное подтверждение ГИП."
 SESSION_MAX_AGE_S = 30 * 24 * 3600
 
 
@@ -501,9 +498,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not packages_only and not payload.confirm_base_geometry:
             raise HTTPException(status_code=428, detail=BASE_GEOMETRY_CONFIRM_DETAIL)
         title = (
-            "Пересчёт PKG_01_Electrical"
+            "Пересборка пакета «Электрика»"
             if packages_only
-            else "Полная пересборка EH (IFC + 3D + PKG_04 + PKG_01)"
+            else "Пересборка проекта: модель Старого дома и пакеты"
         )
         return job_queue.enqueue(
             kind="rebuild_pkg01" if packages_only else "rebuild_eh",
@@ -583,7 +580,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return job_queue.enqueue(
             kind="rebuild_eh_lidar",
-            title=f"Пересборка EH по LiDAR ({scan_id}, правок: {len(diffs)})",
+            title=f"Пересборка Старого дома по скану ({scan_id}, правок: {len(diffs)})",
             resource="gpu",  # full EH rebuild: D05 renders in EEVEE
             fn=lambda cb: _rebuild_then_mark_applied(scan_id, cb),
         )
@@ -773,7 +770,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         who = _principal(request).name
 
         def run(progress: Callable[[int, str], None]) -> dict[str, Any]:
-            progress(5, "Pascal выгружает модель (GLB)")
+            progress(5, "Выгрузка 3D-модели")
             glb = pascal_scene.export_glb(
                 cfg.repo_root,
                 cfg.pascal_upstream,
@@ -866,7 +863,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         def run(progress: Callable[[int, str], None]) -> dict[str, Any]:
             try:
-                progress(10, "Blender готовит модель")
+                progress(10, "Подготовка модели на сервере")
                 pascal_models.prepare_model(
                     cfg.wip_dir,
                     model_id,
@@ -875,7 +872,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     max_triangles=cfg.pascal_model_max_triangles,
                     timeout_s=cfg.pascal_model_timeout_s,
                 )
-                progress(70, "Pascal добавляет модель в проект")
+                progress(70, "Модель добавляется в проект")
                 graph = pascal_scene.fetch_scene(cfg.pascal_upstream, cfg.pascal_project)
                 with PascalMcp() as pascal:
                     return pascal_models.place_model(
@@ -930,7 +927,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def go_pascal(path: str, request: Request) -> RedirectResponse:
         """Back to the Pascal editor after signing in (its gateway is on another port)."""
         if not cfg.pascal_port:
-            raise HTTPException(status_code=404, detail="Редактор Pascal не настроен.")
+            raise HTTPException(status_code=404, detail="Редактор 3D-модели не настроен.")
         query = f"?{request.url.query}" if request.url.query else ""
         target = f"https://{request.url.hostname}:{cfg.pascal_port}/{path}{query}"
         return RedirectResponse(target, status_code=302)

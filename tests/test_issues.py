@@ -74,7 +74,7 @@ def test_issue_lifecycle_in_store(tmp_path: Path) -> None:
         "Мебельщик, оцените вариант с опусканием окна.",
         pass_ball_to="domain:D04_Custom_Fabrication",
     )
-    assert talked.ball is not None and talked.ball.label == "Мебель и изделия"
+    assert talked.ball is not None and talked.ball.label == "Изделия и мебель"
     assert [e.kind for e in talked.events] == ["created", "comment", "ball"]
     assert talked.comment_count == 1
     assert {p.key for p in talked.participants} >= {"role:foreman", "role:gip"}

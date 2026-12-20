@@ -40,9 +40,9 @@ ROOM_LABEL_HINTS: tuple[tuple[str, tuple[int, ...]], ...] = (
 )
 
 POKA_YOKE_NOTICE = (
-    "LiDAR iPhone (±20 мм): точность достаточна для планировки, PKG_01 (электрика), "
-    "PKG_02 (ОВ/ВК) и PKG_04 (общестрой). Перед заказом окон и мебели в цех (PKG_03) "
-    "обязателен контрольный замер лазерной рулеткой."
+    "Скан телефона точен до ±20 мм: этого хватает для планировки, электрики, отопления "
+    "и общестроя. Перед заказом окон и мебели в цех обязателен контрольный замер "
+    "лазерной рулеткой."
 )
 
 
@@ -222,7 +222,7 @@ def _read_roomplan_payload(
                     (scans_dir / usdz_saved).write_bytes(zf.read(member))
         return _merge_rooms(rooms), usdz_saved
 
-    raise ValueError("Поддерживаются только файлы RoomPlan: .json, .usdz или .zip.")
+    raise ValueError("Нужен файл скана с телефона: .json, .usdz или .zip.")
 
 
 def _match_openings(
@@ -252,7 +252,7 @@ def _match_openings(
 
         warning = ""
         if conf == "low":
-            warning = "Низкая уверенность LiDAR — обязателен замер рулеткой"
+            warning = "Сканер не уверен в размере — обязателен замер рулеткой"
         elif best is not None and abs(best.width_mm - width_mm) > 180:
             warning = f"Большое расхождение ширины ({width_mm - best.width_mm:+.0f} мм)"
 
@@ -453,7 +453,7 @@ def apply_roomplan_scan(
                 "sill_mm": m.after_sill_mm,
                 "status": "замер",
                 "source": f"iPhone LiDAR RoomPlan ({scan_id})",
-                "note": "LiDAR ±20 мм; перед заказом окон/мебели PKG_03 проверить рулеткой",
+                "note": "Скан ±20 мм; перед заказом окон и мебели проверить рулеткой",
             }
         )
     if not updates:

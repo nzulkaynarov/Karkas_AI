@@ -148,7 +148,7 @@ export function PlanView({
       viewBox={VIEW_BOX}
       className={`${className} rounded-md bg-sunken ${placing ? "cursor-crosshair ring-2 ring-brand" : ""}`}
       role="img"
-      aria-label="Интерактивный план Старого дома EH"
+      aria-label="План Старого дома"
       onClick={handleClick}
     >
       {section.rooms.map((rm) => {

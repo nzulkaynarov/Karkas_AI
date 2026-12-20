@@ -62,7 +62,7 @@ export function ElementCard({
         </dl>
 
         <section className="space-y-2" aria-label="Замечания по элементу">
-          <h3 className="text-body-sm font-bold uppercase tracking-wide text-ink-2">
+          <h3 className="text-body-sm font-bold text-ink-2">
             Замечания по элементу
           </h3>
           {elementIssues.length === 0 ? (

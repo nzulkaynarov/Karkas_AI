@@ -76,7 +76,7 @@ export function ProposalForm({
     mutationFn: () => api.assistProposal(issueId as number),
     onSuccess: (draft) => {
       if (draft.element_mark !== record.mark) {
-        setAssistNote(`Помощник считает, что замечание про ${draft.element_mark}, а не про ${record.mark}.`);
+        setAssistNote(`ИИ-ГИП считает, что замечание про ${draft.element_mark}, а не про ${record.mark}.`);
         return;
       }
       setValues((v) => {
@@ -86,7 +86,7 @@ export function ProposalForm({
       });
       setAssistNote(
         draft.source === "llm"
-          ? "Заполнено помощником по тексту замечания. Проверьте размеры перед отправкой."
+          ? "Заполнено ИИ-ГИП по тексту замечания. Проверьте размеры перед отправкой."
           : "Заполнено по тексту замечания (без языковой модели). Проверьте размеры перед отправкой.",
       );
     },
@@ -157,7 +157,7 @@ export function ProposalForm({
             }}
           >
             <Sparkles className="h-4 w-4" aria-hidden="true" />
-            {assist.isPending ? "Помощник читает замечание…" : "Заполнить по тексту замечания"}
+            {assist.isPending ? "ИИ-ГИП читает замечание…" : "Заполнить по тексту замечания"}
           </Button>
           {(assistNote || assist.isError) && (
             <p role="status" className="text-body-sm text-ink-2">

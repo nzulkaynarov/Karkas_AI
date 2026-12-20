@@ -12,7 +12,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 FC = REPO / "02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts/freecad"
-SRC = "iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19)"
+SRC = "сканер iPhone (Lidar_scan.zip, 2026-12-19)"
 BRICK = "docs/brief.md, «Старый дом»: наружные стены — кладка в 1,5 кирпича"
 BEARING = "docs/brief.md, «Старый дом»: несущие стены в 1,5 кирпича"
 GKL_SRC = "проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19)"
@@ -290,7 +290,7 @@ def build() -> list[list[str]]:
         "0",
         "дверь наружная",
         p + "Door_03",
-        "RED ZONE: вход в котельную; полный проём 2920 мм от пола котельной; нужна решётка >=250 см²",
+        "Нужна подпись инженера: вход в котельную; полный проём 2920 мм от пола котельной; нужна решётка >=250 см²",
     )
     rows += opening(
         w4, 2, "2241", "580", "678", "1852", "окно", p + "Window_07", "пом. 7, высокое окно"
@@ -386,7 +386,7 @@ def main() -> None:
         'заменить замером",'
     )
     new = (
-        '"eh.ceiling_gkl_drop": P(330, "замер", "iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19): '
+        '"eh.ceiling_gkl_drop": P(330, "замер", "сканер iPhone (Lidar_scan.zip, 2026-12-19): '
         'пол—плита 3030 мм минус чистый потолок ГКЛ 2700 мм",'
     )
     if old in text:

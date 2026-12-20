@@ -154,7 +154,7 @@ export interface RfcItem {
   origin_domain: DomainCode;
   affected_domains: DomainCode[];
   red_zone: boolean;
-  status: "open" | "approved" | "rejected" | "resolved";
+  status: "open" | "proposed" | "rejected" | "resolved";
   author: string;
   photo_url: string | null;
   created_at: string;
@@ -189,6 +189,33 @@ export interface IssueProposal {
   created_at: string;
   decided_at: string | null;
   decided_by: string | null;
+  /** The ИИ-ГИП's summary of what accepting would change; it only explains. */
+  ai_summary: string;
+  ai_summary_at: string | null;
+  ai_summary_wait: string;
+  ai_summary_working: boolean;
+}
+
+export interface ProposalImpactRow {
+  what: string;
+  domain: string;
+  effect: string;
+  needs_signature: boolean;
+}
+
+/** «Что изменится», если принять: a trial recalculation, nothing is written. */
+export interface ProposalEffect {
+  rows: ProposalImpactRow[];
+  budget_delta_usd: number | null;
+  budget_delta_with_reserve_usd: number | null;
+  budget_basis: string;
+  schedule_days: number | null;
+  schedule_note: string;
+  packages: string[];
+  packages_issued: number;
+  size_now: string;
+  size_source: string;
+  element_label: string;
 }
 
 export interface IssueLocation {
@@ -261,6 +288,9 @@ export interface IssueSummary {
   resolved_versions: string[];
   comment_count: number;
   attachment_count: number;
+  has_proposal: boolean;
+  /** The viewer opened it or wrote in it. */
+  took_part: boolean;
   created_at: string;
   updated_at: string;
 }

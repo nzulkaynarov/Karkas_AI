@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, Mic, X } from "lucide-react";
 import { type FormEvent, useCallback, useId, useRef, useState } from "react";
 
-import { Button, Input, Sheet, Textarea, cn } from "@/components/ui";
+import { Badge, Button, Input, Sheet, Textarea, cn, type Tone } from "@/components/ui";
 import { api } from "@/lib/api";
 import { isNetworkError, newClientId, outboxAvailable, queueIssue } from "@/lib/outbox";
 import { useRoomLabel } from "@/lib/rooms";
@@ -22,6 +22,18 @@ export const ISSUE_STATUS_STYLE: Record<IssueStatus, string> = {
   resolved: "text-ok-ink",
   rejected: "text-ink-2",
 };
+
+const ISSUE_STATUS_TONE: Record<IssueStatus, Tone> = {
+  open: "info",
+  proposed: "attention",
+  resolved: "ok",
+  rejected: "neutral",
+};
+
+/** The state of an issue as a badge: a word, a tone and its icon. */
+export function IssueStatusMark({ issue }: { issue: Pick<IssueSummary, "status"> }) {
+  return <Badge variant={ISSUE_STATUS_TONE[issue.status]}>{ISSUE_STATUS_LABEL[issue.status]}</Badge>;
+}
 
 /** Pin colours on plans: open = orange, proposal = blue (distinct in lightness too). */
 export const ISSUE_PIN_COLOR: Record<IssueStatus, string> = {

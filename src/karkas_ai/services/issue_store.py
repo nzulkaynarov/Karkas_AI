@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, get_args
 from uuid import uuid4
 
-from sqlalchemy import Connection, RowMapping, Select, func, insert, select, update
+from sqlalchemy import Connection, RowMapping, Select, func, insert, or_, select, update
 
 from karkas_ai.db import transaction
 from karkas_ai.db.schema import issue_attachments, issue_events, issue_proposals, issues
@@ -164,12 +164,14 @@ def _summary(row: RowMapping, principal: Principal | None) -> IssueSummary:
         resolved_versions=list(row["resolved_versions"]),
         comment_count=row["comment_count"],
         attachment_count=row["attachment_count"],
+        has_proposal=bool(row["has_proposal"]),
+        took_part=bool(row["took_part"]),
         created_at=_iso(row["created_at"]) or "",
         updated_at=_iso(row["updated_at"]) or "",
     )
 
 
-def _summary_select() -> Select[Any]:
+def _summary_select(principal: Principal | None = None) -> Select[Any]:
     comments = (
         select(func.count())
         .where(issue_events.c.issue_id == issues.c.id, issue_events.c.kind == "comment")
@@ -178,7 +180,28 @@ def _summary_select() -> Select[Any]:
     files = (
         select(func.count()).where(issue_attachments.c.issue_id == issues.c.id).scalar_subquery()
     )
-    return select(issues, comments.label("comment_count"), files.label("attachment_count"))
+    proposed = (
+        select(issue_proposals.c.id).where(issue_proposals.c.issue_id == issues.c.id).exists()
+    )
+    # "I wait for others": I opened it or wrote in it (people are recorded by role).
+    role = principal.role if principal else ""
+    took_part = or_(
+        issues.c.author_role == role,
+        select(issue_events.c.id)
+        .where(
+            issue_events.c.issue_id == issues.c.id,
+            issue_events.c.author_role == role,
+            issue_events.c.kind.in_(("comment", "proposal")),
+        )
+        .exists(),
+    )
+    return select(
+        issues,
+        comments.label("comment_count"),
+        files.label("attachment_count"),
+        proposed.label("has_proposal"),
+        took_part.label("took_part"),
+    )
 
 
 def _proposal(row: RowMapping) -> IssueProposal:
@@ -199,6 +222,9 @@ def _proposal(row: RowMapping) -> IssueProposal:
         created_at=_iso(row["created_at"]) or "",
         decided_at=_iso(row["decided_at"]),
         decided_by=row["decided_by"],
+        ai_summary=row["ai_summary"],
+        ai_summary_at=_iso(row["ai_summary_at"]),
+        ai_summary_wait=row["ai_summary_wait"],
     )
 
 
@@ -537,6 +563,24 @@ def decide_proposal(
     return get_issue(wip_dir, issue_id, principal)
 
 
+def set_proposal_summary(
+    wip_dir: Path,
+    issue_id: int,
+    proposal_id: int,
+    *,
+    text: str = "",
+    wait: str = "",
+    trace_id: str | None = None,
+) -> None:
+    """Store the ИИ-ГИП's summary of a proposal, or why it is not ready."""
+    with _connect(wip_dir) as conn:
+        _require_proposal(conn, issue_id, proposal_id)
+        values: dict[str, Any] = {"ai_summary_wait": wait}
+        if text:
+            values.update(ai_summary=text, ai_summary_trace=trace_id, ai_summary_at=_now())
+        _set_proposal(conn, proposal_id, **values)
+
+
 def set_proposal_job(wip_dir: Path, issue_id: int, proposal_id: int, job_id: str) -> None:
     with _connect(wip_dir) as conn:
         _require_proposal(conn, issue_id, proposal_id)
@@ -625,7 +669,7 @@ def list_issues(
     mine: bool = False,
 ) -> list[IssueSummary]:
     """Issues newest-updated first, filtered by status/room/element/ball."""
-    query = _summary_select()
+    query = _summary_select(principal)
     if status == "active":
         query = query.where(issues.c.status.in_(("open", "proposed")))
     elif status:
@@ -644,7 +688,11 @@ def list_issues(
 
 def get_issue(wip_dir: Path, issue_id: int, principal: Principal | None = None) -> IssueDetail:
     with _connect(wip_dir) as conn:
-        row = conn.execute(_summary_select().where(issues.c.id == issue_id)).mappings().first()
+        row = (
+            conn.execute(_summary_select(principal).where(issues.c.id == issue_id))
+            .mappings()
+            .first()
+        )
         if row is None:
             raise IssueNotFoundError(f"Issue not found: {issue_id}")
         event_rows = (

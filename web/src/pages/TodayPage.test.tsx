@@ -36,6 +36,8 @@ function issue(overrides: Partial<IssueSummary>): IssueSummary {
     resolved_versions: [],
     comment_count: 0,
     attachment_count: 0,
+    has_proposal: false,
+    took_part: true,
     created_at: "2026-12-20T08:00:00Z",
     updated_at: "2026-12-20T08:00:00Z",
     ...overrides,

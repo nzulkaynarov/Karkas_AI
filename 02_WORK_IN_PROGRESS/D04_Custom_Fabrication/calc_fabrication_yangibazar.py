@@ -134,7 +134,8 @@ def _auto_widths(ws: openpyxl.worksheet.worksheet.Worksheet, widths: list[float]
         ws.column_dimensions[get_column_letter(idx)].width = w
 
 
-def compute_summary() -> dict[str, Any]:
+def compute_summary(openings: list[Any] | None = None) -> dict[str, Any]:
+    """The fabrication figures; `openings` replaces eh_table.csv for a trial recalculation."""
     overrides = _load_overrides()
     kitchen_len_raw = int(overrides.get("kitchen_length_mm", DEFAULT_KITCHEN_LENGTH_MM))
     kitchen_length_mm = max(2400, min(4800, kitchen_len_raw))
@@ -149,9 +150,8 @@ def compute_summary() -> dict[str, Any]:
     pom2 = rooms.get(2, {"width_mm": 2945.0, "length_mm": 1828.0, "area_m2": 5.38})
     pom6 = rooms.get(6, {"width_mm": 2477.0, "length_mm": 1805.0, "area_m2": 4.47})
 
-    raw_openings = [
-        o for o in list_eh_openings(REPO_ROOT) if o.mark.startswith(("О", "Д")) and o.element_name
-    ]
+    source = openings if openings is not None else list_eh_openings(REPO_ROOT)
+    raw_openings = [o for o in source if o.mark.startswith(("О", "Д")) and o.element_name]
     raw_openings.sort(key=lambda o: _mark_sort_key(o.mark))
     window_marks = format_mark_ranges([o.mark for o in raw_openings], "О")
     door_marks = format_mark_ranges([o.mark for o in raw_openings], "Д")

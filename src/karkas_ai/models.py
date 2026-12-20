@@ -164,7 +164,7 @@ class RfcItem(BaseModel):
     origin_domain: DomainCode
     affected_domains: list[DomainCode]
     red_zone: bool = False
-    status: Literal["open", "approved", "rejected", "resolved"] = "open"
+    status: Literal["open", "proposed", "rejected", "resolved"] = "open"
     author: str
     photo_url: str | None = None
     created_at: str
@@ -172,7 +172,8 @@ class RfcItem(BaseModel):
 
 
 class UpdateRfcStatusRequest(BaseModel):
-    status: Literal["open", "approved", "rejected", "resolved"]
+    # "approved" is the old name of "proposed", kept for old clients.
+    status: Literal["open", "proposed", "approved", "rejected", "resolved"]
 
 
 # --- Location-bound issues (BCF-like topics) ------------------------------------------
@@ -269,6 +270,8 @@ class IssueSummary(BaseModel):
     resolved_versions: list[str] = Field(default_factory=list)
     comment_count: int = 0
     attachment_count: int = 0
+    has_proposal: bool = False
+    took_part: bool = False  # the viewer opened it or wrote in it
     created_at: str
     updated_at: str
 
@@ -299,6 +302,35 @@ class IssueProposal(BaseModel):
     created_at: str
     decided_at: str | None = None
     decided_by: str | None = None
+    ai_summary: str = ""
+    ai_summary_at: str | None = None
+    ai_summary_wait: str = ""  # why the ИИ-ГИП's summary is not ready (gateway down…)
+    ai_summary_working: bool = False
+
+
+class ProposalImpactRow(BaseModel):
+    """One line of «Что изменится»: what is touched, whose section, what happens to it."""
+
+    what: str
+    domain: str
+    effect: str
+    needs_signature: bool = False
+
+
+class ProposalEffect(BaseModel):
+    """What accepting a proposal would change, counted by a trial recalculation (nothing saved)."""
+
+    rows: list[ProposalImpactRow]
+    budget_delta_usd: float | None = None
+    budget_delta_with_reserve_usd: float | None = None
+    budget_basis: str = ""
+    schedule_days: int | None = None
+    schedule_note: str = ""
+    packages: list[str] = Field(default_factory=list)
+    packages_issued: int = 0
+    size_now: str = ""
+    size_source: str = ""
+    element_label: str = ""
 
 
 class IssueDetail(IssueSummary):

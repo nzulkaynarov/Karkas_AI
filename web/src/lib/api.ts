@@ -28,6 +28,7 @@ import type {
   IntakeCategory,
   IntakeFileItem,
   IssueDetail,
+  ProposalEffect,
   IssueLocation,
   IssueParty,
   IssueStatus,
@@ -229,6 +230,12 @@ export const api = {
   deletePascalModel: (id: string) => apiFetch<void>(`/api/pascal/models/${id}`, { method: "DELETE" }),
   assistProposal: (issueId: number) =>
     apiFetch<AssistantProposalDraft>(`/api/issues/${issueId}/assist`, { method: "POST" }),
+  getProposalEffect: (issueId: number, proposalId: number) =>
+    apiFetch<ProposalEffect>(`/api/issues/${issueId}/proposals/${proposalId}/effect`),
+  retryProposalSummary: (issueId: number, proposalId: number) =>
+    apiFetch<IssueDetail>(`/api/issues/${issueId}/proposals/${proposalId}/summary`, {
+      method: "POST",
+    }),
   decideProposal: (
     issueId: number,
     proposalId: number,

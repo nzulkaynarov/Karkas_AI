@@ -7,11 +7,22 @@ rebuild also undoes the edit; the outcome is recorded on the issue.
 
 from __future__ import annotations
 
+import importlib.util
+import json
+import threading
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
-from karkas_ai.models import ProposalChange
+from karkas_ai.glossary import domain_name, package_name
+from karkas_ai.models import (
+    EhOpeningItem,
+    IssueProposal,
+    ProposalChange,
+    ProposalEffect,
+    ProposalImpactRow,
+)
 from karkas_ai.services import issue_store
 from karkas_ai.services.deliverables_service import PACKAGE_TITLE_MAP
 from karkas_ai.services.eh_table_service import (
@@ -25,7 +36,7 @@ FIELD_LABELS: dict[str, str] = {"width_mm": "ширина", "height_mm": "выс
 DECISION_STATUS = "решение"
 RED_ZONE_NOTE = (
     "Меняется проём в стене: это правка базовой геометрии дома. Если стена несущая, "
-    "изменение должен подтвердить конструктор (Красная зона)."
+    "изменение должен подтвердить конструктор: нужна подпись инженера."
 )
 
 
@@ -144,3 +155,177 @@ def apply_opening_proposal(
     versions = [str(v) for v in result.get("packages_rebuilt", [])]
     issue_store.finish_proposal(wip_dir, issue_id, proposal_id, ok=True, versions=versions)
     return result
+
+
+# ---------- «Что изменится»: a trial recalculation, nothing is written ----------
+
+FABRICATION_CALC = Path("02_WORK_IN_PROGRESS/D04_Custom_Fabrication/calc_fabrication_yangibazar.py")
+#: The reserve the consolidated budget adds on top of the lines (scripts/build_master_budget.py).
+BUDGET_RESERVE = 0.15
+SCHEDULE_NOTE = "графика работ пока нет: срок не считается"
+_DOMAIN_CHECKS: dict[str, tuple[str, str]] = {
+    "D02_Electrical_Automation": (
+        "Розетки и выключатели у проёма",
+        "Сверить привязки по новому размеру",
+    ),
+    "D03_MEP_HVAC_Plumbing": ("Трубы и вентиляция у проёма", "Сверить трассы по новому размеру"),
+    "D05_Visuals_Landscape": ("Виды и снимки участка", "Пересоберутся с новым проёмом"),
+}
+_calc_lock = threading.Lock()
+_calc_modules: dict[Path, ModuleType] = {}
+
+
+def _fabrication_calc(repo_root: Path) -> ModuleType | None:
+    path = (repo_root / FABRICATION_CALC).resolve()
+    if not path.is_file():
+        return None
+    with _calc_lock:
+        module = _calc_modules.get(path)
+        if module is None:
+            spec = importlib.util.spec_from_file_location(
+                f"_fabrication_calc_{len(_calc_modules)}", path
+            )
+            if spec is None or spec.loader is None:
+                return None
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            _calc_modules[path] = module
+    return module
+
+
+def _with_changes(item: EhOpeningItem, changes: list[ProposalChange]) -> EhOpeningItem:
+    return item.model_copy(update={c.field: c.after for c in changes})
+
+
+def _area_m2(item: EhOpeningItem) -> float:
+    return round(item.width_mm * item.height_mm / 1_000_000.0, 2)
+
+
+def _budget_delta(
+    repo_root: Path, openings: list[EhOpeningItem], changed: EhOpeningItem
+) -> float | None:
+    """The fabrication lines with the proposed size against the current ones."""
+    calc = _fabrication_calc(repo_root)
+    if calc is None:
+        return None
+    trial = [changed if o.record_id == changed.record_id else o for o in openings]
+    with _calc_lock:  # the calc reads module-level paths; one trial at a time
+        before = calc.compute_summary(openings=openings)
+        after = calc.compute_summary(openings=trial)
+    return round(float(after["bom_estimated_usd"]) - float(before["bom_estimated_usd"]), 2)
+
+
+def _packages(repo_root: Path) -> tuple[list[str], int]:
+    names: list[str] = []
+    issued = 0
+    for pkg in PACKAGE_TITLE_MAP:
+        meta_path = repo_root / "03_DELIVERABLES" / pkg / "package_meta.json"
+        if not meta_path.is_file():
+            continue
+        names.append(package_name(pkg))
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            meta = {}
+        if meta.get("approved_version"):
+            issued += 1
+    return names, issued
+
+
+def proposal_effect(
+    repo_root: Path,
+    proposal: IssueProposal,
+    affected_domains: list[str],
+    red_zone: bool,
+) -> ProposalEffect:
+    """«Что изменится», если принять: rows by section, budget by a trial recalculation."""
+    openings = list_eh_openings(repo_root)
+    current = next((o for o in openings if o.record_id == proposal.record_id), None)
+    if current is None:
+        raise ProposalDraftError(f"Opening has no record in eh_table.csv: {proposal.element_mark}")
+    changed = _with_changes(current, proposal.changes)
+    kind = (
+        "окно"
+        if current.mark.startswith("О")
+        else "дверь"
+        if current.mark.startswith("Д")
+        else "проём"
+    )
+    rooms = ", ".join(f"пом. {n}" for n in current.room_nums)
+
+    delta = _budget_delta(repo_root, openings, changed)
+    area_before, area_after = _area_m2(current), _area_m2(changed)
+    if delta is None:
+        basis = "расчёт изделий недоступен"
+    elif delta == 0:
+        basis = f"{kind} {current.mark} в смете считается штукой: цена не меняется"
+    else:
+        basis = f"{kind} {current.mark}: {area_before:.2f} → {area_after:.2f} м²".replace(".", ",")
+
+    packages, issued = _packages(repo_root)
+    rows = [
+        ProposalImpactRow(
+            what="Модель дома, план и проект Pascal",
+            domain=domain_name("D01_Architecture_Layout"),
+            effect="Пересоберутся по новому размеру",
+        ),
+        ProposalImpactRow(
+            what="Ведомость окон и дверей",
+            domain=domain_name("D04_Custom_Fabrication"),
+            effect=(
+                f"{current.mark}: новый размер"
+                + (
+                    f", площадь {area_before:.2f} → {area_after:.2f} м²".replace(".", ",")
+                    if area_before != area_after
+                    else ""
+                )
+            ),
+        ),
+    ]
+    if red_zone or proposal.red_zone_note:
+        rows.append(
+            ProposalImpactRow(
+                what="Проём в стене: перемычка и кладка",
+                domain="Конструкции",
+                effect="Нужна подпись инженера",
+                needs_signature=True,
+            )
+        )
+    for code in affected_domains:
+        if code in _DOMAIN_CHECKS:
+            what, effect = _DOMAIN_CHECKS[code]
+            rows.append(ProposalImpactRow(what=what, domain=domain_name(code), effect=effect))
+    if packages:
+        rows.append(
+            ProposalImpactRow(
+                what="Документы: " + ", ".join(packages),
+                domain="Все разделы",
+                effect="Выйдут новые версии черновиком",
+            )
+        )
+    fmt = "{:.0f} × {:.0f} мм"
+    return ProposalEffect(
+        rows=rows,
+        budget_delta_usd=delta,
+        budget_delta_with_reserve_usd=(
+            None if delta is None else round(delta * (1 + BUDGET_RESERVE), 2)
+        ),
+        budget_basis=basis,
+        schedule_days=None,
+        schedule_note=SCHEDULE_NOTE,
+        packages=packages,
+        packages_issued=issued,
+        size_now=fmt.format(current.width_mm, current.height_mm)
+        + (f", низ {current.sill_mm:.0f} мм" if current.mark.startswith("О") else ""),
+        size_source=provenance(current.status),
+        element_label=f"{current.mark} · {kind}" + (f", {rooms}" if rooms else ""),
+    )
+
+
+def provenance(status: str) -> str:
+    """People's words for where a size comes from (the same as on the plan)."""
+    if status == "замер":
+        return "Замер на объекте"
+    if status == "решение":
+        return "Решение ГИПа"
+    return "Предварительно, без замера"

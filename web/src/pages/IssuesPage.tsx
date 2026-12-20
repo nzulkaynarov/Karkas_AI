@@ -1,156 +1,212 @@
 import { useQuery } from "@tanstack/react-query";
 import { Paperclip, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import {
-  ISSUE_STATUS_LABEL,
-  ISSUE_STATUS_STYLE,
+  IssueStatusMark,
   NewIssueSheet,
   describeLocation,
   formatWhen,
   isActiveIssue,
 } from "@/components/issues";
-import { Button, Card, cn } from "@/components/ui";
+import { PageHeader } from "@/components/layout";
+import {
+  Button,
+  Field,
+  Input,
+  Notice,
+  Select,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  Table,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  YourTurn,
+} from "@/components/ui";
 import { api } from "@/lib/api";
+import { DOMAIN_OPTIONS, domainName } from "@/lib/glossary";
+import { useRoomLabel } from "@/lib/rooms";
 import type { IssueSummary } from "@/types/api";
 
-type Filter = "active" | "mine" | "closed";
+type Tab = "mine" | "others" | "active" | "closed";
+type Kind = "all" | "proposal" | "issue";
 
+const TABS: { key: Tab; label: string; test: (i: IssueSummary) => boolean }[] = [
+  { key: "mine", label: "Ждут меня", test: (i) => isActiveIssue(i) && i.ball_is_mine },
+  {
+    key: "others",
+    label: "Я жду других",
+    test: (i) => isActiveIssue(i) && !i.ball_is_mine && i.took_part,
+  },
+  { key: "active", label: "Все открытые", test: isActiveIssue },
+  { key: "closed", label: "Закрытые", test: (i) => !isActiveIssue(i) },
+];
+
+const EMPTY: Record<Tab, string> = {
+  mine: "Сейчас ничего не ждёт вашего хода.",
+  others: "Нет замечаний, где ход у других, а вы участвуете.",
+  active: "Открытых замечаний нет. Новое можно поставить здесь или прямо на плане.",
+  closed: "Закрытых замечаний пока нет.",
+};
+
+/** «Замечания»: questions, edits and proposals on the object; each has a place and a move. */
 export function IssuesPage() {
   const navigate = useNavigate();
-  const [filter, setFilter] = useState<Filter>("active");
+  const roomLabel = useRoomLabel();
+  const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
+  const [domain, setDomain] = useState("all");
+  const [kind, setKind] = useState<Kind>("all");
+  const [query, setQuery] = useState("");
   const issuesQ = useQuery({ queryKey: ["issues"], queryFn: () => api.listIssues() });
 
-  const all = issuesQ.data ?? [];
+  const all = useMemo(() => issuesQ.data ?? [], [issuesQ.data]);
   const counts = useMemo(
-    () => ({
-      active: all.filter(isActiveIssue).length,
-      mine: all.filter((i) => isActiveIssue(i) && i.ball_is_mine).length,
-      closed: all.filter((i) => !isActiveIssue(i)).length,
-    }),
+    () => Object.fromEntries(TABS.map((t) => [t.key, all.filter(t.test).length])) as Record<Tab, number>,
     [all],
   );
-  const shown = all.filter((issue) =>
-    filter === "active"
-      ? isActiveIssue(issue)
-      : filter === "mine"
-        ? isActiveIssue(issue) && issue.ball_is_mine
-        : !isActiveIssue(issue),
-  );
-
-  const filters: { key: Filter; label: string }[] = [
-    { key: "active", label: `Открытые · ${counts.active}` },
-    { key: "mine", label: `Мой ход · ${counts.mine}` },
-    { key: "closed", label: `Закрытые · ${counts.closed}` },
-  ];
+  const requested = params.get("tab") as Tab | null;
+  const tab: Tab = requested && TABS.some((t) => t.key === requested)
+    ? requested
+    : counts.mine > 0
+      ? "mine"
+      : "active";
+  const needle = query.trim().toLowerCase();
+  const shown = all.filter(TABS.find((t) => t.key === tab)!.test).filter((issue) => {
+    if (domain !== "all" && issue.origin_domain !== domain && !issue.affected_domains.includes(domain as never))
+      return false;
+    if (kind === "proposal" && !issue.has_proposal) return false;
+    if (kind === "issue" && issue.has_proposal) return false;
+    if (!needle) return true;
+    const where = describeLocation(issue.location, roomLabel);
+    return [issue.title, issue.number, where].some((s) => s.toLowerCase().includes(needle));
+  });
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-h1 font-bold text-ink">Замечания</h1>
-          <p className="text-body-sm text-ink-2">
-            Всё, что нужно решить по объекту: с местом, фото, перепиской и тем, чей сейчас ход.
-          </p>
-        </div>
-        <Button onClick={() => setCreating(true)} className="min-h-control">
-          <Plus className="size-4" />
-          Новое замечание
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Фильтр замечаний">
-        {filters.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            role="tab"
-            aria-selected={filter === f.key}
-            onClick={() => setFilter(f.key)}
-            className={cn(
-              "min-h-control rounded-full px-4 text-body-sm font-medium",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1",
-              filter === f.key
-                ? "bg-brand text-on-brand"
-                : "border border-line-strong bg-surface text-ink hover:bg-sunken",
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      {issuesQ.isError && (
-        <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
-          Не удалось загрузить замечания: {issuesQ.error.message}
-        </p>
-      )}
-
-      {issuesQ.isSuccess && shown.length === 0 && (
-        <Card className="p-8 text-center text-body-sm text-ink-2">
-          {filter === "mine"
-            ? "Сейчас ничего не ждёт вашего хода."
-            : filter === "closed"
-              ? "Закрытых замечаний пока нет."
-              : "Открытых замечаний нет. Новое можно поставить здесь или прямо на плане."}
-        </Card>
-      )}
-
-      {shown.length > 0 && (
-        <ul className="space-y-2">
-          {shown.map((issue) => (
-            <IssueRow key={issue.id} issue={issue} />
+    <>
+      <PageHeader
+        title="Замечания"
+        sub="Вопросы, правки и предложения по объекту. У каждого есть место на модели и тот, чей сейчас ход."
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" />
+            Новое замечание
+          </Button>
+        }
+      />
+      <Tabs value={tab} onValueChange={(value) => setParams({ tab: value }, { replace: true })}>
+        <TabsList aria-label="Замечания">
+          {TABS.map((t) => (
+            <TabsTrigger key={t.key} value={t.key}>
+              {t.label} <span className="text-ink-3">· {counts[t.key]}</span>
+            </TabsTrigger>
           ))}
-        </ul>
-      )}
+        </TabsList>
+      </Tabs>
+
+      <div className="mt-6 flex flex-col gap-6">
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Раздел" htmlFor="issues-domain" className="min-w-50 flex-1">
+            <Select id="issues-domain" value={domain} onChange={(e) => setDomain(e.target.value)}>
+              <option value="all">Все разделы</option>
+              {DOMAIN_OPTIONS.map((d) => (
+                <option key={d.code} value={d.code}>
+                  {d.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Вид" htmlFor="issues-kind" className="min-w-50 flex-1">
+            <Select id="issues-kind" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+              <option value="all">Все</option>
+              <option value="proposal">Предложение изменить</option>
+              <option value="issue">Замечание или вопрос</option>
+            </Select>
+          </Field>
+          <Field label="Поиск" htmlFor="issues-search" className="min-w-70 flex-2">
+            <Input
+              id="issues-search"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Марка, комната или слово"
+            />
+          </Field>
+        </div>
+
+        {issuesQ.isError && (
+          <Notice tone="danger" title="Замечания не загрузились">
+            {issuesQ.error.message}
+          </Notice>
+        )}
+        {issuesQ.isSuccess &&
+          (shown.length === 0 ? (
+            <p className="text-body-sm text-ink-2">
+              {needle || domain !== "all" || kind !== "all" ? "По этим условиям ничего не нашлось." : EMPTY[tab]}
+            </p>
+          ) : (
+            <IssueTable issues={shown} roomLabel={roomLabel} />
+          ))}
+      </div>
 
       <NewIssueSheet
         open={creating}
         onClose={() => setCreating(false)}
         onCreated={(issue) => navigate(`/issues/${issue.id}`)}
       />
-    </div>
+    </>
   );
 }
 
-function IssueRow({ issue }: { issue: IssueSummary }) {
+function IssueTable({ issues, roomLabel }: { issues: IssueSummary[]; roomLabel: (n: number) => string }) {
   return (
-    <li>
-      <Link
-        to={`/issues/${issue.id}`}
-        className={cn(
-          "flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border bg-surface px-4 py-3",
-          "hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
-          issue.ball_is_mine && isActiveIssue(issue) ? "border-brand-tint bg-brand-tint" : "border-line",
-        )}
-      >
-        <span className="w-10 shrink-0 text-body-sm font-bold text-ink-3">{issue.number}</span>
-        <span className="min-w-0 flex-1 basis-80">
-          <span className="block font-semibold text-ink">{issue.title}</span>
-          <span className="block text-body-sm text-ink-2">
-            {describeLocation(issue.location)}
-            {issue.comment_count > 0 && ` · сообщений: ${issue.comment_count}`}
-            {issue.attachment_count > 0 && (
-              <span className="ml-1 inline-flex items-center gap-1">
-                · <Paperclip className="size-3.5" aria-hidden="true" /> {issue.attachment_count}
-              </span>
-            )}
-          </span>
-        </span>
-        <span className={cn("text-body-sm font-semibold", ISSUE_STATUS_STYLE[issue.status])}>
-          {ISSUE_STATUS_LABEL[issue.status]}
-        </span>
-        <span className="w-36 text-body-sm text-ink-2">
-          {isActiveIssue(issue) && issue.ball
-            ? issue.ball_is_mine
-              ? <strong>Ход: вы</strong>
-              : `Ход: ${issue.ball.label}`
-            : ""}
-        </span>
-        <span className="w-14 text-right text-body-sm text-ink-3">{formatWhen(issue.updated_at)}</span>
-      </Link>
-    </li>
+    <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+      <Table className="min-w-215">
+        <THead>
+          <TR>
+            <TH className="w-16">№</TH>
+            <TH>Замечание</TH>
+            <TH>Где</TH>
+            <TH>Раздел</TH>
+            <TH>Чей ход</TH>
+            <TH>Состояние</TH>
+          </TR>
+        </THead>
+        <TBody>
+          {issues.map((issue) => (
+            <TR key={issue.id}>
+              <TD className="font-mono text-data text-ink-2">{issue.number.replace(/^№\s?/, "")}</TD>
+              <TD>
+                <Link to={`/issues/${issue.id}`} className="text-label text-brand hover:underline">
+                  {issue.title}
+                </Link>
+                <div className="text-body-sm text-ink-2">
+                  {issue.author_name} · {formatWhen(issue.created_at)}
+                  {issue.comment_count > 0 && ` · сообщений: ${issue.comment_count}`}
+                  {issue.attachment_count > 0 && (
+                    <span className="ml-1 inline-flex items-center gap-1">
+                      · <Paperclip className="size-3.5" aria-label="вложения" /> {issue.attachment_count}
+                    </span>
+                  )}
+                </div>
+              </TD>
+              <TD className="text-body-sm">{describeLocation(issue.location, roomLabel)}</TD>
+              <TD className="text-body-sm">{domainName(issue.origin_domain)}</TD>
+              <TD className="text-body-sm">
+                {!isActiveIssue(issue) ? "—" : issue.ball_is_mine ? <YourTurn /> : (issue.ball?.label ?? "—")}
+              </TD>
+              <TD>
+                <IssueStatusMark issue={issue} />
+              </TD>
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+    </div>
   );
 }

@@ -227,4 +227,7 @@ async def test_passport_intake_packages_signoff_qr_and_rfc_flow(tmp_path: Path) 
             json={"status": "approved"},
         )
         assert rfc_patch.status_code == 200
-        assert rfc_patch.json()["status"] == "approved"
+        # Finding П7: waiting for a decision is "proposed", never shown as approved.
+        assert rfc_patch.json()["status"] == "proposed"
+        listed = await client.get("/api/rfcs")
+        assert [r["status"] for r in listed.json()] == ["proposed"]

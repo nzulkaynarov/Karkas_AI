@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ProposalSection } from "@/components/ProposalPanel";
+import { DecisionPanel, EffectPanel } from "@/components/ProposalPanel";
 import { ProposalForm } from "@/components/proposals";
 import { AuthContext } from "@/lib/auth";
 import type { AuthMe, EhOpeningItem, IssueDetail, IssueProposal } from "@/types/api";
@@ -41,6 +41,27 @@ const PROPOSAL: IssueProposal = {
   created_at: "2026-12-20T08:00:00Z",
   decided_at: null,
   decided_by: null,
+  ai_summary: "",
+  ai_summary_at: null,
+  ai_summary_wait: "",
+  ai_summary_working: false,
+};
+
+const EFFECT = {
+  rows: [
+    { what: "Ведомость окон и дверей", domain: "Изделия и мебель", effect: "О8: новый размер", needs_signature: false },
+    { what: "Проём в стене: перемычка и кладка", domain: "Конструкции", effect: "Нужна подпись инженера", needs_signature: true },
+  ],
+  budget_delta_usd: 36.25,
+  budget_delta_with_reserve_usd: 41.69,
+  budget_basis: "окно О8: 2,01 → 2,26 м²",
+  schedule_days: null,
+  schedule_note: "графика работ пока нет: срок не считается",
+  packages: ["Электрика", "Изделия и мебель"],
+  packages_issued: 0,
+  size_now: "1333 × 1509 мм, низ 988 мм",
+  size_source: "Замер на объекте",
+  element_label: "О8 · окно, пом. 8",
 };
 
 function issue(proposals: IssueProposal[]): IssueDetail {
@@ -70,6 +91,8 @@ function issue(proposals: IssueProposal[]): IssueDetail {
     resolved_versions: [],
     comment_count: 0,
     attachment_count: 0,
+    has_proposal: false,
+    took_part: true,
     created_at: "2026-12-20T08:00:00Z",
     updated_at: "2026-12-20T08:00:00Z",
     description: "",
@@ -103,21 +126,56 @@ function mockFetch(handler: (url: string, init?: RequestInit) => unknown) {
 describe("Proposals", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("lets the ГИП accept only through the base-geometry confirmation", async () => {
-    const fetchMock = mockFetch((url) =>
-      url.endsWith("/decision") ? issue([{ ...PROPOSAL, status: "applying" }]) : undefined,
+  it("shows what changes by the trial recalculation and the ИИ-ГИП's summary", async () => {
+    mockFetch((url) => (url.endsWith("/effect") ? EFFECT : undefined));
+    renderAs(
+      FOREMAN,
+      <EffectPanel issue={issue([PROPOSAL])} proposal={{ ...PROPOSAL, ai_summary: "Проём не начат." }} />,
     );
-    renderAs(GIP, <ProposalSection issue={issue([PROPOSAL])} />);
+    expect(await screen.findByText("+ 36 $")).toBeInTheDocument();
+    expect(screen.getByText(/с резервом \+ 42 \$/)).toBeInTheDocument();
+    expect(screen.getByText("графика работ пока нет: срок не считается")).toBeInTheDocument();
+    expect(screen.getByText("Нужна подпись инженера")).toBeInTheDocument();
+    expect(screen.getByText("Проём не начат.")).toBeInTheDocument();
+  });
 
-    expect(screen.getByText("низ 988 мм")).toBeInTheDocument();
-    expect(screen.getByText("низ 860 мм")).toBeInTheDocument();
-    expect(screen.getByText(/правка базовой геометрии/)).toBeInTheDocument();
+  it("offers a retry when the summary waits for the gateway", async () => {
+    const fetchMock = mockFetch((url) =>
+      url.endsWith("/effect") ? EFFECT : url.endsWith("/summary") ? issue([PROPOSAL]) : undefined,
+    );
+    renderAs(
+      FOREMAN,
+      <EffectPanel
+        issue={issue([PROPOSAL])}
+        proposal={{ ...PROPOSAL, ai_summary_wait: "Шлюз моделей недоступен. Повторите." }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/proposals/7/summary"))).toBe(true),
+    );
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Принять и обновить документы" }));
-    const confirm = screen.getByRole("button", { name: "Подтвердить и пересобрать" });
-    expect(confirm).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(confirm);
+  it("lets the ГИП accept only after both confirmations when a wall is touched", async () => {
+    const fetchMock = mockFetch((url) =>
+      url.endsWith("/effect")
+        ? EFFECT
+        : url.endsWith("/decision")
+          ? issue([{ ...PROPOSAL, status: "applying" }])
+          : undefined,
+    );
+    renderAs(GIP, <DecisionPanel issue={issue([PROPOSAL])} proposal={PROPOSAL} />);
+    expect(await screen.findByText("Затронутое посчитано")).toBeInTheDocument();
+    expect(screen.getByText("Сводки нет")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Принять и пересобрать документы" }));
+    const accept = screen.getByRole("button", { name: "Да, принять изменение" });
+    expect(accept).toBeDisabled();
+    const [checked, engineer] = screen.getAllByRole("checkbox");
+    fireEvent.click(checked);
+    expect(accept).toBeDisabled();
+    fireEvent.click(engineer);
+    fireEvent.click(accept);
 
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/decision"))).toBe(true),
@@ -131,9 +189,9 @@ describe("Proposals", () => {
 
   it("shows the foreman that the decision is the ГИП's", () => {
     mockFetch(() => undefined);
-    renderAs(FOREMAN, <ProposalSection issue={issue([PROPOSAL])} />);
-    expect(screen.getByText("Ждёт решения ГИПа.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Принять и обновить документы" })).not.toBeInTheDocument();
+    renderAs(FOREMAN, <DecisionPanel issue={issue([PROPOSAL])} proposal={PROPOSAL} />);
+    expect(screen.getByText("Решение принимает ГИП. Вопросы — в переписке ниже.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Принять и пересобрать документы" })).not.toBeInTheDocument();
   });
 
   it("fills the sizes the assistant read from the issue text", async () => {

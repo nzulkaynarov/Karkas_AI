@@ -124,6 +124,11 @@ issue_proposals = Table(
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
     Column("decided_at", DateTime(timezone=True)),
     Column("decided_by", Text),
+    # The ИИ-ГИП's summary of what accepting would change (prepared, never decides).
+    Column("ai_summary", Text, nullable=False, server_default=""),
+    Column("ai_summary_wait", Text, nullable=False, server_default=""),
+    Column("ai_summary_trace", Text),
+    Column("ai_summary_at", DateTime(timezone=True)),
     Index("ix_issue_proposals_issue_id", "issue_id"),
     Index("ix_issue_proposals_status", "status"),
 )

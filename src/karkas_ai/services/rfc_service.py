@@ -16,14 +16,17 @@ from karkas_ai.services.auth import Principal
 
 PHOTO_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
 
+# An issue with a proposal waits for the decision: it is "proposed", never "approved"
+# (finding П7). Old clients may still send "approved"; it means the same waiting state.
 _TO_RFC_STATUS: dict[str, str] = {
     "open": "open",
-    "proposed": "approved",
+    "proposed": "proposed",
     "resolved": "resolved",
     "rejected": "rejected",
 }
 _FROM_RFC_STATUS: dict[str, IssueStatus] = {
     "open": "open",
+    "proposed": "proposed",
     "approved": "proposed",
     "resolved": "resolved",
     "rejected": "rejected",

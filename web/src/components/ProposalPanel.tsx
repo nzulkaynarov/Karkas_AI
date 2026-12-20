@@ -1,9 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
-import { useId, useState } from "react";
-import { Link } from "react-router-dom";
+import { PenLine, RotateCw } from "lucide-react";
+import { useState } from "react";
 
-import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
 import { formatWhen } from "@/components/issues";
 import {
   PROPOSAL_STATUS_LABEL,
@@ -11,37 +9,396 @@ import {
   isOpenProposal,
   openingKind,
 } from "@/components/proposals";
-import { Button, Card, Textarea } from "@/components/ui";
+import {
+  AI_NAME,
+  Badge,
+  BeforeAfter,
+  Button,
+  Checkbox,
+  Dialog,
+  Field,
+  KeyFigure,
+  Notice,
+  OriginMark,
+  Panel,
+  RuleRow,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  Table,
+  Textarea,
+  formatUsd,
+  type RuleState,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
-import type { IssueDetail, IssueProposal } from "@/types/api";
+import type { IssueDetail, IssueProposal, ProposalEffect } from "@/types/api";
 
-function ValueBox({ title, lines, tone }: { title: string; lines: string[]; tone: "before" | "after" }) {
+/** The newest proposal of an issue: the one a decision is about. */
+export function latestProposal(issue: IssueDetail): IssueProposal | undefined {
+  return issue.proposals[0];
+}
+
+function kindOf(proposal: IssueProposal): string {
+  return openingKind({ element_name: null, mark: proposal.element_mark }).toLowerCase();
+}
+
+export function useProposalEffect(issue: IssueDetail, proposal: IssueProposal | undefined) {
+  return useQuery({
+    queryKey: ["proposal-effect", issue.id, proposal?.id],
+    queryFn: () => api.getProposalEffect(issue.id, proposal!.id),
+    enabled: Boolean(proposal && isOpenProposal(proposal)),
+    staleTime: 30_000,
+  });
+}
+
+function useIssueUpdate(issueId: number) {
+  const qc = useQueryClient();
+  return (updated: IssueDetail) => {
+    qc.setQueryData(["issues", issueId], updated);
+    void qc.invalidateQueries({ queryKey: ["issues"], exact: true });
+  };
+}
+
+/** «Было → станет» of the proposal, in the issue's main card. */
+export function ProposalChanges({ proposal }: { proposal: IssueProposal }) {
   return (
-    <div
-      className={
-        tone === "before"
-          ? "rounded-md border border-line bg-sunken p-4"
-          : "rounded-md border-2 border-brand bg-surface p-4"
-      }
-    >
-      <p className="text-caption font-bold text-ink-2">{title}</p>
-      {lines.map((line) => (
-        <p key={line} className="text-h2 font-bold text-ink">
-          {line}
-        </p>
+    <div className="flex flex-col gap-3">
+      {proposal.changes.map((c) => (
+        <BeforeAfter
+          key={c.field}
+          what={`${c.label} ${kindOf(proposal) === "дверь" ? "двери" : "окна"} ${proposal.element_mark}`}
+          before={`${Math.round(c.before)} мм`}
+          after={`${Math.round(c.after)} мм`}
+        />
       ))}
+      {proposal.note && <p className="whitespace-pre-line text-body text-ink">{proposal.note}</p>}
+      <p className="text-body-sm text-ink-2">
+        Предложил {proposal.author_name} · {formatWhen(proposal.created_at)} ·{" "}
+        {PROPOSAL_STATUS_LABEL[proposal.status]}
+      </p>
     </div>
   );
 }
 
-/** "Предложение: было → станет", its consequences and the ГИП's decision. */
-export function ProposalSection({ issue }: { issue: IssueDetail }) {
+function packagesWord(n: number): string {
+  const ten = n % 10;
+  const hundred = n % 100;
+  if (ten === 1 && hundred !== 11) return "пакет";
+  if (ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)) return "пакета";
+  return "пакетов";
+}
+
+function signedUsd(value: number | null): string {
+  if (value === null) return "не посчитано";
+  if (value === 0) return "± 0 $";
+  return `${value > 0 ? "+" : "−"} ${formatUsd(Math.abs(value))}`;
+}
+
+/** «Что изменится»: the trial recalculation and the ИИ-ГИП's summary of it. */
+export function EffectPanel({ issue, proposal }: { issue: IssueDetail; proposal: IssueProposal }) {
+  const effectQ = useProposalEffect(issue, proposal);
+  const effect = effectQ.data;
+  return (
+    <Panel title="Что изменится" meta={<OriginMark kind="code">Посчитано расчётом</OriginMark>}>
+      {effectQ.isError && (
+        <Notice tone="danger" title="Расчёт не выполнен">
+          {effectQ.error.message}
+        </Notice>
+      )}
+      {!effect && !effectQ.isError && <p className="text-body-sm text-ink-2">Пробный пересчёт…</p>}
+      {effect && <EffectTable effect={effect} />}
+      <AiSummary issue={issue} proposal={proposal} />
+    </Panel>
+  );
+}
+
+function EffectTable({ effect }: { effect: ProposalEffect }) {
+  return (
+    <>
+      <div className="overflow-x-auto">
+        <Table className="min-w-140">
+          <THead>
+            <TR>
+              <TH>Что затронуто</TH>
+              <TH>Раздел</TH>
+              <TH>Что произойдёт</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {effect.rows.map((r) => (
+              <TR key={r.what}>
+                <TD className="text-body-sm">{r.what}</TD>
+                <TD className="text-body-sm">{r.domain}</TD>
+                <TD className="text-body-sm">
+                  {r.needs_signature ? (
+                    <Badge variant="attention" icon={PenLine}>
+                      {r.effect}
+                    </Badge>
+                  ) : (
+                    r.effect
+                  )}
+                </TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+      </div>
+      <div className="grid gap-6 sm:grid-cols-3">
+        <KeyFigure
+          label="Смета"
+          value={signedUsd(effect.budget_delta_usd)}
+          hint={
+            effect.budget_delta_with_reserve_usd !== null && effect.budget_delta_usd !== 0
+              ? `${effect.budget_basis}; с резервом ${signedUsd(effect.budget_delta_with_reserve_usd)}`
+              : effect.budget_basis
+          }
+        />
+        <KeyFigure
+          label="Срок"
+          value={effect.schedule_days === null ? "—" : `+ ${effect.schedule_days} дн.`}
+          hint={effect.schedule_note}
+        />
+        <KeyFigure
+          label="Выданные документы"
+          value={`${effect.packages.length} ${packagesWord(effect.packages.length)}`}
+          hint={
+            effect.packages_issued > 0
+              ? `нужно выдать заново: ${effect.packages_issued}`
+              : "выйдут новыми черновиками"
+          }
+        />
+      </div>
+    </>
+  );
+}
+
+function AiSummary({ issue, proposal }: { issue: IssueDetail; proposal: IssueProposal }) {
+  const { user } = useAuth();
+  const onDone = useIssueUpdate(issue.id);
+  const retryM = useMutation({
+    mutationFn: () => api.retryProposalSummary(issue.id, proposal.id),
+    onSuccess: onDone,
+  });
+  const canRetry = hasRole(user, "foreman") && proposal.status === "pending";
+  return (
+    <div className="flex flex-col gap-2 rounded-md bg-ground px-4 py-3" aria-label={`Сводка ${AI_NAME}`}>
+      <OriginMark kind="ai">Сводка {AI_NAME}</OriginMark>
+      {proposal.ai_summary ? (
+        <p className="whitespace-pre-line text-body-sm text-ink">{proposal.ai_summary}</p>
+      ) : proposal.ai_summary_working ? (
+        <p className="text-body-sm text-ink-2">{AI_NAME} готовит сводку по расчёту и переписке…</p>
+      ) : proposal.ai_summary_wait ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="min-w-60 flex-1 text-body-sm text-ink-2">{proposal.ai_summary_wait}</p>
+          {canRetry && (
+            <Button size="sm" variant="secondary" loading={retryM.isPending} onClick={() => retryM.mutate()}>
+              <RotateCw aria-hidden="true" />
+              Повторить
+            </Button>
+          )}
+        </div>
+      ) : (
+        <p className="text-body-sm text-ink-2">Сводки нет.</p>
+      )}
+      <p className="text-caption text-ink-3">
+        {AI_NAME} объясняет расчёт и ничего не меняет: решение за ГИПом.
+      </p>
+    </div>
+  );
+}
+
+/** The ГИП's decision: the rule row, then accept (with a confirmation), return or reject. */
+export function DecisionPanel({ issue, proposal }: { issue: IssueDetail; proposal: IssueProposal }) {
+  const { user } = useAuth();
+  const isGip = hasRole(user, "gip");
+  const qc = useQueryClient();
+  const onDone = useIssueUpdate(issue.id);
+  const effectQ = useProposalEffect(issue, proposal);
+  const [open, setOpen] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [engineer, setEngineer] = useState(false);
+  const [why, setWhy] = useState<"return" | "reject" | null>(null);
+  const [note, setNote] = useState("");
+  const needsSignature =
+    Boolean(proposal.red_zone_note) || (effectQ.data?.rows.some((r) => r.needs_signature) ?? false);
+
+  const decideM = useMutation({
+    mutationFn: (decision: "accept" | "return" | "reject") =>
+      api.decideProposal(issue.id, proposal.id, {
+        decision,
+        note,
+        confirm_base_geometry: decision === "accept",
+      }),
+    onSuccess: (updated) => {
+      onDone(updated);
+      void qc.invalidateQueries({ queryKey: ["jobs"] });
+      setOpen(false);
+      setWhy(null);
+      setNote("");
+    },
+  });
+
+  const pending = proposal.status === "pending";
+  const code: [RuleState, string] = effectQ.data
+    ? ["ok", "Затронутое посчитано"]
+    : effectQ.isError
+      ? ["bad", "Расчёт не выполнен"]
+      : pending
+        ? ["wait", "Считает"]
+        : ["ok", "Посчитано"];
+  const ai: [RuleState, string] = proposal.ai_summary
+    ? ["ok", "Сводка готова"]
+    : proposal.ai_summary_working
+      ? ["wait", "Готовит сводку"]
+      : ["off", "Сводки нет"];
+  const human: [RuleState, string] =
+    proposal.status === "applying" || proposal.status === "applied"
+      ? ["ok", `Принял ${proposal.decided_by ?? "ГИП"}`]
+      : proposal.status === "returned"
+        ? ["off", "Возвращено"]
+        : proposal.status === "rejected"
+          ? ["off", "Отклонено"]
+          : proposal.status === "failed"
+            ? ["bad", "Пересборка не удалась"]
+            : needsSignature
+              ? ["wait", "Нужна подпись инженера"]
+              : ["wait", "Решение за ГИПом"];
+  const sizes = proposal.changes.map((c) => `${c.label} станет ${Math.round(c.after)} мм`).join(", ");
+  const kind = kindOf(proposal);
+
+  return (
+    <Panel title="Решение" className={pending ? "border-attention" : undefined}>
+      <RuleRow code={code} ai={ai} human={human} />
+      {pending &&
+        (isGip ? (
+          <>
+            <p className="text-body-sm text-ink-2">
+              {needsSignature
+                ? "Проём в стене: принимайте после подписи конструктора по перемычке или если стена не несущая."
+                : "После принятия модель, документы и смета пересоберутся новой версией."}
+            </p>
+            <Button block onClick={() => setOpen(true)}>
+              Принять и пересобрать документы
+            </Button>
+            {why === null ? (
+              <>
+                <Button block variant="secondary" onClick={() => setWhy("return")}>
+                  Вернуть на доработку
+                </Button>
+                <Button block variant="quiet" onClick={() => setWhy("reject")}>
+                  Отклонить
+                </Button>
+              </>
+            ) : (
+              <form
+                className="flex flex-col gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  decideM.mutate(why);
+                }}
+              >
+                <Field label={why === "return" ? "Что доработать" : "Почему отклонить"} htmlFor="proposal-why">
+                  <Textarea id="proposal-why" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+                </Field>
+                <div className="flex gap-3">
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    disabled={!note.trim()}
+                    loading={decideM.isPending && decideM.variables === why}
+                  >
+                    {why === "return" ? "Вернуть" : "Отклонить"}
+                  </Button>
+                  <Button type="button" variant="quiet" onClick={() => setWhy(null)}>
+                    Отмена
+                  </Button>
+                </div>
+              </form>
+            )}
+          </>
+        ) : (
+          <p className="text-body-sm text-ink-2">Решение принимает ГИП. Вопросы — в переписке ниже.</p>
+        ))}
+      {proposal.status === "applying" && (
+        <Notice tone="info" title="Принято: идёт пересборка">
+          Модель, проект Pascal и документы пересобираются — это несколько минут.
+        </Notice>
+      )}
+      {proposal.status === "applied" && (
+        <Notice tone="ok" title="Принято, документы пересобраны">
+          Новые версии: {issue.resolved_versions.join(", ") || "—"}.
+        </Notice>
+      )}
+      {proposal.status === "failed" && (
+        <Notice tone="danger" title="Пересборка не удалась">
+          Модель и документы остались прежними.
+          {proposal.error && (
+            <details className="mt-1">
+              <summary className="cursor-pointer">Подробности</summary>
+              <p className="mt-1 whitespace-pre-line font-mono text-caption">{proposal.error}</p>
+            </details>
+          )}
+        </Notice>
+      )}
+      {decideM.isError && (
+        <Notice tone="danger" title="Решение не записано">
+          {decideM.error.message}
+        </Notice>
+      )}
+
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`Принять изменение: ${kind} ${proposal.element_mark}?`}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-body text-ink">
+            {sizes[0]?.toUpperCase()}
+            {sizes.slice(1)}. Это меняет обмеры дома: модель, проект Pascal, чертежи, ведомости и
+            смета пересоберутся, выйдут новые версии.
+            {effectQ.data?.budget_delta_usd ? ` Смета: ${signedUsd(effectQ.data.budget_delta_usd)}.` : ""}
+          </p>
+          {needsSignature && (
+            <Notice tone="attention" title="Нужна подпись инженера">
+              {proposal.red_zone_note || "Проём в стене: перемычку подтверждает конструктор."}
+            </Notice>
+          )}
+          <label className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
+            <Checkbox checked={checked} onCheckedChange={(v) => setChecked(v === true)} />
+            <span>Я проверил размер и последствия</span>
+          </label>
+          {needsSignature && (
+            <label className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
+              <Checkbox checked={engineer} onCheckedChange={(v) => setEngineer(v === true)} />
+              <span>Конструктор подтвердил проём, или стена не несущая</span>
+            </label>
+          )}
+          <div className="flex flex-wrap justify-end gap-3">
+            <Button variant="secondary" onClick={() => setOpen(false)}>
+              Отмена
+            </Button>
+            <Button
+              disabled={!checked || (needsSignature && !engineer)}
+              loading={decideM.isPending && decideM.variables === "accept"}
+              onClick={() => decideM.mutate("accept")}
+            >
+              Да, принять изменение
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    </Panel>
+  );
+}
+
+/** «Предложить изменение» for the issue's element, and earlier proposals. */
+export function ProposeAction({ issue }: { issue: IssueDetail }) {
   const { user } = useAuth();
   const [proposing, setProposing] = useState(false);
   const canWrite = hasRole(user, "foreman");
-  const latest = issue.proposals[0];
-  const history = issue.proposals.slice(1);
   const mark = issue.location.element_mark;
   const sectionQ = useQuery({
     queryKey: ["eh-section"],
@@ -50,43 +407,37 @@ export function ProposalSection({ issue }: { issue: IssueDetail }) {
   });
   const record = sectionQ.data?.opening_records.find((r) => r.mark === mark) ?? null;
   const active = issue.status === "open" || issue.status === "proposed";
-  const canPropose =
-    canWrite && active && record !== null && !issue.proposals.some(isOpenProposal);
-
-  if (!latest && !canPropose) return null;
+  const canPropose = canWrite && active && record !== null && !issue.proposals.some(isOpenProposal);
+  const history = issue.proposals.slice(1);
+  if (!canPropose && history.length === 0) return null;
 
   return (
-    <div className="space-y-3">
-      {latest && <ProposalCard issue={issue} proposal={latest} />}
+    <div className="flex flex-col gap-3">
       {canPropose &&
         record &&
         (proposing ? (
-          <Card className="space-y-3 p-6">
-            <h2 className="text-h2 font-bold text-ink">
-              Предложить изменение: {openingKind(record).toLowerCase()} {record.mark}
-            </h2>
+          <Panel title={`Предложить изменение: ${openingKind(record).toLowerCase()} ${record.mark}`}>
             <ProposalForm
               record={record}
               issueId={issue.id}
               onCancel={() => setProposing(false)}
               onDone={() => setProposing(false)}
             />
-          </Card>
+          </Panel>
         ) : (
-          <Button variant="secondary" className="min-h-control" onClick={() => setProposing(true)}>
-            {latest ? "Предложить другой вариант" : `Предложить изменение ${record.mark}`}
+          <Button variant="secondary" className="w-fit" onClick={() => setProposing(true)}>
+            {issue.proposals.length ? "Предложить другой вариант" : `Предложить изменение ${record.mark}`}
           </Button>
         ))}
       {history.length > 0 && (
         <details className="rounded-md border border-line bg-surface px-4 py-2 text-body-sm">
-          <summary className="min-h-control-sm cursor-pointer py-2 font-semibold text-ink">
+          <summary className="min-h-control-sm cursor-pointer py-2 text-label text-ink">
             Предыдущие предложения: {history.length}
           </summary>
-          <ul className="space-y-1 pb-2 text-ink-2">
+          <ul className="flex flex-col gap-1 pb-2 text-ink-2">
             {history.map((p) => (
               <li key={p.id}>
-                {p.element_mark}:{" "}
-                {p.changes.map((c) => `${c.label} ${c.before} → ${c.after}`).join("; ")} —{" "}
+                {p.element_mark}: {p.changes.map((c) => `${c.label} ${c.before} → ${c.after}`).join("; ")} —{" "}
                 {PROPOSAL_STATUS_LABEL[p.status]} ({p.author_name}, {formatWhen(p.created_at)})
               </li>
             ))}
@@ -94,160 +445,5 @@ export function ProposalSection({ issue }: { issue: IssueDetail }) {
         </details>
       )}
     </div>
-  );
-}
-
-function ProposalCard({ issue, proposal }: { issue: IssueDetail; proposal: IssueProposal }) {
-  const { user } = useAuth();
-  const qc = useQueryClient();
-  const noteId = useId();
-  const [note, setNote] = useState("");
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const isGip = hasRole(user, "gip");
-  const kind = proposal.element_mark.startsWith("Д") ? "дверь" : "окно";
-
-  const decideMut = useMutation({
-    mutationFn: (decision: "accept" | "return" | "reject") =>
-      api.decideProposal(issue.id, proposal.id, {
-        decision,
-        note,
-        confirm_base_geometry: decision === "accept",
-      }),
-    onSuccess: (updated) => {
-      qc.setQueryData(["issues", issue.id], updated);
-      void qc.invalidateQueries({ queryKey: ["issues"], exact: true });
-      void qc.invalidateQueries({ queryKey: ["jobs"] });
-      setConfirmOpen(false);
-      setNote("");
-    },
-  });
-
-  const before = proposal.changes.map((c) => `${c.label} ${Math.round(c.before)} мм`);
-  const after = proposal.changes.map((c) => `${c.label} ${Math.round(c.after)} мм`);
-
-  return (
-    <Card className="space-y-4 p-6" aria-label="Предложение">
-      <div>
-        <h2 className="text-h2 font-bold text-ink">
-          Предложение: изменить {kind} {proposal.element_mark}
-        </h2>
-        <p className="text-body-sm text-ink-2">
-          Подготовил {proposal.author_name} · {formatWhen(proposal.created_at)}
-          {proposal.status === "pending" && ". Ничего не записано, пока ГИП не принял."}
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <ValueBox title="Было" lines={before} tone="before" />
-        <ValueBox title="Станет" lines={after} tone="after" />
-      </div>
-      {proposal.note && <p className="whitespace-pre-line text-body-sm text-ink">{proposal.note}</p>}
-
-      {proposal.status === "pending" && (
-        <div className="space-y-2">
-          <h3 className="text-body-sm font-bold text-ink-2">
-            Что изменится, если принять
-          </h3>
-          <ul className="list-disc space-y-1 pl-6 text-body-sm text-ink">
-            {proposal.impacts.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-          <Link
-            to={`/model?tab=plan&issue=${issue.id}`}
-            className="inline-flex min-h-control items-center text-body-sm font-semibold underline"
-          >
-            Показать на плане
-          </Link>
-          {proposal.red_zone_note && (
-            <p className="flex gap-2 rounded-md border border-attention-tint bg-attention-tint p-3 text-body-sm text-attention-ink">
-              <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden="true" />
-              {proposal.red_zone_note}
-            </p>
-          )}
-        </div>
-      )}
-
-      {proposal.status === "pending" &&
-        (isGip ? (
-          <div className="space-y-3 border-t border-line pt-4">
-            <div className="space-y-1">
-              <label htmlFor={noteId} className="text-body-sm font-semibold text-ink">
-                Комментарий к решению (не обязательно)
-              </label>
-              <Textarea id={noteId} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button className="min-h-control" onClick={() => setConfirmOpen(true)}>
-                Принять и обновить документы
-              </Button>
-              <Button
-                variant="secondary"
-                className="min-h-control"
-                loading={decideMut.isPending && decideMut.variables === "return"}
-                onClick={() => decideMut.mutate("return")}
-              >
-                Вернуть на доработку
-              </Button>
-              <Button
-                variant="secondary"
-                className="min-h-control"
-                loading={decideMut.isPending && decideMut.variables === "reject"}
-                onClick={() => decideMut.mutate("reject")}
-              >
-                Отклонить
-              </Button>
-            </div>
-            {decideMut.isError && (
-              <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
-                Не удалось: {decideMut.error.message}
-              </p>
-            )}
-          </div>
-        ) : (
-          <p className="rounded-md bg-sunken p-3 text-body-sm text-ink">Ждёт решения ГИПа.</p>
-        ))}
-
-      {proposal.status === "applying" && (
-        <p className="flex items-center gap-2 rounded-md bg-brand-tint p-3 text-body-sm text-brand" role="status">
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          Принято. Идёт пересборка модели и документов — это занимает несколько минут.
-        </p>
-      )}
-      {proposal.status === "applied" && (
-        <p className="flex gap-2 rounded-md bg-ok-tint p-3 text-body-sm text-ok-ink" role="status">
-          <CheckCircle2 className="mt-1 size-4 shrink-0" aria-hidden="true" />
-          Принято{proposal.decided_by ? `: ${proposal.decided_by}` : ""}. Документы перевыпущены:{" "}
-          {issue.resolved_versions.join(", ") || "—"}.
-        </p>
-      )}
-      {proposal.status === "failed" && (
-        <div role="alert" className="space-y-1 rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
-          <p className="font-semibold">
-            Пересборка не удалась. Модель и документы остались в прежнем состоянии.
-          </p>
-          {proposal.error && (
-            <details>
-              <summary className="cursor-pointer">Подробности</summary>
-              <p className="mt-1 whitespace-pre-line font-mono text-caption">{proposal.error}</p>
-            </details>
-          )}
-        </div>
-      )}
-      {(proposal.status === "returned" || proposal.status === "rejected") && (
-        <p className="rounded-md bg-sunken p-3 text-body-sm text-ink">
-          {proposal.status === "returned" ? "Возвращено на доработку" : "Отклонено"}
-          {proposal.decided_by ? `: ${proposal.decided_by}` : ""}.
-        </p>
-      )}
-
-      <BaseGeometryConfirmDialog
-        open={confirmOpen}
-        actionLabel={`Принять предложение по ${proposal.element_mark} и пересобрать модель и документы`}
-        loading={decideMut.isPending && decideMut.variables === "accept"}
-        onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => decideMut.mutate("accept")}
-      />
-    </Card>
   );
 }

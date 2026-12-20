@@ -36,6 +36,8 @@ function summary(overrides: Partial<IssueSummary>): IssueSummary {
     resolved_versions: [],
     comment_count: 0,
     attachment_count: 1,
+    has_proposal: false,
+    took_part: true,
     created_at: "2026-12-20T08:00:00Z",
     updated_at: "2026-12-20T08:00:00Z",
     ...overrides,
@@ -73,16 +75,24 @@ describe("Issues", () => {
     );
     renderAt("/issues");
 
-    await waitFor(() => expect(screen.getByText("Розетка за шкафом")).toBeInTheDocument());
-    expect(screen.queryByText("Старое")).not.toBeInTheDocument();
-    expect(screen.getByText("Ход: Прораб")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("tab", { name: /Мой ход · 1/ }));
+    // Something waits for me: the list opens on «Ждут меня».
+    await waitFor(() => expect(screen.getByText("Фартук упирается в окно")).toBeInTheDocument());
     expect(screen.queryByText("Розетка за шкафом")).not.toBeInTheDocument();
-    expect(screen.getByText("Фартук упирается в окно")).toBeInTheDocument();
+    expect(screen.getByText("Ждёт вас")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: /Закрытые · 1/ }));
-    expect(screen.getByText("Старое")).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Я жду других · 1/ }));
+    expect(await screen.findByText("Розетка за шкафом")).toBeInTheDocument();
+    expect(screen.getByText("Прораб", { selector: "td" })).toBeInTheDocument();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Все открытые · 2/ }));
+    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "розетка" } });
+    expect(screen.queryByText("Фартук упирается в окно")).not.toBeInTheDocument();
+    expect(screen.getByText("Розетка за шкафом")).toBeInTheDocument();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Закрытые · 1/ }));
+    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "" } });
+    expect(await screen.findByText("Старое")).toBeInTheDocument();
+    expect(screen.getByText("Решено")).toBeInTheDocument();
   });
 
   it("shows the edit path and sends a reply that passes the move", async () => {
@@ -124,7 +134,7 @@ describe("Issues", () => {
     renderAt("/issues/1");
 
     await waitFor(() => expect(screen.getByText("Сейчас ваш ход")).toBeInTheDocument());
-    expect(screen.getByText("1 · Замечание")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByRole("heading", { name: "Ход замечания" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Ответить"), { target: { value: "Посмотрю на месте" } });
     await waitFor(() => expect(screen.getAllByRole("radio", { name: "Прораб" }).length).toBe(1));

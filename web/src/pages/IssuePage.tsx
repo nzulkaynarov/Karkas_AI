@@ -1,37 +1,49 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, MapPin, Mic } from "lucide-react";
-import { type FormEvent, useCallback, useId, useState } from "react";
+import { Box, Mic } from "lucide-react";
+import { type FormEvent, useCallback, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import {
   AttachmentPicker,
   ISSUE_STATUS_LABEL,
+  IssueStatusMark,
   PartyPicker,
   describeLocation,
   formatWhen,
   isActiveIssue,
   useIssueParties,
 } from "@/components/issues";
+import { PageHeader } from "@/components/layout";
+import {
+  DecisionPanel,
+  EffectPanel,
+  ProposalChanges,
+  ProposeAction,
+  latestProposal,
+  useProposalEffect,
+} from "@/components/ProposalPanel";
 import { isOpenProposal } from "@/components/proposals";
-import { ProposalSection } from "@/components/ProposalPanel";
-import { Button, Card, Textarea, cn } from "@/components/ui";
+import {
+  AI_NAME,
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Field,
+  Notice,
+  Num,
+  Panel,
+  Textarea,
+  YourTurn,
+  cn,
+  type Tone,
+} from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
+import { hasRole, useAuth } from "@/lib/auth";
+import { domainName } from "@/lib/glossary";
+import { useRoomLabel } from "@/lib/rooms";
 import { useDictation } from "@/lib/useDictation";
-import type { IssueDetail, IssueEvent, IssueStatus } from "@/types/api";
-
-const STEPS = ["Замечание", "Обсуждение", "Предложение", "Решение", "Новая версия"] as const;
-
-function currentStep(issue: IssueDetail): number {
-  const latest = issue.proposals[0];
-  if (latest?.status === "applied") return STEPS.length; // every step done
-  if (latest?.status === "applying") return 4;
-  if (latest?.status === "pending") return 3;
-  if (issue.status === "resolved" || issue.status === "rejected") {
-    return issue.resolved_versions.length > 0 ? 4 : 3;
-  }
-  if (latest) return 2; // returned / rejected / failed: a proposal needs another round
-  return issue.events.some((e) => e.kind === "comment") ? 1 : 0;
-}
+import type { IssueDetail, IssueEvent, IssueProposal, IssueStatus } from "@/types/api";
 
 export function IssuePage() {
   const { issueId } = useParams();
@@ -40,16 +52,18 @@ export function IssuePage() {
     queryKey: ["issues", id],
     queryFn: () => api.getIssue(id),
     enabled: Number.isFinite(id),
-    // While an accepted proposal is rebuilding, poll until the job reports back.
-    refetchInterval: (query) =>
-      query.state.data?.proposals[0]?.status === "applying" ? 3000 : false,
+    // Follow a rebuild after acceptance and the ИИ-ГИП while it prepares its summary.
+    refetchInterval: (query) => {
+      const latest = query.state.data?.proposals[0];
+      return latest?.status === "applying" || latest?.ai_summary_working ? 3000 : false;
+    },
   });
 
   if (!Number.isFinite(id) || (issueQ.error instanceof ApiError && issueQ.error.status === 404)) {
     return (
-      <Card className="space-y-3 p-8 text-center">
+      <Card className="flex flex-col items-center gap-3 p-8 text-center">
         <p className="text-ink-2">Такого замечания нет.</p>
-        <Link to="/issues" className="font-semibold text-ink underline">
+        <Link to="/issues" className="text-label text-brand hover:underline">
           К списку замечаний
         </Link>
       </Card>
@@ -57,123 +71,196 @@ export function IssuePage() {
   }
   if (issueQ.isError) {
     return (
-      <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
-        Не удалось загрузить замечание: {issueQ.error.message}
-      </p>
+      <Notice tone="danger" title="Замечание не открылось">
+        {issueQ.error.message}
+      </Notice>
     );
   }
-  if (!issueQ.data) return <p className="text-body-sm text-ink-3">Загрузка…</p>;
+  if (!issueQ.data) return <p className="text-body-sm text-ink-2">Загрузка…</p>;
   return <IssueView issue={issueQ.data} />;
 }
 
 function IssueView({ issue }: { issue: IssueDetail }) {
-  const step = currentStep(issue);
   const active = isActiveIssue(issue);
+  const proposal = latestProposal(issue);
+  return (
+    <>
+      <nav aria-label="Путь" className="mb-2 text-body-sm text-ink-2">
+        <Link to="/issues" className="hover:underline">
+          Замечания
+        </Link>{" "}
+        / {issue.number}
+      </nav>
+      <PageHeader
+        title={issue.title}
+        actions={
+          <>
+            <IssueStatusMark issue={issue} />
+            {active && issue.ball_is_mine && <YourTurn>Сейчас ваш ход</YourTurn>}
+            {active && issue.ball && !issue.ball_is_mine && (
+              <span className="text-body-sm text-ink-2">Ход: {issue.ball.label}</span>
+            )}
+          </>
+        }
+      />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*96)]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <IssueCard issue={issue} proposal={proposal} />
+          {/* On a phone the decision comes right after the proposal, not under the talk. */}
+          {proposal && (
+            <div className="lg:hidden">
+              <DecisionPanel issue={issue} proposal={proposal} />
+            </div>
+          )}
+          {proposal && isOpenProposal(proposal) && <EffectPanel issue={issue} proposal={proposal} />}
+          <ProposeAction issue={issue} />
+          <TalkPanel issue={issue} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          {proposal && (
+            <div className="hidden lg:block">
+              <DecisionPanel issue={issue} proposal={proposal} />
+            </div>
+          )}
+          {proposal && <ElementPanel issue={issue} proposal={proposal} />}
+          <CoursePanel issue={issue} proposal={proposal} />
+          {!(proposal && isOpenProposal(proposal)) && <StatusActions issue={issue} />}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function IssueCard({ issue, proposal }: { issue: IssueDetail; proposal?: IssueProposal }) {
+  const roomLabel = useRoomLabel();
   const planLink =
     issue.location.room_num != null || issue.location.element_mark
       ? `/model?tab=plan&issue=${issue.id}`
       : null;
-
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <Link
-          to="/issues"
-          className="inline-flex min-h-control items-center gap-1 text-body-sm font-semibold text-ink-2 hover:text-ink"
-        >
-          <ArrowLeft className="size-4" /> Все замечания
-        </Link>
-        <h1 className="text-h1 font-bold leading-tight text-ink">
-          {issue.number} {issue.title}
-        </h1>
-        <div className="flex flex-wrap items-center gap-2 text-body-sm">
-          <span className="rounded-full border border-line-strong bg-surface px-3 py-1 font-semibold text-ink">
-            {ISSUE_STATUS_LABEL[issue.status]}
-          </span>
-          {active && issue.ball && (
-            <span
-              className={cn(
-                "rounded-full px-3 py-1 font-semibold",
-                issue.ball_is_mine ? "bg-brand text-on-brand" : "bg-sunken text-ink",
-              )}
-            >
-              {issue.ball_is_mine ? "Сейчас ваш ход" : `Ход: ${issue.ball.label}`}
-            </span>
-          )}
-          {issue.red_zone && (
-            <span className="rounded-full bg-danger-tint px-3 py-1 font-semibold text-danger-ink">
-              Красная зона
-            </span>
-          )}
-          <span className="text-ink-2">
-            {describeLocation(issue.location)} · открыл {issue.author_name}
-          </span>
-        </div>
+    <Card className="flex flex-col gap-4 p-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant={proposal ? "info" : "neutral"}>{proposal ? "Предложение изменить" : "Замечание"}</Badge>
+        <Badge>{domainName(issue.origin_domain)}</Badge>
+        {issue.red_zone && <Badge variant="attention">Нужна подпись инженера</Badge>}
+        <span className="flex-1" />
+        <span className="text-caption text-ink-3">
+          {issue.number} · открыто {formatWhen(issue.created_at)}
+        </span>
       </div>
+      {proposal && <ProposalChanges proposal={proposal} />}
+      {issue.description && <p className="whitespace-pre-line text-body text-ink">{issue.description}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <Avatar name={issue.author_name} />
+        <div className="min-w-48 flex-1">
+          <div className="text-label text-ink">{issue.author_name}</div>
+          <div className="text-body-sm text-ink-2">{describeLocation(issue.location, roomLabel)}</div>
+        </div>
+        {planLink && (
+          <Button asChild variant="quiet" size="sm">
+            <Link to={planLink}>
+              <Box aria-hidden="true" />
+              Показать на модели
+            </Link>
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}
 
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Путь правки">
-        {STEPS.map((label, idx) => (
-          <li
-            key={label}
-            aria-current={idx === step ? "step" : undefined}
-            className={cn(
-              "rounded-md px-3 py-2 text-body-sm font-semibold",
-              idx < step && "bg-ok-tint text-ok-ink",
-              idx === step && "bg-brand text-on-brand",
-              idx > step && "bg-sunken text-ink-2",
-            )}
-          >
-            {idx + 1} · {label}
+function ElementPanel({ issue, proposal }: { issue: IssueDetail; proposal: IssueProposal }) {
+  const effectQ = useProposalEffect(issue, proposal);
+  const e = effectQ.data;
+  if (!e) return null;
+  const rows: [string, React.ReactNode][] = [
+    ["Элемент", e.element_label],
+    ["Размер сейчас", <Num key="size" className="whitespace-normal">{e.size_now}</Num>],
+    ["Откуда размер", e.size_source],
+  ];
+  return (
+    <Panel title="Элемент">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-body-sm">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-ink-2">{k}</dt>
+            <dd className="text-ink">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
+  );
+}
+
+type Step = { label: string; sub?: string; state: [Tone, string] };
+
+/** «Ход замечания»: created → proposal → summary → decision → documents. */
+function CoursePanel({ issue, proposal }: { issue: IssueDetail; proposal?: IssueProposal }) {
+  const steps: Step[] = [
+    { label: "Создано", sub: `${issue.author_name} · ${formatWhen(issue.created_at)}`, state: ["ok", "Готово"] },
+  ];
+  if (proposal) {
+    steps.push({
+      label: "Предложение «было → станет»",
+      sub: `${proposal.author_name} · ${formatWhen(proposal.created_at)}`,
+      state: ["ok", "Готово"],
+    });
+    steps.push({
+      label: `Сводка ${AI_NAME}`,
+      sub: proposal.ai_summary_wait && !proposal.ai_summary ? "ждёт шлюз моделей" : undefined,
+      state: proposal.ai_summary
+        ? ["ok", "Готово"]
+        : proposal.ai_summary_working
+          ? ["attention", "Идёт"]
+          : ["neutral", "Нет"],
+    });
+    const decided = proposal.decided_by ? `${proposal.decided_by} · ${formatWhen(proposal.decided_at ?? "")}` : undefined;
+    steps.push({
+      label: "Решение ГИПа",
+      sub: decided,
+      state:
+        proposal.status === "pending"
+          ? ["attention", "Ждёт"]
+          : proposal.status === "returned"
+            ? ["neutral", "Возвращено"]
+            : proposal.status === "rejected"
+              ? ["neutral", "Отклонено"]
+              : ["ok", "Принято"],
+    });
+    steps.push({
+      label: "Документы пересобраны",
+      sub: issue.resolved_versions.length ? issue.resolved_versions.join(", ") : undefined,
+      state:
+        proposal.status === "applied"
+          ? ["ok", "Готово"]
+          : proposal.status === "applying"
+            ? ["attention", "Идёт"]
+            : proposal.status === "failed"
+              ? ["danger", "Не удалось"]
+              : ["neutral", "Ждёт"],
+    });
+  } else {
+    steps.push({
+      label: "Решено или закрыто",
+      state: isActiveIssue(issue) ? ["neutral", "Ждёт"] : ["ok", ISSUE_STATUS_LABEL[issue.status]],
+    });
+  }
+  return (
+    <Panel title="Ход замечания">
+      <ol className="flex flex-col">
+        {steps.map((s) => (
+          <li key={s.label} className="flex items-center gap-3 border-b border-line py-3 last:border-b-0">
+            <div className="min-w-0 flex-1">
+              <div className="text-label text-ink">{s.label}</div>
+              {s.sub && <div className="text-body-sm text-ink-2">{s.sub}</div>}
+            </div>
+            <Badge variant={s.state[0]} icon={s.state[0] === "neutral" ? false : undefined}>
+              {s.state[1]}
+            </Badge>
           </li>
         ))}
       </ol>
-
-      <div className="flex flex-wrap items-start gap-6">
-        <div className="min-w-0 grow-999 shrink basis-140 space-y-6">
-          <ProposalSection issue={issue} />
-          <Card className="space-y-4 p-6">
-            <h2 className="text-h2 font-bold text-ink">Обсуждение</h2>
-            <ul className="space-y-4">
-              {issue.events.map((event) => (
-                <EventItem key={event.id} event={event} />
-              ))}
-            </ul>
-            {active ? (
-              <ReplyForm issue={issue} />
-            ) : (
-              <p className="text-body-sm text-ink-2">Замечание закрыто. Чтобы продолжить, откройте его снова.</p>
-            )}
-          </Card>
-        </div>
-
-        <aside className="min-w-0 flex-1 basis-75 space-y-4">
-          <Card className="space-y-3 p-6">
-            <h2 className="text-body font-bold text-ink">Место</h2>
-            <p className="text-body-sm text-ink-2">{describeLocation(issue.location)}</p>
-            {planLink && (
-              <Link
-                to={planLink}
-                className="inline-flex min-h-control w-full items-center justify-center gap-2 rounded-md border border-line-strong text-body-sm font-semibold hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                <MapPin className="size-4" /> Показать на плане
-              </Link>
-            )}
-          </Card>
-          <Card className="space-y-2 p-6">
-            <h2 className="text-body font-bold text-ink">Участники</h2>
-            <ul className="space-y-1 text-body-sm text-ink-2">
-              {issue.participants.map((p) => (
-                <li key={p.key}>
-                  {p.label}
-                  {issue.ball?.key === p.key && active ? " — сейчас ход" : ""}
-                </li>
-              ))}
-            </ul>
-          </Card>
-          <StatusActions issue={issue} />
-        </aside>
-      </div>
-    </div>
+    </Panel>
   );
 }
 
@@ -198,25 +285,37 @@ function eventHeadline(event: IssueEvent): string {
   }
 }
 
+function TalkPanel({ issue }: { issue: IssueDetail }) {
+  return (
+    <Panel title="Переписка">
+      <ul className="flex flex-col gap-4">
+        {issue.events.map((event) => (
+          <EventItem key={event.id} event={event} />
+        ))}
+      </ul>
+      {isActiveIssue(issue) ? (
+        <ReplyForm issue={issue} />
+      ) : (
+        <p className="text-body-sm text-ink-2">Замечание закрыто. Чтобы продолжить, откройте его снова.</p>
+      )}
+    </Panel>
+  );
+}
+
 function EventItem({ event }: { event: IssueEvent }) {
   const isMessage = event.kind === "comment" || event.kind === "created";
   const headline = eventHeadline(event);
   return (
     <li className="flex gap-3">
-      <div
-        aria-hidden="true"
-        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-line text-body-sm font-bold text-ink-2"
-      >
-        {event.author_name.slice(0, 1).toUpperCase()}
-      </div>
-      <div className="min-w-0 space-y-2">
+      <Avatar name={event.author_name} size="sm" />
+      <div className="flex min-w-0 flex-col gap-2">
         <p className="text-body-sm">
-          <strong className="text-ink">{event.author_name}</strong>{" "}
+          <span className="text-label text-ink">{event.author_name}</span>{" "}
           {headline && <span className="text-ink-2">{headline}</span>}
           <span className="text-ink-3"> · {formatWhen(event.created_at)}</span>
         </p>
         {event.body && (
-          <p className={cn("whitespace-pre-line", isMessage ? "text-body-sm text-ink" : "text-body-sm text-ink-2")}>
+          <p className={cn("whitespace-pre-line text-body-sm", isMessage ? "text-ink" : "text-ink-2")}>
             {event.body}
           </p>
         )}
@@ -237,7 +336,7 @@ function EventItem({ event }: { event: IssueEvent }) {
                   href={att.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex min-h-control items-center rounded-md border border-line-strong px-3 text-body-sm font-semibold underline"
+                  className="inline-flex min-h-control items-center rounded-md border border-line-strong px-3 text-body-sm text-brand hover:underline"
                 >
                   {att.original_name}
                 </a>
@@ -256,7 +355,6 @@ function ReplyForm({ issue }: { issue: IssueDetail }) {
   const [body, setBody] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [passTo, setPassTo] = useState<string>("");
-  const fieldId = useId();
   const appendPhrase = useCallback(
     (phrase: string) => setBody((prev) => (prev ? `${prev} ${phrase}` : phrase)),
     [],
@@ -282,11 +380,18 @@ function ReplyForm({ issue }: { issue: IssueDetail }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 border-t border-line pt-4">
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={fieldId} className="text-body-sm font-semibold text-ink">
-          Ответить
-        </label>
+    <form onSubmit={submit} className="flex flex-col gap-3 border-t border-line pt-4">
+      <Field label="Ответить" htmlFor="issue-reply">
+        <Textarea
+          id="issue-reply"
+          rows={3}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          placeholder="Напишите ответ или вопрос"
+        />
+      </Field>
+      <div className="flex flex-wrap items-center gap-3">
+        <AttachmentPicker files={files} onChange={setFiles} />
         {dictation.supported && (
           <Button
             type="button"
@@ -294,19 +399,11 @@ function ReplyForm({ issue }: { issue: IssueDetail }) {
             variant={dictation.listening ? "danger" : "secondary"}
             onClick={dictation.start}
           >
-            <Mic className="size-4" />
+            <Mic aria-hidden="true" />
             {dictation.listening ? "Слушаю…" : "Надиктовать"}
           </Button>
         )}
       </div>
-      <Textarea
-        id={fieldId}
-        rows={3}
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        placeholder="Ответ, уточнение или решение"
-      />
-      <AttachmentPicker files={files} onChange={setFiles} />
       {partiesQ.data && (
         <PartyPicker
           value={passTo}
@@ -316,11 +413,11 @@ function ReplyForm({ issue }: { issue: IssueDetail }) {
         />
       )}
       {sendMut.isError && (
-        <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
-          Не удалось отправить: {sendMut.error.message}
-        </p>
+        <Notice tone="danger" title="Не отправлено">
+          {sendMut.error.message}
+        </Notice>
       )}
-      <Button type="submit" className="min-h-control" loading={sendMut.isPending} disabled={!canSend}>
+      <Button type="submit" className="w-fit" loading={sendMut.isPending} disabled={!canSend}>
         Отправить
       </Button>
     </form>
@@ -328,6 +425,7 @@ function ReplyForm({ issue }: { issue: IssueDetail }) {
 }
 
 function StatusActions({ issue }: { issue: IssueDetail }) {
+  const { user } = useAuth();
   const qc = useQueryClient();
   const mut = useMutation({
     mutationFn: (status: IssueStatus) => api.updateIssue(issue.id, { status }),
@@ -336,26 +434,23 @@ function StatusActions({ issue }: { issue: IssueDetail }) {
       void qc.invalidateQueries({ queryKey: ["issues"], exact: true });
     },
   });
+  if (!hasRole(user, "foreman")) return null;
   const active = isActiveIssue(issue);
-  const decidingProposal = issue.proposals.some(isOpenProposal);
   return (
-    <Card className="space-y-2 p-6">
-      <h2 className="text-body font-bold text-ink">Состояние</h2>
-      {decidingProposal ? (
-        <p className="text-body-sm text-ink-2">Решение принимается по предложению.</p>
-      ) : active ? (
+    <Panel title="Состояние">
+      {active ? (
         <>
           <Button
+            block
             variant="secondary"
-            className="min-h-control w-full"
             loading={mut.isPending && mut.variables === "resolved"}
             onClick={() => mut.mutate("resolved")}
           >
             Закрыть как решённое
           </Button>
           <Button
-            variant="secondary"
-            className="min-h-control w-full"
+            block
+            variant="quiet"
             loading={mut.isPending && mut.variables === "rejected"}
             onClick={() => mut.mutate("rejected")}
           >
@@ -363,20 +458,15 @@ function StatusActions({ issue }: { issue: IssueDetail }) {
           </Button>
         </>
       ) : (
-        <Button
-          variant="secondary"
-          className="min-h-control w-full"
-          loading={mut.isPending}
-          onClick={() => mut.mutate("open")}
-        >
+        <Button block variant="secondary" loading={mut.isPending} onClick={() => mut.mutate("open")}>
           Открыть снова
         </Button>
       )}
       {mut.isError && (
-        <p role="alert" className="text-body-sm text-danger-ink">
-          Не удалось изменить: {mut.error.message}
-        </p>
+        <Notice tone="danger" title="Не изменено">
+          {mut.error.message}
+        </Notice>
       )}
-    </Card>
+    </Panel>
   );
 }

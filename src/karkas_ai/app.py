@@ -61,6 +61,7 @@ from karkas_ai.models import (
     PassportData,
     PassportUpdateRequest,
     ProposalDecisionRequest,
+    ProposalEffect,
     QrStatusResponse,
     RebuildJobRequest,
     RevisionDiffResponse,
@@ -83,6 +84,7 @@ from karkas_ai.services import (
     pascal_models,
     pascal_scene,
     photo_render,
+    proposal_summary,
     task_store,
 )
 from karkas_ai.services.activity_service import list_activity
@@ -130,6 +132,7 @@ from karkas_ai.services.proposal_service import (
     ProposalDraftError,
     apply_opening_proposal,
     draft_opening_proposal,
+    proposal_effect,
 )
 from karkas_ai.services.revision_diff_service import (
     get_package_bom_preview,
@@ -542,9 +545,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> AiApplyResponse:
         confirm = payload.confirm_base_geometry if payload else False
         try:
-            return ai_service.apply_proposal(
+            result = ai_service.apply_proposal(
                 proposal_id, confirm_base_geometry=confirm, principal=_principal(request)
             )
+            if result.issue_id is not None:  # a size change became an issue with a proposal
+                _start_summary(issue_store.get_issue(cfg.wip_dir, result.issue_id))
+            return result
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
@@ -1241,12 +1247,49 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Attachment not found.") from exc
         return _file_response(path)
 
+    def _start_summary(issue: IssueDetail) -> IssueDetail:
+        """The ИИ-ГИП prepares its summary of the newest pending proposal."""
+        latest = issue.proposals[0] if issue.proposals else None
+        if latest and latest.status == "pending" and not latest.ai_summary:
+            proposal_summary.start(cfg, ai_service.llm, issue.id, latest.id)
+        return proposal_summary.with_working(issue)
+
     @app.get("/api/issues/{issue_id}", response_model=IssueDetail)
     def api_get_issue(issue_id: int, request: Request) -> IssueDetail:
         try:
-            return issue_store.get_issue(cfg.wip_dir, issue_id, _principal(request))
+            issue = issue_store.get_issue(cfg.wip_dir, issue_id, _principal(request))
         except issue_store.IssueNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return proposal_summary.with_working(issue)
+
+    @app.get("/api/issues/{issue_id}/proposals/{proposal_id}/effect", response_model=ProposalEffect)
+    def api_proposal_effect(issue_id: int, proposal_id: int, request: Request) -> ProposalEffect:
+        """«Что изменится», если принять: a trial recalculation, nothing is written."""
+        try:
+            issue = issue_store.get_issue(cfg.wip_dir, issue_id, _principal(request))
+            proposal = issue_store.get_proposal(cfg.wip_dir, issue_id, proposal_id)
+            return proposal_effect(
+                cfg.repo_root, proposal, list(issue.affected_domains), issue.red_zone
+            )
+        except issue_store.IssueNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ProposalDraftError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/issues/{issue_id}/proposals/{proposal_id}/summary", response_model=IssueDetail)
+    async def api_proposal_summary(
+        issue_id: int, proposal_id: int, request: Request
+    ) -> IssueDetail:
+        """Ask the ИИ-ГИП again for its summary (after the gateway was unavailable)."""
+        try:
+            proposal = issue_store.get_proposal(cfg.wip_dir, issue_id, proposal_id)
+            if proposal.status != "pending":
+                raise HTTPException(status_code=409, detail="Решение уже принято: сводка не нужна.")
+            proposal_summary.start(cfg, ai_service.llm, issue_id, proposal_id)
+            issue = issue_store.get_issue(cfg.wip_dir, issue_id, _principal(request))
+        except issue_store.IssueNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return proposal_summary.with_working(issue)
 
     @app.post("/api/issues/{issue_id}/comments", response_model=IssueDetail)
     async def api_comment_issue(
@@ -1271,7 +1314,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/issues/{issue_id}/proposals", response_model=IssueDetail)
-    def api_create_proposal(
+    async def api_create_proposal(
         issue_id: int, payload: CreateProposalRequest, request: Request
     ) -> IssueDetail:
         try:
@@ -1282,7 +1325,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 payload.height_mm,
                 payload.sill_mm,
             )
-            return issue_store.add_proposal(
+            issue = issue_store.add_proposal(
                 cfg.wip_dir,
                 issue_id,
                 _principal(request),
@@ -1293,6 +1336,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 red_zone_note=draft.red_zone_note,
                 note=payload.note,
             )
+            return _start_summary(issue)
         except issue_store.IssueNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except (ProposalDraftError, issue_store.IssueValidationError) as exc:

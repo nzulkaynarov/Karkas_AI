@@ -232,7 +232,7 @@ describe("Karkas Desk UI", () => {
     expect(screen.getByText("1360 × 1420 / 860")).toBeInTheDocument();
   });
 
-  it("applies an AI proposal only after the base geometry confirmation", async () => {
+  it("turns an AI size change into an issue instead of applying it", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.includes("/api/ai/chat") && init?.method === "POST") {
@@ -247,8 +247,8 @@ describe("Karkas Desk UI", () => {
                 {
                   proposal_id: "prop-test1",
                   action_type: "update_opening",
-                  title: "Обновить проём О8",
-                  summary_ru: "Запись в eh_table.csv",
+                  title: "Замечание: изменить проём О8",
+                  summary_ru: "ИИ-ГИП сам размер не меняет.",
                   affected_domains: ["D01_Architecture_Layout", "D02_Electrical_Automation"],
                   red_zone: false,
                   diffs: [{ field: "ширина, мм", target: "О8", before: "1400", after: "1360" }],
@@ -267,10 +267,11 @@ describe("Karkas Desk UI", () => {
             JSON.stringify({
               proposal_id: "prop-test1",
               applied: true,
-              message: "Размер записан.",
+              message: "Создано замечание № 14: решение по проёму примет ГИП.",
               diffs: [],
               job: null,
               rfc: null,
+              issue_id: 14,
             }),
             { status: 200 },
           ),
@@ -282,25 +283,12 @@ describe("Karkas Desk UI", () => {
     renderWithQuery(<AiCopilotPanel />);
     fireEvent.click(screen.getAllByText("Окно О8 кухни 1360×1420 низ 860")[0]);
     await waitFor(() => {
-      expect(screen.getByText("Обновить проём О8")).toBeInTheDocument();
+      expect(screen.getByText("Замечание: изменить проём О8")).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByText("Применить и обновить"));
-
-    // Opening edits rewrite base geometry: Base Geometry Lock dialog must be confirmed first.
-    const confirmBtn = await screen.findByRole("button", { name: /Подтвердить и пересобрать/ });
-    expect(confirmBtn).toBeDisabled();
-    fireEvent.click(screen.getByLabelText(/подтверждаю изменение обмеров дома/));
-    expect(confirmBtn).toBeEnabled();
-    fireEvent.click(confirmBtn);
-
-    await waitFor(() => {
-      const applyCall = vi
-        .mocked(globalThis.fetch)
-        .mock.calls.find(([u]) => String(u).includes("/api/ai/proposals/prop-test1/apply"));
-      expect(applyCall?.[1]?.body).toBe(JSON.stringify({ confirm_base_geometry: true }));
-    });
-    await waitFor(() => {
-      expect(screen.getByText("Применено")).toBeInTheDocument();
-    });
+    // No base-geometry dialog here: nothing changes until the ГИП decides on the issue.
+    fireEvent.click(screen.getByRole("button", { name: "Создать замечание" }));
+    expect(await screen.findByText("Замечание создано")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Открыть замечание" })).toHaveAttribute("href", "/issues/14");
+    expect(screen.queryByText("Применено")).not.toBeInTheDocument();
   });
 });

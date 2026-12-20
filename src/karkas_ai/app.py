@@ -86,7 +86,7 @@ from karkas_ai.services import (
     task_store,
 )
 from karkas_ai.services.activity_service import list_activity
-from karkas_ai.services.ai_assistant import AiAssistantService, BaseGeometryConfirmationRequired
+from karkas_ai.services.ai_assistant import AiAssistantService
 from karkas_ai.services.assistant_drafts import draft_from_issue_text
 from karkas_ai.services.auth import (
     ROLE_LABELS,
@@ -524,6 +524,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status_base_url=cfg.status_base_url,
                 packages_only=packages_only,
                 progress_cb=cb,
+                pascal_scene=cfg.pascal_project,
             ),
         )
 
@@ -537,13 +538,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/ai/proposals/{proposal_id}/apply", response_model=AiApplyResponse)
     async def api_ai_apply_proposal(
-        proposal_id: str, payload: AiApplyRequest | None = None
+        proposal_id: str, request: Request, payload: AiApplyRequest | None = None
     ) -> AiApplyResponse:
         confirm = payload.confirm_base_geometry if payload else False
         try:
-            return ai_service.apply_proposal(proposal_id, confirm_base_geometry=confirm)
-        except BaseGeometryConfirmationRequired as exc:
-            raise HTTPException(status_code=428, detail=str(exc)) from exc
+            return ai_service.apply_proposal(
+                proposal_id, confirm_base_geometry=confirm, principal=_principal(request)
+            )
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
@@ -1356,6 +1357,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 blender_cmd=cfg.blender_cmd,
                 status_base_url=cfg.status_base_url,
                 progress_cb=cb,
+                pascal_scene=cfg.pascal_project,
             ),
         )
         issue_store.set_proposal_job(cfg.wip_dir, issue_id, proposal_id, job.id)

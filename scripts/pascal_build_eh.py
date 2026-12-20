@@ -9,7 +9,9 @@
    the storey height, `set_floor_foundation` (the raised floor), the lot, `create_roof`.
    Every command is a revision of the project in Pascal's own store.
 3. The plot around the house goes back in (scripts/build_pascal_context.py; clearing the
-   project removed it), unless --without-plot.
+   project removed it), unless --without-plot. Furniture and own models are carried over,
+   and the sources are recorded (services/pascal_house.py); the portal's full rebuild
+   runs the same steps.
 4. It prints what Pascal resolved (wall heights, floor, roof) and `verify_scene`'s issues.
 """
 
@@ -105,12 +107,15 @@ def main() -> int:
     parser.add_argument("--scene", required=True, help="Pascal project id, e.g. yangibazar")
     parser.add_argument("--without-plot", action="store_true", help="the house alone")
     args = parser.parse_args()
-    build(args.scene)
-    if not args.without_plot:
-        sys.path[:0] = [str(ROOT)]
-        from scripts.build_pascal_context import attach_plot_context
+    sys.path[:0] = [str(ROOT)]
+    from karkas_ai.services.pascal_house import rebuild_house
+    from scripts.build_pascal_context import attach_plot_context
 
-        attach_plot_context(args.scene)
+    # Furniture and own models are carried over; a failure puts the project back.
+    record = rebuild_house(
+        ROOT, args.scene, build, None if args.without_plot else attach_plot_context
+    )
+    print("carried over:", record["carried_over"], "lost:", record["not_carried_over"])
     return 0
 
 

@@ -7,8 +7,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useCallback, useState } from "react";
+import { Link } from "react-router-dom";
 
-import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
 import { Badge, Button, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { domainName } from "@/lib/glossary";
@@ -20,6 +20,7 @@ interface ChatTurn {
   content: string;
   proposals?: AiProposal[];
   meta?: string;
+  link?: { to: string; label: string };
 }
 
 const QUICK_PROMPTS = [
@@ -81,13 +82,9 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
     },
   });
 
-  // Opening edits rebuild 01_BASE_GEOMETRY: they go through the Base Geometry Lock dialog.
-  const [pendingOpeningId, setPendingOpeningId] = useState<string | null>(null);
-
+  // A size change is not applied from the talk: it becomes an issue the ГИП decides.
   const applyMut = useMutation({
-    mutationFn: ({ id, confirm }: { id: string; confirm: boolean }) =>
-      api.applyAiProposal(id, confirm),
-    onSettled: () => setPendingOpeningId(null),
+    mutationFn: (id: string) => api.applyAiProposal(id),
     onError: (err: Error) => {
       setTurns((prev) => [
         ...prev,
@@ -105,7 +102,13 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
       );
       setTurns((prev) => [
         ...prev,
-        { role: "assistant", content: `Применено: ${res.message}` },
+        res.issue_id
+          ? {
+              role: "assistant",
+              content: res.message,
+              link: { to: `/issues/${res.issue_id}`, label: "Открыть замечание" },
+            }
+          : { role: "assistant", content: `Применено: ${res.message}` },
       ]);
       if (res.job) {
         onJobQueued?.(res.job);
@@ -145,6 +148,11 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
               }
             >
               <p className="leading-relaxed">{turn.content}</p>
+              {turn.link && (
+                <Link to={turn.link.to} className="mt-1 inline-block text-body-sm text-brand underline">
+                  {turn.link.label}
+                </Link>
+              )}
               {turn.meta && (
                 <p className="mt-1 text-caption font-medium text-ink-3">{turn.meta}</p>
               )}
@@ -197,7 +205,7 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
                 {prop.applied ? (
                   <div className="inline-flex items-center gap-2 font-semibold text-ok-ink">
                     <CheckCircle2 className="size-4" />
-                    Применено
+                    {prop.action_type === "update_opening" ? "Замечание создано" : "Применено"}
                   </div>
                 ) : (
                   <Button
@@ -205,14 +213,10 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
                     variant="primary"
                     className="w-full"
                     loading={applyMut.isPending}
-                    onClick={() =>
-                      prop.action_type === "update_opening"
-                        ? setPendingOpeningId(prop.proposal_id)
-                        : applyMut.mutate({ id: prop.proposal_id, confirm: false })
-                    }
+                    onClick={() => applyMut.mutate(prop.proposal_id)}
                   >
                     <Sparkles className="size-3.5" />
-                    Применить и обновить
+                    {prop.action_type === "update_opening" ? "Создать замечание" : "Применить и обновить"}
                   </Button>
                 )}
               </div>
@@ -271,13 +275,6 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
           </div>
         </div>
       </div>
-      <BaseGeometryConfirmDialog
-        open={pendingOpeningId !== null}
-        actionLabel="Применить правку проёма от ИИ-ГИП и пересобрать проект"
-        loading={applyMut.isPending}
-        onCancel={() => setPendingOpeningId(null)}
-        onConfirm={() => pendingOpeningId && applyMut.mutate({ id: pendingOpeningId, confirm: true })}
-      />
     </div>
   );
 }

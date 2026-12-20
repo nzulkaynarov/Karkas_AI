@@ -565,6 +565,7 @@ class AiApplyResponse(BaseModel):
     diffs: list[dict[str, Any]] = Field(default_factory=list)
     job: JobRecord | None = None
     rfc: RfcItem | None = None
+    issue_id: int | None = None  # a size change from the talk becomes this issue
 
 
 class RoomPlanWallSummary(BaseModel):

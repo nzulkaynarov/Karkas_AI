@@ -1,9 +1,10 @@
 """Freshness of the site-wide artifacts derived from the base IFC models.
 
-The whole-plot preview (``preview.glb``, the four views, ``scene_inventory.json``) and the D05
-renders are built from two sources: the site model ``yangibazar.ifc`` and the LiDAR-checked
-house model ``dream_home.ifc``. Each derived artifact records the SHA-256 of the sources it was
-built from; an artifact whose recorded hashes differ from the current files is stale.
+The whole-plot preview (``preview.glb``, the four views, ``scene_inventory.json``), the D05
+renders and the house in the Pascal project are built from two sources: the site model
+``yangibazar.ifc`` and the LiDAR-checked house model ``dream_home.ifc``. Each derived
+artifact records the SHA-256 of the sources it was built from; an artifact whose recorded
+hashes differ from the current files is stale.
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from typing import Any
 SITE_SOURCES = ("yangibazar.ifc", "dream_home.ifc")
 INVENTORY_NAME = "scene_inventory.json"
 D05_MANIFEST = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/visuals_manifest.json")
+#: The record of the house built in the Pascal project (services/pascal_house.py).
+PASCAL_HOUSE = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/pascal/house_build.json")
 
 
 def sha256_file(path: Path) -> str:
@@ -55,6 +58,7 @@ def stale_site_artifacts(repo_root: Path) -> list[str]:
     for label, path in (
         ("модель участка и её виды", base_dir / INVENTORY_NAME),
         ("виды участка", repo_root / D05_MANIFEST),
+        ("дом в проекте Pascal", repo_root / PASCAL_HOUSE),
     ):
         if path.is_file() and _recorded(path) != now:
             stale.append(label)

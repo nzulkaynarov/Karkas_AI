@@ -263,14 +263,21 @@ def test_ai_chat_proposals_voice_rfc_and_datasheets(
     assert props[0]["action_type"] == "update_opening"
     assert "D02_Electrical_Automation" in props[0]["affected_domains"]
 
-    refused_op = client.post(f"/api/ai/proposals/{props[0]['proposal_id']}/apply")
-    assert refused_op.status_code == 428
-    applied_op = client.post(
-        f"/api/ai/proposals/{props[0]['proposal_id']}/apply",
-        json={"confirm_base_geometry": True},
+    # The ИИ-ГИП does not change a size itself: it opens an issue with the proposal.
+    table = (
+        repo / "02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts/freecad/eh_table.csv"
     )
-    assert applied_op.status_code == 200
-    assert applied_op.json()["applied"] is True
+    before = table.read_bytes()
+    applied_op = client.post(f"/api/ai/proposals/{props[0]['proposal_id']}/apply")
+    assert applied_op.status_code == 200, applied_op.text
+    issue_id = applied_op.json()["issue_id"]
+    assert applied_op.json()["job"] is None and table.read_bytes() == before
+    issue = client.get(f"/api/issues/{issue_id}").json()
+    assert issue["status"] == "proposed" and issue["ball"]["key"] == "role:gip"
+    proposal = issue["proposals"][0]
+    assert proposal["element_mark"] == "О8"
+    assert {c["field"]: c["after"] for c in proposal["changes"]}["width_mm"] == 1360
+    assert any("Проект Pascal" in line for line in proposal["impacts"])
 
     # Circuit override proposal
     chat_c = client.post("/api/ai/chat", json={"message": "Линия 2.03 мощность 3800 Вт"})

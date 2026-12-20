@@ -19,14 +19,15 @@ from karkas_ai.models import (
     AiProposalDiff,
     AiStatusResponse,
     DomainCode,
+    IssueLocation,
 )
-from karkas_ai.services import ai_prompt, llm_trace
+from karkas_ai.services import ai_prompt, issue_store, llm_trace
+from karkas_ai.services.auth import Principal
 from karkas_ai.services.datasheet_rag_service import search_datasheets_hybrid
 from karkas_ai.services.eh_table_service import (
     list_eh_openings,
     refresh_eh_derived_artifacts,
     resolve_opening_record_id,
-    update_eh_openings,
 )
 from karkas_ai.services.job_queue import JobQueueManager
 from karkas_ai.services.llm_gateway import LlmGateway, LlmUnavailable, install
@@ -44,10 +45,6 @@ def rooms_brief(repo_root: Path) -> str:
         f"пом. {r['num']} {r.get('name') or ''} {r.get('area_m2')} м²".replace("  ", " ")
         for r in rooms
     )
-
-
-class BaseGeometryConfirmationRequired(PermissionError):
-    """Raised when an action would rewrite 01_BASE_GEOMETRY without explicit confirmation."""
 
 
 class AiAssistantService:
@@ -208,11 +205,11 @@ class AiAssistantService:
                     prop = AiProposal(
                         proposal_id=f"prop-{uuid.uuid4().hex[:8]}",
                         action_type="update_opening",
-                        title=f"Обновить проём {cur.mark} ({rec_id})",
+                        title=f"Замечание: изменить проём {cur.mark}",
                         summary_ru=(
-                            "Размер записывается как замер, проверяется по правилам модели, затем "
-                            "пересобираются модель Старого дома, виды и пакеты «Общестрой» и "
-                            "«Электрика»."
+                            "ИИ-ГИП сам размер не меняет: создаст замечание с предложением "
+                            "«было → станет». Решение примет ГИП; после него пересоберутся "
+                            "модель дома, проект Pascal, виды и пакеты."
                         ),
                         affected_domains=list(dict.fromkeys(affected)),
                         red_zone=(6 in cur.room_nums),
@@ -587,18 +584,62 @@ class AiAssistantService:
             llm_used=llm_used,
         )
 
+    def _opening_issue(self, prop: AiProposal, principal: Principal) -> AiApplyResponse:
+        """A size change from the talk becomes an issue with a proposal: the ГИП decides."""
+        from karkas_ai.services.proposal_service import draft_opening_proposal
+
+        p = prop.payload
+        draft = draft_opening_proposal(
+            self._cfg.repo_root,
+            str(p["mark"]),
+            p.get("width_mm"),
+            p.get("height_mm"),
+            p.get("sill_mm"),
+        )
+        changes = ", ".join(f"{c.label} {c.before:.0f} → {c.after:.0f} мм" for c in draft.changes)
+        issue = issue_store.create_issue(
+            self._cfg.wip_dir,
+            principal,
+            title=f"Изменить проём {draft.element_mark}: {changes}",
+            description=f"Предложение из разговора с ИИ-ГИП. {p.get('note', '')}".strip(),
+            location=IssueLocation(element_mark=draft.element_mark),
+            ball="role:gip",
+            affected_domains=list(prop.affected_domains),
+            red_zone=prop.red_zone,
+        )
+        issue_store.add_proposal(
+            self._cfg.wip_dir,
+            issue.id,
+            principal,
+            element_mark=draft.element_mark,
+            record_id=draft.record_id,
+            changes=draft.changes,
+            impacts=draft.impacts,
+            red_zone_note=draft.red_zone_note,
+            note="Подготовил ИИ-ГИП по разговору; размеры не менялись.",
+        )
+        with self._lock:
+            self._proposals[prop.proposal_id] = prop.model_copy(update={"applied": True})
+        number = issue_store.issue_number(issue.id)
+        return AiApplyResponse(
+            proposal_id=prop.proposal_id,
+            applied=True,
+            message=f"Создано замечание {number}: решение по проёму примет ГИП.",
+            issue_id=issue.id,
+        )
+
     def apply_proposal(
-        self, proposal_id: str, confirm_base_geometry: bool = False
+        self,
+        proposal_id: str,
+        confirm_base_geometry: bool = False,
+        principal: Principal | None = None,
     ) -> AiApplyResponse:
-        """Apply a previously proposed Diff and enqueue background rebuild if required."""
+        """Act on a proposal: a size change becomes an issue; others run as before."""
         prop = self._get_proposal(proposal_id)
         if prop is None:
             raise FileNotFoundError(f"AI proposal not found: {proposal_id}")
-        if prop.action_type == "update_opening" and not prop.applied and not confirm_base_geometry:
-            raise BaseGeometryConfirmationRequired(
-                "Правка проёма пересобирает 01_BASE_GEOMETRY/dream_home.ifc: "
-                "нужно явное подтверждение ГИПа (confirm_base_geometry=true)."
-            )
+        if prop.action_type == "update_opening" and not prop.applied:
+            return self._opening_issue(prop, principal or Principal(name="ГИП", role="gip"))
         if prop.applied:
             return AiApplyResponse(
                 proposal_id=proposal_id,
@@ -610,26 +651,7 @@ class AiAssistantService:
         job = None
         rfc = None
 
-        if prop.action_type == "update_opening":
-            diffs = update_eh_openings(self._cfg.repo_root, [prop.payload], run_check=True)
-            cfg = self._cfg
-            job = self._jobs.enqueue(
-                kind="rebuild_eh",
-                title=f"Пересборка Старого дома после правки {prop.payload.get('mark', '')}",
-                resource="gpu",  # full EH rebuild: D05 renders in EEVEE
-                fn=lambda cb: refresh_eh_derived_artifacts(
-                    repo_root=cfg.repo_root,
-                    freecad_cmd=cfg.freecad_cmd,
-                    blender_cmd=cfg.blender_cmd,
-                    status_base_url=cfg.status_base_url,
-                    packages_only=False,
-                    progress_cb=cb,
-                    bump_versions=True,
-                ),
-            )
-            msg = "Размер записан, проверки пройдены. Пересборка запущена."
-
-        elif prop.action_type == "update_circuit":
+        if prop.action_type == "update_circuit":
             d02_dir = self._cfg.wip_dir / "D02_Electrical_Automation"
             d02_dir.mkdir(parents=True, exist_ok=True)
             ov_path = d02_dir / "circuit_overrides.json"

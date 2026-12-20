@@ -494,6 +494,7 @@ def refresh_eh_derived_artifacts(
     progress_cb: Callable[[int, str], None] | None = None,
     before_rebuild: Callable[[], object] | None = None,
     bump_versions: bool = False,
+    pascal_scene: str | None = None,
 ) -> dict[str, Any]:
     """Rebuild all derived artifacts atomically: restore the previous state on any failure.
 
@@ -501,6 +502,8 @@ def refresh_eh_derived_artifacts(
     failed rebuild also undoes that edit. `bump_versions` issues the rebuilt packages as
     the next draft (v1.3 -> v1.4) because their content changed: QR codes on sheets
     printed earlier then report the old version as no longer current.
+    `pascal_scene` names the Pascal project whose house is rebuilt last, in the same
+    transaction (a full rebuild only); a failed step puts the project back as it was.
     """
 
     def _run() -> dict[str, Any]:
@@ -514,9 +517,28 @@ def refresh_eh_derived_artifacts(
             packages_only=packages_only,
             progress_cb=progress_cb,
             bump_versions=bump_versions,
+            pascal_scene=pascal_scene,
         )
 
     return run_rebuild_transaction(repo_root, _run)
+
+
+def _rebuild_pascal_house(repo_root: Path, scene: str) -> dict[str, Any]:
+    """The house in the Pascal project from the same table; skipped if Pascal is down.
+
+    Last step of the transaction: a failure here puts the project back and rolls back the
+    files. A skipped project is reported stale by the freshness check.
+    """
+    from karkas_ai.services.pascal_house import rebuild_house
+    from karkas_ai.services.pascal_mcp import PascalMcp, PascalMcpError
+    from scripts.build_pascal_context import attach_plot_context
+    from scripts.pascal_build_eh import build
+
+    try:
+        pascal = PascalMcp()
+    except PascalMcpError:
+        return {"skipped": "Сервис Pascal недоступен: проект не обновлён."}
+    return rebuild_house(repo_root, scene, build, attach_plot_context, pascal)
 
 
 def _refresh_eh_derived_artifacts_unlocked(
@@ -527,8 +549,9 @@ def _refresh_eh_derived_artifacts_unlocked(
     packages_only: bool = False,
     progress_cb: Callable[[int, str], None] | None = None,
     bump_versions: bool = False,
+    pascal_scene: str | None = None,
 ) -> dict[str, Any]:
-    """Rebuild IFC, section JSON, preview GLB, calcs, all four packages and the budget."""
+    """Rebuild IFC, section JSON, preview GLB, calcs, packages, budget and the Pascal house."""
 
     def step(pct: int, msg: str) -> None:
         if progress_cb is not None:
@@ -707,6 +730,10 @@ def _refresh_eh_derived_artifacts_unlocked(
         from scripts.build_master_budget import build_master_budget
 
         build_master_budget(repo_root)
+
+    if pascal_scene and not packages_only:
+        step(99, "Дом в проекте Pascal по обмерам...")
+        summary["pascal"] = _rebuild_pascal_house(repo_root, pascal_scene)
 
     step(100, "Пересборка завершена")
     return summary

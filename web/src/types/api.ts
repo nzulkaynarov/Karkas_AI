@@ -512,6 +512,8 @@ export interface AiApplyResponse {
   diffs: Record<string, unknown>[];
   job: JobRecord | null;
   rfc: RfcItem | null;
+  /** A size change from the talk becomes this issue: the ГИП decides there. */
+  issue_id: number | null;
 }
 
 export interface RoomPlanWallSummary {

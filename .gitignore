@@ -50,6 +50,8 @@ Thumbs.db
 
 # Issue store (SQLite + attachments): runtime field data, backed up separately
 02_WORK_IN_PROGRESS/issues/
+# Furnish photos rendered on request (scene, camera, PNG): live service data, like issues
+02_WORK_IN_PROGRESS/D05_Visuals_Landscape/furnish_photos/
 # Bundled RoomPlan demo, re-parsed on every "load demo" (incl. E2E runs)
 02_WORK_IN_PROGRESS/D01_Architecture_Layout/lidar_scans/lidar-00000000.json
 .cache/

@@ -38,6 +38,7 @@ from karkas_ai.models import (
     FurnishingSaveRequest,
     FurnishingVariant,
     FurnishingVariantSummary,
+    FurnishPhoto,
     GeometryImportRequest,
     GeometryStatusResponse,
     HealthResponse,
@@ -64,7 +65,7 @@ from karkas_ai.models import (
     VisualRenderItem,
     WireVizDiagramItem,
 )
-from karkas_ai.services import furnishing_service, issue_store
+from karkas_ai.services import furnishing_service, issue_store, photo_render
 from karkas_ai.services.activity_service import list_activity
 from karkas_ai.services.ai_assistant import AiAssistantService, BaseGeometryConfirmationRequired
 from karkas_ai.services.assistant_drafts import draft_from_issue_text
@@ -714,6 +715,72 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except furnishing_service.FurnishingError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return FurnishingVariantSummary(**summary)
+
+    @app.get("/api/furnish-photos", response_model=list[FurnishPhoto])
+    def api_furnish_photos() -> list[FurnishPhoto]:
+        return [FurnishPhoto(**p) for p in photo_render.list_photos(cfg.wip_dir)]
+
+    @app.post("/api/furnish-photos", response_model=FurnishPhoto, status_code=202)
+    async def api_furnish_photo_request(
+        request: Request,
+        scene: Annotated[UploadFile, File()],
+        camera: Annotated[str, Form()],
+        quality: Annotated[str, Form()] = "fast",
+        variant: Annotated[str, Form()] = "main",
+    ) -> FurnishPhoto:
+        """Queue a Blender photo of the scene as the furnish page shows it (a D05 draft)."""
+        try:
+            camera_data = json.loads(camera)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail="Камера: неверный JSON.") from exc
+        if not isinstance(camera_data, dict):
+            raise HTTPException(status_code=400, detail="Камера: нужен объект.")
+        try:
+            record = photo_render.create_photo(
+                cfg.wip_dir,
+                scene_glb=await scene.read(),
+                camera=camera_data,
+                quality=quality,
+                variant=variant,
+                requested_by=_principal(request).name,
+                max_scene_bytes=cfg.photo_max_scene_mb * 1024 * 1024,
+            )
+        except photo_render.PhotoError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        photo_id = record["id"]
+        job = job_queue.enqueue(
+            kind="furnish_photo",
+            title=f"Фото сцены «Обставить» ({photo_id})",
+            fn=lambda cb: photo_render.render_photo(
+                cfg.wip_dir,
+                photo_id,
+                blender_cmd=cfg.blender_cmd,
+                script=cfg.repo_root / "scripts" / "render_furnish_photo.py",
+                timeout_s=cfg.photo_render_timeout_s,
+                progress=cb,
+            ),
+        )
+        return FurnishPhoto(**record, job_id=job.id)
+
+    @app.get("/api/furnish-photos/{photo_id}", response_model=FurnishPhoto)
+    def api_furnish_photo(photo_id: str) -> FurnishPhoto:
+        try:
+            return FurnishPhoto(**photo_render.get_photo(cfg.wip_dir, photo_id))
+        except photo_render.PhotoError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except photo_render.PhotoNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/furnish-photos/{photo_id}/photo.png")
+    def api_furnish_photo_image(photo_id: str) -> FileResponse:
+        try:
+            return FileResponse(
+                photo_render.photo_image(cfg.wip_dir, photo_id), media_type="image/png"
+            )
+        except photo_render.PhotoError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except photo_render.PhotoNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.get("/api/packages", response_model=list[PackageSummary])
     def api_list_packages() -> list[PackageSummary]:

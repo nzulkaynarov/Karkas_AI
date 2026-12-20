@@ -12,6 +12,8 @@ import type {
   DomainCode,
   EhSectionResponse,
   FurnishingIndex,
+  FurnishPhoto,
+  PhotoCamera,
   FurnishingVariant,
   FurnishingVariantSummary,
   GeometryStatusResponse,
@@ -196,6 +198,15 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
+  furnishPhotos: () => apiFetch<FurnishPhoto[]>("/api/furnish-photos"),
+  requestFurnishPhoto: (scene: Blob, camera: PhotoCamera, quality: FurnishPhoto["quality"], variant: string) => {
+    const form = new FormData();
+    form.append("scene", scene, "scene.glb");
+    form.append("camera", JSON.stringify(camera));
+    form.append("quality", quality);
+    form.append("variant", variant);
+    return apiFetch<FurnishPhoto>("/api/furnish-photos", { method: "POST", body: form });
+  },
   assistProposal: (issueId: number) =>
     apiFetch<AssistantProposalDraft>(`/api/issues/${issueId}/assist`, { method: "POST" }),
   decideProposal: (

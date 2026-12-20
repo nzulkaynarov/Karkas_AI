@@ -161,7 +161,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page.getByRole("cell", { name: "3800" })).toBeVisible();
   });
 
-  test("Furnish page opens the EH floor with named rooms and the catalog, view-only for the foreman, no external requests", async ({
+  test("Furnish page opens the EH floor on the whole plot with named rooms and the catalog, view-only for the foreman, no external requests", async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -190,6 +190,10 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     const toilet = page.locator('img[src*="/pascal-assets/items/system/toilet/"]').first();
     await expect(toilet).toBeVisible();
     expect(await toilet.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    // The rest of the plot comes from the site model (yangibazar.ifc) without a warning.
+    await expect(page.getByText(/Участок не показан/)).toHaveCount(0);
+    // The foreman may order a Blender photo of the view (not rendered here: it would add live data).
+    await expect(page.getByRole("button", { name: "Фото", exact: true })).toBeVisible();
     // Read-only for the foreman: no building tools, nothing saved.
     await expect(page.getByRole("button", { name: "Select" })).toHaveCount(0);
     expect(saves).toEqual([]);

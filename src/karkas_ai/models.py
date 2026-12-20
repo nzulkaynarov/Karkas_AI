@@ -398,6 +398,22 @@ class FurnishingIndex(BaseModel):
     variants: list[FurnishingVariantSummary]
 
 
+class FurnishPhoto(BaseModel):
+    """A realistic photo of the furnish scene rendered by Blender (D05 draft)."""
+
+    id: str
+    variant: str
+    quality: Literal["fast", "high"]
+    requested_by: str
+    requested_at: str
+    status: Literal["queued", "rendering", "done", "failed"]
+    resolution: dict[str, int]
+    render_seconds: float | None = None
+    engine: str | None = None
+    error: str | None = None
+    job_id: str | None = None
+
+
 class AiStatusResponse(BaseModel):
     provider: str
     model: str

@@ -62,7 +62,8 @@ systemctl --user restart karkas-desk.service
 - **FreeCAD B-rep / STEP (`26.3.0`):** `/data/luna-cad/runtime/freecad/usr/bin/freecadcmd <script.py>` (`Part`, `Mesh`).
 - **`dh_engine` (`Python 3.13.18`):** `/data/luna-cad/runtime/freecad/usr/bin/python` via `scripts/run_dh_engine.py` (`ifcopenshell`, `shapely`, `matplotlib`).
 - **Graphviz `dot` (`WireViz`):** `/data/luna-cad/runtime/freecad/usr/bin/dot`.
-- **Blender `5.3` headless:** `/data/luna-cad/runtime/blender/blender -b --factory-startup`.
+- **Blender `5.3` headless:** `/data/luna-cad/runtime/blender/blender -b --factory-startup`. GPU: AMD Radeon RX 580 (8 GB, Mesa RADV/radeonsi): EEVEE renders on it (1080p in ~5–10 s); Cycles has no device for Polaris (HIP needs RDNA) and runs on the CPU (i5-10400, 1080p in ~2 min).
+- **Furnish photos:** the «Фото» button sends the current view (scene GLB from the editor + camera) to `POST /api/furnish-photos` (ГИП, прораб); the job queue runs `scripts/render_furnish_photo.py` in headless Blender (`fast` = EEVEE/GPU, `high` = Cycles/CPU). Photos are D05 drafts in `02_WORK_IN_PROGRESS/D05_Visuals_Landscape/furnish_photos/` (outside Git, live data).
 - **Local Ollama (`http://127.0.0.1:11434`, SSD `/data/ollama/models`):** `ollama_chat/qwen2.5-coder:7b` (chat) and `ollama/bge-m3` (1024-dim RAG embeddings), always routed via `litellm`.
 - **Playwright Chromium Cache:** `/home/umarbek/.cache/ms-playwright/chromium-1140/chrome-linux/chrome` (`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`).
 

@@ -332,6 +332,30 @@ export interface FurnishingIndex {
   variants: FurnishingVariantSummary[];
 }
 
+/** Camera of a furnish photo as three.js holds it (Y-up, metres, vertical fov in degrees). */
+export interface PhotoCamera {
+  position: [number, number, number];
+  quaternion: [number, number, number, number];
+  fov: number;
+  resolution: { w: number; h: number };
+}
+
+/** A realistic photo of the furnish scene rendered by Blender (D05 draft). */
+export interface FurnishPhoto {
+  id: string;
+  variant: string;
+  /** fast: EEVEE on the GPU, seconds; high: Cycles on the CPU, minutes */
+  quality: "fast" | "high";
+  requested_by: string;
+  requested_at: string;
+  status: "queued" | "rendering" | "done" | "failed";
+  resolution: { w: number; h: number };
+  render_seconds: number | null;
+  engine: string | null;
+  error: string | null;
+  job_id: string | null;
+}
+
 /** Proposal sizes the assistant read from an issue's text (not stored). */
 export interface AssistantProposalDraft {
   element_mark: string;

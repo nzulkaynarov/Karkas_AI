@@ -1,18 +1,50 @@
-import { useScene } from "@pascal-app/core";
+import { emitter, useScene } from "@pascal-app/core";
 import { convertIfcToPascal } from "@pascal-app/ifc-converter";
 import { Editor, ItemsPanel, type SceneGraph, showSidebarPanel, useEditor } from "@pascal-app/editor";
-import { Footprints, Plane, Sofa } from "lucide-react";
+import { Camera, Footprints, Plane, Sofa } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { api, ApiError } from "@/lib/api";
-import type { AuthMe, FurnishingVariantSummary } from "@/types/api";
+import type { AuthMe, FurnishingVariantSummary, FurnishPhoto } from "@/types/api";
 
 import { adaptEhScene, addSpawn, applyPlates, keepLevels } from "./ehScene";
 import { readPlates } from "./ifcPlates";
+import { photoCamera } from "./photo";
+import { addSiteContext, readSiteMeshes, stripSiteContext } from "./siteContext";
 
 /** One variant for now; the API already keeps several (`/api/furnishing/{slug}`). */
 const VARIANT = { slug: "main", name: "Основной" };
+const WASM = "/pascal-assets/web-ifc/";
+const PROJECT_ID = "krk-001-eh";
+/** Photo frame: Full HD 16:9, the editor's standard capture. */
+const PHOTO_SIZE = { w: 1920, h: 1080 };
+
+/**
+ * Shoot the view as it is (orbit camera, or the walk camera after P frees the cursor).
+ * The editor's thumbnail generator answers through `onThumbnailCapture` with the camera;
+ * its capture-mode overlay exists only in the v2 layout, and the catalog needs v1.
+ */
+function shootPhoto(): void {
+  emitter.emit("camera-controls:generate-thumbnail", {
+    projectId: PROJECT_ID,
+    captureMode: "standard",
+    standardSize: PHOTO_SIZE,
+  });
+}
+/** The furnished building; the rest of the plot comes from the site model as context. */
+const FURNISHED_BUILDING = "EH";
+
+const QUALITY_LABEL: Record<FurnishPhoto["quality"], string> = {
+  fast: "быстро — видеокарта, секунды",
+  high: "максимум — Cycles, минуты",
+};
+const PHOTO_STATUS: Record<FurnishPhoto["status"], string> = {
+  queued: "в очереди",
+  rendering: "рендер…",
+  done: "готово",
+  failed: "ошибка",
+};
 
 /** Catalog as a v1 sidebar panel: the editor's open-source build leaves it to the host. */
 const ITEMS_PANEL = {
@@ -49,9 +81,9 @@ async function baseScene(onProgress: (text: string) => void): Promise<SceneGraph
   const bytes = new Uint8Array(await res.arrayBuffer());
   const [scene, plates, section] = await Promise.all([
     convertIfcToPascal(bytes, (message, percent) => onProgress(`${message} ${Math.round(percent)}%`), {
-      wasmPath: "/pascal-assets/web-ifc/",
+      wasmPath: WASM,
     }),
-    readPlates(bytes.slice(), "/pascal-assets/web-ifc/"),
+    readPlates(bytes.slice(), WASM),
     api.getEhSection(),
   ]);
   const graph = scene as unknown as SceneGraph & Parameters<typeof adaptEhScene>[0];
@@ -60,6 +92,13 @@ async function baseScene(onProgress: (text: string) => void): Promise<SceneGraph
   adaptEhScene(graph, section);
   addSpawn(graph, "Гостиная-столовая");
   return graph;
+}
+
+/** The rest of the plot (other buildings, yard, plants) from the site model, as meshes. */
+async function siteMeshes() {
+  const res = await fetch("/api/geometry/files/yangibazar.ifc", { credentials: "same-origin" });
+  if (!res.ok) throw new ApiError(`Модель участка недоступна (HTTP ${res.status})`, res.status);
+  return readSiteMeshes(new Uint8Array(await res.arrayBuffer()), WASM);
 }
 
 function formatTime(iso: string): string {
@@ -72,13 +111,21 @@ export function FurnishApp() {
   const [mirror, setMirror] = useState(true);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [siteNote, setSiteNote] = useState("");
+  const [photos, setPhotos] = useState<FurnishPhoto[]>([]);
+  const [quality, setQuality] = useState<FurnishPhoto["quality"]>("fast");
+  const [photoNote, setPhotoNote] = useState("");
   const canSave = useRef(false);
+  const canPhoto = useRef(false);
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
 
   useEffect(() => {
     api
       .me()
       .then((user) => {
         canSave.current = !user.auth_enabled || user.role === "gip";
+        canPhoto.current = !user.auth_enabled || user.role === "gip" || user.role === "foreman";
         setMe(user);
       })
       .catch(() => setMe(null));
@@ -87,14 +134,23 @@ export function FurnishApp() {
   // Stable: the editor reloads the scene whenever onLoad changes identity.
   const onLoad = useCallback(async (): Promise<SceneGraph | null> => {
     try {
+      const site = siteMeshes().catch((exc: unknown) => {
+        setSiteNote(`Участок не показан: ${exc instanceof Error ? exc.message : String(exc)}`);
+        return [];
+      });
       const index = await api.furnishingIndex();
       setMirror(index.assets_mirror);
+      let scene: SceneGraph;
       if (index.variants.some((v) => v.slug === VARIANT.slug)) {
         const variant = await api.getFurnishing(VARIANT.slug);
         setSaved(variant);
-        return variant.scene as SceneGraph;
+        // (variants saved before the site context came in never hold it; strip anyway)
+        scene = stripSiteContext(variant.scene as SceneGraph & Parameters<typeof stripSiteContext>[0]);
+      } else {
+        scene = await baseScene(setStatus);
       }
-      const scene = await baseScene(setStatus);
+      setStatus("Добавляю участок…");
+      addSiteContext(scene as Parameters<typeof addSiteContext>[0], await site, [FURNISHED_BUILDING]);
       setStatus("");
       return scene;
     } catch (exc) {
@@ -105,8 +161,49 @@ export function FurnishApp() {
 
   const onSave = useCallback(async (scene: SceneGraph): Promise<void> => {
     if (!canSave.current) return; // view only: nothing leaves the page
-    const summary = await api.saveFurnishing(VARIANT.slug, { name: VARIANT.name, scene });
+    // The plot around the house is a reference to the base model, not part of the variant.
+    const own = stripSiteContext(scene as SceneGraph & Parameters<typeof stripSiteContext>[0]);
+    const summary = await api.saveFurnishing(VARIANT.slug, { name: VARIANT.name, scene: own });
     setSaved(summary);
+  }, []);
+
+  // Photos: list once, then follow the ones still rendering.
+  const pending = photos.some((p) => p.status === "queued" || p.status === "rendering");
+  useEffect(() => {
+    if (!me) return;
+    let stop = false;
+    const refresh = () =>
+      api
+        .furnishPhotos()
+        .then((list) => !stop && setPhotos(list))
+        .catch(() => undefined);
+    void refresh();
+    if (!pending) return () => void (stop = true);
+    const timer = window.setInterval(refresh, 2000);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
+  }, [me, pending]);
+
+  /** Shutter in capture mode: the scene as shown and the camera go to Blender on the server. */
+  const onThumbnailCapture = useCallback(async (_preview: Blob, shot: Parameters<typeof photoCamera>[0]) => {
+    if (!canPhoto.current) return;
+    try {
+      setPhotoNote("Готовлю сцену для Blender…");
+      // (the walk start marker is an editor helper, not part of the house)
+      const exported = await useEditor.getState().modelExport?.("glb", {
+        download: false,
+        excludedNodeTypes: ["spawn"],
+      });
+      if (!exported) throw new Error("Редактор не выдал сцену.");
+      setPhotoNote("Отправляю на сервер…");
+      const photo = await api.requestFurnishPhoto(exported.blob, photoCamera(shot), qualityRef.current, VARIANT.slug);
+      setPhotos((list) => [photo, ...list.filter((p) => p.id !== photo.id)]);
+      setPhotoNote("");
+    } catch (exc) {
+      setPhotoNote(`Фото не отправлено: ${exc instanceof Error ? exc.message : String(exc)}`);
+    }
   }, []);
 
   if (me === undefined) return <p className="p-6 text-sm">Загрузка…</p>;
@@ -123,7 +220,7 @@ export function FurnishApp() {
       <a href="/" className="font-medium underline">
         ← Karkas Desk
       </a>
-      <p className="font-semibold text-sm">Обставить · Старый дом EH</p>
+      <p className="font-semibold text-sm">Обставить · Старый дом EH на участке</p>
       <p>
         Вариант «{VARIANT.name}» — черновик расстановки. Модель дома (01_BASE_GEOMETRY) от него не меняется.
       </p>
@@ -162,11 +259,73 @@ export function FurnishApp() {
           Облёт
         </button>
       </div>
+      {canPhoto.current && (
+        <div className="space-y-1.5 rounded-md border border-border p-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={shootPhoto}
+              className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-2.5 py-1.5 font-medium text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2"
+            >
+              <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+              Фото
+            </button>
+            <label className="inline-flex items-center gap-1">
+              <span className="sr-only">Качество фото</span>
+              <select
+                value={quality}
+                onChange={(e) => setQuality(e.target.value as FurnishPhoto["quality"])}
+                className="rounded border border-border bg-background px-1 py-1"
+              >
+                {(Object.keys(QUALITY_LABEL) as FurnishPhoto["quality"][]).map((q) => (
+                  <option key={q} value={q}>
+                    {QUALITY_LABEL[q]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="text-muted-foreground">
+            Выберите вид и нажмите «Фото»: Blender на сервере отрисует его реалистично. На прогулке сначала P — освободить
+            курсор.
+          </p>
+          {photoNote && <p role="status">{photoNote}</p>}
+        </div>
+      )}
+      {photos.length > 0 && (
+        <ul className="grid grid-cols-2 gap-1.5" aria-label="Фото сцены">
+          {photos.slice(0, 6).map((p) => (
+            <li key={p.id} className="overflow-hidden rounded border border-border">
+              {p.status === "done" ? (
+                <a href={`/api/furnish-photos/${p.id}/photo.png`} target="_blank" rel="noreferrer">
+                  <img
+                    src={`/api/furnish-photos/${p.id}/photo.png`}
+                    alt={`Фото ${formatTime(p.requested_at)}`}
+                    className="aspect-video w-full object-cover"
+                  />
+                </a>
+              ) : (
+                <div className="flex aspect-video items-center justify-center bg-muted px-1 text-center">
+                  {PHOTO_STATUS[p.status]}
+                </div>
+              )}
+              <p className="truncate px-1 py-0.5" title={p.error ?? undefined}>
+                {formatTime(p.requested_at)} · {p.status === "done" ? `${p.render_seconds ?? "?"} с` : PHOTO_STATUS[p.status]}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="text-muted-foreground">
         Прогулка: WASD — идти, мышь — смотреть, Shift — бегом, пробел — прыжок, Ctrl — присесть, E — открыть
         дверь, Esc — выйти. Облёт: пробел/E — вверх, Q — вниз.
       </p>
       {status && <p>{status}</p>}
+      {siteNote && (
+        <p role="alert" className="rounded bg-amber-100 p-2 text-amber-900">
+          {siteNote}
+        </p>
+      )}
       {error && (
         <p role="alert" className="rounded bg-red-100 p-2 text-red-900">
           {error}
@@ -177,13 +336,14 @@ export function FurnishApp() {
 
   return (
     <Editor
-      projectId="krk-001-eh"
+      projectId={PROJECT_ID}
       projectName="Старый дом EH"
       guardAgainstSceneWipe
       sidebarTop={panel}
       onLoad={onLoad}
       onSave={onSave}
       extraSidebarPanels={[ITEMS_PANEL]}
+      onThumbnailCapture={onThumbnailCapture}
       // Open in the building phase with the catalog shown.
       onLoaderChange={(visible) => {
         if (visible) return;

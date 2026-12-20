@@ -33,8 +33,19 @@ declare module "@pascal-app/editor" {
     loadingSlot?: ReactNode;
     viewerBanner?: ReactNode;
     onLoaderChange?: (visible: boolean) => void;
+    /** A shot taken in capture mode: the rendered frame and the camera it was framed with. */
+    onThumbnailCapture?: (blob: Blob, camera: SnapshotCameraData) => void;
     /** v1 sidebar: extra rail entries with their panels. */
     extraSidebarPanels?: { id: string; icon: ReactNode; label: string; component: ComponentType }[];
+  }
+
+  export interface SnapshotCameraData {
+    position: [number, number, number];
+    quaternion?: [number, number, number, number];
+    fov?: number;
+    target: [number, number, number] | null;
+    type?: "perspective" | "orthographic";
+    resolution?: { w: number; h: number };
   }
 
   /** The item catalog browser (furniture, sanitary, lights); placing an item arms the item tool. */
@@ -50,6 +61,13 @@ declare module "@pascal-app/editor" {
       /** First-person walkthrough: collisions with walls and items, E opens doors, Esc exits. */
       setFirstPersonMode(enabled: boolean): void;
       setFirstPersonMovementMode(mode: "walk" | "drone"): void;
+      /** Export of the scene as shown; `download: false` returns the file instead. */
+      modelExport:
+        | ((
+            format: "glb",
+            options?: { download?: boolean; onlyVisible?: boolean; excludedNodeTypes?: readonly string[] },
+          ) => Promise<{ blob: Blob } | null>)
+        | null;
     };
   };
 }

@@ -2,42 +2,20 @@ import "@google/model-viewer";
 
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Box, Compass, Layers, MapPinPlus, Smartphone, Sofa } from "lucide-react";
-import React, { Suspense, useMemo, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { ISSUE_PIN_COLOR, NewIssueSheet } from "@/components/issues";
 import { PlanView, activePins, elementLocation } from "@/components/PlanView";
 import { ElementCard } from "@/components/ElementCard";
-import { Badge, Button } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { api } from "@/lib/api";
 import type {
   EhSectionResponse,
   GeometryStatusResponse,
   IssueLocation,
+  PascalAccess,
 } from "@/types/api";
-
-const LazyPascalCanvas = React.lazy(() => import("@/components/PascalWebGpuCanvas"));
-
-class ViewerErrorBoundary extends React.Component<
-  { fallback: React.ReactNode; children: React.ReactNode },
-  { hasError: boolean }
-> {
-  constructor(props: { fallback: React.ReactNode; children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError(): { hasError: boolean } {
-    return { hasError: true };
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return this.props.fallback;
-    }
-    return this.props.children;
-  }
-}
 
 
 interface SceneViewportProps {
@@ -67,14 +45,10 @@ export function SceneViewport({
   const issuesQ = useQuery({ queryKey: ["issues"], queryFn: () => api.listIssues() });
   const furnishQ = useQuery({ queryKey: ["furnishing"], queryFn: () => api.furnishingIndex() });
   const furnishHref = furnishPageUrl(furnishQ.data?.secure_url ?? null, furnishQ.data?.https_port ?? null);
+  const pascalQ = useQuery({ queryKey: ["pascal"], queryFn: () => api.pascal() });
+  const pascalHref = pascalUrl(pascalQ.data ?? null, pascalQ.data?.can_edit ? "editor" : "viewer");
   const [scope, setScope] = useState<"eh" | "site">("eh");
   const [mode, setMode] = useState<"2d" | "pascal" | "mobile">("2d");
-  const [pascalError, setPascalError] = useState<string | null>(null);
-
-  const hasWebGpu = useMemo(
-    () => typeof navigator !== "undefined" && "gpu" in navigator,
-    [],
-  );
 
   const activeGlb =
     scope === "eh" && geometry?.preview_eh_glb_url
@@ -100,13 +74,10 @@ export function SceneViewport({
           <Button
             size="sm"
             variant={mode === "pascal" ? "default" : "outline"}
-            onClick={() => {
-              setPascalError(null);
-              setMode("pascal");
-            }}
+            onClick={() => setMode("pascal")}
           >
             <Layers className="size-3.5" />
-            Pascal 3D (WebGPU)
+            3D-модель (Pascal)
           </Button>
           <Button
             size="sm"
@@ -118,7 +89,7 @@ export function SceneViewport({
           </Button>
         </div>
 
-        {mode !== "2d" && (
+        {mode === "mobile" && (
           <div className="flex items-center gap-1.5">
             <Button
               size="sm"
@@ -152,6 +123,15 @@ export function SceneViewport({
                   <MapPinPlus className="size-3.5" />
                   {placing ? "Нажмите на место на плане… (отмена)" : "Поставить замечание"}
                 </Button>
+                {pascalHref && (
+                  <a
+                    href={pascalHref}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-sm font-medium text-stone-900 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                  >
+                    <Box className="size-3.5" aria-hidden="true" />
+                    {pascalQ.data?.can_edit ? "Редактор Pascal" : "3D-модель"}
+                  </a>
+                )}
                 {/* Full page load: the furnish editor is a separate entry (furnish.html). */}
                 <a
                   href={furnishHref}
@@ -223,52 +203,7 @@ export function SceneViewport({
         </div>
       )}
 
-      {mode === "pascal" && (
-        <div>
-          {!activeGlb ? (
-            <div className="flex h-[360px] items-center justify-center rounded-xl border border-stone-200 bg-stone-50 text-sm text-stone-500">
-              Нет 3D GLB-файла для загрузки в Pascal Viewer.
-            </div>
-          ) : !hasWebGpu || pascalError ? (
-            <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-              <div className="flex items-start gap-2 text-sm text-amber-900">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                <div>
-                  <p className="font-semibold">
-                    {pascalError
-                      ? "Pascal WebGPU вернул ошибку — включён универсальный просмотр"
-                      : "Браузер без WebGPU — автоматически включён мобильный GLB-вьювер"}
-                  </p>
-                  <p className="text-xs text-amber-800">
-                    На iPhone/Safari и без аппаратного WebGPU используйте режим «Мобильный 3D (GLB)».
-                    {pascalError ? ` (${pascalError})` : ""}
-                  </p>
-                </div>
-              </div>
-              <MobileGlbViewer glbUrl={activeGlb} />
-            </div>
-          ) : (
-            <ViewerErrorBoundary
-              fallback={
-                <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                  <Badge variant="amber">Fallback: WebGL model-viewer</Badge>
-                  <MobileGlbViewer glbUrl={activeGlb} />
-                </div>
-              }
-            >
-              <Suspense
-                fallback={
-                  <div className="flex h-[420px] items-center justify-center rounded-xl border border-stone-200 bg-slate-900 text-sm text-white">
-                    Загрузка Pascal 3D Viewer...
-                  </div>
-                }
-              >
-                <LazyPascalCanvas glbPath={activeGlb} onRenderError={setPascalError} />
-              </Suspense>
-            </ViewerErrorBoundary>
-          )}
-        </div>
-      )}
+      {mode === "pascal" && <PascalViewerPane access={pascalQ.data ?? null} />}
 
       {mode === "mobile" && (
         activeGlb ? (
@@ -311,4 +246,64 @@ function furnishPageUrl(secureUrl: string | null, httpsPort: number | null): str
   if (secureUrl) return `${secureUrl.replace(/\/$/, "")}/furnish`;
   if (httpsPort) return `https://${window.location.hostname}:${httpsPort}/furnish`;
   return "/furnish";
+}
+
+/**
+ * The stock Pascal editor (ГИП) or the project's viewer (everyone else) behind the portal
+ * gateway, on its own https port of this host. Null when it is not set up, or on a plain-http
+ * page: the gateway shares the sign-in only with the https portal.
+ */
+function pascalUrl(access: PascalAccess | null, kind: "editor" | "viewer"): string | null {
+  if (!access?.available || !access.port || !window.isSecureContext) return null;
+  const path = kind === "editor" ? access.editor_path : access.viewer_path;
+  return `https://${window.location.hostname}:${access.port}${path}`;
+}
+
+/** Pascal's own viewer (`/embed`), as it is: levels, rooms, 2D/3D, walk-through. */
+function PascalViewerPane({ access }: { access: PascalAccess | null }) {
+  const viewer = pascalUrl(access, "viewer");
+  const editor = access?.can_edit ? pascalUrl(access, "editor") : null;
+  if (!viewer) {
+    return (
+      <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <p>
+          {access && !access.available
+            ? "3D-модель Pascal на сервере не настроена — сообщите ГИП."
+            : "3D-модель открывается только по защищённому адресу портала (https)."}
+          {!window.isSecureContext && access?.portal_https_port && (
+            <>
+              {" "}
+              <a
+                className="font-medium underline"
+                href={`https://${window.location.hostname}:${access.portal_https_port}/model`}
+              >
+                Открыть портал по https
+              </a>
+            </>
+          )}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <iframe
+        src={viewer}
+        title="3D-модель усадьбы (Pascal)"
+        className="h-[560px] w-full rounded-xl border border-stone-200 bg-stone-100"
+        allow="fullscreen; xr-spatial-tracking"
+      />
+      <div className="flex flex-wrap gap-3 text-sm">
+        <a className="underline" href={viewer} target="_blank" rel="noreferrer">
+          Открыть во весь экран
+        </a>
+        {editor && (
+          <a className="font-medium underline" href={editor}>
+            Редактировать в Pascal
+          </a>
+        )}
+      </div>
+    </div>
+  );
 }

@@ -16,7 +16,9 @@ from collections.abc import Iterator
 import uvicorn
 
 from karkas_ai.config import Settings
+from karkas_ai.services.auth import parse_tokens
 from karkas_ai.services.local_tls import detect_hosts, ensure_certificates
+from karkas_ai.services.pascal_gateway import create_gateway
 
 
 class _Server(uvicorn.Server):
@@ -45,6 +47,27 @@ async def _serve(host: str, port: int, https_port: int | None, settings: Setting
                 )
             )
         )
+        if settings.pascal_port:
+            # The stock Pascal editor behind the portal sign-in, on its own https port
+            gateway = create_gateway(
+                upstream=settings.pascal_upstream,
+                project=settings.pascal_project,
+                tokens=parse_tokens(settings.auth_tokens),
+                auth_enabled=not settings.auth_disabled,
+                portal_port=https_port,
+            )
+            print(f"Pascal editor on port {settings.pascal_port} -> {settings.pascal_upstream}")
+            servers.append(
+                _Server(
+                    uvicorn.Config(
+                        gateway,
+                        host=host,
+                        port=settings.pascal_port,
+                        ssl_certfile=str(tls.cert),
+                        ssl_keyfile=str(tls.key),
+                    )
+                )
+            )
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
 

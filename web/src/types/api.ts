@@ -422,6 +422,17 @@ export interface FurnishTakeoff {
   assumptions: string[];
 }
 
+/** Where the stock Pascal editor (ГИП) or the project's viewer answers (portal gateway). */
+export interface PascalAccess {
+  available: boolean;
+  port: number | null;
+  project: string;
+  can_edit: boolean;
+  editor_path: string;
+  viewer_path: string;
+  portal_https_port: number | null;
+}
+
 /** The furnish scene built on the server (`furnish_base`): sources are SHA-256 by file. */
 export interface FurnishBase {
   kind: "furnish_base" | "furnish_probe";

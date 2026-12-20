@@ -22,13 +22,13 @@ importers:
         version: 1.1.6(@babel/core@7.29.20(supports-color@7.2.0))(@react-three/drei@10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.4)(@types/three@0.187.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@react-three/fiber@9.8.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.4)(react@19.3.1)(three@0.187.0)(use-sync-external-store@1.7.0(react@19.3.1))
       '@pascal-app/editor':
         specifier: 1.1.6
-        version: 1.1.6(8901763d91dacba46a92d17a5b0fc24d)
+        version: 1.1.6(d8484dbc098bd589a43179f02467fac7)
       '@pascal-app/ifc-converter':
         specifier: 1.1.6
         version: 1.1.6(@babel/core@7.29.20(supports-color@7.2.0))(@react-three/drei@10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.4)(@types/three@0.187.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@react-three/fiber@9.8.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.4)(react@19.3.1)(three@0.187.0)(use-sync-external-store@1.7.0(react@19.3.1))
       '@pascal-app/nodes':
         specifier: 1.1.6
-        version: 1.1.6(a5e0e7ad2378a8ef4528e3241346295a)
+        version: 1.1.6(9fa6992975de27ee51f625d72e155c05)
       '@pascal-app/viewer':
         specifier: ^1.1.6
         version: 1.1.6(e90748cd053ccd641d0402d0763a3269)
@@ -78,6 +78,9 @@ importers:
         specifier: ^5.1.0
         version: 5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     devDependencies:
+      '@pascal-app/cli':
+        specifier: 1.1.6
+        version: 1.1.6
       '@playwright/test':
         specifier: 1.48.2
         version: 1.48.2
@@ -698,6 +701,18 @@ packages:
   '@messageformat/parser@5.2.0':
     resolution: {integrity: sha512-sc3hNZ0JtC32GhL5nUgPbh2ilcwji4G+Vmj/vhMd8hZaH//NDOvkfwKK1mFnRWG5h2DpksN8xr/HB5/+vMg3iw==}
 
+  '@modelcontextprotocol/client@2.6.0':
+    resolution: {integrity: sha512-I7lOxh0EitQQ8NkzuA7uQ5iF2adnJerxi0TVoLm5ARl7SnlrzpxeO6oH5QjedITWgndGT/j1gJJeUDLbqPOY3A==}
+    engines: {node: '>=20'}
+
+  '@modelcontextprotocol/core@2.6.0':
+    resolution: {integrity: sha512-FQ6rdYfD52Nn+wQCUYi+QpHNvFfiBobEcWyUYsWCo4gbmwHoaDwaTTjRQccRW7d4MtfQgdG1JlNlkGh5OzR5bA==}
+    engines: {node: '>=20'}
+
+  '@modelcontextprotocol/server@2.6.0':
+    resolution: {integrity: sha512-pNAHpwuJ7EhB70XxG3EQOiRSe7/LMA70OaHzK38xnoUaSl/tVxTlqE2OR3fHDcwJsPyS6wNqLMlT4pvWiG7iFg==}
+    engines: {node: '>=20'}
+
   '@monogrid/gainmap-js@3.7.5':
     resolution: {integrity: sha512-LX0QK3/vHShDDq60g2DxWq2IeGa6m2dYBOlpbDHJ7e35PKKUvxNSnUnoFezKNezGxKZ+HUEnPKapE5sx3nG93g==}
     peerDependencies:
@@ -845,6 +860,15 @@ packages:
     peerDependencies:
       react: ^18 || ^19
       react-dom: ^18 || ^19
+
+  '@opentelemetry/api@1.9.1':
+    resolution: {integrity: sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==}
+    engines: {node: '>=8.0.0'}
+
+  '@pascal-app/cli@1.1.6':
+    resolution: {integrity: sha512-tEFcoIpWEUPOLidzRoUrbHG2+ohF8H5/3JvbgQ7P1i59EKnyN4TF9OIRaX7L2xrDPy7luJqDhJHFQCdD1R2DjA==}
+    engines: {node: ^22.23.4 || ^24.22.1 || >=26.12.1}
+    hasBin: true
 
   '@pascal-app/core@1.1.6':
     resolution: {integrity: sha512-NyNDqzVDjTzFu6WHOuoTzLOZ4EQzuiU5FyOdK0ms14YMFB+0EFmsrajVfCxkVM+A407b9E14JkRdg0zjXL1tCg==}
@@ -2200,6 +2224,14 @@ packages:
   estree-walker@3.0.3:
     resolution: {integrity: sha512-7RUKfXgSMMkzt6ZuXmqapOurLGPPfgj6l9uRZ7lRGolvk0y2yocc35LdcxKC5PQZdn2DMqioAQ2NoWcrTKmm6g==}
 
+  eventsource-parser@3.1.1:
+    resolution: {integrity: sha512-EKN1vKAMcZ8MlYMpaNuxN6R9yakzH6uajHcHVTqWJzvu5pWw9DyhbP35HH8MVBQ+dZjAfDxk+A8NiR9KWaXiyQ==}
+    engines: {node: '>=18.0.0'}
+
+  eventsource@3.0.7:
+    resolution: {integrity: sha512-CRT1WTyuQoD771GW56XEZFQ/ZoSfWid1alKGDYMmkt2yl8UXrVR4pspqWNEcqKvVIzg6PAltWjxcSSPrboA4iA==}
+    engines: {node: '>=18.0.0'}
+
   expect-type@1.4.0:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
@@ -2343,6 +2375,9 @@ packages:
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
+
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -2645,6 +2680,10 @@ packages:
   picomatch@4.0.7:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
+
+  pkce-challenge@5.0.2:
+    resolution: {integrity: sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==}
+    engines: {node: '>=16.20.0'}
 
   playwright-core@1.48.2:
     resolution: {integrity: sha512-sjjw+qrLFlriJo64du+EK0kJgZzoQPsabGF4lBvsid+3CNIZIYLgnMj9V6JY5VhM2Peh20DJWIVpVljLLnlawA==}
@@ -3726,6 +3765,27 @@ snapshots:
     dependencies:
       moo: 0.5.3
 
+  '@modelcontextprotocol/client@2.6.0':
+    dependencies:
+      '@modelcontextprotocol/core': 2.6.0
+      '@opentelemetry/api': 1.9.1
+      cross-spawn: 7.1.2
+      eventsource: 3.0.7
+      eventsource-parser: 3.1.1
+      jose: 6.3.1
+      pkce-challenge: 5.0.2
+      zod: 4.6.7
+
+  '@modelcontextprotocol/core@2.6.0':
+    dependencies:
+      zod: 4.6.7
+
+  '@modelcontextprotocol/server@2.6.0':
+    dependencies:
+      '@modelcontextprotocol/core': 2.6.0
+      '@opentelemetry/api': 1.9.1
+      zod: 4.6.7
+
   '@monogrid/gainmap-js@3.7.5(three@0.187.0)':
     dependencies:
       promise-worker-transferable: 1.0.4
@@ -3819,6 +3879,13 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
+  '@opentelemetry/api@1.9.1': {}
+
+  '@pascal-app/cli@1.1.6':
+    dependencies:
+      '@modelcontextprotocol/client': 2.6.0
+      '@modelcontextprotocol/server': 2.6.0
+
   '@pascal-app/core@1.1.6(@babel/core@7.29.20(supports-color@7.2.0))(@react-three/drei@10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.4)(@types/three@0.187.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@react-three/fiber@9.8.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.4)(react@19.3.1)(three@0.187.0)(use-sync-external-store@1.7.0(react@19.3.1))':
     dependencies:
       '@lingui/core': 6.12.0(@babel/core@7.29.20(supports-color@7.2.0))
@@ -3843,7 +3910,7 @@ snapshots:
       - immer
       - use-sync-external-store
 
-  '@pascal-app/editor@1.1.6(8901763d91dacba46a92d17a5b0fc24d)':
+  '@pascal-app/editor@1.1.6(d8484dbc098bd589a43179f02467fac7)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/sortable': 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
@@ -3878,7 +3945,7 @@ snapshots:
       mitt: 3.0.1
       motion: 14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       nanoid: 6.0.2
-      next: 16.5.3(@babel/core@7.29.20(supports-color@7.2.0))(@playwright/test@1.48.2)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.5.3(@babel/core@7.29.20(supports-color@7.2.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.48.2)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       pdfkit: 0.20.2
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -3936,7 +4003,7 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
 
-  '@pascal-app/nodes@1.1.6(a5e0e7ad2378a8ef4528e3241346295a)':
+  '@pascal-app/nodes@1.1.6(9fa6992975de27ee51f625d72e155c05)':
     dependencies:
       '@pascal-app/core': 1.1.6(@babel/core@7.29.20(supports-color@7.2.0))(@react-three/drei@10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.4)(@types/three@0.187.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@react-three/fiber@9.8.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.4)(react@19.3.1)(three@0.187.0)(use-sync-external-store@1.7.0(react@19.3.1))
       '@pascal-app/viewer': 1.1.6(e90748cd053ccd641d0402d0763a3269)
@@ -3948,7 +4015,7 @@ snapshots:
       three: 0.187.0
       zustand: 5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     optionalDependencies:
-      '@pascal-app/editor': 1.1.6(8901763d91dacba46a92d17a5b0fc24d)
+      '@pascal-app/editor': 1.1.6(d8484dbc098bd589a43179f02467fac7)
 
   '@pascal-app/viewer@1.1.6(e90748cd053ccd641d0402d0763a3269)':
     dependencies:
@@ -5214,6 +5281,12 @@ snapshots:
     dependencies:
       '@types/estree': 1.0.11
 
+  eventsource-parser@3.1.1: {}
+
+  eventsource@3.0.7:
+    dependencies:
+      eventsource-parser: 3.1.1
+
   expect-type@1.4.0: {}
 
   fast-deep-equal@3.1.3: {}
@@ -5342,6 +5415,8 @@ snapshots:
       pretty-format: 29.7.0
 
   jiti@2.7.0: {}
+
+  jose@6.3.1: {}
 
   js-tokens@4.0.0: {}
 
@@ -5561,7 +5636,7 @@ snapshots:
       iota-array: 1.0.0
       is-buffer: 1.1.6
 
-  next@16.5.3(@babel/core@7.29.20(supports-color@7.2.0))(@playwright/test@1.48.2)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  next@16.5.3(@babel/core@7.29.20(supports-color@7.2.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.48.2)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@next/env': 16.5.3
       '@next/safe-image-optimization': 0.0.5
@@ -5581,6 +5656,7 @@ snapshots:
       '@next/swc-linux-x64-musl': 16.5.3
       '@next/swc-win32-arm64-msvc': 16.5.3
       '@next/swc-win32-x64-msvc': 16.5.3
+      '@opentelemetry/api': 1.9.1
       '@playwright/test': 1.48.2
       sharp: 0.35.6(@types/node@26.6.12)
     transitivePeerDependencies:
@@ -5625,6 +5701,8 @@ snapshots:
   picocolors@1.1.1: {}
 
   picomatch@4.0.7: {}
+
+  pkce-challenge@5.0.2: {}
 
   playwright-core@1.48.2: {}
 

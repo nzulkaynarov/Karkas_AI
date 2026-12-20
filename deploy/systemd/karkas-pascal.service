@@ -1,0 +1,14 @@
+[Unit]
+Description=Karkas Desk: the stock Pascal editor (loopback, behind the portal gateway)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/umarbek/projects/Karkas_AI
+Environment="PATH=/home/umarbek/.local/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/home/umarbek/projects/Karkas_AI/scripts/start_pascal.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

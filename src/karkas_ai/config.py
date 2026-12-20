@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     )
     # Addresses for the certificate, comma-separated; empty: this machine's IPs and names
     tls_hosts: str = Field(default="", validation_alias="KARKAS_TLS_HOSTS")
+    # The stock Pascal editor (karkas-pascal.service, loopback) and the https port of its
+    # gateway (services/pascal_gateway): ГИП edits there, everyone else gets the viewer.
+    pascal_upstream: str = Field(
+        default="http://127.0.0.1:3211", validation_alias="KARKAS_PASCAL_UPSTREAM"
+    )
+    pascal_port: int | None = Field(default=None, validation_alias="KARKAS_PASCAL_PORT")
+    pascal_project: str = Field(default="yangibazar", validation_alias="KARKAS_PASCAL_PROJECT")
     litellm_base_url: str = Field(
         default="http://127.0.0.1:4000",
         validation_alias="LITELLM_BASE_URL",

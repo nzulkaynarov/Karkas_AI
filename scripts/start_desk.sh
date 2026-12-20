@@ -20,7 +20,8 @@ if ! command -v dot >/dev/null 2>&1 && [ -x "/data/luna-cad/runtime/freecad/usr/
 fi
 
 # Node.js (pnpm, the furnish scene builder): the systemd PATH has no nvm, so take its newest.
-if ! command -v node >/dev/null 2>&1 && [ -d "$HOME/.nvm/versions/node" ]; then
+# pnpm too: a system node without pnpm left the frontend rebuild failing (exit 127).
+if { ! command -v node || ! command -v pnpm; } >/dev/null 2>&1 && [ -d "$HOME/.nvm/versions/node" ]; then
   NODE_BIN="$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -n 1)"
   [ -n "$NODE_BIN" ] && export PATH="$NODE_BIN:$PATH"
 fi

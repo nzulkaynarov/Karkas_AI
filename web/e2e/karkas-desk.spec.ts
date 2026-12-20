@@ -254,6 +254,31 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     expect(external).toEqual([]);
   });
 
+  test("Model shows the stock Pascal viewer; the foreman cannot reach the editor", async ({ page }) => {
+    // The gateway shares the sign-in with the https portal only: run with PLAYWRIGHT_BASE_URL=https://…
+    test.skip(!(test.info().project.use.baseURL ?? "").startsWith("https:"), "needs the https portal");
+    const access = (await (await page.request.get("/api/pascal")).json()) as {
+      available: boolean;
+      port: number;
+      editor_path: string;
+      viewer_path: string;
+    };
+    test.skip(!access.available, "the Pascal gateway is not configured");
+    await page.goto("/model");
+    await page.getByRole("button", { name: /Обмер LiDAR/ }).first().click();
+    await page.getByRole("button", { name: "3D-модель (Pascal)" }).click();
+    const viewer = page.frameLocator('iframe[title^="3D-модель"]');
+    // Pascal's own viewer lists the rooms of the house with their areas.
+    await expect(viewer.getByText("Котельная 28 кВт").first()).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByRole("link", { name: "Редактировать в Pascal" })).toHaveCount(0);
+    // The editor's address leads a foreman back to the viewer; writing is refused.
+    const host = new URL(page.url()).hostname;
+    await page.goto(`https://${host}:${access.port}${access.editor_path}`);
+    await expect(page).toHaveURL(new RegExp(`${access.viewer_path}$`));
+    const write = await page.request.post(`https://${host}:${access.port}/api/scenes`, { data: {} });
+    expect(write.status()).toBe(403);
+  });
+
   test("Foreman role cannot trigger ГИП-only actions via the API", async ({ page }) => {
     const res = await page.request.post("/api/jobs/rebuild", {
       data: { target: "packages_only" },

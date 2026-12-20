@@ -14,6 +14,7 @@ import type {
   FurnishingIndex,
   FurnishPhoto,
   FurnishBase,
+  PascalAccess,
   FurnishTakeoff,
   FurnishView,
   FurnishViewSettings,
@@ -216,6 +217,8 @@ export const api = {
   furnishTakeoff: (slug: string) => apiFetch<FurnishTakeoff>(`/api/furnishing/${slug}/takeoff`),
   /** The furnish scene (house + plot) built on the server from the current models. */
   furnishBase: () => apiFetch<FurnishBase>("/api/furnish-base"),
+  /** The stock Pascal editor or viewer for this person (gateway port, project). */
+  pascal: () => apiFetch<PascalAccess>("/api/pascal"),
   /** Trial scene built by Pascal's own commands (compare with the current one; view only). */
   furnishProbe: () => apiFetch<FurnishBase>("/api/furnish-probe"),
   requestFurnishPhoto: (scene: Blob, camera: PhotoCamera, quality: FurnishPhoto["quality"], variant: string) => {

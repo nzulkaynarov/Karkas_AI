@@ -436,6 +436,21 @@ class FurnishingIndex(BaseModel):
     variants: list[FurnishingVariantSummary]
 
 
+class PascalAccess(BaseModel):
+    """Where the stock Pascal editor answers for this person (services/pascal_gateway)."""
+
+    available: bool
+    # https port of the gateway; the page builds https://<same host>:<port>
+    port: int | None = None
+    project: str
+    # ГИП edits in the editor; everyone else opens the project's viewer
+    can_edit: bool
+    editor_path: str
+    viewer_path: str
+    # the portal's own https port, to send a plain-http page there first
+    portal_https_port: int | None = None
+
+
 class SectionCut(BaseModel):
     """The editor's section plane: `position` in metres along `axis` (y up)."""
 

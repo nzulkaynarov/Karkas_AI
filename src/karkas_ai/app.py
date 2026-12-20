@@ -13,7 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from karkas_ai.config import Settings, get_settings
@@ -54,6 +54,7 @@ from karkas_ai.models import (
     LoginRequest,
     MasterBudgetResponse,
     PackageSummary,
+    PascalAccess,
     PassportData,
     PassportUpdateRequest,
     ProposalDecisionRequest,
@@ -705,6 +706,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not candidate.is_file():
             raise HTTPException(status_code=404, detail="Geometry file not found.")
         return _file_response(candidate)
+
+    @app.get("/api/pascal", response_model=PascalAccess)
+    def api_pascal(request: Request) -> PascalAccess:
+        """Where the stock Pascal editor (ГИП) or the project's viewer (others) answers."""
+        principal: Principal | None = request.state.principal
+        project = cfg.pascal_project
+        return PascalAccess(
+            available=bool(cfg.pascal_port and cfg.https_port),
+            port=cfg.pascal_port,
+            project=project,
+            can_edit=principal is not None and principal.role == "gip",
+            editor_path=f"/project/{project}",
+            viewer_path=f"/embed/{project}",
+            portal_https_port=cfg.https_port,
+        )
+
+    @app.get("/go/pascal/{path:path}", include_in_schema=False)
+    def go_pascal(path: str, request: Request) -> RedirectResponse:
+        """Back to the Pascal editor after signing in (its gateway is on another port)."""
+        if not cfg.pascal_port:
+            raise HTTPException(status_code=404, detail="Редактор Pascal не настроен.")
+        query = f"?{request.url.query}" if request.url.query else ""
+        target = f"https://{request.url.hostname}:{cfg.pascal_port}/{path}{query}"
+        return RedirectResponse(target, status_code=302)
 
     @app.get("/karkas-ca.crt", include_in_schema=False)
     def karkas_ca_cert() -> FileResponse:

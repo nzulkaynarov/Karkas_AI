@@ -23,11 +23,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.build_deliverable import archive_existing_files  # noqa: E402
+from scripts.build_deliverable import (  # noqa: E402
+    archive_existing_files,
+    read_draft_version,
+)
 
 WIP_D02 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation"
 DELIV_PKG01 = REPO_ROOT / "03_DELIVERABLES" / "PKG_01_Electrical"
 ARCHIVE_PKG01 = REPO_ROOT / "99_ARCHIVE" / "PKG_01_Electrical"
+PKG_VERSION = read_draft_version(DELIV_PKG01, "v1.1")
 SUMMARY_PATH = WIP_D02 / "electrical_summary.json"
 SECTION_PATH = WIP_D02 / "eh_section_1200.json"
 
@@ -246,6 +250,26 @@ def generate_drawio_xml(summary: dict[str, Any], out_path: Path) -> None:
     tree.write(out_path, encoding="utf-8", xml_declaration=True)
 
 
+# Room bounds (mm) used when the hand-placed labels below were authored (SketchUp-era plan);
+# labels are shifted by the delta to the live LiDAR-based room centres.
+_OLD_ROOM_BOUNDS: dict[int, tuple[float, float, float, float]] = {
+    1: (13734, 420, 18165.5, 4569),
+    2: (13734, 4689, 16679, 6517),
+    3: (13734, 6637, 18165.5, 9880),
+    4: (16799, 4689, 18165.5, 6517),
+    5: (18585.5, 420, 22865.5, 9880),
+    6: (23285.5, 420, 25894, 2495),
+    7: (23285.5, 2655, 25894, 4395),
+    8: (23285.5, 4555, 25894, 9880),
+}
+
+
+def _shifted_label(num: int, lx: float, ly: float, bounds: list[float]) -> tuple[float, float]:
+    ox0, oy0, ox1, oy1 = _OLD_ROOM_BOUNDS[num]
+    nx0, ny0, nx1, ny1 = bounds
+    return lx + ((nx0 + nx1) - (ox0 + ox1)) / 2.0, ly - ((ny0 + ny1) - (oy0 + oy1)) / 2.0
+
+
 def _poly_to_path_d(poly: dict[str, Any]) -> str:
     """Convert a polygon with exterior ring and holes to an SVG path string (Y negated)."""
 
@@ -351,6 +375,7 @@ def build_eh_ifc_plan_svg() -> str:
     for rm in rooms:
         num = int(rm["num"])
         title, circ_note, (lx, ly) = room_meta[num]
+        lx, ly = _shifted_label(num, lx, ly, rm["bounds"])
         area = rm["area_m2"]
         f_title = 170 if num in {4, 6, 7} else (205 if num == 8 else 240)
         f_sub = 132 if num in {4, 6, 7} else (148 if num == 8 else 180)
@@ -364,11 +389,11 @@ def build_eh_ifc_plan_svg() -> str:
         )
 
     # 5. Electrical equipment & cable trunks in world mm (Y negated for SVG)
-    # Place ВРУ+ЩР-2 inside пом. 5 on dry brick partition wall С6 (X=22620, Y=3100 -> SVG y=-3100)
+    # Place ВРУ+ЩР-2 inside пом. 5 on dry brick partition wall С6 (X=22790, Y=3100 -> SVG y=-3100)
     routes_svg = [
         # Incoming underground cable from ЩУЭ (South entrance)
         (
-            '<line x1="22620" y1="1250" x2="22620" y2="-3100" stroke="#dc2626" '
+            '<line x1="22790" y1="1250" x2="22790" y2="-3100" stroke="#dc2626" '
             'stroke-width="95" stroke-dasharray="220,120" />'
             '<rect x="21150" y="650" width="2950" height="440" rx="70" fill="#ffffff" '
             'stroke="#dc2626" stroke-width="25" />'
@@ -388,7 +413,7 @@ def build_eh_ifc_plan_svg() -> str:
         ),
         # Outgoing Phase 2 North reserve sleeve (to SB ЩР-3)
         (
-            '<polyline points="22620,-3350 22620,-10550 25550,-10550 25550,-13950" fill="none" '
+            '<polyline points="22790,-3350 22790,-10550 25550,-10550 25550,-13950" fill="none" '
             'stroke="#2563eb" stroke-width="85" stroke-dasharray="200,150" />'
             '<rect x="23450" y="-14550" width="3350" height="580" rx="80" fill="#eff6ff" '
             'stroke="#1d4ed8" stroke-width="35" />'
@@ -406,7 +431,7 @@ def build_eh_ifc_plan_svg() -> str:
         ('<line x1="22780" y1="-3100" x2="25250" y2="-3100" stroke="#0284c7" stroke-width="65" />'),
         # Feeder ВРУ -> Kitchen пом. 8
         (
-            '<polyline points="22620,-3300 22620,-8650 25300,-8650" fill="none" '
+            '<polyline points="22790,-3300 22790,-8650 25300,-8650" fill="none" '
             'stroke="#059669" stroke-width="65" />'
         ),
         # Feeder ВРУ -> Veranda line 2.08 (along east Veranda bay, clear of text)
@@ -422,7 +447,7 @@ def build_eh_ifc_plan_svg() -> str:
             '<rect x="22320" y="1100" width="600" height="420" rx="60" fill="#0f172a" '
             'stroke="#ffffff" stroke-width="45" />'
             '<rect x="20620" y="1580" width="4000" height="500" rx="80" fill="#0f172a" />'
-            '<text x="22620" y="1900" text-anchor="middle" font-family="DejaVu Sans" '
+            '<text x="22790" y="1900" text-anchor="middle" font-family="DejaVu Sans" '
             'font-size="185" font-weight="bold" fill="#ffffff">'
             "ЩУЭ РЭС (граница въезда, юг)</text>"
         ),
@@ -470,16 +495,16 @@ def build_eh_ifc_plan_svg() -> str:
     # 6. Exterior dimension lines (13 000 mm x 10 300 mm)
     dims_svg = (
         # Horizontal 13000 mm at bottom
-        '<line x1="13314" y1="620" x2="26314" y2="620" stroke="#334155" stroke-width="28" />'
+        '<line x1="13314" y1="620" x2="26175" y2="620" stroke="#334155" stroke-width="28" />'
         '<line x1="13314" y1="200" x2="13314" y2="780" stroke="#334155" stroke-width="24" />'
-        '<line x1="26314" y1="200" x2="26314" y2="780" stroke="#334155" stroke-width="24" />'
+        '<line x1="26175" y1="200" x2="26175" y2="780" stroke="#334155" stroke-width="24" />'
         '<rect x="18400" y="390" width="2200" height="420" fill="#ffffff" />'
         '<text x="19500" y="680" text-anchor="middle" font-family="DejaVu Sans" '
         'font-size="220" font-weight="bold" fill="#0f172a">13 000 мм</text>'
         # Vertical 10300 mm on right side
-        '<line x1="27150" y1="0" x2="27150" y2="-10300" stroke="#334155" stroke-width="28" />'
+        '<line x1="27150" y1="0" x2="27150" y2="-10368" stroke="#334155" stroke-width="28" />'
         '<line x1="26550" y1="0" x2="27350" y2="0" stroke="#334155" stroke-width="24" />'
-        '<line x1="26550" y1="-10300" x2="27350" y2="-10300" stroke="#334155" stroke-width="24" />'
+        '<line x1="26550" y1="-10368" x2="27350" y2="-10368" stroke="#334155" stroke-width="24" />'
         '<text x="27520" y="-5150" text-anchor="middle" transform="rotate(-90 27520 -5150)" '
         'font-family="DejaVu Sans" font-size="220" font-weight="bold" fill="#0f172a">'
         "10 300 мм</text>"
@@ -542,7 +567,7 @@ def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
 </style>
 </head>
 <body>
-  <h1>ТЕХНИЧЕСКОЕ ЗАДАНИЕ И ЗАЯВКА НА КП (RFQ) · v1.1</h1>
+  <h1>ТЕХНИЧЕСКОЕ ЗАДАНИЕ И ЗАЯВКА НА КП (RFQ) · {PKG_VERSION}</h1>
   <div class="meta">
     <strong>Пакет:</strong> PKG_01_Electrical — Поэтапное электроснабжение усадьбы KRK-001<br/>
     <strong>Объект:</strong> {html.escape(summary["object_name"])} · Ташкент, пос. Янгибазар (участок 30.6 × 30.4 м)<br/>
@@ -622,7 +647,7 @@ def build_drawings_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
 <body>
   <div class="header">
     <div>
-      <div class="title">ЛИСТ ЭМ-1 (v1.1): План электроснабжения Старого дома EH (М 1:50, сечение IFC +1200 мм)</div>
+      <div class="title">ЛИСТ ЭМ-1 ({PKG_VERSION}): План электроснабжения Старого дома EH (М 1:50, сечение IFC +1200 мм)</div>
       <div class="sub">{html.escape(summary["object_name"])} · Единицы: мм · База: 01_BASE_GEOMETRY/dream_home.ifc (пом. 1–8)</div>
     </div>
     <div class="sub"><strong>Пакет:</strong> PKG_01_Electrical · <strong>Очередь 1:</strong> габарит EH 13 000 × 10 300 мм</div>
@@ -686,7 +711,7 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
 </style>
 </head>
 <body>
-  <h1>ПРИНЦИПИАЛЬНАЯ СХЕМА, КАБЕЛЬНЫЙ ЖУРНАЛ И СТЫКОВКА СМЕЖНИКОВ (v1.1)</h1>
+  <h1>ПРИНЦИПИАЛЬНАЯ СХЕМА, КАБЕЛЬНЫЙ ЖУРНАЛ И СТЫКОВКА СМЕЖНИКОВ ({PKG_VERSION})</h1>
   <div class="kpi">
     <div><strong>Draw.io:</strong> <code>PKG_01_Single_Line.drawio</code></div>
     <div><strong>Очередь 1 (EH):</strong> L1={ph_eh["L1"]} / L2={ph_eh["L2"]} / L3={ph_eh["L3"]} Вт (перекос {summary["eh_unbalance_pct"]}%)</div>
@@ -739,7 +764,7 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
     <tbody>
       <tr><td><strong>D01 (Обмер EH / PKG_04)</strong></td><td>Стена С6 в пом. 5, проёмы О8/О9 Кухни (пом. 8), гильзы ПНД</td><td>Провести контрольный обмер по листам PKG_04 и заложить 2 гильзы ПНД Ø50 до отмостки</td></tr>
       <tr><td><strong>D03 (ОВ / ВК / Газ)</strong></td><td>Котельная пом. 6 (котёл 28 кВт + САКЗ), ТН 3Ф в NH, насосы бассейна</td><td>Разместить ИБП/САКЗ вне зоны конденсата, увязать клемму котла и клапана газа</td></tr>
-      <tr><td><strong>D04 (Мебель / Кухня)</strong></td><td>Кухня EH (пом. 8: 2608×5325 мм), шкафы в пом. 1 и пом. 3</td><td>Уточнить высоты розеток столешницы (линия 2.05) после сверки подоконников О8/О9</td></tr>
+      <tr><td><strong>D04 (Мебель / Кухня)</strong></td><td>Кухня EH (пом. 8: 2440×5379 мм (LiDAR)), шкафы в пом. 1 и пом. 3</td><td>Уточнить высоты розеток столешницы (линия 2.05) после сверки подоконников О8/О9</td></tr>
       <tr><td><strong>D05 (Двор / Ландшафт)</strong></td><td>Веранда 27.3 м² (линия 2.08), привод ворот 2.8 м, барбекю 7.3×3.4 м</td><td>Траншея 700 мм с сигнальной лентой до укладки брусчатки и бетонирования въезда</td></tr>
     </tbody>
   </table>
@@ -771,7 +796,7 @@ def main() -> None:
     build_tz_and_rfq_pdf(summary, DELIV_PKG01 / "01_TZ_and_RFQ.pdf")
     build_drawings_pdf(summary, DELIV_PKG01 / "02_Drawings.pdf")
     build_schematics_bindings_pdf(summary, DELIV_PKG01 / "03_Schematics_Bindings.pdf")
-    print("[PKG_01 ARTIFACTS OK]", drawio_path.name, "-> 3 PDFs + XLSX ready for v1.1 stamping")
+    print("[PKG_01 ARTIFACTS OK]", drawio_path.name, "-> 3 PDFs + XLSX ready for stamping")
 
 
 if __name__ == "__main__":

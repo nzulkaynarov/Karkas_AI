@@ -4,29 +4,29 @@
   "countertop_length_mm": 3000,
   "countertop_height_mm": 900,
   "veranda_glazing_m2": 18.5,
-  "room8_width_mm": 2608.5,
-  "room8_length_mm": 5325.0,
-  "room8_area_m2": 13.89,
-  "room2_area_m2": 5.38,
-  "room6_area_m2": 5.41,
+  "room8_width_mm": 2477.0,
+  "room8_length_mm": 5379.0,
+  "room8_area_m2": 13.32,
+  "room2_area_m2": 5.17,
+  "room6_area_m2": 4.47,
   "room8_clearance_ok": true,
-  "o8_sill_mm": 900,
-  "countertop_vs_o8_delta_mm": 0,
-  "o8_warning": "Внимание: столешница (900 мм) вровень с низом О8 — сверить узел подоконника!",
-  "openings_total": 16,
-  "openings_measured": 0,
-  "openings_assumption": 16,
-  "windows_area_m2": 19.98,
-  "ext_glass_doors_area_m2": 4.83,
+  "o8_sill_mm": 988,
+  "countertop_vs_o8_delta_mm": 88,
+  "o8_warning": "",
+  "openings_total": 18,
+  "openings_measured": 15,
+  "openings_assumption": 3,
+  "windows_area_m2": 15.98,
+  "ext_glass_doors_area_m2": 5.16,
   "km1_dims_mm": {
     "width_mm": 720,
     "depth_mm": 160,
     "height_mm": 680,
     "sheet_mm": 2.0
   },
-  "bom_phase1_usd": 12085.05,
+  "bom_phase1_usd": 11569.4,
   "bom_phase2_usd": 310.0,
-  "bom_estimated_usd": 12395.05,
+  "bom_estimated_usd": 11879.4,
   "openings": [
     {
       "record_id": "EH_E1_Wall_01_Opening_01",
@@ -37,16 +37,16 @@
         1
       ],
       "fill_kind": "окно",
-      "width_mm": 2400,
-      "height_mm": 1700,
-      "sill_mm": 500,
-      "area_m2": 4.08,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "разрыв стены в срезе"
+      "width_mm": 1145,
+      "height_mm": 1475,
+      "sill_mm": 999,
+      "area_m2": 1.69,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
     },
     {
-      "record_id": "EH_E1_Wall_01_Opening_02",
+      "record_id": "EH_E1_Wall_01_Opening_03",
       "mark": "О2",
       "element_name": "EH_E1_Window_02",
       "rooms": "пом. 5",
@@ -54,16 +54,16 @@
         5
       ],
       "fill_kind": "окно",
-      "width_mm": 2400,
-      "height_mm": 1700,
-      "sill_mm": 500,
-      "area_m2": 4.08,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "разрыв стены в срезе"
+      "width_mm": 1196,
+      "height_mm": 1467,
+      "sill_mm": 999,
+      "area_m2": 1.75,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
     },
     {
-      "record_id": "EH_E1_Wall_01_Opening_03",
+      "record_id": "EH_E1_Wall_01_Opening_05",
       "mark": "О3",
       "element_name": "EH_E1_Window_03",
       "rooms": "пом. 6",
@@ -71,13 +71,13 @@
         6
       ],
       "fill_kind": "окно",
-      "width_mm": 1200,
-      "height_mm": 1700,
-      "sill_mm": 500,
-      "area_m2": 2.04,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "разрыв стены в срезе"
+      "width_mm": 887,
+      "height_mm": 531,
+      "sill_mm": 1940,
+      "area_m2": 0.47,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
     },
     {
       "record_id": "EH_E1_Wall_02_Opening_01",
@@ -88,16 +88,16 @@
         3
       ],
       "fill_kind": "окно",
-      "width_mm": 2400,
-      "height_mm": 1700,
-      "sill_mm": 500,
-      "area_m2": 4.08,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "разрыв стены в срезе"
+      "width_mm": 1155,
+      "height_mm": 1527,
+      "sill_mm": 971,
+      "area_m2": 1.76,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
     },
     {
-      "record_id": "EH_E1_Wall_02_Opening_03",
+      "record_id": "EH_E1_Wall_02_Opening_04",
       "mark": "О5",
       "element_name": "EH_E1_Window_05",
       "rooms": "пом. 5",
@@ -105,30 +105,13 @@
         5
       ],
       "fill_kind": "окно",
-      "width_mm": 1050,
-      "height_mm": 1700,
-      "sill_mm": 500,
-      "area_m2": 1.78,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "разрыв стены в срезе"
-    },
-    {
-      "record_id": "EH_E1_Wall_03_Opening_01",
-      "mark": "О6",
-      "element_name": "EH_E1_Window_06",
-      "rooms": "пом. 2",
-      "room_nums": [
-        2
-      ],
-      "fill_kind": "окно",
-      "width_mm": 700,
-      "height_mm": 500,
-      "sill_mm": 1735,
-      "area_m2": 0.35,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "по блоку окна"
+      "width_mm": 951,
+      "height_mm": 1511,
+      "sill_mm": 937,
+      "area_m2": 1.44,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
     },
     {
       "record_id": "EH_E1_Wall_04_Opening_02",
@@ -139,13 +122,13 @@
         7
       ],
       "fill_kind": "окно",
-      "width_mm": 750,
-      "height_mm": 700,
-      "sill_mm": 1500,
-      "area_m2": 0.53,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "по блоку окна"
+      "width_mm": 580,
+      "height_mm": 678,
+      "sill_mm": 1852,
+      "area_m2": 0.39,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
     },
     {
       "record_id": "EH_E1_Wall_04_Opening_03",
@@ -156,13 +139,13 @@
         8
       ],
       "fill_kind": "окно",
-      "width_mm": 1400,
-      "height_mm": 1300,
-      "sill_mm": 900,
-      "area_m2": 1.82,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "по блоку окна"
+      "width_mm": 1333,
+      "height_mm": 1509,
+      "sill_mm": 988,
+      "area_m2": 2.01,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
     },
     {
       "record_id": "EH_E1_Wall_04_Opening_04",
@@ -173,16 +156,67 @@
         8
       ],
       "fill_kind": "окно",
-      "width_mm": 900,
-      "height_mm": 1360,
-      "sill_mm": 840,
-      "area_m2": 1.22,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "по блоку окна"
+      "width_mm": 840,
+      "height_mm": 1545,
+      "sill_mm": 952,
+      "area_m2": 1.3,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
+    },
+    {
+      "record_id": "EH_E1_Wall_01_Opening_02",
+      "mark": "О10",
+      "element_name": "EH_E1_Window_10",
+      "rooms": "пом. 1",
+      "room_nums": [
+        1
+      ],
+      "fill_kind": "окно",
+      "width_mm": 1165,
+      "height_mm": 1455,
+      "sill_mm": 999,
+      "area_m2": 1.7,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
+    },
+    {
+      "record_id": "EH_E1_Wall_01_Opening_04",
+      "mark": "О11",
+      "element_name": "EH_E1_Window_11",
+      "rooms": "пом. 5",
+      "room_nums": [
+        5
+      ],
+      "fill_kind": "окно",
+      "width_mm": 1108,
+      "height_mm": 1486,
+      "sill_mm": 970,
+      "area_m2": 1.65,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
     },
     {
       "record_id": "EH_E1_Wall_02_Opening_02",
+      "mark": "О12",
+      "element_name": "EH_E1_Window_12",
+      "rooms": "пом. 3",
+      "room_nums": [
+        3
+      ],
+      "fill_kind": "окно",
+      "width_mm": 1213,
+      "height_mm": 1497,
+      "sill_mm": 971,
+      "area_m2": 1.82,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
+    },
+    {
+      "record_id": "EH_E1_Wall_02_Opening_03",
       "mark": "Д1",
       "element_name": "EH_E1_Door_01",
       "rooms": "пом. 5",
@@ -190,16 +224,16 @@
         5
       ],
       "fill_kind": "входная группа",
-      "width_mm": 1400,
-      "height_mm": 2100,
+      "width_mm": 1225,
+      "height_mm": 2506,
       "sill_mm": 0,
-      "area_m2": 2.94,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "разрыв стены в срезе"
+      "area_m2": 3.07,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
     },
     {
-      "record_id": "EH_E1_Wall_02_Opening_04",
+      "record_id": "EH_E1_Wall_02_Opening_05",
       "mark": "Д2",
       "element_name": "EH_E1_Door_02",
       "rooms": "пом. 8",
@@ -207,13 +241,13 @@
         8
       ],
       "fill_kind": "входная группа",
-      "width_mm": 900,
-      "height_mm": 2100,
+      "width_mm": 859,
+      "height_mm": 2434,
       "sill_mm": 0,
-      "area_m2": 1.89,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "разрыв стены в срезе"
+      "area_m2": 2.09,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
     },
     {
       "record_id": "EH_E1_Wall_04_Opening_01",
@@ -224,13 +258,13 @@
         6
       ],
       "fill_kind": "дверь наружная",
-      "width_mm": 900,
-      "height_mm": 2100,
+      "width_mm": 846,
+      "height_mm": 2435,
       "sill_mm": 0,
-      "area_m2": 1.89,
-      "status": "sketchup",
-      "gate_label": "RED ZONE · ЗАМЕР + решётка ≥250 см²",
-      "note": "разрыв стены в срезе"
+      "area_m2": 2.06,
+      "status": "замер",
+      "gate_label": "RED ZONE · вент. решётка ≥250 см²",
+      "note": ""
     },
     {
       "record_id": "EH_E1_Partition_02_Opening_01",
@@ -242,13 +276,13 @@
         8
       ],
       "fill_kind": "дверь межкомнатная",
-      "width_mm": 700,
-      "height_mm": 2100,
+      "width_mm": 864,
+      "height_mm": 2230,
       "sill_mm": 0,
-      "area_m2": 1.47,
-      "status": "sketchup",
-      "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "разрыв стены в срезе"
+      "area_m2": 1.93,
+      "status": "замер",
+      "gate_label": "ГОТОВО В ЦЕХ (ЗАМЕР)",
+      "note": ""
     },
     {
       "record_id": "EH_E1_Partition_03_Opening_01",
@@ -264,9 +298,9 @@
       "height_mm": 2100,
       "sill_mm": 0,
       "area_m2": 1.89,
-      "status": "sketchup",
+      "status": "предварительно",
       "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "разрыв стены в срезе"
+      "note": ""
     },
     {
       "record_id": "EH_E1_Partition_04_Opening_01",
@@ -282,9 +316,9 @@
       "height_mm": 2100,
       "sill_mm": 0,
       "area_m2": 1.68,
-      "status": "sketchup",
+      "status": "предварительно",
       "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "разрыв стены в срезе"
+      "note": ""
     },
     {
       "record_id": "EH_E1_Partition_04_Opening_02",
@@ -300,9 +334,9 @@
       "height_mm": 2100,
       "sill_mm": 0,
       "area_m2": 1.89,
-      "status": "sketchup",
+      "status": "предварительно",
       "gate_label": "ЗАМЕР ОБЯЗАТЕЛЕН [ASSUMPTION]",
-      "note": "разрыв стены в срезе"
+      "note": ""
     }
   ],
   "kitchen_modules": [
@@ -403,7 +437,7 @@
       "sku": "WIN-AL-RAL7024",
       "name": "Окна О1–О9: алюминий с терморазрывом RAL 7024, 2-кам. Low-E",
       "unit": "м²",
-      "qty": 19.98,
+      "qty": 15.98,
       "price_usd": 145.0,
       "note": "Уточнить после замера (eh_table.csv → замер) [ASSUMPTION]"
     },
@@ -412,7 +446,7 @@
       "sku": "DOOR-EXT-TH",
       "name": "Входные двери термо-стеклопакет Д1 (1400×2100) + Д2 (900×2100)",
       "unit": "м²",
-      "qty": 4.83,
+      "qty": 5.16,
       "price_usd": 195.0,
       "note": "Веранда + кухня; сверить порог чистого пола [ASSUMPTION]"
     },

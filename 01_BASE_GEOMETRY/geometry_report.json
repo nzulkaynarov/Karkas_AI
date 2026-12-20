@@ -39,9 +39,9 @@
   "preview_eh_glb": "preview_eh.glb",
   "preview_eh_glb_kb": 60.5,
   "eh_status_summary": {
-    "sketchup": 326,
-    "предварительно": 278,
-    "решение": 141
+    "решение": 28,
+    "замер": 130,
+    "предварительно": 37
   },
   "views": [
     "views/front.png",

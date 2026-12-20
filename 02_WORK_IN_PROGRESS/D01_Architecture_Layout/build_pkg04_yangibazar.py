@@ -22,7 +22,7 @@ from openpyxl.utils import get_column_letter
 from pypdf import PdfReader, PdfWriter
 from weasyprint import HTML
 
-from scripts.build_deliverable import archive_existing_files
+from scripts.build_deliverable import archive_existing_files, read_draft_version
 from scripts.run_dh_engine import resolve_freecad_python, run_dh_pipeline
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -30,179 +30,69 @@ WIP_D01 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D01_Architecture_Layout"
 DH_ENGINE = WIP_D01 / "dh_engine"
 DELIV_PKG04 = REPO_ROOT / "03_DELIVERABLES" / "PKG_04_General_Works"
 ARCHIVE_PKG04 = REPO_ROOT / "99_ARCHIVE" / "PKG_04_General_Works"
+PKG_VERSION = read_draft_version(DELIV_PKG04, "v1.0")
 
-EH_ROOMS: list[dict[str, Any]] = [
-    {
-        "num": "пом. 1",
-        "name": "Детская (3 кровати)",
-        "size_mm": "4432 × 4149",
-        "area_m2": 18.4,
-        "diag_mm": 6071,
-    },
-    {
-        "num": "пом. 2",
-        "name": "Ванная комната",
-        "size_mm": "2945 × 1828",
-        "area_m2": 5.4,
-        "diag_mm": 3466,
-    },
-    {
-        "num": "пом. 3",
-        "name": "Мастер-спальня",
-        "size_mm": "4432 × 3243",
-        "area_m2": 14.4,
-        "diag_mm": 5491,
-    },
-    {
-        "num": "пом. 4",
-        "name": "Холл при спальне",
-        "size_mm": "1367 × 1828",
-        "area_m2": 2.5,
-        "diag_mm": 2282,
-    },
-    {
-        "num": "пом. 5",
-        "name": "Гостиная-столовая",
-        "size_mm": "4280 × 9460",
-        "area_m2": 40.5,
-        "diag_mm": 10383,
-    },
-    {
-        "num": "пом. 6",
-        "name": "Котельная 28 кВт [RED ZONE]",
-        "size_mm": "2608 × 2075",
-        "area_m2": 5.4,
-        "diag_mm": 3333,
-    },
-    {
-        "num": "пом. 7",
-        "name": "Душевая и стирка",
-        "size_mm": "2608 × 1740",
-        "area_m2": 4.5,
-        "diag_mm": 3136,
-    },
-    {"num": "пом. 8", "name": "Кухня", "size_mm": "2608 × 5325", "area_m2": 13.9, "diag_mm": 5930},
-]
+ROOM_NAMES: dict[int, str] = {
+    1: "Детская (3 кровати)",
+    2: "Ванная комната [перегородки ГКЛ не возведены]",
+    3: "Мастер-спальня",
+    4: "Холл при спальне [перегородки ГКЛ не возведены]",
+    5: "Гостиная-столовая",
+    6: "Котельная 28 кВт [RED ZONE, пол ниже на ~485 мм]",
+    7: "Душевая и стирка",
+    8: "Кухня",
+}
+SECTION_PATH = (
+    REPO_ROOT / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation" / "eh_section_1200.json"
+)
 
-EH_OPENINGS: list[dict[str, Any]] = [
-    {
-        "mark": "ДВ-1",
-        "kind": "Входная группа (термо-стеклопакет)",
-        "w": 1400,
-        "h": 2100,
-        "qty": 1,
-        "elements": "Д1 (стена С2, низ 0)",
-        "status": "sketchup/предварительно",
-    },
-    {
-        "mark": "ДВ-2",
-        "kind": "Входная группа (термо-стеклопакет)",
-        "w": 900,
-        "h": 2100,
-        "qty": 1,
-        "elements": "Д2 (стена С2, низ 0)",
-        "status": "sketchup/предварительно",
-    },
-    {
-        "mark": "ДВ-3",
-        "kind": "Дверь наружная (котельная)",
-        "w": 900,
-        "h": 2100,
-        "qty": 1,
-        "elements": "Д3 (стена С4, низ 0)",
-        "status": "sketchup/предварительно",
-    },
-    {
-        "mark": "ДВ-4",
-        "kind": "Дверь межкомнатная",
-        "w": 700,
-        "h": 2100,
-        "qty": 1,
-        "elements": "Д4 (перегородка П2, низ 0)",
-        "status": "sketchup/предварительно",
-    },
-    {
-        "mark": "ДВ-5",
-        "kind": "Дверь межкомнатная",
-        "w": 900,
-        "h": 2100,
-        "qty": 2,
-        "elements": "Д5 (П3), Д7 (П4), низ 0",
-        "status": "sketchup/предварительно",
-    },
-    {
-        "mark": "ДВ-6",
-        "kind": "Дверь межкомнатная",
-        "w": 800,
-        "h": 2100,
-        "qty": 1,
-        "elements": "Д6 (перегородка П4, низ 0)",
-        "status": "sketchup/предварительно",
-    },
-    {
-        "mark": "ОК-1",
-        "kind": "Окно (на глаз — ЗАМЕРИТЬ)",
-        "w": 2400,
-        "h": 1700,
-        "qty": 3,
-        "elements": "О1, О2 (С1), О4 (С2), низ 500",
-        "status": "sketchup [ЗАМЕРИТЬ]",
-    },
-    {
-        "mark": "ОК-2",
-        "kind": "Окно (на глаз — ЗАМЕРИТЬ)",
-        "w": 1200,
-        "h": 1700,
-        "qty": 1,
-        "elements": "О3 (С1, низ 500)",
-        "status": "sketchup [ЗАМЕРИТЬ]",
-    },
-    {
-        "mark": "ОК-3",
-        "kind": "Окно (на глаз — ЗАМЕРИТЬ)",
-        "w": 1050,
-        "h": 1700,
-        "qty": 1,
-        "elements": "О5 (С2, низ 500)",
-        "status": "sketchup [ЗАМЕРИТЬ]",
-    },
-    {
-        "mark": "ОК-4",
-        "kind": "Окно высокое (на глаз — ЗАМЕРИТЬ)",
-        "w": 700,
-        "h": 500,
-        "qty": 1,
-        "elements": "О6 (С3, низ 1735)",
-        "status": "sketchup [ЗАМЕРИТЬ]",
-    },
-    {
-        "mark": "ОК-5",
-        "kind": "Окно высокое (на глаз — ЗАМЕРИТЬ)",
-        "w": 750,
-        "h": 700,
-        "qty": 1,
-        "elements": "О7 (С4, низ 1500)",
-        "status": "sketchup [ЗАМЕРИТЬ]",
-    },
-    {
-        "mark": "ОК-6",
-        "kind": "Окно (на глаз — ЗАМЕРИТЬ)",
-        "w": 1400,
-        "h": 1300,
-        "qty": 1,
-        "elements": "О8 (С4, низ 900)",
-        "status": "sketchup [ЗАМЕРИТЬ]",
-    },
-    {
-        "mark": "ОК-7",
-        "kind": "Окно (на глаз — ЗАМЕРИТЬ)",
-        "w": 900,
-        "h": 1360,
-        "qty": 1,
-        "elements": "О9 (С4, низ 840)",
-        "status": "sketchup [ЗАМЕРИТЬ]",
-    },
-]
+
+def load_eh_rooms() -> list[dict[str, Any]]:
+    """Rooms decoded from the live eh_section_1200.json (refreshed after each dh_engine build)."""
+    data = json.loads(SECTION_PATH.read_text(encoding="utf-8"))
+    rooms: list[dict[str, Any]] = []
+    for r in sorted(data["rooms"], key=lambda x: int(x["num"])):
+        x0, y0, x1, y1 = r["bounds"]
+        w, d = x1 - x0, y1 - y0
+        rooms.append(
+            {
+                "num": f"пом. {r['num']}",
+                "name": ROOM_NAMES.get(int(r["num"]), "—"),
+                "size_mm": f"{round(w)} × {round(d)}",
+                "area_m2": round(float(r["area_m2"]), 1),
+                "diag_mm": round((w**2 + d**2) ** 0.5),
+            }
+        )
+    return rooms
+
+
+def load_eh_openings() -> list[dict[str, Any]]:
+    """Openings schedule straight from eh_table.csv (status-aware, one row per element)."""
+    from karkas_ai.services.eh_table_service import list_eh_openings
+
+    rows: list[dict[str, Any]] = []
+    for o in list_eh_openings(REPO_ROOT):
+        mark = o.mark
+        if mark.startswith("О"):
+            kind = "Окно"
+        elif mark.startswith("Д"):
+            kind = o.fill_kind.capitalize()
+        else:
+            kind = "Проём без двери"
+        verified = o.status == "замер"
+        rows.append(
+            {
+                "mark": mark,
+                "kind": kind + ("" if verified else " [ЗАМЕРИТЬ]"),
+                "w": int(round(o.width_mm)),
+                "h": int(round(o.height_mm)),
+                "qty": 1,
+                "elements": f"{o.wall_id.split('_')[-2]}{o.wall_id.split('_')[-1]}, низ {int(round(o.sill_mm))}",
+                "status": "замер LiDAR ±20 мм" if verified else o.status,
+                "verified": verified,
+            }
+        )
+    return rows
 
 
 def query_ifc_quantities() -> dict[str, Any]:
@@ -308,7 +198,7 @@ def build_bom_xlsx(survey_csv: Path, volumes: dict[str, Any], out_xlsx: Path) ->
         ),
         (
             "OP-01",
-            "Входные двери термо-стеклопакет ДВ-1 (1400×2100), ДВ-2 (900×2100)",
+            "Входные группы Д1 (1225×2506) и Д2 (859×2434) с фрамугой, LiDAR",
             "шт",
             2,
             580.0,
@@ -316,7 +206,7 @@ def build_bom_xlsx(survey_csv: Path, volumes: dict[str, Any], out_xlsx: Path) ->
         ),
         (
             "OP-02",
-            "Дверь наружная котельной ДВ-3 (900×2100, с решёткой притока 30×15)",
+            "Дверь наружная котельной Д3 (846×2435, с решёткой притока ≥250 см²)",
             "шт",
             1,
             320.0,
@@ -324,7 +214,7 @@ def build_bom_xlsx(survey_csv: Path, volumes: dict[str, Any], out_xlsx: Path) ->
         ),
         (
             "OP-03",
-            "Двери межкомнатные ДВ-4 (700), ДВ-5 (900×2), ДВ-6 (800)",
+            "Двери межкомнатные Д4 (864), Д5 (900), Д6 (800), Д7 (900)",
             "шт",
             4,
             240.0,
@@ -332,11 +222,11 @@ def build_bom_xlsx(survey_csv: Path, volumes: dict[str, Any], out_xlsx: Path) ->
         ),
         (
             "OP-04",
-            "Окна наружные ОК-1..ОК-7 (9 шт. — размеры из SketchUp НА ГЛАЗ!)",
+            "Окна наружные О1–О5, О7–О12 (11 шт., обмер LiDAR ±20 мм)",
             "шт",
-            9,
+            11,
             410.0,
-            "КРИТИЧНО: пересчитать КП строго после замера по survey_eh!",
+            "Размеры LiDAR ±20 мм: контрольный замер рулеткой перед заказом",
         ),
     ]
 
@@ -390,7 +280,8 @@ def build_bom_xlsx(survey_csv: Path, volumes: dict[str, Any], out_xlsx: Path) ->
 
 def build_tz_pdf(out_pdf: Path) -> None:
     """Render 01_TZ_and_RFQ.pdf with field survey protocol and open owner/site questions."""
-    doc_html = """<!DOCTYPE html>
+    doc_html = (
+        """<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="utf-8" />
@@ -415,12 +306,14 @@ def build_tz_pdf(out_pdf: Path) -> None:
 
   <div class="alert">
     <strong>КРИТИЧНОЕ ЗАДАНИЕ ПЕРЕД ЗАКАЗОМ ОКОН И ВНУТРЕННЕЙ РАЗВОДКОЙ:</strong>
-    Все 9 окон Старого дома (О1–О9) в исходной модели SketchUp были нарисованы «на глаз». Заказывать стеклопакеты и фиксировать привязки розеток/радиаторов строго <strong>ЗАПРЕЩЕНО</strong> до заполнения таблицы замеров (176 строк в <code>02_Drawings.pdf</code> или во вкладке <code>02_Survey_176_Rows</code> файла <code>04_BOM_Spec.xlsx</code>).
+    Окна и проёмы Старого дома обмерены iPhone LiDAR (RoomPlan, 2026-12-19, точность ±20 мм). Перед заказом стеклопакетов и мебели в цех выполнить <strong>контрольный замер лазерной рулеткой</strong>; перегородки ГКЛ П3–П5 на объекте ещё не возведены (в модели — проектные). Таблица замеров (176 строк в <code>02_Drawings.pdf</code> или во вкладке <code>02_Survey_176_Rows</code> файла <code>04_BOM_Spec.xlsx</code>).
   </div>
 
   <h2>1. Порядок проведения обмера на объекте</h2>
   <ol>
-    <li>Распечатать <code>02_Drawings_v1.0.pdf</code> (лист плана М 1:50 + 7 листов схемы и таблицы обмера).</li>
+    <li>Распечатать <code>02_Drawings_"""
+        + PKG_VERSION
+        + """.pdf</code> (лист плана М 1:50 + 7 листов схемы и таблицы обмера).</li>
     <li>Для каждой стены (С1–С6, П1–П5) зацепить рулетку за нулевой угол <strong>(● 0)</strong> и снимать отметки <strong>нарастающим итогом</strong> в миллиметрах (не переставляя рулетку).</li>
     <li>Обязательно замерить <strong>обе диагонали</strong> каждого из 8 помещений (пом. 1–8) для контроля прямых углов.</li>
     <li>Проёмы окон (О1–О9) и дверей (Д1–Д7) мерить <strong>по кирпичной кладке</strong> (ширина, высота, от чистого пола до низа проёма) и отметить толщину откосов/штукатурки в графе «Заметки».</li>
@@ -433,7 +326,7 @@ def build_tz_pdf(out_pdf: Path) -> None:
     <tbody>
       <tr><td>Q2a–c</td><td>Размер кирпича, толщина шва и фактической штукатурки стен С1–С6</td><td>Кирпич 380 + 2×20 мм = 420 мм</td><td>Факт толщины стены в проёме (мм)</td></tr>
       <tr><td>Q2d–e</td><td>Слои пирога пола и толщина плит ЖБИ + подвеса ГКЛ</td><td>Потолок 2700 мм в чистоте</td><td>Высота от плиты до пола и подшивка</td></tr>
-      <tr><td>Q13b–c</td><td>Проём С6.1 (1450 мм) и перепад пола котельной пом. 6 (-750 мм)</td><td>В модели пол в одном уровне</td><td>Точная отметка пола котельной и тип проёма</td></tr>
+      <tr><td>Q13b–c</td><td>Проём С6.1 и перепад пола котельной пом. 6</td><td>ЗАКРЫТО LiDAR: проём С6.1 открытый 1068×2230 без остекления; пол котельной ниже на ~485 мм (ступени 953×732×867)</td><td>Контрольная отметка пола котельной рулеткой</td></tr>
       <tr><td>Q14</td><td>Деление створок окон О1–О9 (глухое / 2 / 3 створки)</td><td>Показано одной рамой</td><td>Подписать на листе: напр. «О1 — 3 створки»</td></tr>
       <tr><td>Q17c</td><td>Направление открывания дверей Д1–Д7</td><td>Дуги не показаны</td><td>Дорисовать стрелки открывания на плане</td></tr>
       <tr><td>Red Zone</td><td>Фундамент Ф0 (+500 мм), перекрытия ЖБИ и сейсмопояс</td><td>Требует контроля инженера</td><td>Наличие ленты под П1/П2 и фото узлов</td></tr>
@@ -442,6 +335,7 @@ def build_tz_pdf(out_pdf: Path) -> None:
 </body>
 </html>
 """
+    )
     HTML(string=doc_html).write_pdf(str(out_pdf))
 
 
@@ -466,13 +360,13 @@ def build_bindings_pdf(out_pdf: Path) -> None:
     room_rows = "".join(
         f"<tr><td><strong>{html.escape(r['num'])}</strong></td><td>{html.escape(r['name'])}</td>"
         f"<td>{html.escape(r['size_mm'])}</td><td>{r['area_m2']} м²</td><td>≈ {r['diag_mm']} мм</td></tr>"
-        for r in EH_ROOMS
+        for r in load_eh_rooms()
     )
     open_rows = "".join(
         f"<tr><td><strong>{html.escape(o['mark'])}</strong></td><td>{html.escape(o['kind'])}</td>"
         f"<td>{o['w']} × {o['h']}</td><td>{o['qty']}</td>"
         f"<td>{html.escape(o['elements'])}</td><td>{html.escape(o['status'])}</td></tr>"
-        for o in EH_OPENINGS
+        for o in load_eh_openings()
     )
     doc_html = f"""<!DOCTYPE html>
 <html lang="ru">
@@ -491,13 +385,13 @@ def build_bindings_pdf(out_pdf: Path) -> None:
 <body>
   <h1>ВЕДОМОСТЬ ПОМЕЩЕНИЙ (ПОМ. 1–8), ПРОЁМОВ И ПРИВЯЗОК СТАРОГО ДОМА (EH)</h1>
 
-  <h2>1. Расшифровка помещений Старого дома на плане М 1:50 (габарит 13 000 × 10 300 мм)</h2>
+  <h2>1. Расшифровка помещений Старого дома на плане М 1:50 (габарит 12 861 × 10 368 мм, обмер LiDAR 2026-12-19)</h2>
   <table>
     <thead><tr><th>Номер на плане</th><th>Назначение (подтверждено по PDF/DAE)</th><th>Размеры в чистоте, мм</th><th>Площадь</th><th>Контр. диагональ</th></tr></thead>
     <tbody>{room_rows}</tbody>
   </table>
 
-  <h2>2. Ведомость окон и дверей (из dream_home.ifc — уточнить по обмеру)</h2>
+  <h2>2. Ведомость окон и дверей (eh_table.csv, замер iPhone LiDAR ±20 мм; проектные ГКЛ-двери — предварительно)</h2>
   <table>
     <thead><tr><th>Марка</th><th>Тип проёма</th><th>Ширина × высота, мм</th><th>Шт.</th><th>Стена и отметка низа</th><th>Статус размеров</th></tr></thead>
     <tbody>{open_rows}</tbody>
@@ -509,7 +403,7 @@ def build_bindings_pdf(out_pdf: Path) -> None:
     <tbody>
       <tr><td><strong>D02 (Электрика, PKG_01)</strong></td><td>Размещение ВРУ+ЩР-2 в Холле (пом. 4 / стена С5) вне газовой котельной (пом. 6), высота розеток в Кухне (пом. 8) после замера окон О8/О9</td></tr>
       <tr><td><strong>D03 (ОВ / ВК / Газ, PKG_02)</strong></td><td>Фактические простенки под радиаторами (О1–О5, О8–О9), отметка пола котельной (пом. 6), вводы ТП и воды в пом. 7 и пом. 2</td></tr>
-      <tr><td><strong>D04 (Мебель / Кухня, PKG_03)</strong></td><td>Точные габариты Кухни (пом. 8: 2608×5325 мм), Детской (пом. 1) и шкафов после высыхания штукатурки</td></tr>
+      <tr><td><strong>D04 (Мебель / Кухня, PKG_03)</strong></td><td>Габариты Кухни (пом. 8: 5379×2440 мм по LiDAR; низ О8 988 мм > столешницы 900 мм), Детской (пом. 1) и шкафов после высыхания штукатурки</td></tr>
     </tbody>
   </table>
 </body>

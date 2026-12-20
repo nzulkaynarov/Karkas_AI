@@ -26,12 +26,16 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.build_deliverable import archive_existing_files  # noqa: E402
+from scripts.build_deliverable import (  # noqa: E402
+    archive_existing_files,
+    read_draft_version,
+)
 
 WIP_D04 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D04_Custom_Fabrication"
 WIP_D02 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation"
 DELIV_PKG03 = REPO_ROOT / "03_DELIVERABLES" / "PKG_03_Fabrication"
 ARCHIVE_PKG03 = REPO_ROOT / "99_ARCHIVE" / "PKG_03_Fabrication"
+PKG_VERSION = read_draft_version(DELIV_PKG03, "v1.0")
 SUMMARY_PATH = WIP_D04 / "fabrication_summary.json"
 CAD_VER_PATH = WIP_D04 / "cad" / "cad_verification.json"
 SECTION_PATH = WIP_D02 / "eh_section_1200.json"
@@ -136,7 +140,7 @@ def generate_interfaces_drawio(summary: dict[str, Any], out_path: Path) -> None:
     )
     add_box(
         "d01",
-        "D01 · Архитектура (eh_table.csv)\nПом. 8 (2609×5325 мм), проёмы О8/О9\n"
+        "D01 · Архитектура (eh_table.csv)\nПом. 8 (2440×5379 мм (LiDAR)), проёмы О8/О9\n"
         "Poka-Yoke: статус → «замер»",
         60,
         90,
@@ -489,7 +493,7 @@ def build_tz_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_path: Pat
   .r {{ text-align: right; }}
 </style></head><body>
   <h1>ТЗ И ЗАПРОС КОММЕРЧЕСКОГО ПРЕДЛОЖЕНИЯ (RFQ) · PKG_03_Fabrication</h1>
-  <div class="sub">Объект: {html.escape(summary["object_name"])} · Очередь 1: Старый дом EH · Версия v1.0 · Единицы: мм / м² / USD</div>
+  <div class="sub">Объект: {html.escape(summary["object_name"])} · Очередь 1: Старый дом EH · Версия {PKG_VERSION} · Единицы: мм / м² / USD</div>
 
   <div class="box">
     <strong>Правило допуска в цех (Poka-Yoke):</strong> запрещено запускать раскрой, гибку и изготовление окон/дверей до перевода проёмов в <code>eh_table.csv</code> в статус <strong>«замер»</strong>. Текущий статус: измерено <strong>{summary["openings_measured"]}</strong> из <strong>{summary["openings_total"]}</strong> (требуют обмера: <strong>{summary["openings_assumption"]}</strong> [ASSUMPTION]).
@@ -584,7 +588,7 @@ def build_drawings_pdf(
 </style></head><body>
   <div class="sheet">
     <div class="hdr">
-      <h1>ЛИСТ КД-1 (v1.0): План проёмов О1–О9, Д1–Д7 и размещения изделий КХ-1, МВ-1, КМ-1, ВГ-1 (М 1:50)</h1>
+      <h1>ЛИСТ КД-1 ({PKG_VERSION}): План проёмов О1–О9, Д1–Д7 и размещения изделий КХ-1, МВ-1, КМ-1, ВГ-1 (М 1:50)</h1>
       <div class="meta">PKG_03_Fabrication · KRK-001 · База: 01_BASE_GEOMETRY/dream_home.ifc (+1200 мм)</div>
     </div>
     <div class="frame" style="height: 205mm; overflow: hidden;">
@@ -602,7 +606,7 @@ def build_drawings_pdf(
 
   <div class="sheet">
     <div class="hdr">
-      <h1>ЛИСТ КД-2 (v1.0): Развёртка кухни КХ-1 (пом. 8), привязки ОВ/ВК/ЭО и Closed-Loop 3D-виды (FreeCAD/Blender)</h1>
+      <h1>ЛИСТ КД-2 ({PKG_VERSION}): Развёртка кухни КХ-1 (пом. 8), привязки ОВ/ВК/ЭО и Closed-Loop 3D-виды (FreeCAD/Blender)</h1>
       <div class="meta">KH1_Kitchen_Assembly.step ({cad_ver["kh1_bbox_mm"]["x"]:.0f}×{cad_ver["kh1_bbox_mm"]["y"]:.0f}×{cad_ver["kh1_bbox_mm"]["z"]:.0f} мм) · DXF R2018 1:1</div>
     </div>
     <div class="frame">

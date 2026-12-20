@@ -124,9 +124,9 @@ def compute_summary() -> dict[str, Any]:
     )
 
     rooms = _load_rooms_geometry()
-    pom8 = rooms.get(8, {"width_mm": 2608.5, "length_mm": 5325.0, "area_m2": 13.89})
+    pom8 = rooms.get(8, {"width_mm": 2477.0, "length_mm": 5379.0, "area_m2": 13.32})
     pom2 = rooms.get(2, {"width_mm": 2945.0, "length_mm": 1828.0, "area_m2": 5.38})
-    pom6 = rooms.get(6, {"width_mm": 2608.5, "length_mm": 2075.0, "area_m2": 5.41})
+    pom6 = rooms.get(6, {"width_mm": 2477.0, "length_mm": 1805.0, "area_m2": 4.47})
 
     raw_openings = [
         o for o in list_eh_openings(REPO_ROOT) if o.mark.startswith(("О", "Д")) and o.element_name

@@ -32,10 +32,10 @@
         <mxCell id="rad" value="Контур 1: Радиаторы (65/50 °C)&#10;Р-1..Р-5 (6.8 кВт с ПС) · Т22 нижнее" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;fontColor=#92400e;strokeColor=#d97706;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
           <mxGeometry x="410" y="365" width="290" height="90" as="geometry" />
         </mxCell>
-        <mxCell id="ufh" value="Контур 2: Смесит. узел ТП (38/31 °C)&#10;ШК-1 (пом. 7): 9 петель · 576 м&#10;Расход 13.34 л/мин · Опрессовка 6 бар" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;fontColor=#92400e;strokeColor=#d97706;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+        <mxCell id="ufh" value="Контур 2: Смесит. узел ТП (38/31 °C)&#10;ШК-1 (пом. 7): 9 петель · 580 м&#10;Расход 13.38 л/мин · Опрессовка 6 бар" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;fontColor=#92400e;strokeColor=#d97706;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
           <mxGeometry x="745" y="365" width="315" height="90" as="geometry" />
         </mxCell>
-        <mxCell id="sb" value="Очередь 2 (План SB): Теплотрасса&#10;Резерв ~13.54 кВт&#10;Гильза Ø110 + PEX 2×25 (28 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;strokeColor=#1d4ed8;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+        <mxCell id="sb" value="Очередь 2 (План SB): Теплотрасса&#10;Резерв ~13.59 кВт&#10;Гильза Ø110 + PEX 2×25 (28 м)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;strokeColor=#1d4ed8;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
           <mxGeometry x="1110" y="365" width="280" height="90" as="geometry" />
         </mxCell>
         <mxCell id="e_blr_bkn" value="Змеевик БКН" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#0284c7;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="boiler" target="bkn">

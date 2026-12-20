@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import time
 from pathlib import Path
@@ -161,7 +162,9 @@ def test_health_wireviz_bom_and_revision_diff(tmp_path: Path) -> None:
     assert bom["sheets"][0]["row_count"] > 5
 
     diff = client.get("/api/packages/PKG_01_Electrical/revisions-diff").json()
-    assert diff["current_version"] == "v1.1"
+    meta_path = repo / "03_DELIVERABLES" / "PKG_01_Electrical" / "package_meta.json"
+    expected_version = json.loads(meta_path.read_text(encoding="utf-8"))["current_version"]
+    assert diff["current_version"] == expected_version
     assert len(diff["files"]) >= 1
     assert "pdf2takeoff" in diff["pdf2takeoff_cli_hint"]
 

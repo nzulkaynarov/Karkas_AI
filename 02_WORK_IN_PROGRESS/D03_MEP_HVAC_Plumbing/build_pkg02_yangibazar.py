@@ -23,12 +23,16 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.build_deliverable import archive_existing_files  # noqa: E402
+from scripts.build_deliverable import (  # noqa: E402
+    archive_existing_files,
+    read_draft_version,
+)
 
 WIP_D03 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D03_MEP_HVAC_Plumbing"
 WIP_D02 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation"
 DELIV_PKG02 = REPO_ROOT / "03_DELIVERABLES" / "PKG_02_MEP_HVAC"
 ARCHIVE_PKG02 = REPO_ROOT / "99_ARCHIVE" / "PKG_02_MEP_HVAC"
+PKG_VERSION = read_draft_version(DELIV_PKG02, "v1.0")
 SUMMARY_PATH = WIP_D03 / "mep_summary.json"
 SECTION_PATH = WIP_D02 / "eh_section_1200.json"
 
@@ -231,6 +235,26 @@ def generate_pid_drawio(summary: dict[str, Any], out_path: Path) -> None:
     tree.write(out_path, encoding="utf-8", xml_declaration=True)
 
 
+# Room bounds (mm) used when the hand-placed labels below were authored (SketchUp-era plan);
+# labels are shifted by the delta to the live LiDAR-based room centres.
+_OLD_ROOM_BOUNDS: dict[int, tuple[float, float, float, float]] = {
+    1: (13734, 420, 18165.5, 4569),
+    2: (13734, 4689, 16679, 6517),
+    3: (13734, 6637, 18165.5, 9880),
+    4: (16799, 4689, 18165.5, 6517),
+    5: (18585.5, 420, 22865.5, 9880),
+    6: (23285.5, 420, 25894, 2495),
+    7: (23285.5, 2655, 25894, 4395),
+    8: (23285.5, 4555, 25894, 9880),
+}
+
+
+def _shifted_label(num: int, lx: float, ly: float, bounds: list[float]) -> tuple[float, float]:
+    ox0, oy0, ox1, oy1 = _OLD_ROOM_BOUNDS[num]
+    nx0, ny0, nx1, ny1 = bounds
+    return lx + ((nx0 + nx1) - (ox0 + ox1)) / 2.0, ly - ((ny0 + ny1) - (oy0 + oy1)) / 2.0
+
+
 def _poly_to_path_d(poly: dict[str, Any]) -> str:
     def ring_d(pts: list[list[float]]) -> str:
         if not pts:
@@ -255,16 +279,25 @@ def build_eh_mep_plan_svg(summary: dict[str, Any]) -> str:
     vx0, vy0, vw, vh = 10800.0, -14800.0, 18400.0, 17300.0
 
     # Warm translucent UFH coverage zones (leave пом. 6 unheated and 600mm cabinet strip in пом. 8)
-    ufh_zones_svg = (
-        '<rect x="13900" y="-4400" width="4100" height="3800" rx="120" fill="#ffedd5" fill-opacity="0.55" stroke="#ea580c" stroke-width="20" stroke-dasharray="160,110" />'
-        '<rect x="13900" y="-6350" width="2600" height="1500" rx="100" fill="#ffedd5" fill-opacity="0.6" stroke="#ea580c" stroke-width="18" stroke-dasharray="140,100" />'
-        '<rect x="13900" y="-9700" width="4100" height="2900" rx="120" fill="#ffedd5" fill-opacity="0.55" stroke="#ea580c" stroke-width="20" stroke-dasharray="160,110" />'
-        '<rect x="18760" y="-9700" width="3920" height="9100" rx="140" fill="#ffedd5" fill-opacity="0.55" stroke="#ea580c" stroke-width="20" stroke-dasharray="160,110" />'
-        '<rect x="23450" y="-4230" width="2280" height="1420" rx="90" fill="#ffedd5" fill-opacity="0.6" stroke="#ea580c" stroke-width="18" stroke-dasharray="140,100" />'
-        '<rect x="23450" y="-9000" width="1820" height="4250" rx="100" fill="#ffedd5" fill-opacity="0.55" stroke="#ea580c" stroke-width="18" stroke-dasharray="140,100" />'
-        # Kitchen 600mm cabinet no-loop zone along east wall
-        '<rect x="25290" y="-9700" width="600" height="5000" fill="#e2e8f0" fill-opacity="0.55" stroke="#64748b" stroke-width="14" stroke-dasharray="90,80" />'
-    )
+    ufh_parts: list[str] = []
+    for rm in rooms:
+        if int(rm["num"]) == 6:  # boiler room: no loop under equipment
+            continue
+        x0, y0, x1, y1 = rm["bounds"]
+        inset = 120.0
+        extra = ""
+        ufh_parts.append(
+            f'<rect x="{x0 + inset:.0f}" y="{-(y1 - inset):.0f}" width="{x1 - x0 - 2 * inset:.0f}" '
+            f'height="{y1 - y0 - 2 * inset:.0f}" rx="100" fill="#ffedd5" fill-opacity="0.55" '
+            f'stroke="#ea580c" stroke-width="18" stroke-dasharray="150,100"{extra} />'
+        )
+        if int(rm["num"]) == 8:  # 600 mm cabinet strip along the east wall (no loops)
+            ufh_parts.append(
+                f'<rect x="{x1 - 600:.0f}" y="{-(y1 - inset):.0f}" width="480" '
+                f'height="{y1 - y0 - 2 * inset:.0f}" fill="#e2e8f0" fill-opacity="0.7" '
+                'stroke="#64748b" stroke-width="14" stroke-dasharray="90,80" />'
+            )
+    ufh_zones_svg = "".join(ufh_parts)
 
     wall_paths = [
         f'<path d="{_poly_to_path_d(p)}" fill="url(#brickHatch)" fill-rule="evenodd" '
@@ -330,6 +363,7 @@ def build_eh_mep_plan_svg(summary: dict[str, Any]) -> str:
     for rm in rooms:
         num = int(rm["num"])
         title, note, (lx, ly) = room_meta[num]
+        lx, ly = _shifted_label(num, lx, ly, rm["bounds"])
         area = rm["area_m2"]
         f_title = 148 if num in {4, 6, 7} else (188 if num in {2, 8} else 235)
         f_sub = 112 if num in {4, 6, 7} else (122 if num in {2, 8} else 172)
@@ -393,14 +427,14 @@ def build_eh_mep_plan_svg(summary: dict[str, Any]) -> str:
     )
 
     dims_svg = (
-        '<line x1="13314" y1="600" x2="26314" y2="600" stroke="#334155" stroke-width="26" />'
+        '<line x1="13314" y1="600" x2="26175" y2="600" stroke="#334155" stroke-width="26" />'
         '<line x1="13314" y1="200" x2="13314" y2="760" stroke="#334155" stroke-width="22" />'
-        '<line x1="26314" y1="200" x2="26314" y2="760" stroke="#334155" stroke-width="22" />'
+        '<line x1="26175" y1="200" x2="26175" y2="760" stroke="#334155" stroke-width="22" />'
         '<rect x="17900" y="380" width="2200" height="400" fill="#ffffff" />'
         '<text x="19000" y="660" text-anchor="middle" font-family="DejaVu Sans" font-size="210" font-weight="bold" fill="#0f172a">13 000 мм</text>'
-        '<line x1="27250" y1="0" x2="27250" y2="-10300" stroke="#334155" stroke-width="26" />'
+        '<line x1="27250" y1="0" x2="27250" y2="-10368" stroke="#334155" stroke-width="26" />'
         '<line x1="26650" y1="0" x2="27450" y2="0" stroke="#334155" stroke-width="22" />'
-        '<line x1="26650" y1="-10300" x2="27450" y2="-10300" stroke="#334155" stroke-width="22" />'
+        '<line x1="26650" y1="-10368" x2="27450" y2="-10368" stroke="#334155" stroke-width="22" />'
         '<text x="27620" y="-5150" text-anchor="middle" transform="rotate(-90 27620 -5150)" '
         'font-family="DejaVu Sans" font-size="210" font-weight="bold" fill="#0f172a">10 300 мм</text>'
     )
@@ -456,7 +490,7 @@ def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
 <body>
   <h1>ТЕХНИЧЕСКОЕ ЗАДАНИЕ И ЗАЯВКА НА КП (RFQ) · ОВ / ВК / КОТЕЛЬНАЯ</h1>
   <div class="meta">
-    <strong>Пакет:</strong> PKG_02_MEP_HVAC (v1.0) · <strong>Объект:</strong> {html.escape(summary["object_name"])}<br/>
+    <strong>Пакет:</strong> PKG_02_MEP_HVAC ({PKG_VERSION}) · <strong>Объект:</strong> {html.escape(summary["object_name"])}<br/>
     <strong>Очередь 1 (EH, {summary["total_area_m2"]} м²):</strong> Теплопотери Q<sub>расч</sub> = {summary["total_heat_loss_kw"]} кВт · Котёл <strong>{summary["boiler_kw"]:g} кВт</strong> + БКН <strong>{summary["bkn_liters"]} л</strong> ·
     {summary["total_ufh_loops"]} петель ТП ({summary["total_ufh_pipe_m"]} м) · {summary["water_sewer_points_count"]} точек ВК/К1<br/>
     <strong>Ориент. база материалов:</strong> Оч.1 = <strong>${summary["bom_phase1_usd"]}</strong> · Закладные Оч.2 (SB) = <strong>${summary["bom_phase2_usd"]}</strong>
@@ -526,7 +560,7 @@ def build_drawings_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
 <body>
   <div class="header">
     <div>
-      <div class="title">ЛИСТ ОВ/ВК-1 (v1.0): План тёплого пола, радиаторов, ХВС/ГВС и К1 Старого дома EH (М 1:50)</div>
+      <div class="title">ЛИСТ ОВ/ВК-1 ({PKG_VERSION}): План тёплого пола, радиаторов, ХВС/ГВС и К1 Старого дома EH (М 1:50)</div>
       <div class="sub">{html.escape(summary["object_name"])} · Единицы: мм · База: 01_BASE_GEOMETRY/dream_home.ifc (+1200 мм)</div>
     </div>
     <div class="sub"><strong>Пакет:</strong> PKG_02_MEP_HVAC · Котёл {summary["boiler_kw"]:g} кВт · {summary["total_ufh_loops"]} петель ТП</div>

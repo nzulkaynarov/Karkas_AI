@@ -10,6 +10,7 @@ import argparse
 import base64
 import html
 import io
+import json
 import os
 import shutil
 import sys
@@ -176,6 +177,17 @@ def stamp_pdf(
         writer.write(handle)
 
     return len(writer.pages)
+
+
+def read_draft_version(pkg_dir: Path, default: str) -> str:
+    """Return the draft (or current) version recorded in package_meta.json, else default."""
+    meta_path = pkg_dir / "package_meta.json"
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+    version = meta.get("draft_version") or meta.get("current_version")
+    return version if isinstance(version, str) and version.startswith("v") else default
 
 
 def archive_existing_files(output_dir: Path, archive_dir: Path) -> list[Path]:

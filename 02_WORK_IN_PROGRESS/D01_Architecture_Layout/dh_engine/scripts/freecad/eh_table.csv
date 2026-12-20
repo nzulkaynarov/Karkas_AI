@@ -1,212 +1,226 @@
 запись;поле;значение;статус;источник;примечание
-EH_E1_Wall_01;тип;несущая;решение;docs/brief.md, «Старый дом»: наружные стены — кладка в 1,5 кирпича;толщина в SketchUp 500 мм, в модели 420 мм
-EH_E1_Wall_01;вдоль;x;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Wall_01;линия;-Y;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;наружная грань остаётся на месте из SketchUp, стена утолщается внутрь
-EH_E1_Wall_01;координата;0;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Wall_01;начало;13314;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;угол дома
-EH_E1_Wall_01;конец;26314;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;угол дома
-EH_E1_Wall_01;наружу;-Y;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
+EH_E1_Wall_01;тип;несущая;решение;docs/brief.md, «Старый дом»: наружные стены — кладка в 1,5 кирпича;толщина в модели 420 мм
+EH_E1_Wall_01;вдоль;x;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);южный фасад
+EH_E1_Wall_01;линия;-Y;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01;координата;0;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01;начало;13314;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01;конец;26175;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01;наружу;-Y;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 
-EH_E1_Wall_02;тип;несущая;решение;docs/brief.md, «Старый дом»: наружные стены — кладка в 1,5 кирпича;толщина в SketchUp 250 мм, в модели 420 мм
-EH_E1_Wall_02;вдоль;x;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Wall_02;линия;+Y;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;наружная грань остаётся на месте из SketchUp, стена утолщается внутрь
-EH_E1_Wall_02;координата;10300;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Wall_02;начало;13314;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;угол дома
-EH_E1_Wall_02;конец;26314;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;угол дома
-EH_E1_Wall_02;наружу;+Y;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
+EH_E1_Wall_02;тип;несущая;решение;docs/brief.md, «Старый дом»: наружные стены — кладка в 1,5 кирпича;толщина в модели 420 мм
+EH_E1_Wall_02;вдоль;x;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);"северный фасад к веранде; 420+9528+420"
+EH_E1_Wall_02;линия;+Y;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02;координата;10368;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02;начало;13314;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02;конец;26175;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02;наружу;+Y;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 
-EH_E1_Wall_03;тип;несущая;решение;docs/brief.md, «Старый дом»: наружные стены — кладка в 1,5 кирпича;толщина в SketchUp 500 мм, в модели 420 мм
-EH_E1_Wall_03;вдоль;y;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Wall_03;линия;-X;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;наружная грань остаётся на месте из SketchUp, стена утолщается внутрь
-EH_E1_Wall_03;координата;13314;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Wall_03;начало;EH_E1_Wall_01;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Wall_03;конец;EH_E1_Wall_02;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Wall_03;наружу;-X;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
+EH_E1_Wall_03;тип;несущая;решение;docs/brief.md, «Старый дом»: наружные стены — кладка в 1,5 кирпича;толщина в модели 420 мм
+EH_E1_Wall_03;вдоль;y;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);глухая: окна О6 на объекте нет
+EH_E1_Wall_03;линия;-X;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_03;координата;13314;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_03;начало;EH_E1_Wall_01;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_03;конец;EH_E1_Wall_02;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_03;наружу;-X;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 
-EH_E1_Wall_04;тип;несущая;решение;docs/brief.md, «Старый дом»: наружные стены — кладка в 1,5 кирпича;толщина в SketchUp 350 мм, в модели 420 мм
-EH_E1_Wall_04;вдоль;y;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Wall_04;линия;+X;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;наружная грань остаётся на месте из SketchUp, стена утолщается внутрь
-EH_E1_Wall_04;координата;26314;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Wall_04;начало;EH_E1_Wall_01;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Wall_04;конец;EH_E1_Wall_02;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Wall_04;наружу;+X;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
+EH_E1_Wall_04;тип;несущая;решение;docs/brief.md, «Старый дом»: наружные стены — кладка в 1,5 кирпича;толщина в модели 420 мм
+EH_E1_Wall_04;вдоль;y;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);восточный фасад: кухня, душевая, котельная
+EH_E1_Wall_04;линия;+X;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04;координата;26175;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04;начало;EH_E1_Wall_01;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04;конец;EH_E1_Wall_02;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04;наружу;+X;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 
-EH_E1_Partition_01;тип;перегородка котельной;предварительно;"docs/brief.md, «Старый дом»: перегородка котельная — санузел в пол-кирпича; опознана по положению в SketchUp";толщина в SketchUp 150 мм, в модели 160 мм
-EH_E1_Partition_01;вдоль;x;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Partition_01;линия;ось;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;середина толщины остаётся на месте из SketchUp
-EH_E1_Partition_01;координата;2575;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;грани в SketchUp: 2500 и 2650
-EH_E1_Partition_01;начало;EH_E1_Wall_06;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Partition_01;конец;EH_E1_Wall_04;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Partition_01;наружу;нет;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
+EH_E1_Partition_01;тип;перегородка котельной;решение;docs/brief.md, «Старый дом»: перегородка котельная — санузел в пол-кирпича;толщина в модели 160 мм
+EH_E1_Partition_01;вдоль;x;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_01;линия;ось;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_01;координата;2305;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_01;начало;EH_E1_Wall_06;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_01;конец;EH_E1_Wall_04;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_01;наружу;нет;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 
-EH_E1_Partition_02;тип;перегородка;предварительно;"допущение: тонкая стена SketchUp (150 мм) принята перегородкой в пол-кирпича; владелец тип не называл";толщина в SketchUp 150 мм, в модели 160 мм
-EH_E1_Partition_02;вдоль;x;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Partition_02;линия;ось;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;середина толщины остаётся на месте из SketchUp
-EH_E1_Partition_02;координата;4475;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;грани в SketchUp: 4400 и 4550
-EH_E1_Partition_02;начало;EH_E1_Wall_06;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Partition_02;конец;EH_E1_Wall_04;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Partition_02;наружу;нет;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
+EH_E1_Partition_02;тип;перегородка;предварительно;допущение: перегородка кухня — душевая в пол-кирпича;толщина в модели 160 мм
+EH_E1_Partition_02;вдоль;x;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_02;линия;ось;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_02;координата;4489;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_02;начало;EH_E1_Wall_06;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_02;конец;EH_E1_Wall_04;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_02;наружу;нет;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 
-EH_E1_Partition_03;тип;перегородка ГКЛ;предварительно;"docs/brief.md, «Старый дом»: перегородка санузла мастер-спальни из ГКЛ; опознана по группе перегородок SketchUp";толщина в SketchUp 150 мм, в модели 120 мм
-EH_E1_Partition_03;вдоль;x;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Partition_03;линия;ось;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;середина толщины остаётся на месте из SketchUp
-EH_E1_Partition_03;координата;4629;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;грани в SketchUp: 4554 и 4704
-EH_E1_Partition_03;начало;EH_E1_Wall_03;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Partition_03;конец;EH_E1_Wall_05;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Partition_03;наружу;нет;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
+EH_E1_Partition_03;тип;перегородка ГКЛ;предварительно;docs/brief.md, «Старый дом»: перегородка санузла мастер-спальни из ГКЛ;на дату LiDAR 2026-12-19 каркас ГКЛ ещё не возведён
+EH_E1_Partition_03;вдоль;x;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_03;линия;ось;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_03;координата;4629;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_03;начало;EH_E1_Wall_03;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_03;конец;EH_E1_Wall_05;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_03;наружу;нет;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
 
-EH_E1_Partition_04;тип;перегородка ГКЛ;предварительно;"docs/brief.md, «Старый дом»: перегородка санузла мастер-спальни из ГКЛ; опознана по группе перегородок SketchUp";толщина в SketchUp 146 мм, в модели 120 мм
-EH_E1_Partition_04;вдоль;x;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Partition_04;линия;ось;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;середина толщины остаётся на месте из SketchUp
-EH_E1_Partition_04;координата;6577;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;грани в SketchUp: 6504 и 6650
-EH_E1_Partition_04;начало;EH_E1_Wall_03;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Partition_04;конец;EH_E1_Wall_05;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Partition_04;наружу;нет;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
+EH_E1_Partition_04;тип;перегородка ГКЛ;предварительно;docs/brief.md, «Старый дом»: перегородка санузла мастер-спальни из ГКЛ;на дату LiDAR 2026-12-19 каркас ГКЛ ещё не возведён
+EH_E1_Partition_04;вдоль;x;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04;линия;ось;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04;координата;6577;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04;начало;EH_E1_Wall_03;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04;конец;EH_E1_Wall_05;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04;наружу;нет;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
 
-EH_E1_Partition_05;тип;перегородка ГКЛ;предварительно;"docs/brief.md, «Старый дом»: перегородка санузла мастер-спальни из ГКЛ; опознана по группе перегородок SketchUp";толщина в SketchUp 150 мм, в модели 120 мм
-EH_E1_Partition_05;вдоль;y;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Partition_05;линия;ось;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;середина толщины остаётся на месте из SketchUp
-EH_E1_Partition_05;координата;16739;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;грани в SketchUp: 16664 и 16814
-EH_E1_Partition_05;начало;EH_E1_Partition_03;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Partition_05;конец;EH_E1_Partition_04;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Partition_05;наружу;нет;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
+EH_E1_Partition_05;тип;перегородка ГКЛ;предварительно;docs/brief.md, «Старый дом»: перегородка санузла мастер-спальни из ГКЛ;на дату LiDAR 2026-12-19 каркас ГКЛ ещё не возведён
+EH_E1_Partition_05;вдоль;y;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_05;линия;ось;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_05;координата;16620;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_05;начало;EH_E1_Partition_03;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_05;конец;EH_E1_Partition_04;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_05;наружу;нет;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
 
-EH_E1_Wall_05;тип;несущая;предварительно;"docs/brief.md, «Старый дом»: несущие стены в 1,5 кирпича; несущей принята стена толще 240 мм в SketchUp (здесь 323)";толщина в SketchUp 323 мм, в модели 420 мм
-EH_E1_Wall_05;вдоль;y;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Wall_05;линия;ось;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;середина толщины остаётся на месте из SketchUp
-EH_E1_Wall_05;координата;18375.5;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;грани в SketchUp: 18214 и 18537
-EH_E1_Wall_05;начало;EH_E1_Wall_01;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Wall_05;конец;EH_E1_Wall_02;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Wall_05;наружу;нет;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
+EH_E1_Wall_05;тип;несущая;решение;docs/brief.md, «Старый дом»: несущие стены в 1,5 кирпича;толщина в модели 420 мм
+EH_E1_Wall_05;вдоль;y;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_05;линия;ось;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_05;координата;18256;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_05;начало;EH_E1_Wall_01;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_05;конец;EH_E1_Wall_02;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_05;наружу;нет;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 
-EH_E1_Wall_06;тип;несущая;предварительно;"docs/brief.md, «Старый дом»: несущие стены в 1,5 кирпича; несущей принята стена толще 240 мм в SketchUp (здесь 277)";толщина в SketchUp 277 мм, в модели 420 мм
-EH_E1_Wall_06;вдоль;y;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
-EH_E1_Wall_06;линия;ось;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;середина толщины остаётся на месте из SketchUp
-EH_E1_Wall_06;координата;23075.5;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;грани в SketchUp: 22937 и 23214
-EH_E1_Wall_06;начало;EH_E1_Wall_01;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Wall_06;конец;EH_E1_Wall_02;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в SketchUp стена упирается в эту стену
-EH_E1_Wall_06;наружу;нет;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;
+EH_E1_Wall_06;тип;несущая;решение;docs/brief.md, «Старый дом»: несущие стены в 1,5 кирпича;толщина в модели 420 мм
+EH_E1_Wall_06;вдоль;y;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_06;линия;ось;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_06;координата;23068;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_06;начало;EH_E1_Wall_01;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_06;конец;EH_E1_Wall_02;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_06;наружу;нет;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 
-EH_E1_Wall_01_Opening_01;привязка;1500;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"X = 14814…17214 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_01_Opening_01;ширина;2400;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Wall_01_Opening_01;высота;1700;sketchup;docs/facts/eh_table_seed.md: О1, блок «Рама + Стеклопакет» (X 14810…17210, Y 210…290, Z 1250…2950);
-EH_E1_Wall_01_Opening_01;низ;500;sketchup;docs/facts/eh_table_seed.md: О1, блок «Рама + Стеклопакет» (X 14810…17210, Y 210…290, Z 1250…2950);от пола SketchUp на отметке 750 (params.py, eh.sketchup_floor_z)
-EH_E1_Wall_01_Opening_01;заполнение;окно;sketchup;docs/facts/eh_table_seed.md: О1, блок «Рама + Стеклопакет» (X 14810…17210, Y 210…290, Z 1250…2950);
+EH_E1_Wall_01_Opening_01;привязка;1113;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);пом. 1, левое окно (было 2400 мм)
+EH_E1_Wall_01_Opening_01;ширина;1145;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_01;высота;1475;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_01;низ;999;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_01;заполнение;окно;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 EH_E1_Wall_01_Opening_01;элемент;EH_E1_Window_01;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_01_Opening_02;привязка;6223;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"X = 19537…21937 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_01_Opening_02;ширина;2400;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Wall_01_Opening_02;высота;1700;sketchup;docs/facts/eh_table_seed.md: О2, блок «Рама + Стеклопакет» (X 19540…21940, Y 210…290, Z 1250…2950);
-EH_E1_Wall_01_Opening_02;низ;500;sketchup;docs/facts/eh_table_seed.md: О2, блок «Рама + Стеклопакет» (X 19540…21940, Y 210…290, Z 1250…2950);от пола SketchUp на отметке 750 (params.py, eh.sketchup_floor_z)
-EH_E1_Wall_01_Opening_02;заполнение;окно;sketchup;docs/facts/eh_table_seed.md: О2, блок «Рама + Стеклопакет» (X 19540…21940, Y 210…290, Z 1250…2950);
-EH_E1_Wall_01_Opening_02;элемент;EH_E1_Window_02;решение;docs/standard.md, раздел 4: имя по порядку;
+EH_E1_Wall_01_Opening_02;привязка;2826;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);пом. 1, правое окно
+EH_E1_Wall_01_Opening_02;ширина;1165;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_02;высота;1455;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_02;низ;999;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_02;заполнение;окно;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_02;элемент;EH_E1_Window_10;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_01_Opening_03;привязка;10600;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"X = 23914…25114 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_01_Opening_03;ширина;1200;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Wall_01_Opening_03;высота;1700;sketchup;docs/facts/eh_table_seed.md: О3, блок «Рама + Стеклопакет» (X 23910…25110, Y 210…290, Z 1250…2950);
-EH_E1_Wall_01_Opening_03;низ;500;sketchup;docs/facts/eh_table_seed.md: О3, блок «Рама + Стеклопакет» (X 23910…25110, Y 210…290, Z 1250…2950);от пола SketchUp на отметке 750 (params.py, eh.sketchup_floor_z)
-EH_E1_Wall_01_Opening_03;заполнение;окно;sketchup;docs/facts/eh_table_seed.md: О3, блок «Рама + Стеклопакет» (X 23910…25110, Y 210…290, Z 1250…2950);
-EH_E1_Wall_01_Opening_03;элемент;EH_E1_Window_03;решение;docs/standard.md, раздел 4: имя по порядку;
+EH_E1_Wall_01_Opening_03;привязка;5907;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);пом. 5, левое окно (было 2400 мм)
+EH_E1_Wall_01_Opening_03;ширина;1196;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_03;высота;1467;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_03;низ;999;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_03;заполнение;окно;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_03;элемент;EH_E1_Window_02;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_02_Opening_01;привязка;1500;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"X = 14814…17214 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_02_Opening_01;ширина;2400;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Wall_02_Opening_01;высота;1700;sketchup;docs/facts/eh_table_seed.md: О8, блок «Рама + Стеклопакет» (X 14810…17210, Y 10135…10215, Z 1250…2950);
-EH_E1_Wall_02_Opening_01;низ;500;sketchup;docs/facts/eh_table_seed.md: О8, блок «Рама + Стеклопакет» (X 14810…17210, Y 10135…10215, Z 1250…2950);от пола SketchUp на отметке 750 (params.py, eh.sketchup_floor_z)
-EH_E1_Wall_02_Opening_01;заполнение;окно;sketchup;docs/facts/eh_table_seed.md: О8, блок «Рама + Стеклопакет» (X 14810…17210, Y 10135…10215, Z 1250…2950);
+EH_E1_Wall_01_Opening_04;привязка;7720;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);пом. 5, правое окно
+EH_E1_Wall_01_Opening_04;ширина;1108;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_04;высота;1486;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_04;низ;970;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_04;заполнение;окно;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_04;элемент;EH_E1_Window_11;решение;docs/standard.md, раздел 4: имя по порядку;
+
+EH_E1_Wall_01_Opening_05;привязка;10794;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);"пом. 6; 2425 мм от пола котельной (пол ниже на ~485 мм)"
+EH_E1_Wall_01_Opening_05;ширина;887;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_05;высота;531;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_05;низ;1940;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_05;заполнение;окно;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_01_Opening_05;элемент;EH_E1_Window_03;решение;docs/standard.md, раздел 4: имя по порядку;
+
+EH_E1_Wall_02_Opening_01;привязка;1142;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);пом. 3, левое окно (было 2400 мм)
+EH_E1_Wall_02_Opening_01;ширина;1155;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_01;высота;1527;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_01;низ;971;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_01;заполнение;окно;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 EH_E1_Wall_02_Opening_01;элемент;EH_E1_Window_04;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_02_Opening_02;привязка;5823;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"X = 19137…20537 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_02_Opening_02;ширина;1400;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Wall_02_Opening_02;высота;2100;предварительно;scripts/freecad/params.py, eh.door_height: высота дверного проёма принята одной для всех дверей и арок;
-EH_E1_Wall_02_Opening_02;низ;0;предварительно;допущение: проём от чистого пола;
-EH_E1_Wall_02_Opening_02;заполнение;входная группа;предварительно;"допущение: docs/brief.md называет две входные двери из термо-стеклопакетов (главный вход и со стороны кухни), но не говорит, какие это проёмы; входной группой записана наружная дверь, стоящая на уровне пола дома, прочие — обычной наружной дверью; блоки: Д6, блок «Дверь» (X 19140…19180, Y 10300…11000, Z 750…2950); Д7, блок «Дверь» (X 20500…20540, Y 10300…11000, Z 750…2950)";
-EH_E1_Wall_02_Opening_02;элемент;EH_E1_Door_01;решение;docs/standard.md, раздел 4: имя по порядку;
+EH_E1_Wall_02_Opening_02;привязка;2797;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);пом. 3, правое окно
+EH_E1_Wall_02_Opening_02;ширина;1213;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_02;высота;1497;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_02;низ;971;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_02;заполнение;окно;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_02;элемент;EH_E1_Window_12;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_02_Opening_03;привязка;8123;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"X = 21437…22487 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_02_Opening_03;ширина;1050;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Wall_02_Opening_03;высота;1700;sketchup;docs/facts/eh_table_seed.md: О9, блок «Рама + Стеклопакет» (X 21440…22490, Y 10135…10215, Z 1250…2950);
-EH_E1_Wall_02_Opening_03;низ;500;sketchup;docs/facts/eh_table_seed.md: О9, блок «Рама + Стеклопакет» (X 21440…22490, Y 10135…10215, Z 1250…2950);от пола SketchUp на отметке 750 (params.py, eh.sketchup_floor_z)
-EH_E1_Wall_02_Opening_03;заполнение;окно;sketchup;docs/facts/eh_table_seed.md: О9, блок «Рама + Стеклопакет» (X 21440…22490, Y 10135…10215, Z 1250…2950);
-EH_E1_Wall_02_Opening_03;элемент;EH_E1_Window_05;решение;docs/standard.md, раздел 4: имя по порядку;
+EH_E1_Wall_02_Opening_03;привязка;5858;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);главный вход из зала, с фрамугой
+EH_E1_Wall_02_Opening_03;ширина;1225;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_03;высота;2506;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_03;низ;0;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_03;заполнение;входная группа;решение;docs/brief.md: входная дверь из термо-стеклопакетов;
+EH_E1_Wall_02_Opening_03;элемент;EH_E1_Door_01;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_02_Opening_04;привязка;10825;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"X = 24139…25039 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_02_Opening_04;ширина;900;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Wall_02_Opening_04;высота;2100;предварительно;scripts/freecad/params.py, eh.door_height: высота дверного проёма принята одной для всех дверей и арок;
-EH_E1_Wall_02_Opening_04;низ;0;предварительно;допущение: проём от чистого пола;
-EH_E1_Wall_02_Opening_04;заполнение;входная группа;предварительно;"допущение: docs/brief.md называет две входные двери из термо-стеклопакетов (главный вход и со стороны кухни), но не говорит, какие это проёмы; входной группой записана наружная дверь, стоящая на уровне пола дома, прочие — обычной наружной дверью; блоки: Д8, блок «Дверь» (X 25000…25040, Y 10300…11200, Z 750…2950)";
-EH_E1_Wall_02_Opening_04;элемент;EH_E1_Door_02;решение;docs/standard.md, раздел 4: имя по порядку;
+EH_E1_Wall_02_Opening_04;привязка;7564;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);пом. 5, на веранду
+EH_E1_Wall_02_Opening_04;ширина;951;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_04;высота;1511;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_04;низ;937;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_04;заполнение;окно;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_04;элемент;EH_E1_Window_05;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_03_Opening_01;привязка;4620;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"Y = 5040…5740 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_03_Opening_01;ширина;700;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;по блоку окна
-EH_E1_Wall_03_Opening_01;высота;500;sketchup;docs/facts/eh_table_seed.md: О6, блок «Рама + Стеклопакет» (X 13520…13600, Y 5040…5740, Z 2485…2985);
-EH_E1_Wall_03_Opening_01;низ;1735;sketchup;docs/facts/eh_table_seed.md: О6, блок «Рама + Стеклопакет» (X 13520…13600, Y 5040…5740, Z 2485…2985);от пола SketchUp на отметке 750 (params.py, eh.sketchup_floor_z)
-EH_E1_Wall_03_Opening_01;заполнение;окно;sketchup;docs/facts/eh_table_seed.md: О6, блок «Рама + Стеклопакет» (X 13520…13600, Y 5040…5740, Z 2485…2985);окно выше уровня среза
-EH_E1_Wall_03_Opening_01;элемент;EH_E1_Window_06;решение;docs/standard.md, раздел 4: имя по порядку;
+EH_E1_Wall_02_Opening_05;привязка;10769;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);вход из кухни, с фрамугой (medium)
+EH_E1_Wall_02_Opening_05;ширина;859;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_05;высота;2434;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_05;низ;0;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_02_Opening_05;заполнение;входная группа;решение;docs/brief.md: входная дверь со стороны кухни;
+EH_E1_Wall_02_Opening_05;элемент;EH_E1_Door_02;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_04_Opening_01;привязка;1030;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"Y = 1450…2350 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_04_Opening_01;ширина;900;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Wall_04_Opening_01;высота;2100;предварительно;scripts/freecad/params.py, eh.door_height: высота дверного проёма принята одной для всех дверей и арок;
-EH_E1_Wall_04_Opening_01;низ;0;предварительно;допущение: проём от чистого пола;
-EH_E1_Wall_04_Opening_01;заполнение;дверь наружная;предварительно;"допущение: docs/brief.md называет две входные двери из термо-стеклопакетов (главный вход и со стороны кухни), но не говорит, какие это проёмы; входной группой записана наружная дверь, стоящая на уровне пола дома, прочие — обычной наружной дверью; блоки: Д1, блок «Дверь» (X 26310…27210, Y 2310…2350, Z 0…2200)";
+EH_E1_Wall_04_Opening_01;привязка;727;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);"RED ZONE: вход в котельную; полный проём 2920 мм от пола котельной; нужна решётка >=250 см²"
+EH_E1_Wall_04_Opening_01;ширина;846;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_01;высота;2435;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_01;низ;0;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_01;заполнение;дверь наружная;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 EH_E1_Wall_04_Opening_01;элемент;EH_E1_Door_03;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_04_Opening_02;привязка;2430;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"Y = 2850…3600 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_04_Opening_02;ширина;750;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;по блоку окна
-EH_E1_Wall_04_Opening_02;высота;700;sketchup;docs/facts/eh_table_seed.md: О4, блок «Рама + Стеклопакет» (X 26095…26175, Y 2850…3600, Z 2250…2950);
-EH_E1_Wall_04_Opening_02;низ;1500;sketchup;docs/facts/eh_table_seed.md: О4, блок «Рама + Стеклопакет» (X 26095…26175, Y 2850…3600, Z 2250…2950);от пола SketchUp на отметке 750 (params.py, eh.sketchup_floor_z)
-EH_E1_Wall_04_Opening_02;заполнение;окно;sketchup;docs/facts/eh_table_seed.md: О4, блок «Рама + Стеклопакет» (X 26095…26175, Y 2850…3600, Z 2250…2950);окно выше уровня среза
+EH_E1_Wall_04_Opening_02;привязка;2241;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);пом. 7, высокое окно
+EH_E1_Wall_04_Opening_02;ширина;580;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_02;высота;678;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_02;низ;1852;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_02;заполнение;окно;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 EH_E1_Wall_04_Opening_02;элемент;EH_E1_Window_07;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_04_Opening_03;привязка;4330;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"Y = 4750…6150 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_04_Opening_03;ширина;1400;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;по блоку окна
-EH_E1_Wall_04_Opening_03;высота;1300;sketchup;docs/facts/eh_table_seed.md: О5, блок «Рама + Стеклопакет» (X 26095…26175, Y 4750…6150, Z 1650…2950);
-EH_E1_Wall_04_Opening_03;низ;900;sketchup;docs/facts/eh_table_seed.md: О5, блок «Рама + Стеклопакет» (X 26095…26175, Y 4750…6150, Z 1650…2950);от пола SketchUp на отметке 750 (params.py, eh.sketchup_floor_z)
-EH_E1_Wall_04_Opening_03;заполнение;окно;sketchup;docs/facts/eh_table_seed.md: О5, блок «Рама + Стеклопакет» (X 26095…26175, Y 4750…6150, Z 1650…2950);окно выше уровня среза
+EH_E1_Wall_04_Opening_03;привязка;4401;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);"пом. 8; низ 988 мм > столешницы 900 мм"
+EH_E1_Wall_04_Opening_03;ширина;1333;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_03;высота;1509;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_03;низ;988;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_03;заполнение;окно;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 EH_E1_Wall_04_Opening_03;элемент;EH_E1_Window_08;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_04_Opening_04;привязка;7830;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"Y = 8250…9150 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_04_Opening_04;ширина;900;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;по блоку окна
-EH_E1_Wall_04_Opening_04;высота;1360;sketchup;docs/facts/eh_table_seed.md: О7, блок «Рама + Стеклопакет» (X 26095…26175, Y 8250…9150, Z 1590…2950);
-EH_E1_Wall_04_Opening_04;низ;840;sketchup;docs/facts/eh_table_seed.md: О7, блок «Рама + Стеклопакет» (X 26095…26175, Y 8250…9150, Z 1590…2950);от пола SketchUp на отметке 750 (params.py, eh.sketchup_floor_z)
-EH_E1_Wall_04_Opening_04;заполнение;окно;sketchup;docs/facts/eh_table_seed.md: О7, блок «Рама + Стеклопакет» (X 26095…26175, Y 8250…9150, Z 1590…2950);окно выше уровня среза
+EH_E1_Wall_04_Opening_04;привязка;7727;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);пом. 8 (medium)
+EH_E1_Wall_04_Opening_04;ширина;840;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_04;высота;1545;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_04;низ;952;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_04_Opening_04;заполнение;окно;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 EH_E1_Wall_04_Opening_04;элемент;EH_E1_Window_09;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Partition_02_Opening_01;привязка;28.5;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"X = 23314…24014 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Partition_02_Opening_01;ширина;700;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Partition_02_Opening_01;высота;2100;предварительно;scripts/freecad/params.py, eh.door_height: высота дверного проёма принята одной для всех дверей и арок;
-EH_E1_Partition_02_Opening_01;низ;0;предварительно;допущение: проём от чистого пола;
-EH_E1_Partition_02_Opening_01;заполнение;дверь межкомнатная;sketchup;docs/facts/eh_table_seed.md: Д3, блок «Дверь» (X 23310…23350, Y 3700…4400, Z 750…2850);
+EH_E1_Partition_02_Opening_01;привязка;287;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);кухня—душевая, среднее двух сканов
+EH_E1_Partition_02_Opening_01;ширина;864;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_02_Opening_01;высота;2230;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_02_Opening_01;низ;0;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Partition_02_Opening_01;заполнение;дверь межкомнатная;решение;проектная дверь в существующем проёме;
 EH_E1_Partition_02_Opening_01;элемент;EH_E1_Door_04;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Partition_03_Opening_01;привязка;3480;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"X = 17214…18114 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Partition_03_Opening_01;ширина;900;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Partition_03_Opening_01;высота;2100;предварительно;scripts/freecad/params.py, eh.door_height: высота дверного проёма принята одной для всех дверей и арок;
-EH_E1_Partition_03_Opening_01;низ;0;предварительно;допущение: проём от чистого пола;
-EH_E1_Partition_03_Opening_01;заполнение;дверь межкомнатная;sketchup;docs/facts/eh_table_seed.md: Д2, блок «Дверь» (X 18070…18110, Y 3650…4550, Z 750…2850);
+EH_E1_Partition_03_Opening_01;привязка;3350;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);отступ от С5 62 мм
+EH_E1_Partition_03_Opening_01;ширина;900;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_03_Opening_01;высота;2100;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_03_Opening_01;низ;0;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_03_Opening_01;заполнение;дверь межкомнатная;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
 EH_E1_Partition_03_Opening_01;элемент;EH_E1_Door_05;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Partition_04_Opening_01;привязка;1230;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"X = 14964…15764 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Partition_04_Opening_01;ширина;800;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Partition_04_Opening_01;высота;2100;предварительно;scripts/freecad/params.py, eh.door_height: высота дверного проёма принята одной для всех дверей и арок;
-EH_E1_Partition_04_Opening_01;низ;0;предварительно;допущение: проём от чистого пола;
-EH_E1_Partition_04_Opening_01;заполнение;дверь межкомнатная;sketchup;docs/facts/eh_table_seed.md: Д4, блок «Дверь» (X 15720…15760, Y 6650…7450, Z 750…2850);
+EH_E1_Partition_04_Opening_01;привязка;1110;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04_Opening_01;ширина;800;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04_Opening_01;высота;2100;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04_Opening_01;низ;0;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04_Opening_01;заполнение;дверь межкомнатная;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
 EH_E1_Partition_04_Opening_01;элемент;EH_E1_Door_06;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Partition_04_Opening_02;привязка;3480;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"X = 17214…18114 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Partition_04_Opening_02;ширина;900;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Partition_04_Opening_02;высота;2100;предварительно;scripts/freecad/params.py, eh.door_height: высота дверного проёма принята одной для всех дверей и арок;
-EH_E1_Partition_04_Opening_02;низ;0;предварительно;допущение: проём от чистого пола;
-EH_E1_Partition_04_Opening_02;заполнение;дверь межкомнатная;sketchup;docs/facts/eh_table_seed.md: Д5, блок «Дверь» (X 18070…18110, Y 6650…7550, Z 750…2850);
+EH_E1_Partition_04_Opening_02;привязка;3350;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);отступ от С5 62 мм
+EH_E1_Partition_04_Opening_02;ширина;900;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04_Opening_02;высота;2100;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04_Opening_02;низ;0;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
+EH_E1_Partition_04_Opening_02;заполнение;дверь межкомнатная;предварительно;проектная привязка из SketchUp (каркас ГКЛ не возведён на 2026-12-19);
 EH_E1_Partition_04_Opening_02;элемент;EH_E1_Door_07;решение;docs/standard.md, раздел 4: имя по порядку;
 
-EH_E1_Wall_05_Opening_01;привязка;4580;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"Y = 5000…6200 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_05_Opening_01;ширина;1200;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Wall_05_Opening_01;высота;2100;предварительно;scripts/freecad/params.py, eh.door_height: высота дверного проёма принята одной для всех дверей и арок;
-EH_E1_Wall_05_Opening_01;низ;0;предварительно;допущение: проём от чистого пола;
-EH_E1_Wall_05_Opening_01;заполнение;нет;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в проёме нет блока «Дверь»
+EH_E1_Wall_05_Opening_01;привязка;4536;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);"зал—холл; среднее Зал 1124 / Спальни 1180"
+EH_E1_Wall_05_Opening_01;ширина;1152;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_05_Opening_01;высота;2220;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_05_Opening_01;низ;0;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_05_Opening_01;заполнение;нет;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
 
-EH_E1_Wall_06_Opening_01;привязка;4330;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;"Y = 4750…6200 в SketchUp; привязка — от начала стены при толщинах стен из params.py на день засева"
-EH_E1_Wall_06_Opening_01;ширина;1450;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;разрыв стены в срезе
-EH_E1_Wall_06_Opening_01;высота;2100;предварительно;scripts/freecad/params.py, eh.door_height: высота дверного проёма принята одной для всех дверей и арок;
-EH_E1_Wall_06_Opening_01;низ;0;предварительно;допущение: проём от чистого пола;
-EH_E1_Wall_06_Opening_01;заполнение;нет;sketchup;docs/facts/eh_table_seed.md: срез SketchUp на высоте 1500 мм;в проёме нет блока «Дверь»
+EH_E1_Wall_06_Opening_01;привязка;4565;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);зал—кухня: открытый проём без остекления (ответ на Q13b)
+EH_E1_Wall_06_Opening_01;ширина;1068;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_06_Opening_01;высота;2230;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_06_Opening_01;низ;0;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);
+EH_E1_Wall_06_Opening_01;заполнение;нет;замер;iPhone LiDAR RoomPlan (Lidar_scan.zip, 2026-12-19);

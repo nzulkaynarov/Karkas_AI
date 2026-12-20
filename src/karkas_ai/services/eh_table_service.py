@@ -19,21 +19,22 @@ from scripts.run_dh_engine import resolve_freecad_python, run_dh_pipeline
 
 EH_VALID_STATUSES = {"замер", "решение", "предварительно", "sketchup", "неизвестно"}
 
-# Room-to-openings mapping decoded from eh_section_1200.json & PKG_04 survey sheet
+# Room-to-openings mapping (iPhone LiDAR RoomPlan survey 2026-12-19):
+# twin windows О1+О10, О2+О11, О4+О12 replace single 2400 mm SketchUp blocks; О6 absent on site.
 ROOM_OPENINGS_MAP: dict[int, list[str]] = {
-    1: ["EH_E1_Window_01", "EH_E1_Door_05"],
-    2: ["EH_E1_Window_06", "EH_E1_Door_06"],
-    3: ["EH_E1_Window_04", "EH_E1_Door_06", "EH_E1_Door_07"],
+    1: ["EH_E1_Window_01", "EH_E1_Window_10", "EH_E1_Door_05"],
+    2: ["EH_E1_Door_06"],
+    3: ["EH_E1_Window_04", "EH_E1_Window_12", "EH_E1_Door_06", "EH_E1_Door_07"],
     4: ["EH_E1_Door_05", "EH_E1_Door_07"],
-    5: ["EH_E1_Window_02", "EH_E1_Window_05", "EH_E1_Door_01"],
+    5: ["EH_E1_Window_02", "EH_E1_Window_11", "EH_E1_Window_05", "EH_E1_Door_01"],
     6: ["EH_E1_Window_03", "EH_E1_Door_03"],
     7: ["EH_E1_Window_07", "EH_E1_Door_04"],
     8: ["EH_E1_Window_08", "EH_E1_Window_09", "EH_E1_Door_02", "EH_E1_Door_04"],
 }
 
 MARK_TO_ELEMENT: dict[str, str] = {
-    **{f"О{i}": f"EH_E1_Window_0{i}" for i in range(1, 10)},
-    **{f"Д{i}": f"EH_E1_Door_0{i}" for i in range(1, 8)},
+    **{f"О{i}": f"EH_E1_Window_{i:02d}" for i in range(1, 13)},
+    **{f"Д{i}": f"EH_E1_Door_{i:02d}" for i in range(1, 8)},
 }
 
 ELEMENT_TO_MARK: dict[str, str] = {v: k for k, v in MARK_TO_ELEMENT.items()}
@@ -298,6 +299,7 @@ sys.path.insert(0, os.path.join(engine_dir, "scripts", "freecad"))
 import ifc_section as S
 import plan_rooms
 import plan_table as T
+import eh_wall_types as WT
 
 f = ifcopenshell.open(ifc_path)
 walls = [e for e in f.by_type("IfcWall")]
@@ -307,7 +309,7 @@ doors = [e for e in f.by_type("IfcDoor")]
 wall_bodies = S.bodies(f, walls)
 cut_z = 1200.0
 pieces = S.cut(wall_bodies, cut_z)
-merged = S.merge(pieces)
+merged = S.merge([pc.shape for pc in pieces])
 polys = []
 for p in shapely.get_parts(merged):
     if p.geom_type == "Polygon" and not p.is_empty:
@@ -330,7 +332,7 @@ for elem in wins + doors:
     })
 
 records, _ = T.load("EH")
-twalls, _, _ = T.split(records, "EH")
+twalls, _ = T.resolve(records, "EH", WT.wall_thickness)
 rooms = []
 for rm in plan_rooms.rooms(twalls, 1.0):
     cx, cy = rm.center()

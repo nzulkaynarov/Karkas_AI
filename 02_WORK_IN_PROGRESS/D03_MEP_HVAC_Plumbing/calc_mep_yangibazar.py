@@ -199,6 +199,51 @@ RADIATORS: list[RadiatorUnit] = [
     ),
 ]
 
+# iPhone LiDAR RoomPlan survey (2026-12-19): net room areas replace SketchUp-era values.
+# Heat loss, UFH power, loop area and pipe length are scaled in proportion to the area ratio.
+LIDAR_ROOM_AREAS_M2: dict[int, float] = {
+    1: 17.89,
+    2: 5.17,
+    3: 14.28,
+    4: 2.50,
+    5: 41.85,
+    6: 4.47,
+    7: 5.01,
+    8: 13.32,
+}
+
+
+def _round10(value: float) -> float:
+    return float(int(round(value / 10.0)) * 10)
+
+
+def _apply_lidar_areas() -> None:
+    old_area = {r.room_num: r.area_m2 for r in ROOMS_HEATING}
+    ratio = {n: LIDAR_ROOM_AREAS_M2[n] / old_area[n] for n in old_area}
+    ROOMS_HEATING[:] = [
+        replace(
+            r,
+            area_m2=LIDAR_ROOM_AREAS_M2[r.room_num],
+            heat_loss_w=_round10(r.heat_loss_w * ratio[r.room_num]),
+            ufh_power_w=_round10(r.ufh_power_w * ratio[r.room_num]),
+            note=(r.note + " · площадь по LiDAR 2026-12-19").strip(" ·"),
+        )
+        for r in ROOMS_HEATING
+    ]
+    UFH_LOOPS[:] = [
+        replace(
+            lp,
+            area_m2=round(lp.area_m2 * ratio[lp.room_num], 1),
+            length_m=round(lp.length_m * ratio[lp.room_num]),
+            power_w=_round10(lp.power_w * ratio[lp.room_num]),
+        )
+        for lp in UFH_LOOPS
+    ]
+
+
+_apply_lidar_areas()
+
+
 WATER_SEWER_POINTS: list[WaterSewerPoint] = [
     WaterSewerPoint("ВК-01", 2, "Ванна / смеситель с душем", "PEX Ø16", "PEX Ø16", 50, True),
     WaterSewerPoint("ВК-02", 2, "Раковина с тумбой (пом. 2)", "PEX Ø16", "PEX Ø16", 40, False),

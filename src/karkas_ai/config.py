@@ -36,6 +36,8 @@ class Settings(BaseSettings):
         default=Path("/data/luna-cad/runtime/blender/blender"),
         validation_alias="KARKAS_BLENDER_CMD",
     )
+    # Node.js for the furnish scene builder (web/dist-server); empty: found on PATH or in nvm
+    node_cmd: Path | None = Field(default=None, validation_alias="KARKAS_NODE_CMD")
     litellm_base_url: str = Field(
         default="http://127.0.0.1:4000",
         validation_alias="LITELLM_BASE_URL",

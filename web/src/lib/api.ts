@@ -13,6 +13,7 @@ import type {
   EhSectionResponse,
   FurnishingIndex,
   FurnishPhoto,
+  FurnishBase,
   FurnishView,
   FurnishViewSettings,
   PhotoCamera,
@@ -210,6 +211,8 @@ export const api = {
     return apiFetch<FurnishView>("/api/furnish-views", { method: "POST", body: form });
   },
   deleteFurnishView: (id: string) => apiFetch<void>(`/api/furnish-views/${id}`, { method: "DELETE" }),
+  /** The furnish scene (house + plot) built on the server from the current models. */
+  furnishBase: () => apiFetch<FurnishBase>("/api/furnish-base"),
   requestFurnishPhoto: (scene: Blob, camera: PhotoCamera, quality: FurnishPhoto["quality"], variant: string) => {
     const form = new FormData();
     form.append("scene", scene, "scene.glb");

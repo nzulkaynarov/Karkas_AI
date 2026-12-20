@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.server.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": ["server", "src/furnish/ehScene.ts", "src/furnish/ifcPlates.ts", "src/furnish/siteContext.ts", "src/types"]
+}

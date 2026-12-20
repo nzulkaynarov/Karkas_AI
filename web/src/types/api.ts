@@ -401,6 +401,15 @@ export interface PhotoCamera {
   section?: SectionCut;
 }
 
+/** The furnish scene built on the server (`furnish_base`): sources are SHA-256 by file. */
+export interface FurnishBase {
+  kind: "furnish_base";
+  built_at: string;
+  sources: Record<string, string>;
+  report: Record<string, unknown>;
+  scene: { nodes: Record<string, unknown>; rootNodeIds: string[]; [key: string]: unknown };
+}
+
 /** A realistic photo of the furnish scene rendered by Blender (D05 draft). */
 export interface FurnishPhoto {
   id: string;

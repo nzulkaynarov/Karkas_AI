@@ -1,25 +1,24 @@
 import { registerCompiledMessages, useScene } from "@pascal-app/core";
-import { convertIfcToPascal } from "@pascal-app/ifc-converter";
 import { Editor, ItemsPanel, type SceneGraph, showSidebarPanel, useEditor } from "@pascal-app/editor";
 import { Bookmark, Camera, Footprints, Layers, MapPin, Plane, Sofa } from "lucide-react";
 import { useViewer } from "@pascal-app/viewer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import type { AuthMe, FurnishingVariantSummary, FurnishPhoto } from "@/types/api";
 
 import { captureFrame, onFrameCaptured } from "./capture";
 import { russianCatalog } from "./catalogRu";
-import { adaptEhScene, addPassages, addSpawn, applyPlates, keepLevels } from "./ehScene";
+import type { SceneGraphLike } from "./ehScene";
+import { applyOverlay, extractOverlay, type FurnishOverlay, isOverlay, mergeUnplaced } from "./furnishOverlay";
 import pascalRu from "./i18n/pascal-ru.json";
-import { readPlates } from "./ifcPlates";
 import { photoCamera } from "./photo";
 import { IssuePins, pinStore } from "./issuePins";
 import { IssuesPanel } from "./IssuesPanel";
 import { hiddenNodeIds, type LayerNode } from "./layers";
 import { LayerVisibility, layerStore } from "./LayerVisibility";
-import { addSiteContext, readSiteMeshes, stripSiteContext } from "./siteContext";
+import { stripSiteContext } from "./siteContext";
 import { ViewPanel } from "./ViewPanel";
 import { setViewRights, ViewsPanel } from "./ViewsPanel";
 
@@ -28,12 +27,9 @@ registerCompiledMessages("ru", "", pascalRu as unknown as Parameters<typeof regi
 
 /** One variant for now; the API already keeps several (`/api/furnishing/{slug}`). */
 const VARIANT = { slug: "main", name: "Основной" };
-const WASM = "/pascal-assets/web-ifc/";
 const PROJECT_ID = "krk-001-eh";
 /** Photo frame: Full HD 16:9, the editor's standard capture. */
 const PHOTO_SIZE = { w: 1920, h: 1080 };
-/** The furnished building; the rest of the plot comes from the site model as context. */
-const FURNISHED_BUILDING = "EH";
 
 const QUALITY_LABEL: Record<FurnishPhoto["quality"], string> = {
   fast: "быстро — видеокарта, секунды",
@@ -97,35 +93,6 @@ function startWalkthrough(mode: "walk" | "drone"): void {
   });
 }
 
-/** The house as the model holds it: dream_home.ifc converted in the browser, then adapted. */
-async function baseScene(onProgress: (text: string) => void): Promise<SceneGraph> {
-  onProgress("Читаю модель дома…");
-  const res = await fetch("/api/geometry/files/dream_home.ifc", { credentials: "same-origin" });
-  if (!res.ok) throw new ApiError(`Модель дома недоступна (HTTP ${res.status})`, res.status);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  const [scene, plates, section] = await Promise.all([
-    convertIfcToPascal(bytes, (message, percent) => onProgress(`${message} ${Math.round(percent)}%`), {
-      wasmPath: WASM,
-    }),
-    readPlates(bytes.slice(), WASM),
-    api.getEhSection(),
-  ]);
-  const graph = scene as unknown as SceneGraph & Parameters<typeof adaptEhScene>[0];
-  keepLevels(graph, ["EH_E1"]);
-  applyPlates(graph, plates);
-  adaptEhScene(graph, section);
-  addPassages(graph, section);
-  addSpawn(graph, "Гостиная-столовая");
-  return graph;
-}
-
-/** The rest of the plot (other buildings, yard, plants) from the site model, as meshes. */
-async function siteMeshes() {
-  const res = await fetch("/api/geometry/files/yangibazar.ifc", { credentials: "same-origin" });
-  if (!res.ok) throw new ApiError(`Модель участка недоступна (HTTP ${res.status})`, res.status);
-  return readSiteMeshes(new Uint8Array(await res.arrayBuffer()), WASM);
-}
-
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" });
 }
@@ -136,7 +103,9 @@ export function FurnishApp() {
   const [mirror, setMirror] = useState(true);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const [siteNote, setSiteNote] = useState("");
+  const [placementNote, setPlacementNote] = useState("");
+  /** Items of the variant the current model has no place for: kept for the next save. */
+  const unplaced = useRef<FurnishOverlay | null>(null);
   const [photos, setPhotos] = useState<FurnishPhoto[]>([]);
   const [quality, setQuality] = useState<FurnishPhoto["quality"]>("fast");
   const [photoNote, setPhotoNote] = useState("");
@@ -159,27 +128,29 @@ export function FurnishApp() {
   }, []);
 
   // Stable: the editor reloads the scene whenever onLoad changes identity.
+  // The house and the plot are built on the server from the current models (furnish_base);
+  // the variant holds only the items people placed, laid on that house by IFC names.
   const onLoad = useCallback(async (): Promise<SceneGraph | null> => {
     try {
-      const site = siteMeshes().catch((exc: unknown) => {
-        setSiteNote(`Участок не показан: ${exc instanceof Error ? exc.message : String(exc)}`);
-        return [];
-      });
-      const index = await api.furnishingIndex();
+      setStatus("Получаю сцену дома и участка с сервера…");
+      const [index, base] = await Promise.all([api.furnishingIndex(), api.furnishBase()]);
       setMirror(index.assets_mirror);
-      let scene: SceneGraph;
+      const scene = base.scene as unknown as SceneGraph & SceneGraphLike;
       if (index.variants.some((v) => v.slug === VARIANT.slug)) {
         const variant = await api.getFurnishing(VARIANT.slug);
         setSaved(variant);
-        // (variants saved before the site context came in never hold it; strip anyway)
-        scene = stripSiteContext(variant.scene as SceneGraph & Parameters<typeof stripSiteContext>[0]);
-        // (variants saved before open passages came in hold those walls solid)
-        addPassages(scene as SceneGraph & Parameters<typeof addPassages>[0], await api.getEhSection());
-      } else {
-        scene = await baseScene(setStatus);
+        // (variants saved before the house came from the server hold a whole scene)
+        const overlay = isOverlay(variant.scene)
+          ? variant.scene
+          : extractOverlay(stripSiteContext(variant.scene as unknown as SceneGraphLike));
+        const report = applyOverlay(scene, overlay);
+        unplaced.current = report.unplacedNames.length ? report.unplaced : null;
+        setPlacementNote(
+          report.unplacedNames.length
+            ? `В текущей модели дома нет места для: ${report.unplacedNames.join(", ")} (их стена или помещение изменились). Они сохранены в варианте, но не показаны.`
+            : "",
+        );
       }
-      setStatus("Добавляю участок…");
-      addSiteContext(scene as Parameters<typeof addSiteContext>[0], await site, [FURNISHED_BUILDING]);
       setStatus("");
       return scene;
     } catch (exc) {
@@ -190,9 +161,12 @@ export function FurnishApp() {
 
   const onSave = useCallback(async (scene: SceneGraph): Promise<void> => {
     if (!canSave.current) return; // view only: nothing leaves the page
-    // The plot around the house is a reference to the base model, not part of the variant.
-    const own = stripSiteContext(scene as SceneGraph & Parameters<typeof stripSiteContext>[0]);
-    const summary = await api.saveFurnishing(VARIANT.slug, { name: VARIANT.name, scene: own });
+    // Only the items: the house and the plot always come from the current models.
+    const overlay = mergeUnplaced(extractOverlay(scene as unknown as SceneGraphLike), unplaced.current);
+    const summary = await api.saveFurnishing(VARIANT.slug, {
+      name: VARIANT.name,
+      scene: overlay as unknown as SceneGraph,
+    });
     setSaved(summary);
   }, []);
 
@@ -277,7 +251,8 @@ export function FurnishApp() {
       </p>
       {saved?.model_changed && (
         <p role="alert" className="rounded bg-amber-100 p-2 text-amber-900">
-          Модель дома изменилась после сохранения варианта: проверьте предметы у изменённых стен и проёмов.
+          Модель дома обновилась после сохранения варианта: дом показан по новой модели, предметы
+          стоят на прежних стенах — проверьте их у изменённых стен и проёмов.
         </p>
       )}
       {!mirror && (
@@ -365,9 +340,9 @@ export function FurnishApp() {
         дверь, Esc — выйти. Облёт: пробел/E — вверх, Q — вниз.
       </p>
       {status && <p>{status}</p>}
-      {siteNote && (
+      {placementNote && (
         <p role="alert" className="rounded bg-amber-100 p-2 text-amber-900">
-          {siteNote}
+          {placementNote}
         </p>
       )}
       {error && (

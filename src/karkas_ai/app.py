@@ -6,6 +6,7 @@ import html
 import json
 import logging
 import shutil
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
@@ -67,7 +68,13 @@ from karkas_ai.models import (
     VisualRenderItem,
     WireVizDiagramItem,
 )
-from karkas_ai.services import furnish_views, furnishing_service, issue_store, photo_render
+from karkas_ai.services import (
+    furnish_base,
+    furnish_views,
+    furnishing_service,
+    issue_store,
+    photo_render,
+)
 from karkas_ai.services.activity_service import list_activity
 from karkas_ai.services.ai_assistant import AiAssistantService, BaseGeometryConfirmationRequired
 from karkas_ai.services.assistant_drafts import draft_from_issue_text
@@ -681,6 +688,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not candidate.is_file():
             raise HTTPException(status_code=404, detail="Geometry file not found.")
         return FileResponse(candidate, filename=candidate.name)
+
+    @app.get("/api/furnish-base")
+    def api_furnish_base() -> Response:
+        """The furnish scene for the current models (built on the server, gzipped JSON)."""
+        try:
+            packed = furnish_base.ensure_furnish_base(cfg.repo_root, cfg.node_cmd)
+        except (furnish_base.FurnishBaseError, subprocess.TimeoutExpired) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return Response(
+            content=packed.read_bytes(),
+            media_type="application/json",
+            headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"},
+        )
 
     @app.get("/api/furnishing", response_model=FurnishingIndex)
     def api_furnishing_index() -> FurnishingIndex:

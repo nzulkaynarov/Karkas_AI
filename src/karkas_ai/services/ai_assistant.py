@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import uuid
+from pathlib import Path
 from typing import Any
 
 from karkas_ai.config import Settings
@@ -67,6 +68,63 @@ def resolve_ai_route(cfg: Settings) -> dict[str, Any]:
 
 def _langfuse_enabled(cfg: Settings) -> bool:
     return bool(cfg.langfuse_public_key and cfg.langfuse_secret_key)
+
+
+def llm_call_kwargs(
+    cfg: Settings,
+    route: dict[str, Any],
+    *,
+    messages: list[dict[str, str]],
+    task: str,
+    user: str | None = None,
+    session_id: str | None = None,
+    max_tokens: int = 220,
+    temperature: float = 0.2,
+    timeout: int = 45,
+) -> dict[str, Any]:
+    """Arguments for one `litellm.acompletion` call on the active route.
+
+    Every call carries Langfuse trace metadata (task as tag and generation name, session,
+    user); tracing itself is switched on only when Langfuse keys are configured.
+    """
+    import litellm
+
+    litellm.drop_params = True
+    if _langfuse_enabled(cfg):
+        litellm.success_callback = ["langfuse"]
+        litellm.failure_callback = ["langfuse"]
+    kwargs: dict[str, Any] = {
+        "model": route["model"],
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "timeout": timeout,
+        "num_retries": 0,
+        "metadata": {
+            "generation_name": task,
+            "session_id": session_id or "karkas-desk",
+            "trace_user_id": user or "anonymous",
+            "tags": ["karkas-desk", task, route["provider"]],
+        },
+    }
+    if route["api_base"]:
+        kwargs["api_base"] = route["api_base"]
+    if route["api_key"]:
+        kwargs["api_key"] = route["api_key"]
+    return kwargs
+
+
+def rooms_brief(repo_root: Path) -> str:
+    """Rooms of the EH house with names and areas, from the plan section (names from IfcSpace)."""
+    path = repo_root / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation" / "eh_section_1200.json"
+    try:
+        rooms = json.loads(path.read_text(encoding="utf-8")).get("rooms", [])
+    except (OSError, ValueError):
+        return ""
+    return "; ".join(
+        f"пом. {r['num']} {r.get('name') or ''} {r.get('area_m2')} м²".replace("  ", " ")
+        for r in rooms
+    )
 
 
 class BaseGeometryConfirmationRequired(PermissionError):
@@ -484,15 +542,11 @@ class AiAssistantService:
         self,
         request: AiChatRequest,
         proposals: list[AiProposal],
+        user: str | None = None,
     ) -> tuple[str | None, str, str]:
         route = resolve_ai_route(self._cfg)
         try:
             import litellm
-
-            litellm.drop_params = True
-            if _langfuse_enabled(self._cfg):
-                litellm.success_callback = ["langfuse"]
-                litellm.failure_callback = ["langfuse"]
 
             summary = self._load_electrical_summary()
             mep = self._load_mep_summary()
@@ -519,6 +573,9 @@ class AiAssistantService:
             )
             if proposals:
                 context_brief += " Предложения: " + "; ".join(p.title for p in proposals)
+            rooms = rooms_brief(self._cfg.repo_root)
+            if rooms:
+                context_brief += f"\nПомещения Старого дома EH (по модели): {rooms}."
 
             try:
                 rag = await search_datasheets_hybrid(self._cfg, request.message, limit=2)
@@ -535,20 +592,14 @@ class AiAssistantService:
                 *[{"role": m.role, "content": m.content} for m in request.history[-6:]],
                 {"role": "user", "content": request.message},
             ]
-            kwargs: dict[str, Any] = {
-                "model": route["model"],
-                "messages": messages,
-                "temperature": 0.2,
-                "max_tokens": 220,
-                "timeout": 45,
-                "num_retries": 0,
-                "metadata": {"session_id": request.session_id or "karkas-desk"},
-            }
-            if route["api_base"]:
-                kwargs["api_base"] = route["api_base"]
-            if route["api_key"]:
-                kwargs["api_key"] = route["api_key"]
-
+            kwargs = llm_call_kwargs(
+                self._cfg,
+                route,
+                messages=messages,
+                task="assistant-chat",
+                user=user,
+                session_id=request.session_id,
+            )
             resp = await litellm.acompletion(**kwargs)
             content = (resp.choices[0].message.content or "").strip()
             content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
@@ -556,7 +607,7 @@ class AiAssistantService:
         except Exception:
             return None, route["provider"], route["model"]
 
-    async def chat(self, request: AiChatRequest) -> AiChatResponse:
+    async def chat(self, request: AiChatRequest, user: str | None = None) -> AiChatResponse:
         """Analyze user request, produce deterministic Diff proposals, and enrich with LLM reply."""
         proposals = self._detect_proposals(request.message)
         llm_reply: str | None = None
@@ -565,7 +616,7 @@ class AiAssistantService:
 
         # Skip blocking external LLM wait when a deterministic edit proposal was matched cleanly
         if not proposals:
-            llm_reply, provider, model = await self._try_llm_reply(request, proposals)
+            llm_reply, provider, model = await self._try_llm_reply(request, proposals, user)
 
         if llm_reply:
             reply = llm_reply

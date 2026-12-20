@@ -283,6 +283,18 @@ class CreateProposalRequest(BaseModel):
     note: str = Field(default="", max_length=4000)
 
 
+class AssistantProposalDraft(BaseModel):
+    """A proposal the assistant read from an issue's text: shown in the form, not stored."""
+
+    element_mark: str
+    width_mm: float | None = None
+    height_mm: float | None = None
+    sill_mm: float | None = None
+    changes: list[ProposalChange]
+    source: Literal["llm", "rules"]
+    model: str | None = None
+
+
 class ProposalDecisionRequest(BaseModel):
     decision: Literal["accept", "return", "reject"]
     note: str = Field(default="", max_length=4000)

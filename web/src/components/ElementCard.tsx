@@ -5,7 +5,7 @@ import { ISSUE_STATUS_LABEL, isActiveIssue } from "@/components/issues";
 import { ProposalForm, openingKind, provenanceLabel } from "@/components/proposals";
 import { Button, Sheet } from "@/components/ui";
 import { hasRole, useAuth } from "@/lib/auth";
-import { roomLabel } from "@/lib/rooms";
+import { useRoomLabel } from "@/lib/rooms";
 import type { EhOpeningItem, IssueSummary } from "@/types/api";
 
 /** Element card: dimensions with their source, issues on the element, and next actions. */
@@ -23,6 +23,7 @@ export function ElementCard({
   const { user } = useAuth();
   const navigate = useNavigate();
   const [proposing, setProposing] = useState(false);
+  const roomLabel = useRoomLabel();
   if (!record) return null;
 
   const canWrite = hasRole(user, "foreman");

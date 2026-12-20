@@ -24,6 +24,7 @@ from karkas_ai.models import (
     AiChatResponse,
     AiStatusResponse,
     ApprovePackageRequest,
+    AssistantProposalDraft,
     AuthMeResponse,
     BomPreviewResponse,
     BomVerifyResponse,
@@ -62,6 +63,7 @@ from karkas_ai.models import (
 from karkas_ai.services import issue_store
 from karkas_ai.services.activity_service import list_activity
 from karkas_ai.services.ai_assistant import AiAssistantService, BaseGeometryConfirmationRequired
+from karkas_ai.services.assistant_drafts import draft_from_issue_text
 from karkas_ai.services.auth import (
     ROLE_LABELS,
     SESSION_COOKIE,
@@ -486,8 +488,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return ai_service.get_status()
 
     @app.post("/api/ai/chat", response_model=AiChatResponse)
-    async def api_ai_chat(payload: AiChatRequest) -> AiChatResponse:
-        return await ai_service.chat(payload)
+    async def api_ai_chat(payload: AiChatRequest, request: Request) -> AiChatResponse:
+        return await ai_service.chat(payload, user=_principal(request).name)
 
     @app.post("/api/ai/proposals/{proposal_id}/apply", response_model=AiApplyResponse)
     async def api_ai_apply_proposal(
@@ -990,6 +992,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except (ProposalDraftError, issue_store.IssueValidationError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/issues/{issue_id}/assist", response_model=AssistantProposalDraft)
+    async def api_assist_issue(issue_id: int, request: Request) -> AssistantProposalDraft:
+        """The assistant reads the issue text into a proposal draft (nothing is stored)."""
+        principal = _principal(request)
+        try:
+            issue = issue_store.get_issue(cfg.wip_dir, issue_id, principal)
+        except issue_store.IssueNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        text = "\n".join(part for part in (issue.title, issue.description) if part)
+        try:
+            result = await draft_from_issue_text(
+                cfg,
+                cfg.repo_root,
+                text,
+                fallback_mark=issue.location.element_mark,
+                user=principal.name,
+            )
+        except ProposalDraftError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return AssistantProposalDraft(
+            element_mark=result.draft.element_mark,
+            width_mm=result.width_mm,
+            height_mm=result.height_mm,
+            sill_mm=result.sill_mm,
+            changes=result.draft.changes,
+            source=result.source,  # type: ignore[arg-type]
+            model=result.model,
+        )
 
     @app.post("/api/issues/{issue_id}/proposals/{proposal_id}/decision", response_model=IssueDetail)
     async def api_decide_proposal(

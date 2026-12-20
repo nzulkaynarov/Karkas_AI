@@ -335,11 +335,14 @@ for elem in wins + doors:
 
 records, _ = T.load("EH")
 twalls, _ = T.resolve(records, "EH", WT.wall_thickness)
+# Room names live in the IFC (IfcSpace.LongName, from the project passport)
+space_names = {sp.Name: sp.LongName for sp in f.by_type("IfcSpace")}
 rooms = []
 for rm in plan_rooms.rooms(twalls, 1.0):
     cx, cy = rm.center()
     rooms.append({
         "num": rm.number,
+        "name": space_names.get("EH_E1_Space_%02d" % rm.number),
         "bounds": [round(rm.x0, 1), round(rm.y0, 1), round(rm.x1, 1), round(rm.y1, 1)],
         "center": [round(cx, 1), round(cy, 1)],
         "area_m2": round(rm.area / 1e6, 2),

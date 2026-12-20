@@ -1,7 +1,6 @@
 import { useMemo, useRef } from "react";
 
 import { ISSUE_PIN_COLOR, ISSUE_STATUS_LABEL, isActiveIssue } from "@/components/issues";
-import { ROOM_LABELS } from "@/lib/rooms";
 import type { EhSectionResponse, IssueLocation, IssueSummary } from "@/types/api";
 
 /** Openings (and rooms, for taps inside walls) closer than this are taken as the place. */
@@ -190,7 +189,7 @@ export function PlanView({
               fontSize={small ? 150 : 180}
               fill="#475569"
             >
-              {`${ROOM_LABELS[rm.num] ?? ""} · ${rm.area_m2} м²`}
+              {rm.name ? `${rm.name} · ${rm.area_m2} м²` : `${rm.area_m2} м²`}
             </text>
           </g>
         );

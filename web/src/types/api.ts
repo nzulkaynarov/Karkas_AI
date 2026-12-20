@@ -308,6 +308,19 @@ export interface EhSectionRoom {
   bounds: [number, number, number, number];
   center: [number, number];
   area_m2: number;
+  /** Room name from the model (IfcSpace); absent before the model carries rooms. */
+  name?: string | null;
+}
+
+/** Proposal sizes the assistant read from an issue's text (not stored). */
+export interface AssistantProposalDraft {
+  element_mark: string;
+  width_mm: number | null;
+  height_mm: number | null;
+  sill_mm: number | null;
+  changes: { field: string; label: string; before: number; after: number }[];
+  source: "llm" | "rules";
+  model: string | null;
 }
 
 export interface EhSectionResponse {

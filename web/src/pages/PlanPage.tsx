@@ -9,7 +9,7 @@ import { PlanView, VERIFIED_STATUSES, elementLocation } from "@/components/PlanV
 import { Button, Card, cn } from "@/components/ui";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
-import { roomLabel } from "@/lib/rooms";
+import { roomLabel, roomNames } from "@/lib/rooms";
 import type { EhSectionResponse, IssueLocation, IssueSummary } from "@/types/api";
 
 const ZOOM_STEPS = [1, 1.5, 2, 3];
@@ -182,9 +182,9 @@ function RoomPanel({
   const [x0, y0, x1, y1] = rm.bounds;
 
   return (
-    <Card className="space-y-4 p-4" aria-label={roomLabel(room)}>
+    <Card className="space-y-4 p-4" aria-label={roomLabel(room, roomNames(section))}>
       <div>
-        <h2 className="text-lg font-bold text-stone-900">{roomLabel(room)}</h2>
+        <h2 className="text-lg font-bold text-stone-900">{roomLabel(room, roomNames(section))}</h2>
         <p className="text-sm text-stone-600">
           {Math.round(x1 - x0)} × {Math.round(y1 - y0)} мм по плану · {rm.area_m2} м²
         </p>

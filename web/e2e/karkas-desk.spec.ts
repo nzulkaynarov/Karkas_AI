@@ -117,7 +117,8 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     // Draft only: the sheet is closed without sending, so the live issue store is untouched.
     const sheet = page.getByRole("dialog");
     await expect(sheet).toContainText("Новое замечание");
-    await expect(sheet).toContainText(/Место: пом\. \d+ · О8/);
+    // Room names come from the model (IfcSpace): «Кухня, пом. 8 · О8».
+    await expect(sheet).toContainText(/Место: Кухня, пом\. 8 · О8/);
     await sheet.getByRole("button", { name: "Закрыть панель" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });

@@ -4,6 +4,7 @@ import type {
   AiChatMessage,
   AiChatResponse,
   AiStatusResponse,
+  AssistantProposalDraft,
   AuthMe,
   BomPreviewResponse,
   BomVerifyResponse,
@@ -184,6 +185,8 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
+  assistProposal: (issueId: number) =>
+    apiFetch<AssistantProposalDraft>(`/api/issues/${issueId}/assist`, { method: "POST" }),
   decideProposal: (
     issueId: number,
     proposalId: number,

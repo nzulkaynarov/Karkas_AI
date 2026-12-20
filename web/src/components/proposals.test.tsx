@@ -136,6 +136,31 @@ describe("Proposals", () => {
     expect(screen.queryByRole("button", { name: "Принять и обновить документы" })).not.toBeInTheDocument();
   });
 
+  it("fills the sizes the assistant read from the issue text", async () => {
+    mockFetch((url) =>
+      url.endsWith("/assist")
+        ? {
+            element_mark: "О8",
+            width_mm: null,
+            height_mm: 1400,
+            sill_mm: 1000,
+            changes: [],
+            source: "llm",
+            model: "ollama_chat/qwen2.5-coder:7b",
+          }
+        : undefined,
+    );
+    renderAs(
+      FOREMAN,
+      <ProposalForm record={O8} issueId={12} onDone={() => undefined} onCancel={() => undefined} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Заполнить по тексту замечания" }));
+    await waitFor(() => expect(screen.getByLabelText("Низ от пола, мм")).toHaveValue(1000));
+    expect(screen.getByLabelText("Высота, мм")).toHaveValue(1400);
+    expect(screen.getByLabelText("Ширина, мм")).toHaveValue(Math.round(O8.width_mm));
+    expect(screen.getByRole("status")).toHaveTextContent("Проверьте размеры");
+  });
+
   it("sends only the changed dimensions", async () => {
     const fetchMock = mockFetch((url) => (url.endsWith("/proposals") ? issue([PROPOSAL]) : undefined));
     const onDone = vi.fn();

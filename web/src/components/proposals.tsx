@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
+import { Sparkles } from "lucide-react";
 
 import { Button, Input, Textarea, cn } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -69,6 +70,27 @@ export function ProposalForm({
     issueId != null ? String(issueId) : elementIssues[0] ? String(elementIssues[0].id) : "new",
   );
   const [newTitle, setNewTitle] = useState("");
+  const [assistNote, setAssistNote] = useState("");
+
+  const assist = useMutation({
+    mutationFn: () => api.assistProposal(issueId as number),
+    onSuccess: (draft) => {
+      if (draft.element_mark !== record.mark) {
+        setAssistNote(`Помощник считает, что замечание про ${draft.element_mark}, а не про ${record.mark}.`);
+        return;
+      }
+      setValues((v) => {
+        const next = { ...v };
+        for (const { key } of FIELDS) if (draft[key] != null) next[key] = String(Math.round(draft[key]));
+        return next;
+      });
+      setAssistNote(
+        draft.source === "llm"
+          ? "Заполнено помощником по тексту замечания. Проверьте размеры перед отправкой."
+          : "Заполнено по тексту замечания (без языковой модели). Проверьте размеры перед отправкой.",
+      );
+    },
+  });
 
   const parsed = Object.fromEntries(
     FIELDS.map(({ key }) => [key, Number(values[key].replace(",", "."))]),
@@ -123,6 +145,27 @@ export function ProposalForm({
       <p className="text-sm text-stone-600">
         Модель не меняется, пока ГИП не примет предложение.
       </p>
+      {issueId != null && (
+        <div className="space-y-1">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={assist.isPending}
+            onClick={() => {
+              setAssistNote("");
+              assist.mutate();
+            }}
+          >
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            {assist.isPending ? "Помощник читает замечание…" : "Заполнить по тексту замечания"}
+          </Button>
+          {(assistNote || assist.isError) && (
+            <p role="status" className="text-sm text-stone-700">
+              {assist.isError ? assist.error.message : assistNote}
+            </p>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {FIELDS.map(({ key, label, min }) => (
           <div key={key} className="space-y-1">

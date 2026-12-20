@@ -5,6 +5,7 @@ import { type FormEvent, useCallback, useId, useRef, useState } from "react";
 import { Button, Input, Sheet, Textarea, cn } from "@/components/ui";
 import { api } from "@/lib/api";
 import { isNetworkError, newClientId, outboxAvailable, queueIssue } from "@/lib/outbox";
+import { useRoomLabel } from "@/lib/rooms";
 import { useDictation } from "@/lib/useDictation";
 import type { IssueDetail, IssueLocation, IssueParty, IssueStatus, IssueSummary } from "@/types/api";
 
@@ -34,9 +35,12 @@ export function isActiveIssue(issue: IssueSummary): boolean {
   return issue.status === "open" || issue.status === "proposed";
 }
 
-export function describeLocation(location: IssueLocation): string {
+export function describeLocation(
+  location: IssueLocation,
+  roomLabel: (num: number) => string = (num) => `пом. ${num}`,
+): string {
   const parts: string[] = [];
-  if (location.room_num != null) parts.push(`пом. ${location.room_num}`);
+  if (location.room_num != null) parts.push(roomLabel(location.room_num));
   if (location.element_mark) parts.push(location.element_mark);
   if (location.sheet_file) parts.push(`лист ${location.sheet_file}`);
   return parts.join(" · ") || "без привязки к месту";
@@ -191,6 +195,7 @@ export function NewIssueSheet({
   onCreated?: (issue: IssueDetail) => void;
 }) {
   const qc = useQueryClient();
+  const roomLabel = useRoomLabel();
   const partiesQ = useIssueParties();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -242,7 +247,7 @@ export function NewIssueSheet({
     },
   });
 
-  const placeLabel = location ? describeLocation({ ...EMPTY_LOCATION, ...location }) : null;
+  const placeLabel = location ? describeLocation({ ...EMPTY_LOCATION, ...location }, roomLabel) : null;
   const canSubmit = (title.trim() || description.trim()).length > 0 && !createMut.isPending;
 
   function submit(e: FormEvent) {

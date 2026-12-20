@@ -1,16 +1,21 @@
-/** Room names of the Old House EH (пом. 1–8), as on the plan. */
-export const ROOM_LABELS: Record<number, string> = {
-  1: "Детская",
-  2: "Ванная",
-  3: "Мастер-спальня",
-  4: "Холл",
-  5: "Гостиная-столовая",
-  6: "Котельная 28кВт",
-  7: "Душевая",
-  8: "Кухня",
-};
+import { useQuery } from "@tanstack/react-query";
 
-export function roomLabel(num: number): string {
-  const name = ROOM_LABELS[num];
+import { api } from "@/lib/api";
+import type { EhSectionResponse } from "@/types/api";
+
+/** Room names come from the model (IfcSpace.LongName, set from the project passport). */
+export function roomNames(section: EhSectionResponse | undefined): Map<number, string> {
+  return new Map((section?.rooms ?? []).flatMap((r) => (r.name ? [[r.num, r.name] as const] : [])));
+}
+
+export function roomLabel(num: number, names?: Map<number, string>): string {
+  const name = names?.get(num);
   return name ? `${name}, пом. ${num}` : `пом. ${num}`;
+}
+
+/** `roomLabel` bound to the current plan section (shares the "eh-section" query cache). */
+export function useRoomLabel(): (num: number) => string {
+  const sectionQ = useQuery({ queryKey: ["eh-section"], queryFn: api.getEhSection });
+  const names = roomNames(sectionQ.data);
+  return (num) => roomLabel(num, names);
 }

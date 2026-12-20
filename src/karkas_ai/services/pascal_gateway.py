@@ -32,6 +32,8 @@ _VIEWER_FILES = re.compile(
     r"^/(?:_next/|(?:audios|demos|fonts|hdri|icons|items|material)/|favicon\.ico$|[^/]+\.svg$)"
 )
 _VIEWER_PAGE = re.compile(r"^/embed/[^/]+/?$")
+# Models a scene refers to (`artifact://<sha256>`: scans, imported models), content-addressed.
+_VIEWER_ARTIFACT = re.compile(r"^/api/artifacts/[0-9a-f]{64}$")
 # Hop-by-hop headers are the connection's own, never forwarded.
 _HOP = {
     "connection",
@@ -49,7 +51,9 @@ _HOP = {
 
 def viewer_may_open(method: str, path: str) -> bool:
     """Whether a read-only person (прораб, гость) may make this request."""
-    return method in ("GET", "HEAD") and bool(_VIEWER_PAGE.match(path) or _VIEWER_FILES.match(path))
+    return method in ("GET", "HEAD") and bool(
+        _VIEWER_PAGE.match(path) or _VIEWER_FILES.match(path) or _VIEWER_ARTIFACT.match(path)
+    )
 
 
 def create_gateway(

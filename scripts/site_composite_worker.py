@@ -9,6 +9,9 @@ EH shell replaced by the LiDAR-checked house model:
   is left out: its shell is the old, unmeasured one, and its furniture and equipment stand
   where that old shell had its walls (furnishing comes from the «Обставить» variants).
   Whatever EH has outside the footprint (the veranda) stays.
+
+With "include_house": false in the config the house itself is left out: the plot around it,
+for a scene that builds the house natively (scripts/build_pascal_context.py).
 """
 
 from __future__ import annotations
@@ -98,7 +101,10 @@ def main(config_path: str) -> None:
     serializer.setFile(site)
     serializer.writeHeader()
     written = 0
-    for f, elements in ((site, kept), (house, house_elements)):
+    sources = [(site, kept)]
+    if cfg.get("include_house", True):
+        sources.append((house, house_elements))
+    for f, elements in sources:
         it = geom.iterator(settings, f, multiprocessing.cpu_count(), include=elements)
         if it.initialize():
             while True:
@@ -118,7 +124,7 @@ def main(config_path: str) -> None:
         "footprint_m": [round(v, 3) for v in footprint],
         "written": written,
         "from_site_model": count(kept),
-        "from_house_model": count(house_elements),
+        "from_house_model": count(house_elements) if cfg.get("include_house", True) else {},
         "replaced_in_site_model": count(replaced),
     }
     with open(cfg["out_inventory"], "w", encoding="utf-8") as fh:

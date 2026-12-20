@@ -76,6 +76,8 @@ def test_viewer_rule() -> None:
     assert not viewer_may_open("POST", "/embed/yangibazar")
     assert not viewer_may_open("GET", "/settings")
     assert not viewer_may_open("GET", "/api/scenes/yangibazar")
+    assert viewer_may_open("GET", "/api/artifacts/" + "ab" * 32)
+    assert not viewer_may_open("PUT", "/api/artifacts/" + "ab" * 32)
 
 
 def test_portal_says_where_pascal_is_and_returns_there_after_sign_in(tmp_path) -> None:  # type: ignore[no-untyped-def]

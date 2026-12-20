@@ -59,3 +59,5 @@ Thumbs.db
 .cache/
 web/dist-server/
 02_WORK_IN_PROGRESS/D01_Architecture_Layout/furnishing/base/
+# The plot around the EH for the Pascal project (scripts/build_pascal_context.py): derived, live
+02_WORK_IN_PROGRESS/D01_Architecture_Layout/pascal/

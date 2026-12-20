@@ -68,6 +68,9 @@ importers:
       three:
         specifier: ^0.187.0
         version: 0.187.0
+      web-ifc:
+        specifier: 0.0.78
+        version: 0.0.78
       zod:
         specifier: ^3.24.1
         version: 3.25.76

@@ -7,7 +7,9 @@
  * - openings: our elements keep an identity placement (project IFC standard), so the
  *   converter cannot find where along the wall a window or door sits; the plan section
  *   (`/api/geometry/eh-section`) and the opening table give the true place and sill;
- * - a wall whose body it cannot read as an extrusion (Partition_05) comes in as a mesh.
+ * - a wall whose body it cannot read as an extrusion (Partition_05) comes in as a mesh;
+ * - slabs and ceilings: it keeps only the first rectangle of each, centred on the origin
+ *   (`applyPlates` puts every rectangle back from the IFC, read by ifcPlates.ts).
  *
  * Coordinates: Pascal plan point [x, z] = model point (x, -y) in metres.
  */
@@ -137,18 +139,90 @@ export function keepLevels(scene: SceneGraphLike, names: string[]): string[] {
   return dropped.map((n) => n.name ?? n.id);
 }
 
+/** One extruded rectangle of a slab or a ceiling: model plan polygon (m), absolute z range. */
+export interface PlatePart {
+  polygon: Vec2[];
+  zMin: number;
+  zMax: number;
+}
+
+/** A slab or covering of the IFC with its rectangles (see ifcPlates.ts). */
+export interface Plate {
+  name: string;
+  parts: PlatePart[];
+  /** Representation items that are not plain rectangles: not placed. */
+  skipped: number;
+}
+
+export interface PlatesReport {
+  placed: number;
+  /** Converter nodes removed because the model gave no rectangle for them. */
+  dropped: string[];
+  /** Slabs at the level top or above: the floor of the level above (the attic), not shown. */
+  aboveLevel: string[];
+}
+
 /**
- * Drop node kinds the converter misplaces for our IFC and furnishing does not need: slabs
- * and ceilings come in centred on the origin (the rooms already give the floor), and an
- * overhead slab hides the plan from above.
+ * Put slabs and ceilings where the model has them. The converter keeps one rectangle per
+ * element, centred on the origin; the model writes a floor as layers of the same rectangles
+ * and a ceiling as one rectangle per room. Each footprint becomes its own node: a slab with
+ * its top at the highest layer (thickness down to the lowest), a ceiling at the underside.
+ * Heights are relative to the level (IFC storey elevation in `metadata.elevation`).
  */
-export function dropKinds(scene: SceneGraphLike, kinds: string[]): string[] {
-  const dropped = Object.values(scene.nodes).filter((n) => kinds.includes(n.type));
-  removeSubtrees(
-    scene,
-    dropped.map((n) => n.id),
-  );
-  return dropped.map((n) => n.name ?? n.id);
+export function applyPlates(scene: SceneGraphLike, plates: Plate[]): PlatesReport {
+  // (a node left with no footprint, such as the attic floor slab, is removed too)
+  const report: PlatesReport = { placed: 0, dropped: [], aboveLevel: [] };
+  const byName = new Map(plates.map((p) => [p.name, p]));
+  const targets = Object.values(scene.nodes).filter((n) => n.type === "slab" || n.type === "ceiling");
+  const drop: string[] = [];
+  for (const node of targets) {
+    const plate = byName.get(node.name ?? "");
+    const level = node.parentId ? scene.nodes[node.parentId] : undefined;
+    const levelZ = Number(level?.metadata?.elevation ?? 0);
+    const levelHeight = typeof level?.height === "number" ? level.height : Infinity;
+    if (!plate?.parts.length || !level) {
+      drop.push(node.id);
+      report.dropped.push(node.name ?? node.id);
+      continue;
+    }
+    const footprints = new Map<string, PlatePart>();
+    for (const part of plate.parts) {
+      const key = part.polygon.map(([x, y]) => `${round(x)},${round(y)}`).join(";");
+      const seen = footprints.get(key);
+      footprints.set(
+        key,
+        seen
+          ? { ...seen, zMin: Math.min(seen.zMin, part.zMin), zMax: Math.max(seen.zMax, part.zMax) }
+          : part,
+      );
+    }
+    const ids: string[] = [];
+    const parts = [...footprints.values()].filter(
+      (part) => node.type !== "slab" || part.zMax - levelZ < levelHeight - 1e-6,
+    );
+    if (parts.length < footprints.size) report.aboveLevel.push(node.name ?? node.id);
+    parts.forEach((part, i) => {
+      const id = `${node.id}_${i + 1}`;
+      const polygon = part.polygon.map(([x, y]) => [round(x), round(-y)]);
+      scene.nodes[id] =
+        node.type === "slab"
+          ? {
+              ...node,
+              id,
+              polygon,
+              holes: [],
+              elevation: round(part.zMax - levelZ),
+              thickness: round(part.zMax - part.zMin),
+            }
+          : { ...node, id, polygon, holes: [], children: [], height: round(part.zMin - levelZ) };
+      ids.push(id);
+    });
+    level.children = (level.children ?? []).flatMap((c) => (c === node.id ? ids : [c]));
+    delete scene.nodes[node.id];
+    report.placed += ids.length;
+  }
+  removeSubtrees(scene, drop);
+  return report;
 }
 
 /**

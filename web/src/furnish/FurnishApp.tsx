@@ -8,7 +8,8 @@ import { flushSync } from "react-dom";
 import { api, ApiError } from "@/lib/api";
 import type { AuthMe, FurnishingVariantSummary } from "@/types/api";
 
-import { adaptEhScene, addSpawn, dropKinds, keepLevels } from "./ehScene";
+import { adaptEhScene, addSpawn, applyPlates, keepLevels } from "./ehScene";
+import { readPlates } from "./ifcPlates";
 
 /** One variant for now; the API already keeps several (`/api/furnishing/{slug}`). */
 const VARIANT = { slug: "main", name: "Основной" };
@@ -46,15 +47,16 @@ async function baseScene(onProgress: (text: string) => void): Promise<SceneGraph
   const res = await fetch("/api/geometry/files/dream_home.ifc", { credentials: "same-origin" });
   if (!res.ok) throw new ApiError(`Модель дома недоступна (HTTP ${res.status})`, res.status);
   const bytes = new Uint8Array(await res.arrayBuffer());
-  const [scene, section] = await Promise.all([
+  const [scene, plates, section] = await Promise.all([
     convertIfcToPascal(bytes, (message, percent) => onProgress(`${message} ${Math.round(percent)}%`), {
       wasmPath: "/pascal-assets/web-ifc/",
     }),
+    readPlates(bytes.slice(), "/pascal-assets/web-ifc/"),
     api.getEhSection(),
   ]);
   const graph = scene as unknown as SceneGraph & Parameters<typeof adaptEhScene>[0];
   keepLevels(graph, ["EH_E1"]);
-  dropKinds(graph, ["slab", "ceiling"]);
+  applyPlates(graph, plates);
   adaptEhScene(graph, section);
   addSpawn(graph, "Гостиная-столовая");
   return graph;

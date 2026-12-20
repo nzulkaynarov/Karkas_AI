@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { adaptEhScene, addSpawn, alongWall, dropKinds, keepLevels, type SceneGraphLike } from "./ehScene";
+import { adaptEhScene, addSpawn, alongWall, applyPlates, keepLevels, type SceneGraphLike } from "./ehScene";
+import { rectangleCorners } from "./ifcPlates";
 import type { EhOpeningItem } from "@/types/api";
 
 const LAYERS = [{ thickness: 0.02 }, { thickness: 0.38 }, { thickness: 0.02 }];
@@ -97,13 +98,70 @@ describe("adaptEhScene", () => {
     expect(s.nodes.wall_a).toBeDefined();
   });
 
-  it("drops slabs and ceilings the converter misplaces", () => {
+  it("puts slabs and ceilings back from the IFC rectangles, relative to the level", () => {
     const s = scene();
-    s.nodes.slab = { id: "slab", type: "slab", name: "EH_E1_Slab_01", parentId: "level" };
-    s.nodes.level.children = [...(s.nodes.level.children ?? []), "slab"];
-    expect(dropKinds(s, ["slab", "ceiling"])).toEqual(["EH_E1_Slab_01"]);
-    expect(s.nodes.slab).toBeUndefined();
-    expect(s.nodes.level.children).toEqual(["wall_a", "imesh_p5"]);
+    // As the converter reads them: one rectangle each, centred on the origin.
+    Object.assign(s.nodes.level, { name: "EH_E1", height: 3.25, metadata: { elevation: 0.5 } });
+    const square = rectangleCorners(0, 0, 2, 2);
+    s.nodes.slab = { id: "slab", type: "slab", name: "EH_E1_Slab_01", parentId: "level", polygon: square };
+    s.nodes.attic = { id: "attic", type: "slab", name: "EH_E1_Slab_02", parentId: "level", polygon: square };
+    s.nodes.ceil = { id: "ceil", type: "ceiling", name: "EH_E1_Ceiling_01", parentId: "level", polygon: square };
+    s.nodes.lost = { id: "lost", type: "ceiling", name: "EH_E1_Ceiling_09", parentId: "level", polygon: square };
+    s.nodes.level.children = ["wall_a", "slab", "attic", "ceil", "lost"];
+    const room = rectangleCorners(15.89, 2.4945, 4.312, 4.149);
+    const hall = rectangleCorners(17.363, 5.603, 1.366, 1.828);
+
+    const report = applyPlates(s, [
+      // floor build-up: the same rectangle in layers
+      {
+        name: "EH_E1_Slab_01",
+        skipped: 0,
+        parts: [
+          { polygon: room, zMin: 0.2, zMax: 0.35 },
+          { polygon: room, zMin: 0.45, zMax: 0.5 },
+        ],
+      },
+      { name: "EH_E1_Slab_02", skipped: 0, parts: [{ polygon: room, zMin: 3.53, zMax: 3.75 }] },
+      {
+        name: "EH_E1_Ceiling_01",
+        skipped: 0,
+        parts: [
+          { polygon: room, zMin: 3.2, zMax: 3.2125 },
+          { polygon: hall, zMin: 3.2, zMax: 3.2125 },
+        ],
+      },
+    ]);
+
+    expect(report).toEqual({ placed: 3, dropped: ["EH_E1_Ceiling_09"], aboveLevel: ["EH_E1_Slab_02"] });
+    expect(s.nodes.slab_1).toMatchObject({
+      type: "slab",
+      elevation: 0,
+      thickness: 0.3,
+      polygon: [
+        [13.734, -0.42],
+        [18.046, -0.42],
+        [18.046, -4.569],
+        [13.734, -4.569],
+      ],
+    });
+    expect(s.nodes.ceil_1).toMatchObject({ type: "ceiling", height: 2.7 });
+    expect(s.nodes.ceil_2.polygon).toEqual([
+      [16.68, -4.689],
+      [18.046, -4.689],
+      [18.046, -6.517],
+      [16.68, -6.517],
+    ]);
+    expect(s.nodes.level.children).toEqual(["wall_a", "slab_1", "ceil_1", "ceil_2"]);
+    for (const gone of ["slab", "attic", "ceil", "lost"]) expect(s.nodes[gone]).toBeUndefined();
+  });
+
+  it("turns a rectangle profile by its direction", () => {
+    expect(rectangleCorners(0, 0, 4, 2, 0, 1).map((p) => p.map((v) => Math.round(v * 1000) / 1000))).toEqual([
+      [1, -2],
+      [1, 2],
+      [-1, 2],
+      [-1, -2],
+    ]);
   });
 
   it("starts the walkthrough in the middle of a room, once", () => {

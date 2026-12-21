@@ -11,9 +11,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from karkas_ai import app as app_module
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
+from karkas_ai.routes import model_views as model_views_routes
 from karkas_ai.services import furnish_takeoff, pascal_models, pascal_scene
 from tests.test_furnish_photos import GUEST_TOKEN, MASTER, TOKENS
 from tests.test_pascal_context import _glb
@@ -158,7 +158,7 @@ def test_api_gip_uploads_others_download(tmp_path: Path, monkeypatch: pytest.Mon
     pascal = FakePascal()
     scene: dict[str, Any] = {"nodes": dict(MASTER["nodes"])}
     monkeypatch.setattr(pascal_scene, "fetch_scene", lambda upstream, project: scene)
-    monkeypatch.setattr(app_module, "PascalMcp", lambda: pascal)
+    monkeypatch.setattr(model_views_routes, "PascalMcp", lambda: pascal)
     settings = Settings(
         repo_root=tmp_path,
         auth_tokens=TOKENS,

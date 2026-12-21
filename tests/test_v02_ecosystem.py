@@ -199,7 +199,7 @@ def test_roomplan_demo_match_and_apply_updates_eh_table(
         lambda mode="check", **kw: {"check_params": 1},
     )
     monkeypatch.setattr(
-        "karkas_ai.app.refresh_eh_derived_artifacts",
+        "karkas_ai.routes.workspace.refresh_eh_derived_artifacts",
         lambda **kw: {"packages_rebuilt": ["PKG_04", "PKG_01"]},
     )
 

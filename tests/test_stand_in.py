@@ -159,3 +159,22 @@ def test_the_gip_decides_on_the_stage_result_for_a_party_without_a_person(
         assert stage["current"] == "brief"
         moved = stage["history"][-1]
         assert "Алишер Юсупов (за сторону: человека нет)" in moved["by_name"]
+
+
+def test_the_gip_returns_the_stage_result_for_a_party_without_a_person(tmp_path: Path) -> None:
+    with TestClient(create_app(_object(tmp_path))) as client:
+        assert client.post("/api/object/gates/intake/send", headers=GIP).status_code == 200
+        back = client.post(
+            "/api/object/gates/intake/sign",
+            headers=GIP,
+            data={"signer": "client", "decision": "returned", "note": "Укажите адрес полностью"},
+        )
+        assert back.status_code == 200, back.text
+        gate = back.json()
+        assert gate["package"]["status"] == "returned" and gate["can_send"] is True
+        assert gate["signers"][0]["state"] == "returned"
+
+        # The return opened an issue that names who returned the package.
+        (listed,) = client.get("/api/issues", headers=GIP).json()
+        issue = client.get(f"/api/issues/{listed['id']}", headers=GIP).json()
+        assert "Вернул: Алишер Юсупов" in issue["description"]

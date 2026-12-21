@@ -9,6 +9,7 @@ import type { AiRoutine, AiRoutines } from "@/types/api";
 const routine = (over: Partial<AiRoutine>): AiRoutine => ({
   key: "answer",
   stages: [],
+  stage_names: [],
   stage_label: "Любая стадия",
   title: "Ответ на вопрос по документам",
   when: "Исполнитель задал вопрос в задании",
@@ -77,6 +78,39 @@ describe("AiRoutinesPage", () => {
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")!;
     expect(String(put[0])).toBe("/api/ai/routines/answer");
     expect(JSON.parse(String(put[1]?.body))).toEqual({ enabled: false });
+  });
+
+  it("has one tab per stage: an instruction on several stages shows under each", async () => {
+    const items = [
+      routine({}),
+      routine({
+        key: "layout_draft",
+        title: "Черновая расстановка мебели и света",
+        stages: ["concept", "project"],
+        stage_names: ["Концепция", "Проект"],
+        stage_label: "Концепция, Проект",
+      }),
+      routine({
+        key: "impact",
+        title: "Что заденет изменение",
+        stages: ["project"],
+        stage_names: ["Проект"],
+        stage_label: "Проект",
+      }),
+    ];
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(view({ items }))));
+    renderPage();
+    await screen.findByRole("table");
+    const names = screen.getAllByRole("tab").map((t) => t.textContent);
+    expect(names).toEqual(["Все поручения · 3", "Концепция · 1", "Проект · 2", "Любая стадия · 1"]);
+
+    const tab = screen.getByRole("tab", { name: "Проект · 2" });
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+    await waitFor(() => expect(screen.queryByText("Ответ на вопрос по документам")).toBeNull());
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Черновая расстановка мебели и света")).toBeInTheDocument();
+    expect(table.getByText("Что заденет изменение")).toBeInTheDocument();
   });
 
   it("gives no switches to those who may not change them", async () => {

@@ -183,7 +183,15 @@ def test_switched_off_it_does_nothing_and_switched_on_it_does_not_replay(
         )
         _tick(cfg, h)
         assert len(h.started) == 1
-        assert client.get("/api/ai/routines", headers=FOREMAN).status_code == 200
+        listed = client.get("/api/ai/routines", headers=FOREMAN)
+        assert listed.status_code == 200
+        # Stages as a list with their names in the same order; none means every stage (К9).
+        by_key = {r["key"]: r for r in listed.json()["items"]}
+        assert by_key["layout_draft"]["stages"] == ["concept", "project"]
+        assert by_key["layout_draft"]["stage_names"] == ["Концепция", "Проект"]
+        assert (
+            by_key["answer"]["stages"] == [] and by_key["answer"]["stage_label"] == "Любая стадия"
+        )
 
 
 def test_the_summary_of_the_day_is_written_once_after_its_hour_and_waits_out_a_gateway_failure(

@@ -1434,6 +1434,7 @@ class AiRoutineRun(BaseModel):
 class AiRoutineView(BaseModel):
     key: str
     stages: list[str]  # empty: every stage (plan К9)
+    stage_names: list[str] = []  # the same stages in people's words, in order
     stage_label: str
     title: str
     when: str

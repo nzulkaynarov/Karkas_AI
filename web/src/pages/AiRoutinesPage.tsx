@@ -36,19 +36,20 @@ export function AiRoutinesPage() {
   const [stage, setStage] = React.useState("all");
   const data = routinesQ.data;
 
-  // One tab per set of stages a routine works on, named as the routine names them.
+  // One tab per stage (the approved design): a routine on several stages shows under each.
   const stages = React.useMemo(() => {
     const seen = new Map<string, { label: string; count: number }>();
-    for (const r of data?.items ?? []) {
-      const key = r.stages.join(",") || "*";
-      const s = seen.get(key) ?? { label: r.stage_label, count: 0 };
+    const add = (key: string, label: string) => {
+      const s = seen.get(key) ?? { label, count: 0 };
       s.count += 1;
       seen.set(key, s);
-    }
+    };
+    for (const r of data?.items ?? []) r.stages.forEach((key, i) => add(key, r.stage_names?.[i] ?? key));
+    for (const r of data?.items ?? []) if (r.stages.length === 0) add("*", r.stage_label);
     return [...seen.entries()];
   }, [data]);
   const shown = (data?.items ?? []).filter(
-    (r) => stage === "all" || (r.stages.join(",") || "*") === stage,
+    (r) => stage === "all" || (stage === "*" ? r.stages.length === 0 : r.stages.includes(stage)),
   );
 
   return (

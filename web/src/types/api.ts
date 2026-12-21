@@ -1209,6 +1209,8 @@ export interface AiRoutine {
   key: string;
   /** The stages it works on; empty means every stage. */
   stages: string[];
+  /** The same stages in people's words, in the same order. */
+  stage_names: string[];
   stage_label: string;
   title: string;
   when: string;

@@ -544,6 +544,7 @@ def view(template: ObjectTemplate, principal: Principal) -> AiRoutinesView:
             AiRoutineView(
                 key=routine.key,
                 stages=list(routine.stages),
+                stage_names=[stage_names.get(s, s) for s in routine.stages],
                 stage_label=", ".join(stage_names.get(s, s) for s in routine.stages)
                 or "Любая стадия",
                 title=routine.title,

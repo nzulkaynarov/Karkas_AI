@@ -158,7 +158,7 @@ def test_kind_of_instruction_comes_from_the_template_and_returns_are_counted(
     with TestClient(create_app(cfg)) as client:
         desk = client.get("/api/ai/desk", headers=FOREMAN).json()
         quick = {q["title"]: q for q in desk["quick"]}
-        assert "Сводка за день" in quick and desk["stage_label"] == "Идея"
+        assert "Сводка за день" in quick and desk["stage_label"] == "Обращение"
 
         made = client.post(
             "/api/ai/assignments", json={"key": "cross_check"}, headers=FOREMAN

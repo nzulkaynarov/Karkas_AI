@@ -29,7 +29,6 @@ export {
   Person,
   RuleRow,
   StageBar,
-  STAGES,
   STEPS,
   type OriginKind,
   type RuleState,

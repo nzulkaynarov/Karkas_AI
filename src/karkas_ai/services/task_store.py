@@ -361,8 +361,8 @@ def _summary_fields(
         "title": row["title"],
         "domain": row["domain"],
         "domain_label": section_label(row["domain"]),
-        "stage": row["stage"],
-        "stage_label": ctx.template.stage_name(row["stage"]),
+        "stage": ctx.template.resolve_stage(row["stage"]),
+        "stage_label": ctx.template.stage_name(ctx.template.resolve_stage(row["stage"])),
         "template_key": row["template_key"],
         "assignee": _party(row["assignee"]),
         "approver": _party(row["approver"]),
@@ -505,7 +505,7 @@ def list_tasks(
     with transaction() as conn:
         query = select(tasks).order_by(tasks.c.id)
         if stage:
-            query = query.where(tasks.c.stage == stage)
+            query = query.where(tasks.c.stage.in_(ctx.template.stage_aliases(stage)))
         if mine and principal is not None:
             query = query.where(tasks.c.ball_party.in_(issue_store.principal_parties(principal)))
         rows = list(conn.execute(query).mappings())
@@ -540,6 +540,7 @@ def board(ctx: TaskContext) -> TaskBoard:
             ],
         ]
     issued_keys = {r.template_key for r in rows if r.template_key}
+    resolved = [(ctx.template.resolve_stage(r.stage), r.state) for r in rows]
     stages = []
     for key, name in ctx.template.stages:
         template_tasks = [t for t in ctx.template.tasks if t.stage == key]
@@ -548,8 +549,8 @@ def board(ctx: TaskContext) -> TaskBoard:
                 key=key,
                 name=name,
                 template_tasks=len(template_tasks),
-                issued=sum(1 for r in rows if r.stage == key),
-                approved=sum(1 for r in rows if r.stage == key and r.state == "approved"),
+                issued=sum(1 for stage, _ in resolved if stage == key),
+                approved=sum(1 for stage, st in resolved if stage == key and st == "approved"),
                 not_issued=[t.title for t in template_tasks if t.key not in issued_keys],
             )
         )
@@ -655,9 +656,11 @@ def _insert_task(
 
 def _validate_common(
     ctx: TaskContext, domain: str, stage: str, parties: list[str], checks: list[str]
-) -> None:
+) -> str:
+    """Check what an assignment names; returns its stage as the template calls it now."""
     if domain not in DOMAIN_NAMES and domain not in team.section_names():
         raise TaskError(f"Нет такого раздела: {domain}.")
+    stage = ctx.template.resolve_stage(stage)
     if stage not in ctx.template.stage_keys():
         raise TaskError(f"Нет такой стадии: {stage}.")
     for party in parties:
@@ -665,12 +668,13 @@ def _validate_common(
     unknown = [c for c in checks if c not in CHECKS]
     if unknown:
         raise TaskError("Неизвестная проверка: " + ", ".join(unknown))
+    return stage
 
 
 def create_task(ctx: TaskContext, principal: Principal, req: TaskCreateRequest) -> TaskDetail:
     if principal.role != "gip":
         raise TaskForbiddenError("Выдать задание может ГИП.")
-    _validate_common(ctx, req.domain, req.stage, [req.assignee, req.approver], req.checks)
+    stage = _validate_common(ctx, req.domain, req.stage, [req.assignee, req.approver], req.checks)
     if not req.approver.startswith("role:") and team.member_access(req.approver) not in APPROVERS:
         raise TaskError("Утверждает тот, кто ведёт объект или раздел, или проверяет.")
     due = date.fromisoformat(req.due_date) if req.due_date else None
@@ -682,7 +686,7 @@ def create_task(ctx: TaskContext, principal: Principal, req: TaskCreateRequest) 
             title=req.title,
             brief=req.brief,
             domain=req.domain,
-            stage=req.stage,
+            stage=stage,
             assignee=req.assignee,
             approver=req.approver,
             due=due,
@@ -696,6 +700,7 @@ def issue_stage(ctx: TaskContext, principal: Principal, stage: str) -> list[Task
     """Issue the stage's assignments from the object template (those not issued yet)."""
     if principal.role != "gip":
         raise TaskForbiddenError("Выдать задания стадии может ГИП.")
+    stage = ctx.template.resolve_stage(stage)
     if stage not in ctx.template.stage_keys():
         raise TaskError(f"Нет такой стадии: {stage}.")
     todo: list[TemplateTask] = [t for t in ctx.template.tasks if t.stage == stage]
@@ -1115,7 +1120,7 @@ def issue_to_ai(
     (a standing instruction names its approver from the object template)."""
     approver = approver or issue_store.principal_party(principal)
     checks = ["result_files", "inputs_current"]
-    _validate_common(ctx, domain, stage, [AI_PARTY, approver], checks)
+    stage = _validate_common(ctx, domain, stage, [AI_PARTY, approver], checks)
     with transaction() as conn:
         task_id = _insert_task(
             conn,

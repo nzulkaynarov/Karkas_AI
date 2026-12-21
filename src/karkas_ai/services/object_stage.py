@@ -1,8 +1,10 @@
-"""The object's stage and the conditions to move to the next one (plan package 2.13).
+"""The object's stage and the conditions to move to the next one (plan packages 2.13, 3.1).
 
-Stages and the gates to leave each come from the object template; code checks every gate
-and says what fails it, with links to those things. The one who leads the object (ГИП)
-moves it on, and only when every gate holds; the move is recorded with what the gates said.
+Stages and the gates to leave each come from the object template (the reference process,
+``docs/PROCESS.md``); code checks every gate and says what fails it, with links to those
+things. The one who leads the object (ГИП) moves it on, and only when every gate holds; the
+move is recorded with what the gates said. Records keep the stage key they were written
+with: a key from before the reference process reads as the stage it is now.
 """
 
 from __future__ import annotations
@@ -59,8 +61,9 @@ def current(ctx: task_store.TaskContext) -> str:
             select(object_stage_events.c.stage).order_by(object_stage_events.c.id.desc()).limit(1)
         ).scalar()
         used = set(conn.execute(select(tasks.c.stage).distinct()).scalars())
-    if last in keys:
-        return str(last)
+    used = {ctx.template.resolve_stage(k) for k in used}
+    if last is not None and ctx.template.resolve_stage(last) in keys:
+        return ctx.template.resolve_stage(last)
     return next((k for k in reversed(keys) if k in used), keys[0])
 
 
@@ -267,6 +270,12 @@ def state(ctx: task_store.TaskContext, principal: Principal | None) -> ObjectSta
                 key=k,
                 name=name,
                 state="done" if i < idx else "current" if i == idx else "next",
+                number=i,
+                outcome=ctx.template.stage_info[k].outcome if k in ctx.template.stage_info else "",
+                signers=ctx.template.signer_names(k),
+                package=(
+                    ctx.template.stage_info[k].package if k in ctx.template.stage_info else []
+                ),
             )
             for i, (k, name) in enumerate(ctx.template.stages)
         ],

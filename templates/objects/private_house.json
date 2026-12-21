@@ -1,5 +1,5 @@
 {
-  "$comment": "Object template: stages of the object and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas, room_views (a view of every room of the model and of the house from the street), model_sizes (walls and openings of the Pascal model as the last house build left them). Gates: conditions to leave a stage, checked by code (services/object_stage.py): passport_filled, tasks_approved, openings_measured, packages_fresh, no_open_issues, engineer_signatures, model_fresh. Sections are the object's disciplines (data, not code): the team picks from them and the lead engineer may add more on the «Команда» page; a task's assignee 'domain:<key>' must name one. A section with 'edits_model' may arrange furniture, light and finishes in the model editor. 'ai_routines': standing instructions the ИИ-ГИП does by itself on an event (issue_proposal, task_question, design_task_issued, model_changed) or daily at 'at'; 'approver' is role:gip, task_approver (who approves the assignment asked about), section (its lead) or none (it changes nothing). Each can be switched off in «ИИ-ГИП» → «Постоянные поручения».",
+  "$comment": "Object template: the stages of the reference process (docs/PROCESS.md), their gates and outside signers, and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas, room_views (a view of every room of the model and of the house from the street), model_sizes (walls and openings of the Pascal model as the last house build left them). Stages, in order, numbered 0-7 on screens: 'outcome' (what the stage must produce), 'signed_by' (keys of 'signers': the outside parties who sign the stage result; the firm never signs its own), 'package' (what the portal hands them), 'former' (keys and names the stage had before, so older records still read). Gates: conditions to leave a stage, checked by code (services/object_stage.py): passport_filled, tasks_approved, openings_measured, packages_fresh, no_open_issues, engineer_signatures, model_fresh. Sections are the object's disciplines (data, not code): the team picks from them and the lead engineer may add more on the «Команда» page; a task's assignee 'domain:<key>' must name one. A section with 'edits_model' may arrange furniture, light and finishes in the model editor. 'ai_routines': standing instructions the ИИ-ГИП does by itself on an event (issue_proposal, task_question, design_task_issued, model_changed) or daily at 'at'; 'approver' is role:gip, task_approver (who approves the assignment asked about), section (its lead) or none (it changes nothing). Each can be switched off in «ИИ-ГИП» → «Постоянные поручения».",
   "name": "Частный дом",
   "sections": [
     {
@@ -36,77 +36,262 @@
       "name": "Стройка"
     }
   ],
+  "signers": [
+    {
+      "key": "client",
+      "name": "Заказчик"
+    },
+    {
+      "key": "control",
+      "name": "Независимый контроль"
+    },
+    {
+      "key": "state",
+      "name": "Государственный орган"
+    },
+    {
+      "key": "expertise",
+      "name": "Экспертиза"
+    }
+  ],
   "stages": [
     {
-      "key": "idea",
-      "name": "Идея",
+      "key": "intake",
+      "name": "Обращение",
+      "outcome": "Договор на проектирование подписан, класс объекта определён, решение о независимом контроле записано.",
       "gates": [
         "passport_filled"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "package": [
+        {
+          "label": "Предложение с объёмом работ и оценкой"
+        },
+        {
+          "label": "Запись осмотра"
+        },
+        {
+          "label": "Паспорт объекта"
+        }
+      ],
+      "former": [
+        {
+          "key": "idea",
+          "name": "Идея"
+        }
       ]
     },
     {
-      "key": "survey",
-      "name": "Обмер",
+      "key": "brief",
+      "name": "Задание",
+      "outcome": "Задание и бюджет подписаны, исходные полны и с версиями, модель того, что есть на участке, совпадает с обмерами.",
       "gates": [
         "tasks_approved",
         "openings_measured",
         "model_fresh"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "package": [
+        {
+          "label": "Задание"
+        },
+        {
+          "label": "Исходные с версиями"
+        },
+        {
+          "label": "Обмеры и модель дома"
+        },
+        {
+          "label": "Бюджет с классом точности"
+        }
+      ],
+      "former": [
+        {
+          "key": "survey",
+          "name": "Обмер"
+        }
+      ]
+    },
+    {
+      "key": "concept",
+      "name": "Концепция",
+      "outcome": "Планировка и облик объекта подписаны, вопросов по планировке не осталось, задание заморожено.",
+      "gates": [
+        "tasks_approved",
+        "no_open_issues"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "package": [
+        {
+          "label": "Планировка"
+        },
+        {
+          "label": "Виды"
+        },
+        {
+          "label": "Отвергнутые варианты"
+        },
+        {
+          "label": "Смета"
+        },
+        {
+          "label": "Отчёт стадии"
+        }
       ]
     },
     {
       "key": "project",
       "name": "Проект",
+      "outcome": "Проект по всем разделам допущен, согласован государством, расчёты подписаны инженером.",
       "gates": [
         "tasks_approved",
         "packages_fresh",
         "no_open_issues",
         "engineer_signatures",
         "model_fresh"
+      ],
+      "signed_by": [
+        "client",
+        "state"
+      ],
+      "package": [
+        {
+          "label": "Проект по разделам с версиями"
+        },
+        {
+          "label": "Подписанные расчёты"
+        },
+        {
+          "label": "Отчёт об увязке разделов"
+        },
+        {
+          "label": "Смета"
+        },
+        {
+          "label": "Замечания стадии"
+        }
       ]
     },
     {
-      "key": "agreement",
-      "name": "Согласование",
+      "key": "documents",
+      "name": "Документация и договор",
+      "outcome": "Документы выпущены для строительства, твёрдая цена и договоры подписаны, изделия с долгим сроком заказаны.",
       "gates": [
         "tasks_approved",
+        "packages_fresh",
         "no_open_issues"
-      ]
-    },
-    {
-      "key": "preparation",
-      "name": "Подготовка",
-      "gates": [
-        "tasks_approved",
-        "no_open_issues"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "package": [
+        {
+          "label": "Рабочая документация"
+        },
+        {
+          "label": "Ведомости"
+        },
+        {
+          "label": "Сравнение цен"
+        },
+        {
+          "label": "Графики работ и платежей"
+        }
+      ],
+      "former": [
+        {
+          "key": "agreement",
+          "name": "Согласование"
+        },
+        {
+          "key": "preparation",
+          "name": "Подготовка"
+        }
       ]
     },
     {
       "key": "build",
       "name": "Стройка",
+      "outcome": "Все этапы приняты, предписания сняты, пусконаладка выполнена.",
       "gates": [
         "tasks_approved",
         "no_open_issues",
         "engineer_signatures"
+      ],
+      "signed_by": [
+        "client",
+        "control"
+      ],
+      "package": [
+        {
+          "label": "Листы действующей версии по каждой точке контроля"
+        },
+        {
+          "label": "Фото скрытых работ"
+        },
+        {
+          "label": "Записи поставок"
+        },
+        {
+          "label": "Закрытые замечания"
+        }
       ]
     },
     {
       "key": "handover",
       "name": "Сдача",
+      "outcome": "Приёмка подписана, недоделки закрыты, заключение контроля положительное, разрешение на эксплуатацию получено.",
       "gates": [
         "tasks_approved",
         "no_open_issues"
+      ],
+      "signed_by": [
+        "client",
+        "control",
+        "state"
+      ],
+      "package": [
+        {
+          "label": "Исполнительные документы"
+        },
+        {
+          "label": "Протоколы и сертификаты"
+        },
+        {
+          "label": "Гарантии"
+        },
+        {
+          "label": "Руководство владельца"
+        }
       ]
     },
     {
       "key": "warranty",
       "name": "Гарантия",
-      "gates": []
+      "outcome": "Срок ответственности истёк, обращения закрыты, расчёты завершены, уроки записаны.",
+      "gates": [
+        "no_open_issues"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "package": [
+        {
+          "label": "Обращения с решениями и записями выездов"
+        }
+      ]
     }
   ],
   "tasks": [
     {
       "key": "survey",
-      "stage": "survey",
+      "stage": "brief",
       "title": "Обмер дома",
       "domain": "D01_Architecture_Layout",
       "assignee": "role:foreman",
@@ -126,7 +311,7 @@
     },
     {
       "key": "house_model",
-      "stage": "survey",
+      "stage": "brief",
       "title": "Модель дома по обмерам",
       "domain": "D01_Architecture_Layout",
       "assignee": "role:gip",
@@ -150,7 +335,7 @@
     },
     {
       "key": "layout",
-      "stage": "project",
+      "stage": "concept",
       "title": "Планировка",
       "domain": "D01_Architecture_Layout",
       "assignee": "role:gip",
@@ -296,7 +481,7 @@
   "ai_instructions": [
     {
       "key": "remeasure",
-      "stage": "survey",
+      "stage": "brief",
       "title": "Что перемерить после обмера",
       "class": "work",
       "domain": "D01_Architecture_Layout",

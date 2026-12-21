@@ -892,7 +892,17 @@ export interface StageGate {
 }
 
 export interface ObjectStage {
-  stages: { key: string; name: string; state: "done" | "current" | "next" }[];
+  stages: {
+    key: string;
+    name: string;
+    state: "done" | "current" | "next";
+    /** From 0, as in the reference process. */
+    number: number;
+    outcome: string;
+    /** Outside parties who sign the stage result: the firm never signs its own. */
+    signers: string[];
+    package: string[];
+  }[];
   current: string;
   current_name: string;
   next: string | null;

@@ -165,7 +165,7 @@ def test_the_link_is_personal_single_use_and_not_for_everyone(tmp_path: Path) ->
 
         client_row = _member(client, name="Азиз Рахимов", works_as="Заказчик", access="client")
         refused = client.post(f"/api/team/members/{client_row['id']}/invite", headers=GIP)
-        assert refused.status_code == 409 and "Согласование" in refused.json()["detail"]
+        assert refused.status_code == 409 and "за участника" in refused.json()["detail"]
 
         no_proxy = client.post(
             "/api/team/members",

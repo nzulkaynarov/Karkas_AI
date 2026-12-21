@@ -91,7 +91,7 @@ export function DesignSamplePage() {
         </div>
 
         <Panel title="Стадии объекта и шаги задания">
-          <StageBar current={2} />
+          <StageBar current={2} start={0} names={["Первая", "Вторая", "Третья", "Четвёртая"]} />
           <StageBar current={3} names={STEPS} label="Шаги задания" />
         </Panel>
 

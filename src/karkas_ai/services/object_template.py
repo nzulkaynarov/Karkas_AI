@@ -2,7 +2,9 @@
 
 One JSON file per kind of object (``templates/objects/``); the portal's object uses the one
 named by ``KARKAS_OBJECT_TEMPLATE``. Stages, sections and transition rules come from here,
-not from code.
+not from code. The stages are those of the reference process (``docs/PROCESS.md``): each
+names what it must produce, the gates to leave it, the outside parties who sign its result
+(the firm never signs its own) and the package the portal hands them.
 """
 
 from __future__ import annotations
@@ -93,6 +95,15 @@ class AiRoutine:
 
 
 @dataclass(frozen=True)
+class StageInfo:
+    """What a stage must produce, who signs its result from outside, what they are handed."""
+
+    outcome: str
+    signed_by: list[str]
+    package: list[str]
+
+
+@dataclass(frozen=True)
 class ObjectTemplate:
     name: str
     stages: list[tuple[str, str]]
@@ -104,15 +115,41 @@ class ObjectTemplate:
     sections: list[tuple[str, str]] = field(default_factory=list)
     #: Sections whose leads arrange furniture, light and finishes in the model editor.
     model_sections: frozenset[str] = frozenset()
+    #: Outside parties who sign stage results: key and people's name.
+    signers: list[tuple[str, str]] = field(default_factory=list)
+    stage_info: dict[str, StageInfo] = field(default_factory=dict)
+    #: A stage key used before the reference process -> (the stage it is now, its name then).
+    former: dict[str, tuple[str, str]] = field(default_factory=dict)
 
     def stage_gates(self, key: str) -> list[str]:
         return self.gates.get(key, [])
 
     def stage_name(self, key: str) -> str:
-        return dict(self.stages).get(key, key)
+        """The stage's name; a former key reads with the name it had when it was recorded."""
+        names = dict(self.stages)
+        if key in names:
+            return names[key]
+        return self.former[key][1] if key in self.former else key
 
     def stage_keys(self) -> list[str]:
         return [key for key, _ in self.stages]
+
+    def resolve_stage(self, key: str) -> str:
+        """The current stage for a key, a former one included; unknown keys pass through."""
+        return self.former[key][0] if key in self.former else key
+
+    def stage_aliases(self, key: str) -> list[str]:
+        """The key and every former key that now means it (to find older records)."""
+        return [key, *(old for old, (new, _) in self.former.items() if new == key)]
+
+    def stage_number(self, key: str) -> int:
+        """Stages are numbered from 0, as in the reference process."""
+        return self.stage_keys().index(self.resolve_stage(key))
+
+    def signer_names(self, stage: str) -> list[str]:
+        info = self.stage_info.get(self.resolve_stage(stage))
+        names = dict(self.signers)
+        return [names[k] for k in info.signed_by] if info else []
 
     def task(self, key: str) -> TemplateTask | None:
         return next((t for t in self.tasks if t.key == key), None)
@@ -131,6 +168,27 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
     try:
         stages = [(str(s["key"]), str(s["name"])) for s in data["stages"]]
         keys = {k for k, _ in stages}
+        signers = [(str(p["key"]), str(p["name"])) for p in data.get("signers", [])]
+        stage_info: dict[str, StageInfo] = {}
+        former: dict[str, tuple[str, str]] = {}
+        for raw_stage in data["stages"]:
+            key = str(raw_stage["key"])
+            signed_by = [str(k) for k in raw_stage.get("signed_by", [])]
+            unknown_signers = [k for k in signed_by if k not in dict(signers)]
+            if unknown_signers:
+                raise TemplateError(
+                    f"Stage '{key}' names unknown signers: {', '.join(unknown_signers)}."
+                )
+            stage_info[key] = StageInfo(
+                outcome=str(raw_stage.get("outcome", "")),
+                signed_by=signed_by,
+                package=[str(item["label"]) for item in raw_stage.get("package", [])],
+            )
+            for old in raw_stage.get("former", []):
+                old_key = str(old["key"])
+                if old_key in keys or old_key in former:
+                    raise TemplateError(f"Former stage key '{old_key}' is used twice.")
+                former[old_key] = (key, str(old["name"]))
         gates = {str(s["key"]): [str(g) for g in s.get("gates", [])] for s in data["stages"]}
         for stage, kinds in gates.items():
             unknown = [g for g in kinds if g not in GATE_KINDS]
@@ -218,6 +276,10 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
         raise TemplateError("Routine keys in the object template must be unique.")
     if len(dict(sections)) != len(sections):
         raise TemplateError("Section keys in the object template must be unique.")
+    if len(keys) != len(stages):
+        raise TemplateError("Stage keys in the object template must be unique.")
+    if len(dict(signers)) != len(signers):
+        raise TemplateError("Signer keys in the object template must be unique.")
     return ObjectTemplate(
         name=str(data.get("name", "")),
         stages=stages,
@@ -227,6 +289,9 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
         gates=gates,
         sections=sections,
         model_sections=model_sections,
+        signers=signers,
+        stage_info=stage_info,
+        former=former,
     )
 
 

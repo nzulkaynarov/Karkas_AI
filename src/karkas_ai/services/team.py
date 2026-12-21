@@ -346,7 +346,8 @@ def invite(member_id: int, principal: Principal) -> tuple[str, datetime]:
             raise TeamError("Участник убран из объекта: сначала верните его.")
         if row["access"] not in INVITABLE:
             raise TeamError(
-                "Заказчику кабинет откроется на стадии «Согласование»."
+                "Кабинета заказчика пока нет: его ответы и подписи вносит уполномоченный"
+                " за участника."
                 if row["access"] == "client"
                 else "У участника нет доступа: за него вносит уполномоченный."
             )

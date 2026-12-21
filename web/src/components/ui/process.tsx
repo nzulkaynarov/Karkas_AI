@@ -76,27 +76,21 @@ export function RuleRow({ code, ai, human }: { code: RuleCell; ai: RuleCell; hum
 
 // ---------- stages of the object and steps of an assignment ----------
 
-export const STAGES = [
-  "Идея",
-  "Обмер",
-  "Проект",
-  "Согласование",
-  "Подготовка",
-  "Стройка",
-  "Сдача",
-  "Гарантия",
-] as const;
+// Stage names come from the object template (the API), never from here.
 export const STEPS = ["Задание", "Исходные", "Работа", "Результат", "Проверка", "Утверждение"] as const;
 
-/** Stage bar (or the six steps of an assignment): done, current, ahead. */
+/** Stage bar (or the steps of an assignment): done, current, ahead. Stages count from 0. */
 export function StageBar({
   current,
-  names = STAGES,
+  names,
   label = "Стадии объекта",
+  start = 1,
 }: {
   current: number;
-  names?: readonly string[];
+  names: readonly string[];
   label?: string;
+  /** The number of the first item: 0 for the object's stages, 1 for assignment steps. */
+  start?: number;
 }) {
   const frame = React.useRef<HTMLDivElement>(null);
   // Keep the current stage in sight when the bar is wider than the screen.
@@ -137,7 +131,7 @@ export function StageBar({
                 !done && !now && "border border-line-strong bg-surface text-ink-2",
               )}
             >
-              {done ? <Check className="size-3.5" aria-label="пройдено" /> : i + 1}
+              {done ? <Check className="size-3.5" aria-label="пройдено" /> : i + start}
             </span>
             <span
               className={cn(

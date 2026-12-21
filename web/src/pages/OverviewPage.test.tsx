@@ -9,19 +9,23 @@ import type { AuthMe, ObjectStage } from "@/types/api";
 
 const GIP: AuthMe = { name: "Алишер Юсупов", role: "gip", role_label: "ГИП", auth_enabled: true };
 
-const NAMES = ["Идея", "Обмер", "Проект", "Согласование", "Подготовка", "Стройка", "Сдача", "Гарантия"];
+const NAMES = ["Обращение", "Задание", "Концепция", "Проект", "Документация и договор", "Стройка", "Сдача", "Гарантия"];
 
 function stage(overrides: Partial<ObjectStage>): ObjectStage {
   return {
     stages: NAMES.map((name, i) => ({
       key: `s${i}`,
       name,
-      state: i < 2 ? "done" : i === 2 ? "current" : "next",
+      state: i < 3 ? "done" : i === 3 ? "current" : "next",
+      number: i,
+      outcome: i === 3 ? "Проект по всем разделам допущен и согласован" : "",
+      signers: i === 3 ? ["Заказчик", "Государственный орган"] : ["Заказчик"],
+      package: [],
     })),
-    current: "s2",
+    current: "s3",
     current_name: "Проект",
-    next: "s3",
-    next_name: "Согласование",
+    next: "s4",
+    next_name: "Документация и договор",
     gates: [
       {
         key: "no_open_issues",
@@ -50,7 +54,7 @@ function renderWith(current: ObjectStage) {
   const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     if (url === "/api/object/stage" && init?.method === "POST") {
-      return new Response(JSON.stringify({ ...current, current: "s3", current_name: "Согласование" }));
+      return new Response(JSON.stringify({ ...current, current: "s4", current_name: "Документация и договор" }));
     }
     if (url === "/api/object/stage") return new Response(JSON.stringify(current));
     if (url === "/api/ai/desk")
@@ -86,9 +90,11 @@ describe("Overview", () => {
 
   it("keeps the move closed while a gate fails and links every gate to what fails it", async () => {
     renderWith(stage({}));
-    const move = await screen.findByRole("button", { name: /Перейти к стадии «Согласование»/ });
+    const move = await screen.findByRole("button", { name: /Перейти к стадии «Документация и договор»/ });
     expect(move).toBeDisabled();
     expect(screen.getByText("Проект").closest("li")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByRole("heading", { name: "Ворота 3: чтобы закрыть стадию «Проект»" })).toBeInTheDocument();
+    expect(screen.getByText(/подписывают: заказчик, государственный орган/)).toBeInTheDocument();
     expect(screen.getByText("Нужна подпись инженера")).toBeInTheDocument();
     const links = screen.getAllByRole("link", { name: "№12 Окно О8" });
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["/issues/12", "/issues/12"]);
@@ -100,7 +106,7 @@ describe("Overview", () => {
     const fetchMock = renderWith(
       stage({ can_advance: true, gates: [{ key: "model_fresh", title: "Модель", state: "ok", detail: "", links: [] }] }),
     );
-    const move = await screen.findByRole("button", { name: /Перейти к стадии «Согласование»/ });
+    const move = await screen.findByRole("button", { name: /Перейти к стадии «Документация и договор»/ });
     await waitFor(() => expect(move).toBeEnabled());
     fireEvent.click(move);
     const go = screen.getByRole("button", { name: "Перейти" });
@@ -113,6 +119,6 @@ describe("Overview", () => {
       ).toBe(true),
     );
     const call = fetchMock.mock.calls.find(([u, i]) => String(u) === "/api/object/stage" && i?.method === "POST");
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ to: "s3", note: "" });
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ to: "s4", note: "" });
   });
 });

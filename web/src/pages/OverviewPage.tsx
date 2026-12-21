@@ -64,7 +64,11 @@ export function OverviewPage() {
       />
       {stage && (
         <div className="mb-6 rounded-lg border border-line bg-surface p-5">
-          <StageBar current={stage.stages.findIndex((s) => s.state === "current")} names={stage.stages.map((s) => s.name)} />
+          <StageBar
+            current={stage.stages.findIndex((s) => s.state === "current")}
+            names={stage.stages.map((s) => s.name)}
+            start={0}
+          />
         </div>
       )}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*96)]">
@@ -131,7 +135,7 @@ export function OverviewPage() {
             <KeyFigure
               label="Срок по графику"
               value="—"
-              hint="график работ появится на стадии «Подготовка»"
+              hint="график работ появится перед стройкой"
             />
             <KeyFigure
               label="Пакетов собрано полностью"
@@ -214,11 +218,13 @@ function GatesPanel({ stage }: { stage: ObjectStage }) {
       </Panel>
     );
   }
+  const now = stage.stages.find((s) => s.key === stage.current);
   return (
     <Panel
-      title={`Чтобы перейти к стадии «${stage.next_name}»`}
+      title={`Ворота ${now?.number ?? ""}: чтобы закрыть стадию «${stage.current_name}»`}
       meta={<OriginMark kind="code">Проверяет расчёт</OriginMark>}
     >
+      {now?.outcome && <p className="text-body-sm text-ink-2">{now.outcome}</p>}
       {stage.gates.length === 0 ? (
         <p className="text-body-sm text-ink-2">У стадии нет условий перехода.</p>
       ) : (
@@ -260,7 +266,11 @@ function GatesPanel({ stage }: { stage: ObjectStage }) {
             : "Кнопка перехода откроется, когда все условия выполнены"
         }
       >
-        Условия задаёт шаблон объекта и проверяет расчёт. Стадию меняет тот, кто ведёт объект.
+        Условия задаёт шаблон объекта и проверяет расчёт.
+        {now && now.signers.length > 0 && (
+          <> Итог стадии подписывают: {now.signers.join(", ").toLowerCase()}. Фирма сама себя не утверждает.</>
+        )}{" "}
+        Пока подпись снаружи не вносится в портал, следующую стадию открывает тот, кто ведёт объект.
       </Notice>
     </Panel>
   );

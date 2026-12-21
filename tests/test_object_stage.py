@@ -1,4 +1,4 @@
-"""The object's stage and the gates to leave it (plan package 2.13).
+"""The object's stage and the gates to leave it (plan packages 2.13, 3.1).
 
 The move button stays closed while a gate fails, and every failing gate links to the thing
 that fails it. Gates come from the object template; code checks them.
@@ -73,7 +73,9 @@ def test_the_move_is_closed_until_the_gate_holds_and_then_recorded(tmp_path: Pat
     cfg = _object(tmp_path)
     with TestClient(create_app(cfg)) as client:
         stage = client.get("/api/object/stage", headers=FOREMAN).json()
-        assert stage["current"] == "idea" and stage["next"] == "survey"
+        assert stage["current"] == "intake" and stage["next"] == "brief"
+        assert [s["number"] for s in stage["stages"]] == list(range(8))
+        assert stage["stages"][0]["signers"] == ["Заказчик"]
         assert stage["can_change"] is False  # only the one who leads the object moves it
         (gate,) = stage["gates"]
         assert gate["key"] == "passport_filled" and gate["state"] == "wait"
@@ -81,10 +83,10 @@ def test_the_move_is_closed_until_the_gate_holds_and_then_recorded(tmp_path: Pat
         assert gate["links"] == [{"label": "Паспорт", "to": "/source?tab=passport"}]
         assert stage["can_advance"] is False
 
-        refused = client.post("/api/object/stage", headers=GIP, json={"to": "survey"})
+        refused = client.post("/api/object/stage", headers=GIP, json={"to": "brief"})
         assert refused.status_code == 409 and "Паспорт объекта заполнен" in refused.json()["detail"]
         assert (
-            client.post("/api/object/stage", headers=FOREMAN, json={"to": "survey"}).status_code
+            client.post("/api/object/stage", headers=FOREMAN, json={"to": "brief"}).status_code
             == 403
         )
 
@@ -97,19 +99,19 @@ def test_the_move_is_closed_until_the_gate_holds_and_then_recorded(tmp_path: Pat
         assert skip.status_code == 409  # only the next stage
 
         moved = client.post(
-            "/api/object/stage", headers=GIP, json={"to": "survey", "note": "Паспорт готов"}
+            "/api/object/stage", headers=GIP, json={"to": "brief", "note": "Паспорт готов"}
         )
         assert moved.status_code == 200, moved.text
         body = moved.json()
-        assert body["current"] == "survey"
+        assert body["current"] == "brief"
         assert [s["state"] for s in body["stages"][:3]] == ["done", "current", "next"]
         assert body["history"][0]["by_name"] == "Алишер Юсупов"
-        assert body["history"][0]["from_stage"] == "idea"
+        assert body["history"][0]["from_stage"] == "intake"
 
         # The survey's gates: its assignments are not issued yet, there are no measurements.
         gates = {g["key"]: g for g in body["gates"]}
         assert gates["tasks_approved"]["state"] == "wait"
-        assert {"label": "Выдать задания стадии", "to": "/tasks?tab=stage:survey"} in gates[
+        assert {"label": "Выдать задания стадии", "to": "/tasks?tab=stage:brief"} in gates[
             "tasks_approved"
         ]["links"]
         assert gates["openings_measured"]["links"][0]["to"] == "/source?tab=measurements"
@@ -117,7 +119,7 @@ def test_the_move_is_closed_until_the_gate_holds_and_then_recorded(tmp_path: Pat
 
         # The ИИ-ГИП reads the same stage.
         desk = client.get("/api/ai/desk", headers=GIP).json()
-        assert desk["stage_label"].endswith("Обмер") or "Обмер" in desk["stage_label"]
+        assert desk["stage_label"] == "Задание"
 
     assert required_role("GET", "/api/object/stage") == "foreman"
     assert required_role("POST", "/api/object/stage") == "gip"
@@ -165,3 +167,49 @@ def test_project_gates_link_to_what_fails_them(tmp_path: Path) -> None:
         client.patch(f"/api/issues/{issue['id']}", headers=GIP, json={"status": "resolved"})
         gates = {g.key: g for g in object_stage.check_gates(ctx, "project")}
         assert gates["no_open_issues"].state == "ok" and gates["engineer_signatures"].state == "ok"
+
+
+def test_records_from_before_the_reference_process_still_read(tmp_path: Path) -> None:
+    """A stage key recorded before the reference process reads as the stage it is now."""
+    from sqlalchemy import insert
+
+    from karkas_ai.db import transaction
+    from karkas_ai.db.schema import object_stage_events, tasks
+
+    cfg = _object(tmp_path, FULL_PASSPORT)
+    with TestClient(create_app(cfg)) as client:
+        with transaction() as conn:
+            conn.execute(
+                insert(object_stage_events).values(
+                    stage="survey",
+                    from_stage="idea",
+                    by_name="Алишер Юсупов",
+                    by_role="gip",
+                    note="",
+                    gates=[],
+                )
+            )
+            conn.execute(
+                insert(tasks).values(
+                    title="Обмер дома",
+                    brief="",
+                    domain="D01_Architecture_Layout",
+                    stage="survey",
+                    assignee="role:foreman",
+                    approver="role:gip",
+                    issued_by_name="Алишер Юсупов",
+                    issued_by_role="gip",
+                    state="work",
+                    ball_party="role:foreman",
+                    inputs=[],
+                    checks=[],
+                )
+            )
+        stage = client.get("/api/object/stage", headers=GIP).json()
+        assert stage["current"] == "brief" and stage["current_name"] == "Задание"
+        # The history keeps the name the stage had when the move was recorded.
+        assert stage["history"][0]["stage_name"] == "Обмер"
+        (task,) = client.get("/api/tasks?stage=brief", headers=GIP).json()
+        assert task["stage"] == "brief" and task["stage_label"] == "Задание"
+        board = client.get("/api/tasks/board", headers=GIP).json()
+        assert next(s for s in board["stages"] if s["key"] == "brief")["issued"] == 1

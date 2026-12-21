@@ -1029,6 +1029,14 @@ class ObjectStageStep(BaseModel):
     key: str
     name: str
     state: Literal["done", "current", "next"]
+    #: From 0, as in the reference process (docs/PROCESS.md).
+    number: int = 0
+    #: What the stage must produce.
+    outcome: str = ""
+    #: The outside parties who sign the stage result (the firm never signs its own).
+    signers: list[str] = Field(default_factory=list)
+    #: What the portal hands them.
+    package: list[str] = Field(default_factory=list)
 
 
 class ObjectStageEvent(BaseModel):

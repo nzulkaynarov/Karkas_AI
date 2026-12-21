@@ -184,10 +184,11 @@ function RoutinesTable({
         ))}
       </ul>
       <div className="hidden md:block">
-        <Table className="min-w-250">
+        {/* Narrower than 1366 px (plan Ш4) the stages go under the instruction's name. */}
+        <Table className="wide:min-w-250">
           <THead>
             <TR>
-              <TH>Стадия</TH>
+              <TH className="hidden wide:table-cell">Стадия</TH>
               <TH>Поручение</TH>
               <TH>Когда запускается</TH>
               <TH>Что готовит</TH>
@@ -201,8 +202,11 @@ function RoutinesTable({
           <TBody>
             {items.map((r) => (
               <TR key={r.key}>
-                <TD className="text-ink-2">{r.stage_label}</TD>
-                <TD className="text-label text-ink">{r.title}</TD>
+                <TD className="hidden text-ink-2 wide:table-cell">{r.stage_label}</TD>
+                <TD>
+                  <div className="text-label text-ink">{r.title}</div>
+                  <div className="text-body-sm text-ink-2 wide:hidden">{r.stage_label}</div>
+                </TD>
                 <TD>{r.when}</TD>
                 <TD>{r.prepares}</TD>
                 <TD>{approver(r)}</TD>

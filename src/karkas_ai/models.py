@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
@@ -1472,7 +1473,7 @@ class AiRoutineToggle(BaseModel):
 
 class NotificationItem(BaseModel):
     id: int
-    kind: Literal["ball", "decisions", "documents", "digest"]
+    kind: Literal["ball", "decisions", "documents", "digest", "self"]
     title: str
     body: str = ""
     link: str = ""
@@ -1480,6 +1481,13 @@ class NotificationItem(BaseModel):
     read: bool
     sent: bool = False
     send_error: str = ""
+
+
+class SelfLinkRequest(BaseModel):
+    """A link a person sends to themselves from a phone, to open it at a computer (plan Ш3)."""
+
+    link: str = Field(min_length=1, max_length=500)
+    title: str = Field(min_length=1, max_length=200)
 
 
 class NotificationPrefs(BaseModel):
@@ -1507,3 +1515,9 @@ class NotificationsView(BaseModel):
 
 class TelegramLink(BaseModel):
     link: str
+
+
+class RestartAnnouncement(BaseModel):
+    """A restart of the portal announced by the deploy script: by `at` at the latest."""
+
+    at: datetime | None = None

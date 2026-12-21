@@ -64,7 +64,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page.getByRole("heading", { name: "ИИ-ГИП", level: 1 })).toBeVisible();
     await expect(page.getByLabel("Что поручить")).toBeVisible();
     await expect(page.getByText(/Часто поручают на стадии/)).toBeVisible();
-    for (const title of ["Ждёт утверждения", "В работе", "Сделано", "Чего ИИ-ГИП не делает"]) {
+    for (const title of ["Ждёт решения", "В работе", "Сделано"]) {
       await expect(page.getByRole("heading", { name: title })).toBeVisible();
     }
     await expect(page.locator("body")).not.toContainText(/luna-|sonnet|opus|gemini/i);

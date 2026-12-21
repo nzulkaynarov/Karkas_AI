@@ -210,6 +210,25 @@ def _notify(persons: list[str], event: _Event) -> int:
     return made
 
 
+def send_to_self(principal: Principal, link: str, title: str) -> None:
+    """A link to this portal the person sends themselves to open at a computer (plan Ш3).
+
+    It lands in their notifications and goes to Telegram with the next pass, when bound.
+    """
+    if not link.startswith("/") or link.startswith("//") or "\\" in link:
+        raise ValueError("Ссылка должна вести на страницу портала.")
+    _notify(
+        [person_key(principal)],
+        _Event(
+            key=f"self:{_now():%Y%m%dT%H%M%S.%f}",
+            kind="self",
+            title=f"Открыть за компьютером: {title.strip()}",
+            body="Вы отправили эту ссылку себе с телефона.",
+            link=link,
+        ),
+    )
+
+
 def _receivers(
     everyone: list[Principal], prefs: dict[str, dict[str, Any]], kind: str, party: str
 ) -> list[str]:

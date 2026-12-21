@@ -50,6 +50,9 @@ export function themeBlock(tokens) {
   line("shadow-*", "initial");
   for (const t of tokens.shadow.tokens) line(t.name, t.value);
 
+  // Tailwind's own sm/md/lg stay; the design code adds the width from which tables are full.
+  for (const t of tokens.breakpoint?.tokens ?? []) line(`breakpoint-${t.name}`, t.value);
+
   out.push("}", END);
   return out.join("\n");
 }

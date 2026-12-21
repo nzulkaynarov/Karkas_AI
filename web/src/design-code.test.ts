@@ -99,8 +99,9 @@ describe("design code", () => {
 
   it("screens say «допустить» inside the firm and «Заказчик», never «утвердить» or «Гость» (plan Ш1)", () => {
     const never = new RegExp(glossary.inside_firm.patterns.join("|"));
+    const explained = new Set<string>(glossary.inside_firm.explained_in ?? []);
     const hits: string[] = [];
-    for (const file of files) {
+    for (const file of files.filter((f) => !explained.has(relative(SRC, f)))) {
       readFileSync(file, "utf8")
         .split("\n")
         .forEach((line, i) => {

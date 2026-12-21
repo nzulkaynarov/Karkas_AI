@@ -219,6 +219,26 @@ def test_telegram_is_bound_by_a_one_time_link_and_gets_each_message_once(tmp_pat
         item = _mine(client, FOREMAN)["items"][0]
         assert item["sent"] is False and "500" in item["send_error"]
 
+        # A link sent to oneself from a phone (plan Ш3) goes the same way, to this person only.
+        tg.fail = False
+        sent = client.post(
+            "/api/notifications/self",
+            headers=FOREMAN,
+            json={"link": "/gates/concept", "title": "Отправить пакет стадии"},
+        )
+        assert sent.status_code == 200
+        (mine,) = [i for i in sent.json()["items"] if i["kind"] == "self"]
+        assert mine["title"] == "Открыть за компьютером: Отправить пакет стадии"
+        assert mine["link"] == "/gates/concept" and mine["read"] is False
+        assert not [i for i in _mine(client, GIP)["items"] if i["kind"] == "self"]
+        tick()
+        assert tg.sent[-1]["text"].endswith("https://portal.test/gates/concept")
+        for bad in ("https://elsewhere.test/x", "//elsewhere.test/x"):
+            refused = client.post(
+                "/api/notifications/self", headers=FOREMAN, json={"link": bad, "title": "x"}
+            )
+            assert refused.status_code == 400
+
         off = client.post("/api/notifications/telegram/unlink", headers=FOREMAN).json()
         assert off["telegram"]["linked"] is False and off["prefs"]["channel"] == "portal"
 

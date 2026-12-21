@@ -99,6 +99,9 @@ _PUBLIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/health$")),
     # Who is at work, for the deploy script: the handler answers loopback only.
     ("GET", re.compile(r"^/api/ops/activity$")),
+    # The deploy script announces or withdraws a restart: the handler answers loopback only.
+    ("PUT", re.compile(r"^/api/ops/restart$")),
+    ("DELETE", re.compile(r"^/api/ops/restart$")),
     ("GET", re.compile(r"^/api/status/[^/]+/[^/]+$")),
     ("POST", re.compile(r"^/api/auth/(login|logout)$")),
     ("GET", re.compile(r"^/api/auth/me$")),
@@ -136,7 +139,7 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     # Entered for a participant without access: the store lets only their proxy through.
     ("POST", re.compile(r"^/api/tasks/\d+/proxy$")),
     # Each person's own notifications and settings (the store keys them by the person).
-    ("POST", re.compile(r"^/api/notifications/(read|telegram/link|telegram/unlink)$")),
+    ("POST", re.compile(r"^/api/notifications/(read|self|telegram/link|telegram/unlink)$")),
     ("PUT", re.compile(r"^/api/notifications/prefs$")),
 )
 
@@ -165,7 +168,7 @@ _REVIEWER_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/tasks/\d+/inputs/confirm$")),
     ("POST", re.compile(r"^/api/tasks/\d+/sign$")),
     ("POST", re.compile(r"^/api/object/gates/[a-z_]+/sign$")),
-    ("POST", re.compile(r"^/api/notifications/(read|telegram/link|telegram/unlink)$")),
+    ("POST", re.compile(r"^/api/notifications/(read|self|telegram/link|telegram/unlink)$")),
     ("PUT", re.compile(r"^/api/notifications/prefs$")),
 )
 

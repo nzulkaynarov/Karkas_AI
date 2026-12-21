@@ -94,7 +94,9 @@ describe("Team", () => {
     renderTeam(true);
     const table = await screen.findByRole("table");
     const row = within(table).getByText("Камила Ахмедова").closest("tr")!;
-    expect(within(row).getByText("Дизайнер-визуализатор")).toBeInTheDocument();
+    // From 1366 px in its own column; narrower, under the name (plan Ш4). CSS shows one of them.
+    const worksAs = within(row).getAllByText("Дизайнер-визуализатор");
+    expect(worksAs.map((el) => /wide:(hidden|table-cell)/.test(el.className))).toEqual([true, true]);
     expect(within(row).getByText(/в портале/)).toBeInTheDocument();
     expect(within(table).getByText("Без доступа · ведёт Камила Ахмедова")).toBeInTheDocument();
     // The phone shows the same people as cards.

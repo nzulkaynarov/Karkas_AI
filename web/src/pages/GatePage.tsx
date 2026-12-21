@@ -3,6 +3,7 @@ import { FileText, Lock, Package, PenLine, Send, UserPen } from "lucide-react";
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 
+import { AtComputer } from "@/components/AtComputer";
 import { GateList } from "@/components/gates";
 import { PageHeader } from "@/components/layout";
 import { RECEIVED_VIA } from "@/components/ProxyEntry";
@@ -26,6 +27,7 @@ import {
   formatDay,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useIsPhone } from "@/lib/useIsPhone";
 import type { StageGateView, StagePackagePart, StageSigner } from "@/types/api";
 
 const SIGNER_TONE: Record<StageSigner["state"], "ok" | "attention" | "neutral" | "danger"> = {
@@ -45,6 +47,7 @@ export function GatePage() {
   const gateQ = useQuery({ queryKey: ["stage-gate", stage], queryFn: () => api.getStageGate(stage) });
   const [confirm, setConfirm] = React.useState(false);
   const [signing, setSigning] = React.useState<StageSigner | null>(null);
+  const phone = useIsPhone();
   const onDone = (next: StageGateView) => {
     qc.setQueryData(["stage-gate", stage], next);
     void qc.invalidateQueries({ queryKey: ["object-stage"] });
@@ -71,6 +74,9 @@ export function GatePage() {
   const pkg = gate.package;
   // The pilot's stages before the rule were closed by a record, without a package (decision Р16).
   const closedBeforeRule = gate.state === "done" && !pkg;
+  // On a phone these steps are done at a computer (plan Ш3): one block instead of the buttons.
+  const canSend = gate.can_change && gate.state === "current" && gate.can_send;
+  const signerAct = gate.signers.some((s) => s.can_sign || s.can_enter || s.can_stand_in);
   const parts = gate.state === "current" && (!pkg || pkg.stale || pkg.status !== "sent") ? gate.parts : (pkg?.parts ?? gate.parts);
 
   return (
@@ -85,6 +91,7 @@ export function GatePage() {
         title={`Ворота ${gate.number}: итог стадии «${gate.stage_name}»`}
         sub="Стадия закрывается, когда условия выполнены и итог подписан снаружи."
         actions={
+          !phone &&
           gate.can_change &&
           gate.state === "current" && (
             <Button disabled={!gate.can_send} onClick={() => setConfirm(true)}>
@@ -94,6 +101,19 @@ export function GatePage() {
           )
         }
       />
+      {canSend ? (
+        <AtComputer
+          what="Отправка пакета"
+          why="Отправка замораживает версию пакета: проверьте его на большом экране."
+        />
+      ) : (
+        signerAct && (
+          <AtComputer
+            what="Решение по итогу стадии"
+            why="Подпись относится к замороженной версии пакета: проверьте его на большом экране."
+          />
+        )
+      )}
       <div className="mb-6 rounded-lg border border-line bg-surface p-5">
         <StageBar current={gate.number + (gate.state === "done" ? 1 : 0)} names={gate.stages.map((s) => s.name)} start={0} />
       </div>
@@ -156,7 +176,7 @@ export function GatePage() {
             ) : (
               <div>
                 {gate.signers.map((s) => (
-                  <SignerRow key={s.key} signer={s} onOpen={() => setSigning(s)} />
+                  <SignerRow key={s.key} signer={s} onOpen={phone ? undefined : () => setSigning(s)} />
                 ))}
               </div>
             )}
@@ -241,7 +261,7 @@ function PartRow({ part }: { part: StagePackagePart }) {
   );
 }
 
-function SignerRow({ signer, onOpen }: { signer: StageSigner; onOpen: () => void }) {
+function SignerRow({ signer, onOpen }: { signer: StageSigner; onOpen?: () => void }) {
   const sig = signer.signature;
   return (
     <div className="flex flex-col gap-2 border-b border-line py-3 last:border-b-0">
@@ -264,13 +284,13 @@ function SignerRow({ signer, onOpen }: { signer: StageSigner; onOpen: () => void
           Отметить человека в «Команде»
         </Link>
       )}
-      {signer.can_stand_in && (
+      {onOpen && signer.can_stand_in && (
         <Button size="sm" variant="secondary" onClick={onOpen}>
           <UserPen aria-hidden="true" />
           Решить за сторону
         </Button>
       )}
-      {(signer.can_sign || signer.can_enter) && (
+      {onOpen && (signer.can_sign || signer.can_enter) && (
         <Button size="sm" variant={signer.can_sign ? "primary" : "secondary"} onClick={onOpen}>
           {signer.can_sign ? <PenLine aria-hidden="true" /> : <UserPen aria-hidden="true" />}
           {signer.can_sign ? "Подписать итог стадии" : "Внести решение"}

@@ -1,4 +1,5 @@
 import type {
+  RestartAnnouncement,
   ActivityItem,
   ApprovedResult,
   TaskBoard,
@@ -102,6 +103,7 @@ export const api = {
     }),
   logout: () => apiFetch<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
   health: () => apiFetch<HealthResponse>("/api/health"),
+  getRestart: () => apiFetch<RestartAnnouncement>("/api/ops/restart"),
   getPassport: () => apiFetch<PassportData>("/api/passport"),
   updatePassport: (payload: PassportUpdatePayload) =>
     apiFetch<PassportData>("/api/passport", {
@@ -418,6 +420,12 @@ export const api = {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(prefs),
+    }),
+  sendSelfLink: (link: string, title: string) =>
+    apiFetch<Notifications>("/api/notifications/self", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ link, title }),
     }),
   linkTelegram: () => apiFetch<{ link: string }>("/api/notifications/telegram/link", { method: "POST" }),
   unlinkTelegram: () => apiFetch<Notifications>("/api/notifications/telegram/unlink", { method: "POST" }),

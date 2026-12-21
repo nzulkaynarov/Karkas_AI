@@ -80,10 +80,12 @@ from karkas_ai.models import (
     ProposalEffect,
     QrStatusResponse,
     RebuildJobRequest,
+    RestartAnnouncement,
     RevisionDiffResponse,
     RfcItem,
     RoomPlanApplyRequest,
     RoomPlanPuzzleReport,
+    SelfLinkRequest,
     StageAwaiting,
     StageGateView,
     TaskBoard,
@@ -472,6 +474,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if request.client is None or request.client.host not in {"127.0.0.1", "::1"}:
             raise HTTPException(status_code=404, detail="API endpoint not found.")
         return {"people": activity.recent(within_s), "active_jobs": job_queue.active_count()}
+
+    def _loopback_only(request: Request) -> None:
+        if request.client is None or request.client.host not in {"127.0.0.1", "::1"}:
+            raise HTTPException(status_code=404, detail="API endpoint not found.")
+
+    @app.get("/api/ops/restart", response_model=RestartAnnouncement)
+    def api_ops_restart() -> RestartAnnouncement:
+        """The announced restart, for the notice above every page."""
+        return RestartAnnouncement(at=activity.restart_at())
+
+    @app.put("/api/ops/restart", response_model=RestartAnnouncement)
+    def api_ops_announce_restart(
+        request: Request, payload: RestartAnnouncement
+    ) -> RestartAnnouncement:
+        _loopback_only(request)
+        if payload.at is None or payload.at.tzinfo is None:
+            raise HTTPException(status_code=422, detail="Нужно время перезапуска с часовым поясом.")
+        activity.announce_restart(payload.at)
+        return RestartAnnouncement(at=activity.restart_at())
+
+    @app.delete("/api/ops/restart", response_model=RestartAnnouncement)
+    def api_ops_withdraw_restart(request: Request) -> RestartAnnouncement:
+        _loopback_only(request)
+        activity.announce_restart(None)
+        return RestartAnnouncement()
 
     @app.get("/api/passport", response_model=PassportData)
     def api_get_passport() -> PassportData:
@@ -2032,6 +2059,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def api_notification_prefs(payload: NotificationPrefs, request: Request) -> NotificationsView:
         principal = _principal(request)
         notifications.save_prefs(principal, payload)
+        return notifications.view(cfg, principal)
+
+    @app.post("/api/notifications/self", response_model=NotificationsView)
+    def api_notification_to_self(payload: SelfLinkRequest, request: Request) -> NotificationsView:
+        """«Отправить ссылку себе»: an irreversible step seen on a phone, done at a computer."""
+        principal = _principal(request)
+        try:
+            notifications.send_to_self(principal, payload.link, payload.title)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         return notifications.view(cfg, principal)
 
     @app.post("/api/notifications/telegram/link", response_model=TelegramLink)

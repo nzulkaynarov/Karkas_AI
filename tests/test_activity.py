@@ -12,6 +12,7 @@ from karkas_ai.services import activity
 from karkas_ai.services.auth import Principal
 
 GIP_TOKEN = "gip-token-0123456789abcdef0123"
+GUEST_TOKEN = "guest-token-0123456789abcdef01"
 
 
 def test_recent_people_by_last_request() -> None:
@@ -43,4 +44,36 @@ def test_endpoint_answers_this_host_only(tmp_path: Path) -> None:
     state = local.get("/api/ops/activity").json()
     assert [p["name"] for p in state["people"]] == ["Алишер Юсупов"]
     assert state["active_jobs"] == 0
+    activity.clear()
+
+
+def test_restart_is_announced_by_this_host_and_read_by_everyone_signed_in(tmp_path: Path) -> None:
+    for rel in ("00_MASTER_CONTEXT", "01_BASE_GEOMETRY", "02_WORK_IN_PROGRESS", "99_ARCHIVE"):
+        (tmp_path / rel).mkdir(parents=True, exist_ok=True)
+    cfg = Settings(
+        repo_root=tmp_path,
+        auth_tokens=f"gip:Алишер Юсупов:{GIP_TOKEN};guest:Заказчик:{GUEST_TOKEN}",
+        auth_disabled=False,
+    )
+    activity.clear()
+    app = create_app(cfg)
+    remote = TestClient(app)
+    local = TestClient(app, client=("127.0.0.1", 50000))
+    guest = {"Authorization": f"Bearer {GUEST_TOKEN}"}
+    gip = {"Authorization": f"Bearer {GIP_TOKEN}"}
+    at = "2026-12-21T18:30:00+05:00"
+
+    assert remote.get("/api/ops/restart").status_code == 401
+    assert remote.get("/api/ops/restart", headers=guest).json() == {"at": None}
+    # Nobody but the deploy script on this host announces it, not even the ГИП.
+    assert remote.put("/api/ops/restart", json={"at": at}, headers=gip).status_code == 404
+    assert local.put("/api/ops/restart", json={"at": "2026-12-21T18:30:00"}).status_code == 422
+
+    assert local.put("/api/ops/restart", json={"at": at}).status_code == 200
+    shown = remote.get("/api/ops/restart", headers=guest).json()["at"]
+    assert shown.startswith("2026-12-21T13:30:00") or shown.startswith("2026-12-21T18:30:00+05")
+
+    assert remote.delete("/api/ops/restart", headers=gip).status_code == 404
+    assert local.delete("/api/ops/restart").status_code == 200
+    assert remote.get("/api/ops/restart", headers=guest).json() == {"at": None}
     activity.clear()

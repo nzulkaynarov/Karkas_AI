@@ -15,7 +15,6 @@ import {
   Notice,
   OriginMark,
   Panel,
-  RuleRow,
   TBody,
   TD,
   TH,
@@ -27,6 +26,7 @@ import {
   formatDay,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { HelpLink } from "@/pages/HelpPage";
 import type { AiDesk, AiDeskItem } from "@/types/api";
 
 /** The ИИ-ГИП's desk: instruct, see what waits for approval, what is in work, what was done. */
@@ -124,17 +124,6 @@ export function AiDeskPage() {
             </div>
             <div className="flex min-w-0 flex-col gap-6">
               {routinesQ.data && <DigestPanel data={routinesQ.data} />}
-              <Panel title="Как это устроено">
-                <RuleRow
-                  code={["ok", "Считает и проверяет"]}
-                  ai={["ok", "Готовит и предлагает"]}
-                  human={["wait", "Решаете вы"]}
-                />
-                <p className="text-body-sm text-ink-2">
-                  Поручение ИИ-ГИП идёт тем же путём, что и задание человеку. Результат допускает тот, кто
-                  поручил.
-                </p>
-              </Panel>
               <Panel title="Доля возвращённых">
                 <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-body-sm">
                   {desk.classes.map((c) => (
@@ -147,21 +136,7 @@ export function AiDeskPage() {
                   ))}
                 </dl>
               </Panel>
-              <Panel title="Чего ИИ-ГИП не делает">
-                <ul className="flex flex-col gap-3 text-body-sm">
-                  {[
-                    ["Не меняет модель, документы и деньги", "Меняет человек, после допуска"],
-                    ["Не подписывает за инженера", "Конструкции, газ, электробезопасность"],
-                    ["Не пишет от вашего имени", "Наружу уходит только допущенное"],
-                    ["Не видит больше поручившего", "Работает в правах человека, который поручил"],
-                  ].map(([title, sub]) => (
-                    <li key={title}>
-                      <div className="text-label text-ink">{title}</div>
-                      <div className="text-ink-2">{sub}</div>
-                    </li>
-                  ))}
-                </ul>
-              </Panel>
+              <HelpLink />
             </div>
           </div>
         </div>

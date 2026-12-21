@@ -3,6 +3,7 @@ import { ArrowUpRight, PenLine, RotateCw, Send, Upload, UserPen } from "lucide-r
 import * as React from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
+import { AtComputer } from "@/components/AtComputer";
 import { ProxyEntrySheet, RECEIVED_VIA } from "@/components/ProxyEntry";
 import { RoomViewsResult } from "@/components/RoomViews";
 
@@ -32,6 +33,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useIsPhone } from "@/lib/useIsPhone";
 import type { TaskDetail, TaskEvent, TaskResult } from "@/types/api";
 
 /** One assignment on the «Запись» template: the steps on the left, admission, signature and facts on the right. */
@@ -415,6 +417,7 @@ function DecisionPanel({ task }: { task: TaskDetail }) {
   const [sure, setSure] = React.useState(false);
   const [returning, setReturning] = React.useState(false);
   const [why, setWhy] = React.useState("");
+  const phone = useIsPhone();
   const approveM = useMutation({
     mutationFn: () => api.approveTask(task.id, latest!.version),
     onSuccess: (t) => {
@@ -462,9 +465,17 @@ function DecisionPanel({ task }: { task: TaskDetail }) {
       </p>
       {task.can_decide && latest && (
         <div className="flex flex-col gap-3">
-          <Button block onClick={() => setOpen(true)}>
-            Допустить v{latest.version}
-          </Button>
+          {phone ? (
+            <AtComputer
+              className="flex flex-col gap-3"
+              what="Допуск результата"
+              why="Допуск нельзя отменить: посмотрите файлы результата на большом экране."
+            />
+          ) : (
+            <Button block onClick={() => setOpen(true)}>
+              Допустить v{latest.version}
+            </Button>
+          )}
           {!returning ? (
             <Button block variant="secondary" onClick={() => setReturning(true)}>
               Вернуть на доработку
@@ -556,6 +567,8 @@ function SignPanel({ task }: { task: TaskDetail }) {
   });
   const signature = task.results.find((r) => r.signature?.decision === "signed")?.signature;
   const label = task.signed_by_label.toLowerCase();
+  const phone = useIsPhone();
+  const acts = Boolean(latest) && (task.can_stand_in || task.can_sign || task.can_enter_signature);
 
   return (
     <Panel title="Подпись" meta={<OriginMark kind="signed">Снаружи</OriginMark>}>
@@ -588,7 +601,14 @@ function SignPanel({ task }: { task: TaskDetail }) {
           За сторону «{task.signed_by_label}» решает ГИП, с записью в истории. Человека можно отметить в «Команде».
         </Notice>
       )}
-      {task.can_stand_in && latest && (
+      {phone && acts && (
+        <AtComputer
+          className="flex flex-col gap-3"
+          what="Подпись результата"
+          why="Подпись относится к допущенной версии: посмотрите её на большом экране."
+        />
+      )}
+      {!phone && task.can_stand_in && latest && (
         <div className="flex flex-col gap-3">
           <Button block onClick={() => setOpen(true)}>
             <UserPen aria-hidden="true" />
@@ -608,7 +628,7 @@ function SignPanel({ task }: { task: TaskDetail }) {
           </Button>
         </div>
       )}
-      {task.can_sign && latest && (
+      {!phone && task.can_sign && latest && (
         <div className="flex flex-col gap-3">
           <Button block onClick={() => setOpen(true)}>
             <PenLine aria-hidden="true" />
@@ -628,7 +648,7 @@ function SignPanel({ task }: { task: TaskDetail }) {
           </Button>
         </div>
       )}
-      {task.can_enter_signature && latest && (
+      {!phone && task.can_enter_signature && latest && (
         <form
           className="flex flex-col gap-3"
           onSubmit={(e) => {

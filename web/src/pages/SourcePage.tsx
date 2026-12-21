@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { Link, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 
+import { AtComputer } from "@/components/AtComputer";
 import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
 import { PageHeader } from "@/components/layout";
 import { VERIFIED_STATUSES } from "@/components/PlanView";
@@ -39,6 +40,7 @@ import {
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import { roomLabel, roomNames } from "@/lib/rooms";
+import { useIsPhone } from "@/lib/useIsPhone";
 import type { IntakeCategory, IntakeFileItem, RoomPlanPuzzleReport } from "@/types/api";
 
 const TABS = [
@@ -262,6 +264,7 @@ function ObjectClassCard() {
   const classQ = useQuery({ queryKey: ["object-class"], queryFn: api.getObjectClass });
   const [choosing, setChoosing] = React.useState(false);
   const [other, setOther] = React.useState("");
+  const phone = useIsPhone();
   const confirmM = useMutation({
     mutationFn: (key: string) => api.confirmObjectClass(key),
     onSuccess: (view) => {
@@ -288,7 +291,14 @@ function ObjectClassCard() {
       <p className="text-body-sm text-ink-2">
         Класс задаёт шаблон: разделы, задания стадий, точки контроля. Выбирают один раз, на первой стадии.
       </p>
-      {view.can_change && !choosing && (
+      {view.can_change && phone && (
+        <AtComputer
+          className="flex flex-col gap-3"
+          what="Подтверждение класса"
+          why="Класс задаёт разделы и задания стадий и выбирается один раз: решайте на большом экране."
+        />
+      )}
+      {view.can_change && !phone && !choosing && (
         <div className="flex flex-wrap gap-3">
           {view.proposed && view.proposed !== view.confirmed && (
             <Button size="sm" loading={confirmM.isPending} onClick={() => confirmM.mutate(view.proposed!)}>
@@ -300,7 +310,7 @@ function ObjectClassCard() {
           </Button>
         </div>
       )}
-      {choosing && (
+      {choosing && !phone && (
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Класс" htmlFor="object-class" className="min-w-48 flex-1">
             <Select id="object-class" value={other} onChange={(e) => setOther(e.target.value)}>

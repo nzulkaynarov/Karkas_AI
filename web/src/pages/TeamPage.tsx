@@ -23,10 +23,12 @@ import {
   TH,
   THead,
   TR,
+  cn,
   formatDay,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { HelpLink } from "@/pages/HelpPage";
 import type { TeamMember, TeamMemberRequest, TeamView } from "@/types/api";
 
 const EMPTY: TeamMemberRequest = {
@@ -86,41 +88,25 @@ export function TeamPage() {
       ) : (
         <div className="flex flex-col gap-6">
           <MembersTable view={view} onEdit={setEditing} />
-          <div className="grid items-start gap-6 lg:grid-cols-3">
-            <Panel title="Разделы объекта">
-              <div className="flex flex-wrap gap-2">
-                {view.sections.map((s) =>
-                  s.members > 0 ? (
-                    <Badge key={s.key} variant="neutral" icon={false}>
-                      {s.name}
-                    </Badge>
-                  ) : (
-                    <Badge key={s.key} variant="attention" icon={UserX}>
-                      {s.name} · никто не назначен
-                    </Badge>
-                  ),
-                )}
-              </div>
-              <p className="text-body-sm text-ink-2">
-                Разделы пришли из шаблона объекта. Добавьте свой, если его нет.
-              </p>
-            </Panel>
-            <Panel title="Кто не работает в портале">
-              <p className="text-body-sm text-ink">
-                Не все хотят работать в портале. Такой участник остаётся в
-                команде, а его ответы и результаты вносит уполномоченный: с
-                пометкой, чьё это, кто внёс и как получено. Архив остаётся
-                полным.
-              </p>
-            </Panel>
-            <Panel title="Чей ход">
-              <p className="text-body-sm text-ink">
-                Ход по замечанию и заданию можно передать только участнику
-                команды или разделу. За участника без доступа ход получает его
-                уполномоченный.
-              </p>
-            </Panel>
-          </div>
+          <Panel title="Разделы объекта">
+            <div className="flex flex-wrap gap-2">
+              {view.sections.map((s) =>
+                s.members > 0 ? (
+                  <Badge key={s.key} variant="neutral" icon={false}>
+                    {s.name}
+                  </Badge>
+                ) : (
+                  <Badge key={s.key} variant="attention" icon={UserX}>
+                    {s.name} · никто не назначен
+                  </Badge>
+                ),
+              )}
+            </div>
+            <p className="text-body-sm text-ink-2">
+              Разделы пришли из шаблона объекта. Добавьте свой, если его нет.
+            </p>
+          </Panel>
+          <HelpLink />
         </div>
       )}
       {view && editing && (
@@ -179,6 +165,14 @@ function accessText(m: TeamMember) {
   );
 }
 
+/** Columns shown from 1366 px on, and what replaces them below (plan Ш4). */
+const WIDE = "hidden wide:table-cell";
+const NARROW = "wide:hidden";
+
+function contact(m: TeamMember): string | undefined {
+  return m.kind === "company" && m.contact_name ? `контакт ${m.contact_name}` : undefined;
+}
+
 function MembersTable({
   view,
   onEdit,
@@ -211,14 +205,16 @@ function MembersTable({
         ))}
       </ul>
       <div className="hidden md:block">
-        <Table className="min-w-215">
+        {/* Narrower than 1366 px (19″ and 13″ screens, plan Ш4): what a person does goes
+            under their name and the count of tasks goes away, so the table needs no scrolling. */}
+        <Table className="min-w-160">
           <THead>
             <TR>
               <TH>Участник</TH>
-              <TH>Кем работает на объекте</TH>
+              <TH className={WIDE}>Кем работает на объекте</TH>
               <TH>Разделы</TH>
               <TH>Доступ</TH>
-              <TH className="text-right">Заданий</TH>
+              <TH className={cn(WIDE, "text-right")}>Заданий</TH>
               <TH>
                 <span className="sr-only">Действия</span>
               </TH>
@@ -235,13 +231,21 @@ function MembersTable({
                   <Person
                     name={m.name}
                     role={
-                      m.kind === "company" && m.contact_name
-                        ? `контакт ${m.contact_name}`
-                        : undefined
+                      <>
+                        <span className={NARROW}>
+                          {[m.works_as, contact(m)].filter(Boolean).join(" · ")}
+                        </span>
+                        <span className="hidden wide:inline">{contact(m)}</span>
+                      </>
                     }
                   />
+                  {!m.active && (
+                    <Badge variant="neutral" className={cn(NARROW, "mt-2")}>
+                      Убран из объекта
+                    </Badge>
+                  )}
                 </TD>
-                <TD>
+                <TD className={WIDE}>
                   {m.works_as}
                   {!m.active && (
                     <Badge variant="neutral" className="ml-2">
@@ -251,7 +255,7 @@ function MembersTable({
                 </TD>
                 <TD>{m.section_names.join(", ") || "—"}</TD>
                 <TD>{accessCell(m)}</TD>
-                <TD className="text-right font-mono">
+                <TD className={cn(WIDE, "text-right font-mono")}>
                   {m.access === "client" ? "" : m.open_tasks}
                 </TD>
                 <TD className="text-right">{action(m)}</TD>

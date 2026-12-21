@@ -17,6 +17,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 
 import { AssistantSheet } from "@/components/AssistantSheet";
 import { type NavItem, WorkspaceLayout } from "@/components/layout";
+import { RestartNotice } from "@/components/RestartNotice";
 import { Badge, Button } from "@/components/ui";
 import { ApiError, api, UNAUTHORIZED_EVENT } from "@/lib/api";
 import { shortObjectName } from "@/lib/glossary";
@@ -36,6 +37,7 @@ import { DocumentsPage } from "@/pages/DocumentsPage";
 import { ModelPage } from "@/pages/ModelPage";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { GatePage } from "@/pages/GatePage";
+import { HelpPage } from "@/pages/HelpPage";
 import { TeamPage } from "@/pages/TeamPage";
 import { PackagePage } from "@/pages/PackagePage";
 import { SourcePage } from "@/pages/SourcePage";
@@ -271,6 +273,7 @@ function ShellLayout() {
       }
     >
       <AskContext.Provider value={openAsk}>
+      <RestartNotice />
       <Routes>
         <Route path="/" element={<TodayPage />} />
         <Route path="/overview" element={<OverviewPage />} />
@@ -288,6 +291,7 @@ function ShellLayout() {
         <Route path="/ai/routines" element={team ? <AiRoutinesPage /> : <Navigate to="/" replace />} />
         <Route path="/notifications" element={team ? <NotificationsPage /> : <Navigate to="/" replace />} />
         <Route path="/team" element={team ? <TeamPage /> : <Navigate to="/" replace />} />
+        <Route path="/help" element={team ? <HelpPage /> : <Navigate to="/" replace />} />
         {/* Former addresses, kept for links and bookmarks. */}
         <Route path="/plan" element={<RedirectKeepingQuery to="/model" add={{ tab: "plan" }} />} />
         <Route path="/intake" element={<Navigate to="/source" replace />} />

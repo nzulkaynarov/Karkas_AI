@@ -35,6 +35,7 @@ import {
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import { DOMAIN_OPTIONS } from "@/lib/glossary";
+import { HelpLink } from "@/pages/HelpPage";
 import type { TaskBoard, TaskSummary } from "@/types/api";
 
 /**
@@ -140,11 +141,7 @@ export function TasksPage() {
 
         {isGip && <MetricsPanel stage={stage?.key} />}
 
-        <Notice tone="info" title="Каждое задание проходит одни и те же восемь шагов">
-          Задание → Исходные → Работа → Результат → Расчёт → Проверка → Пакет → Подпись. Внутри
-          результат допускают, подписывают снаружи. Подписанный результат ложится в «Документы»
-          версией.
-        </Notice>
+        <HelpLink />
       </div>
 
       {boardQ.data && (

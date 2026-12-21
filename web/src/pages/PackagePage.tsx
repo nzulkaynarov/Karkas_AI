@@ -30,8 +30,10 @@ import {
   formatUsd,
 } from "@/components/ui";
 import { AccuracyNote } from "@/components/Accuracy";
+import { AtComputer } from "@/components/AtComputer";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
+import { useIsPhone } from "@/lib/useIsPhone";
 import { PackageState } from "@/pages/DocumentsPage";
 import type { PackageSummary } from "@/types/api";
 
@@ -58,6 +60,16 @@ export function PackagePage() {
 }
 
 function PackageView({ pkg }: { pkg: PackageSummary }) {
+  const { user } = useAuth();
+  const phone = useIsPhone();
+  const current = pkg.current_version;
+  // On a phone admitting is done at a computer (plan Ш3): the block, then what can be viewed.
+  const canAdmit =
+    hasRole(user, "gip") &&
+    current !== null &&
+    pkg.signed_version !== current &&
+    pkg.admitted_version !== current &&
+    pkg.files.some((f) => f.extension === ".pdf");
   return (
     <>
       <nav aria-label="Путь" className="mb-2 text-body-sm text-ink-2">
@@ -76,6 +88,12 @@ function PackageView({ pkg }: { pkg: PackageSummary }) {
           </>
         }
       />
+      {canAdmit && (
+        <AtComputer
+          what="Допуск версии"
+          why="Допущенная версия войдёт в пакет стадии: проверьте чертежи на большом экране."
+        />
+      )}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*96)]">
         <div className="flex min-w-0 flex-col gap-6">
           <Contents pkg={pkg} />
@@ -83,7 +101,7 @@ function PackageView({ pkg }: { pkg: PackageSummary }) {
           <Versions pkg={pkg} />
         </div>
         <div className="flex min-w-0 flex-col gap-6">
-          <Approval pkg={pkg} />
+          {!phone && <Approval pkg={pkg} />}
           <Facts pkg={pkg} />
         </div>
       </div>

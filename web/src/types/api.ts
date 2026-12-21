@@ -1243,7 +1243,7 @@ export interface AiRoutines {
 
 export interface NotificationItem {
   id: number;
-  kind: "ball" | "decisions" | "documents" | "digest";
+  kind: "ball" | "decisions" | "documents" | "digest" | "self";
   title: string;
   body: string;
   link: string;
@@ -1283,4 +1283,9 @@ export interface TaskMetrics {
   results: number;
   reworked: number;
   reworks: TaskRework[];
+}
+
+/** A restart of the portal announced by the deploy: by `at` at the latest (ISO time). */
+export interface RestartAnnouncement {
+  at: string | null;
 }

@@ -3,10 +3,14 @@
 - The SPA is built aside (``web/dist-next``) and swapped in at once. The assets of the last
   builds are carried over, so a page opened before the swap still loads its own parts; a
   change only in the interface needs no restart at all.
-- ``--restart`` (backend changes): waits while anyone is at work (a request in the last
-  ``--idle-min`` minutes, ``GET /api/ops/activity`` on loopback) or a heavy job runs, then
-  restarts ``karkas-desk.service`` once and waits for it to answer. After ``--wait-min``
-  it stops and names who is at work, unless ``--force``.
+- ``--restart`` (backend changes): first announces the restart with its latest time, now +
+  ``--wait-min`` (``PUT /api/ops/restart`` on loopback): everyone in the portal sees
+  «Портал перезапустится в HH:MM» above the page. Then it waits while anyone is at work (a
+  request in the last ``--idle-min`` minutes, ``GET /api/ops/activity``, or an open page) or a
+  heavy job runs, and restarts ``karkas-desk.service`` once, at the announced time at the
+  latest, and waits for it to answer. A heavy job still running then is never cut off: the
+  announcement is withdrawn and the script stops, unless ``--force``. A process older than
+  the announcement stops instead of restarting while people work, as before.
 
     uv run python scripts/deploy_desk.py                 # interface only
     uv run python scripts/deploy_desk.py --restart       # backend too
@@ -22,7 +26,9 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -69,10 +75,37 @@ def build_spa() -> None:
     print(f"interface swapped in; {carried} parts of earlier builds kept for open pages")
 
 
-def _get(url: str) -> dict[str, object]:
+def _get(url: str, method: str = "GET", body: dict[str, object] | None = None) -> dict[str, object]:
     context = ssl._create_unverified_context()  # loopback, own certificate
-    with urllib.request.urlopen(url, timeout=10, context=context) as reply:
+    request = urllib.request.Request(
+        url,
+        method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=10, context=context) as reply:
         return json.loads(reply.read())
+
+
+def announce(at: datetime | None) -> bool:
+    """Announce the restart by `at` (or withdraw it); False when the process cannot."""
+    url = f"http://127.0.0.1:{_port()}/api/ops/restart"
+    try:
+        if at is None:
+            _get(url, "DELETE")
+        else:
+            _get(url, "PUT", {"at": at.isoformat()})
+    except (OSError, urllib.error.HTTPError):
+        return False
+    return True
+
+
+def restart_deadline(wait_min: float, now: datetime | None = None) -> datetime:
+    """Now + `wait_min`, up to the next whole minute: the time people see on the notice."""
+    moment = (now or datetime.now().astimezone()) + timedelta(minutes=wait_min)
+    if moment.second or moment.microsecond:
+        moment = moment.replace(second=0, microsecond=0) + timedelta(minutes=1)
+    return moment
 
 
 def _port() -> int:
@@ -101,21 +134,18 @@ def _state(url: str) -> tuple[list[dict[str, object]], int]:
     return list(state["people"]), int(state["active_jobs"])  # type: ignore[call-overload,arg-type]
 
 
-def wait_idle(idle_min: float, wait_min: float) -> list[dict[str, object]]:
-    """Wait until nobody is at work; return who still is when the wait ran out."""
-    deadline = time.monotonic() + wait_min * 60
+def wait_idle(idle_min: float, deadline: datetime) -> tuple[list[dict[str, object]], int]:
+    """Wait until nobody is at work or the deadline; return who still is and the heavy jobs."""
     url = f"http://127.0.0.1:{_port()}/api/ops/activity?within_s={idle_min * 60:.0f}"
     while True:
         people, jobs = _state(url)
         people += [
             {"name": f"открытая страница с {peer}", "seconds_ago": 0} for peer in open_pages()
         ]
-        if not people and not jobs:
-            return []
-        if time.monotonic() >= deadline:
-            return people or [{"name": "фоновая работа", "seconds_ago": 0}]
+        if (not people and not jobs) or datetime.now().astimezone() >= deadline:
+            return people, jobs
         names = ", ".join(str(p["name"]) for p in people) or "фоновая работа"
-        print(f"at work: {names}; waiting", flush=True)
+        print(f"at work: {names}; waiting until {deadline:%H:%M} at the latest", flush=True)
         time.sleep(30)
 
 
@@ -145,9 +175,26 @@ def main() -> int:
         build_spa()
     if not args.restart:
         return 0
-    busy = wait_idle(args.idle_min, args.wait_min)
-    if busy and not args.force:
-        names = ", ".join(str(p["name"]) for p in busy)
+    deadline = restart_deadline(args.wait_min)
+    announced = announce(deadline)
+    print(
+        f"restart announced for {deadline:%H:%M} at the latest"
+        if announced
+        else "this portal process cannot announce a restart: no notice is shown",
+        flush=True,
+    )
+    try:
+        people, jobs = wait_idle(args.idle_min, deadline)
+    except BaseException:
+        if announced:
+            announce(None)
+        raise
+    # People were told the time; a process that could not tell them, or a heavy job, still waits.
+    stop = jobs > 0 or (people and not announced)
+    if stop and not args.force:
+        if announced:
+            announce(None)
+        names = ", ".join(str(p["name"]) for p in people) or "фоновая работа"
         print(f"not restarted: at work — {names}. Retry later or pass --force.", file=sys.stderr)
         return 2
     restart()

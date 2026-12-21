@@ -67,10 +67,13 @@
     "RoomPlan"
   ],
   "inside_firm": {
-    "$comment": "Words the portal's own screens never use (plan Ш1): inside the firm a result is admitted («допустить / допущено»); «утверждено» comes only with an outside signature, from the server's records. The client is «Заказчик», never «Гость».",
+    "$comment": "Words the portal's own screens never use (plan Ш1): inside the firm a result is admitted («допустить / допущено»); «утверждено» comes only with an outside signature, from the server's records. The client is «Заказчик», never «Гость». The help page («Как это устроено») is the one place that explains what «Утверждено» means.",
     "patterns": [
       "[Уу]твер[дж]",
       "Гость"
+    ],
+    "explained_in": [
+      "pages/HelpPage.tsx"
     ]
   }
 }

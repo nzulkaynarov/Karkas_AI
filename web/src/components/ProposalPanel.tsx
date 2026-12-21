@@ -33,8 +33,10 @@ import {
   type RuleState,
 } from "@/components/ui";
 import { AccuracyNote } from "@/components/Accuracy";
+import { AtComputer } from "@/components/AtComputer";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
+import { useIsPhone } from "@/lib/useIsPhone";
 import type { IssueDetail, IssueProposal, ProposalEffect } from "@/types/api";
 
 /** The newest proposal of an issue: the one a decision is about. */
@@ -224,6 +226,7 @@ export function DecisionPanel({ issue, proposal }: { issue: IssueDetail; proposa
   const [engineer, setEngineer] = useState(false);
   const [why, setWhy] = useState<"return" | "reject" | null>(null);
   const [note, setNote] = useState("");
+  const phone = useIsPhone();
   const needsSignature =
     Boolean(proposal.red_zone_note) || (effectQ.data?.rows.some((r) => r.needs_signature) ?? false);
 
@@ -282,9 +285,17 @@ export function DecisionPanel({ issue, proposal }: { issue: IssueDetail; proposa
                 ? "Проём в стене: принимайте после подписи конструктора по перемычке или если стена не несущая."
                 : "После принятия модель, документы и смета пересоберутся новой версией."}
             </p>
-            <Button block onClick={() => setOpen(true)}>
-              Принять и пересобрать документы
-            </Button>
+            {phone ? (
+              <AtComputer
+                className="flex flex-col gap-3"
+                what="Принятие размера"
+                why="Модель и документы пересоберутся новой версией: сверьте размеры на большом экране."
+              />
+            ) : (
+              <Button block onClick={() => setOpen(true)}>
+                Принять и пересобрать документы
+              </Button>
+            )}
             {why === null ? (
               <>
                 <Button block variant="secondary" onClick={() => setWhy("return")}>

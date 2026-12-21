@@ -79,14 +79,38 @@ def _port() -> int:
     return int(os.environ.get("KARKAS_PORT", "8090"))
 
 
+def open_pages() -> list[str]:
+    """Remote addresses with a connection open to the portal: an open page polls, so it shows."""
+    ports = {str(_port()), os.environ.get("KARKAS_HTTPS_PORT", "8443"), "8444"}
+    out = subprocess.run(["ss", "-Htn", "state", "established"], capture_output=True, text=True)
+    peers = []
+    for line in out.stdout.splitlines():
+        cols = line.split()
+        if len(cols) >= 4 and cols[-2].rsplit(":", 1)[-1] in ports:
+            peer = cols[-1].rsplit(":", 1)[0].strip("[]")
+            if peer not in {"127.0.0.1", "::1", "::ffff:127.0.0.1"}:
+                peers.append(peer)
+    return sorted(set(peers))
+
+
+def _state(url: str) -> tuple[list[dict[str, object]], int]:
+    try:
+        state = _get(url)
+    except OSError:  # a process older than the activity endpoint: open pages only
+        return [], 0
+    return list(state["people"]), int(state["active_jobs"])  # type: ignore[call-overload,arg-type]
+
+
 def wait_idle(idle_min: float, wait_min: float) -> list[dict[str, object]]:
     """Wait until nobody is at work; return who still is when the wait ran out."""
     deadline = time.monotonic() + wait_min * 60
     url = f"http://127.0.0.1:{_port()}/api/ops/activity?within_s={idle_min * 60:.0f}"
     while True:
-        state = _get(url)
-        people = list(state["people"])  # type: ignore[call-overload]
-        if not people and not state["active_jobs"]:
+        people, jobs = _state(url)
+        people += [
+            {"name": f"открытая страница с {peer}", "seconds_ago": 0} for peer in open_pages()
+        ]
+        if not people and not jobs:
             return []
         if time.monotonic() >= deadline:
             return people or [{"name": "фоновая работа", "seconds_ago": 0}]

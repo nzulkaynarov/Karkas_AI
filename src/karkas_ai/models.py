@@ -894,6 +894,8 @@ class TaskSignature(BaseModel):
     entered_by: str
     #: «Подписал в портале» or who entered it for the signer, how and when it came.
     how: str
+    #: Nobody in the team signs as this party: the ГИП decided for it, and the record says so.
+    stand_in: bool = False
     proof: list[TaskResultFile] = Field(default_factory=list)
     at: str
 
@@ -1000,6 +1002,8 @@ class TaskDetail(TaskSummary):
     can_sign: bool = False
     # Step 8: this person enters the outside party's signature for them, with proof.
     can_enter_signature: bool = False
+    # Step 8: nobody in the team signs as the party, so this person (the ГИП) decides for it.
+    can_stand_in: bool = False
     # Who signs, by name, when the object's team says it (a member who signs as that party).
     signer_name: str | None = None
 
@@ -1223,6 +1227,8 @@ class StageSigner(BaseModel):
     state_label: str
     can_sign: bool = False
     can_enter: bool = False
+    #: Nobody signs as this party: this person (the ГИП) decides for it, on the record.
+    can_stand_in: bool = False
     signature: TaskSignature | None = None
 
 
@@ -1235,7 +1241,8 @@ class StageAwaiting(BaseModel):
     version: int
     signer: str
     signer_label: str
-    member_name: str
+    #: None: nobody in the team signs as this party, the ГИП decides for it.
+    member_name: str | None = None
     #: True: the person signs themselves; False: they enter it for someone without access.
     own: bool
     sent_at: str = ""

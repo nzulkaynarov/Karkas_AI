@@ -97,8 +97,8 @@ def test_the_gate_closes_only_by_the_outside_signature_on_the_sent_version(
         again = client.post("/api/object/gates/intake/send", headers=GIP)
         assert again.status_code == 409 and "уже на подписи" in again.json()["detail"]
 
-        no_one = _enter(client, "intake", decision="signed")
-        assert no_one.status_code == 409 and "«Команде»" in no_one.json()["detail"]
+        # With nobody in the team for the party the ГИП decides for it (tests/test_stand_in.py);
+        # here the client is a person, so the usual rule holds.
         _client_member(client)
         gate = client.get("/api/object/gates/intake", headers=GIP).json()
         (signer,) = gate["signers"]

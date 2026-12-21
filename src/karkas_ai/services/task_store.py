@@ -115,6 +115,9 @@ class TaskContext:
     base_geometry_dir: Path
     deliverables_dir: Path
     template: ObjectTemplate
+    #: People whose sign-in is set up on the server (.env); team members are read from
+    #: the records. Together they say whether a party has anyone but the one who asks.
+    server_people: tuple[Principal, ...] = ()
 
     @property
     def files_root(self) -> Path:
@@ -170,6 +173,48 @@ def open_task_count(party: str) -> int:
 def _acts_as(principal: Principal, party: str) -> bool:
     """The ГИП acts for anyone (and is recorded as the one who entered it)."""
     return principal.role == "gip" or party in issue_store.principal_parties(principal)
+
+
+# --- No person behind a party: the ГИП stands in --------------------------------------
+
+#: `signatures.received_via` of a decision the ГИП took for an outside party nobody in the
+#: team signs as. The work never waits for a person who is not there; the record says so.
+STAND_IN = "stand_in"
+
+
+def _person(principal: Principal) -> str:
+    if principal.member_id is not None:
+        return f"member:{principal.member_id}"
+    return f"user:{principal.role}:{principal.name}"
+
+
+def _others(ctx: TaskContext, principal: Principal) -> list[Principal]:
+    me = _person(principal)
+    return [p for p in (*ctx.server_people, *team.active_principals()) if _person(p) != me]
+
+
+def _stands_in(ctx: TaskContext, principal: Principal | None, party: str) -> bool:
+    """The ГИП decides for a party nobody else answers for: absence does not stop the work."""
+    return (
+        principal is not None
+        and principal.role == "gip"
+        and not any(party in issue_store.principal_parties(p) for p in _others(ctx, principal))
+    )
+
+
+def _admits_alone(ctx: TaskContext, principal: Principal | None, party: str) -> bool:
+    """The ГИП admits their own result only when nobody else could: no one else answers
+    for the admitting party and no one else leads the object."""
+    return (
+        principal is not None
+        and _stands_in(ctx, principal, party)
+        and not any(p.role == "gip" for p in _others(ctx, principal))
+    )
+
+
+def stand_in_name(principal: Principal) -> str:
+    """How the records name the one who decided for a party without a person."""
+    return f"{principal.name} (за сторону: человека нет)"
 
 
 def _who(principal: Principal) -> str:
@@ -407,7 +452,9 @@ def _summary_fields(
 
 
 def _signature(row: RowMapping, template: ObjectTemplate | None = None) -> TaskSignature:
-    if row["received_via"]:
+    if row["received_via"] == STAND_IN:
+        how = f"Решил {row['entered_by_name']} за сторону: человека в команде нет"
+    elif row["received_via"]:
         how = f"Внёс {row['entered_by_name']} · получено " + received_text(
             row["received_via"], row["received_on"]
         )
@@ -424,6 +471,7 @@ def _signature(row: RowMapping, template: ObjectTemplate | None = None) -> TaskS
         note=row["note"],
         entered_by=row["entered_by_name"],
         how=how,
+        stand_in=row["received_via"] == STAND_IN,
         proof=[
             TaskResultFile(
                 name=f["name"],
@@ -553,8 +601,9 @@ def _detail(
         and row["assignee"] != AI_PARTY
         and _may_enter_for(principal, row["assignee"])
     )
-    approver_ok = principal is not None and row["approver"] in issue_store.principal_parties(
-        principal
+    approver_ok = principal is not None and (
+        row["approver"] in issue_store.principal_parties(principal)
+        or _stands_in(ctx, principal, row["approver"])
     )
     return TaskDetail(
         **_summary_fields(ctx, row, principal),
@@ -590,7 +639,11 @@ def _sign_rights(row: RowMapping, principal: Principal | None) -> dict[str, Any]
         return {}
     member = team.signer_member(signer)
     rights: dict[str, Any] = {"signer_name": member["name"] if member else None}
-    if row["state"] != "signing" or principal is None or member is None:
+    if row["state"] != "signing" or principal is None:
+        return rights
+    if member is None:
+        # Nobody in the team signs as this party: the ГИП decides for it, on the record.
+        rights["can_stand_in"] = principal.role == "gip"
         return rights
     rights["can_sign"], rights["can_enter_signature"] = team.sign_rights(member, principal)
     return rights
@@ -867,7 +920,7 @@ def create_task(ctx: TaskContext, principal: Principal, req: TaskCreateRequest) 
     stage = _validate_common(ctx, req.domain, req.stage, [req.assignee, req.approver], req.checks)
     if not req.approver.startswith("role:") and team.member_access(req.approver) not in APPROVERS:
         raise TaskError("Допускает тот, кто ведёт объект или раздел, или проверяет.")
-    if req.assignee == req.approver:
+    if req.assignee == req.approver and not _admits_alone(ctx, principal, req.approver):
         raise TaskError("Исполнитель не допускает свой результат: выберите другого участника.")
     if not ctx.template.signed_by_ok(req.signed_by):
         raise TaskError("Нет такой подписывающей стороны.")
@@ -1096,9 +1149,24 @@ def _latest_result(conn: Connection, task_id: int) -> RowMapping | None:
     )
 
 
-def _require_approver(principal: Principal, row: RowMapping) -> None:
-    if row["approver"] not in issue_store.principal_parties(principal):
+def _require_approver(
+    ctx: TaskContext, principal: Principal, row: RowMapping, latest: RowMapping | None = None
+) -> str:
+    """Who may decide on a result. Returns what the history says when the ГИП decided where
+    the rule names someone else and there is nobody else ('' when decided the usual way)."""
+    holds = row["approver"] in issue_store.principal_parties(principal)
+    alone = _stands_in(ctx, principal, row["approver"])
+    if not holds and not alone:
         raise TaskForbiddenError(f"Решение по заданию принимает {party_label(row['approver'])}.")
+    own = {issue_store.principal_party(principal), *principal.acts_for}
+    mine = latest is not None and (row["assignee"] in own or latest["made_by"] == principal.name)
+    if mine and not _admits_alone(ctx, principal, row["approver"]):
+        raise TaskForbiddenError("Свой результат не допускают: его допускает другой участник.")
+    if mine:
+        return "Допустил свой результат: другого участника для допуска нет."
+    if not holds:
+        return f"Допустил за сторону «{party_label(row['approver'])}»: человека за ней нет."
+    return ""
 
 
 def approve(
@@ -1111,15 +1179,13 @@ def approve(
     """The approver approves the latest version once the checks pass again now."""
     with transaction() as conn:
         row = _load(conn, task_id, lock=True)
-        _require_approver(principal, row)
+        _require_approver(ctx, principal, row)
         latest = _latest_result(conn, task_id)
         if row["state"] != "approval" or latest is None:
             raise TaskError("Допускать нечего: результат не сдан или расчёт не сошёлся.")
         if latest["version"] != version:
             raise TaskError(f"Есть более новая версия результата: v{latest['version']}.")
-        own = {issue_store.principal_party(principal), *principal.acts_for}
-        if row["assignee"] in own or latest["made_by"] == principal.name:
-            raise TaskForbiddenError("Свой результат не допускают: его допускает другой участник.")
+        stand_in = _require_approver(ctx, principal, row, latest)
         folder = ctx.files_root / str(task_id) / f"v{version}"
         checks = run_checks(
             list(row["checks"]),
@@ -1161,7 +1227,15 @@ def approve(
             .where(tasks.c.id == task_id)
             .values(state=nxt, ball_party=ball, updated_at=_now())
         )
-        _event(conn, task_id, principal, "approved", version=version)
+        _event(
+            conn,
+            task_id,
+            principal,
+            "approved",
+            stand_in,
+            version=version,
+            **({"stand_in": True} if stand_in else {}),
+        )
         return _detail(ctx, conn, _load(conn, task_id), principal)
 
 
@@ -1172,7 +1246,7 @@ def return_for_rework(
         raise TaskError("Напишите, что доработать.")
     with transaction() as conn:
         row = _load(conn, task_id, lock=True)
-        _require_approver(principal, row)
+        _require_approver(ctx, principal, row)
         if row["state"] != "approval":
             raise TaskError("Вернуть можно результат, который ждёт допуска.")
         latest = _latest_result(conn, task_id)
@@ -1236,11 +1310,13 @@ def sign(
         signer = row["signed_by"]
         label = ctx.template.signed_by_label(signer)
         member = team.signer_member(signer)
-        if member is None:
-            raise TaskError(f"В «Команде» не указано, кто подписывает как «{label}».")
         rights = _sign_rights(row, principal)
+        stand_in = member is None
         entering = bool(rights.get("can_enter_signature"))
-        if not rights.get("can_sign") and not entering:
+        if stand_in:
+            if not rights.get("can_stand_in"):
+                raise TaskForbiddenError(f"За сторону «{label}» человека нет: решает ГИП.")
+        elif not rights.get("can_sign") and not entering:
             raise TaskForbiddenError(f"Подписывает {label}: {member['name']}.")
         if entering:
             if via not in RECEIVED_VIA:
@@ -1253,19 +1329,20 @@ def sign(
         if latest is None or latest["status"] != "approved":
             raise TaskError("Нет допущенной версии результата.")
         names = [safe_name(n) for n, _ in proof]
+        signer_name = member["name"] if member else stand_in_name(principal)
         sig_id = conn.execute(
             insert(signatures)
             .values(
                 subject=f"task:{task_id}",
                 version=latest["version"],
                 signer=signer,
-                member_id=member["id"],
-                signer_name=member["name"],
+                member_id=member["id"] if member else None,
+                signer_name=signer_name,
                 decision=decision,
                 note=note.strip(),
                 entered_by_name=principal.name,
                 entered_by_role=_who(principal),
-                received_via=via if entering else "",
+                received_via=STAND_IN if stand_in else via if entering else "",
                 received_on=on if entering else None,
                 proof=[{"name": n, "size": len(d)} for n, (_, d) in zip(names, proof, strict=True)],
             )
@@ -1301,8 +1378,9 @@ def sign(
             note.strip(),
             version=latest["version"],
             signer=label,
-            signer_name=member["name"],
+            signer_name=signer_name,
             entered=entering,
+            **({"stand_in": True} if stand_in else {}),
         )
         return _detail(ctx, conn, _load(conn, task_id), principal)
 

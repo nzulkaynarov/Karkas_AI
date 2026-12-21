@@ -81,6 +81,9 @@ def _hand_in_and_admit(client: TestClient, tid: int) -> dict:
 
 def test_the_author_never_admits_their_own_result(tmp_path: Path) -> None:
     with TestClient(create_app(_object(tmp_path))) as client:
+        # The rule holds wherever there is someone else to admit (tests/test_stand_in.py is
+        # the other case: one person on the object).
+        lead = _add(client, name="Рустам Каримов", works_as="Архитектор", access="lead")
         same = client.post(
             "/api/tasks",
             headers=GIP,
@@ -94,7 +97,6 @@ def test_the_author_never_admits_their_own_result(tmp_path: Path) -> None:
         )
         assert same.status_code == 400 and "не допускает свой результат" in same.json()["detail"]
 
-        lead = _add(client, name="Рустам Каримов", works_as="Архитектор", access="lead")
         task = client.post(
             "/api/tasks",
             headers=GIP,

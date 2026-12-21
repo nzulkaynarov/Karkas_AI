@@ -509,6 +509,11 @@ function DecisionPanel({ task }: { task: TaskDetail }) {
               Допускает: <strong>{user?.name}</strong>. Сделал: {latest.made_by}
               {latest.made_by !== latest.entered_by && `, внёс: ${latest.entered_by}`}.
             </p>
+            {latest.made_by === user?.name && (
+              <p className="text-body-sm text-ink-2">
+                Это ваш результат: другого участника для допуска нет. Так и запишется в истории.
+              </p>
+            )}
             <label className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
               <Checkbox checked={sure} onCheckedChange={(v) => setSure(v === true)} />
               <span>Я посмотрел результат и допускаю версию v{latest.version}.</span>
@@ -560,8 +565,10 @@ function SignPanel({ task }: { task: TaskDetail }) {
         </p>
       ) : signature ? (
         <div className="flex flex-col gap-2">
-          <OriginMark kind="signed" className="whitespace-normal">
-            Подписал {signature.signer_name}, {signature.signer_label.toLowerCase()}
+          <OriginMark kind={signature.stand_in ? "human" : "signed"} className="whitespace-normal">
+            {signature.stand_in
+              ? `Принято за сторону «${signature.signer_label}»`
+              : `Подписал ${signature.signer_name}, ${signature.signer_label.toLowerCase()}`}
           </OriginMark>
           <p className="text-body-sm text-ink-2">
             {signature.how} · {formatDay(signature.at, true)}
@@ -576,10 +583,30 @@ function SignPanel({ task }: { task: TaskDetail }) {
           {task.signer_name ? `: ${task.signer_name}` : ""}. Фирма свой результат не подписывает.
         </p>
       )}
-      {task.signed_by !== "stage" && !task.signer_name && (
-        <Notice tone="attention" title="Не указано, кто подписывает">
-          В «Команде» отметьте участника, который подписывает как «{task.signed_by_label}».
+      {task.signed_by !== "stage" && !task.signer_name && !signature && (
+        <Notice tone="attention" title="Человека за стороной нет">
+          За сторону «{task.signed_by_label}» решает ГИП, с записью в истории. Человека можно отметить в «Команде».
         </Notice>
+      )}
+      {task.can_stand_in && latest && (
+        <div className="flex flex-col gap-3">
+          <Button block onClick={() => setOpen(true)}>
+            <UserPen aria-hidden="true" />
+            Принять v{latest.version} за сторону
+          </Button>
+          <Field label="Замечания, если возвращаете" htmlFor="stand-in-note">
+            <Textarea id="stand-in-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          <Button
+            block
+            variant="secondary"
+            disabled={!note.trim()}
+            loading={signM.isPending && signM.variables === "returned"}
+            onClick={() => signM.mutate("returned")}
+          >
+            Вернуть с замечаниями
+          </Button>
+        </div>
       )}
       {task.can_sign && latest && (
         <div className="flex flex-col gap-3">
@@ -667,12 +694,16 @@ function SignPanel({ task }: { task: TaskDetail }) {
           {signM.error.message}
         </Notice>
       )}
-      {latest && task.can_sign && (
+      {latest && (task.can_sign || task.can_stand_in) && (
         <Dialog
           open={open}
           onClose={() => setOpen(false)}
-          title={`Подписать «${task.title}» v${latest.version}?`}
-          description="Версия станет действующей и ляжет в «Документы» с вашей подписью. Изменения после подписи пойдут новой версией."
+          title={`${task.can_stand_in ? "Принять" : "Подписать"} «${task.title}» v${latest.version}?`}
+          description={
+            task.can_stand_in
+              ? `За сторону «${task.signed_by_label}» в команде никого нет: решение запишется на вас с пометкой «за сторону». Отменить нельзя.`
+              : "Версия станет действующей и ляжет в «Документы» с вашей подписью. Изменения после подписи пойдут новой версией."
+          }
         >
           <div className="flex flex-col gap-4">
             <p className="text-body-sm text-ink-2">
@@ -680,7 +711,9 @@ function SignPanel({ task }: { task: TaskDetail }) {
             </p>
             <label className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
               <Checkbox checked={sure} onCheckedChange={(v) => setSure(v === true)} />
-              <span>Я посмотрел пакет и подписываю версию v{latest.version}.</span>
+              <span>
+                Я посмотрел пакет и {task.can_stand_in ? "принимаю" : "подписываю"} версию v{latest.version}.
+              </span>
             </label>
             <div className="flex justify-end gap-3">
               <Button variant="secondary" onClick={() => setOpen(false)}>
@@ -691,7 +724,7 @@ function SignPanel({ task }: { task: TaskDetail }) {
                 loading={signM.isPending && signM.variables === "signed"}
                 onClick={() => signM.mutate("signed")}
               >
-                Подписать
+                {task.can_stand_in ? "Принять" : "Подписать"}
               </Button>
             </div>
           </div>
@@ -770,10 +803,12 @@ function eventText(e: TaskEvent): string {
     case "approved":
       return `допустил ${v}`;
     case "signed":
+      if (e.data.stand_in) return `принял ${v} за сторону «${String(e.data.signer)}»: человека за ней нет`;
       return e.data.entered
         ? `внёс подпись: ${String(e.data.signer_name)} подписал ${v}`
         : `подписал ${v}`;
     case "sign_returned":
+      if (e.data.stand_in) return `вернул ${v} за сторону «${String(e.data.signer)}»: человека за ней нет`;
       return e.data.entered
         ? `внёс: ${String(e.data.signer_name)} вернул ${v} с замечаниями`
         : `вернул ${v} с замечаниями`;
@@ -785,7 +820,7 @@ function eventText(e: TaskEvent): string {
 }
 
 // The brief and results have their own panels: the history repeats only what is said here.
-const SHOWN_BODY = new Set(["comment", "returned", "sign_returned", "ai_waiting", "checks_failed"]);
+const SHOWN_BODY = new Set(["comment", "returned", "sign_returned", "ai_waiting", "checks_failed", "approved"]);
 
 function QuestionsPanel({ task }: { task: TaskDetail }) {
   const onDone = useTaskUpdate(task.id);

@@ -56,7 +56,7 @@ STATUS_LABELS = {
     "superseded": "Заменён новой версией",
 }
 SIGNER_LABELS = {
-    "no_member": "Не указано, кто подписывает",
+    "no_member": "Человека нет, решает ГИП",
     "no_package": "Ждёт пакет",
     "waiting": "Ждёт подписи",
     "signed": "Подписал",
@@ -442,8 +442,9 @@ def awaiting(ctx: task_store.TaskContext, principal: Principal) -> list[StageAwa
                     continue
                 member = team.signer_member(key)
                 if member is None:
-                    continue
-                own, enters = team.sign_rights(member, principal)
+                    own, enters = False, principal.role == "gip"
+                else:
+                    own, enters = team.sign_rights(member, principal)
                 if not (own or enters):
                     continue
                 out.append(
@@ -454,7 +455,7 @@ def awaiting(ctx: task_store.TaskContext, principal: Principal) -> list[StageAwa
                         version=row["version"],
                         signer=key,
                         signer_label=labels.get(key, key),
-                        member_name=member["name"],
+                        member_name=member["name"] if member else None,
                         own=own,
                         sent_at=row["created_at"].isoformat(),
                         link=f"/gates/{stage}",
@@ -510,18 +511,24 @@ def _signers(
     for key in _signer_keys(ctx, stage):
         member = team.signer_member(key)
         sig = signed.get(key)
-        if member is None:
-            state = "no_member"
-        elif latest is None or stale or latest["status"] == "superseded":
-            state = "no_package"
+        if latest is None or stale or latest["status"] == "superseded":
+            state = "no_package" if member else "no_member"
         elif sig is not None:
             state = sig["decision"]
         elif latest["status"] == "returned":
-            state = "no_package"
+            state = "no_package" if member else "no_member"
         else:
-            state = "waiting"
+            state = "waiting" if member else "no_member"
         how = ""
         can_sign = can_enter = False
+        waits = sig is None and latest is not None and not stale and latest["status"] == "sent"
+        can_stand_in = (
+            member is None
+            and waits
+            and active
+            and principal is not None
+            and principal.role == "gip"
+        )
         if member is not None:
             if member["access"] in team.PROXIED:
                 proxy = _proxy_name(conn, member)
@@ -540,6 +547,7 @@ def _signers(
                 state_label=SIGNER_LABELS[state],
                 can_sign=can_sign,
                 can_enter=can_enter,
+                can_stand_in=can_stand_in,
                 signature=task_store._signature(sig, ctx.template) if sig else None,
             )
         )
@@ -752,10 +760,13 @@ def sign(
         raise StagePackageError("Эта сторона не подписывает итог стадии.")
     label = dict(ctx.template.signers).get(signer, signer)
     member = team.signer_member(signer)
+    # Nobody in the team signs as this party: the ГИП decides for it, and the record says so.
+    stand_in = member is None
+    own, enters = (False, False) if member is None else team.sign_rights(member, principal)
     if member is None:
-        raise StagePackageError(f"В «Команде» не указано, кто подписывает как «{label}».")
-    own, enters = team.sign_rights(member, principal)
-    if not own and not enters:
+        if principal.role != "gip":
+            raise StagePackageForbiddenError(f"За сторону «{label}» человека нет: решает ГИП.")
+    elif not own and not enters:
         raise StagePackageForbiddenError(f"Подписывает {label.lower()}: {member['name']}.")
     if enters and not own:
         if via not in task_store.RECEIVED_VIA:
@@ -784,13 +795,13 @@ def sign(
                 subject=f"stage:{stage}",
                 version=version,
                 signer=signer,
-                member_id=member["id"],
-                signer_name=member["name"],
+                member_id=member["id"] if member else None,
+                signer_name=member["name"] if member else task_store.stand_in_name(principal),
                 decision=decision,
                 note=note.strip(),
                 entered_by_name=principal.name,
                 entered_by_role=task_store._who(principal),
-                received_via=via if entering else "",
+                received_via=task_store.STAND_IN if stand_in else via if entering else "",
                 received_on=on if entering else None,
                 proof=[{"name": n, "size": len(d)} for n, (_, d) in zip(names, proof, strict=True)],
             )

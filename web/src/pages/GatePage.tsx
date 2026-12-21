@@ -158,7 +158,7 @@ export function GatePage() {
               </div>
             )}
             <p className="text-body-sm text-ink-2">
-              Кто подписывает, задаёт шаблон объекта. Фирма сама себя не утверждает: когда подписали все, стадию закрывает расчёт.
+              Кто подписывает, задаёт шаблон объекта. Когда решили все стороны, стадию закрывает расчёт. За сторону без человека решает ГИП, с записью в истории.
             </p>
           </Panel>
           <Panel title="Факты">
@@ -258,8 +258,14 @@ function SignerRow({ signer, onOpen }: { signer: StageSigner; onOpen: () => void
       ))}
       {signer.state === "no_member" && (
         <Link to="/team" className="text-body-sm text-brand hover:underline">
-          Отметить в «Команде»
+          Отметить человека в «Команде»
         </Link>
+      )}
+      {signer.can_stand_in && (
+        <Button size="sm" variant="secondary" onClick={onOpen}>
+          <UserPen aria-hidden="true" />
+          Решить за сторону
+        </Button>
       )}
       {(signer.can_sign || signer.can_enter) && (
         <Button size="sm" variant={signer.can_sign ? "primary" : "secondary"} onClick={onOpen}>
@@ -283,7 +289,8 @@ function SignSheet({
   onClose: () => void;
   onDone: (next: StageGateView) => void;
 }) {
-  const entering = !signer.can_sign;
+  const standIn = signer.can_stand_in;
+  const entering = !signer.can_sign && !standIn;
   const [decision, setDecision] = React.useState<"signed" | "returned">("signed");
   const [note, setNote] = React.useState("");
   const [norm, setNorm] = React.useState("");
@@ -312,8 +319,14 @@ function SignSheet({
     <Sheet
       open
       onClose={onClose}
-      title={entering ? `Внести решение: ${signer.label.toLowerCase()}` : "Подписать итог стадии"}
-      description={`${signer.member_name} · пакет v${gate.package?.version ?? ""} итога стадии «${gate.stage_name}»`}
+      title={
+        standIn
+          ? `Решить за сторону: ${signer.label.toLowerCase()}`
+          : entering
+            ? `Внести решение: ${signer.label.toLowerCase()}`
+            : "Подписать итог стадии"
+      }
+      description={`${signer.member_name ?? "Человека за стороной нет"} · пакет v${gate.package?.version ?? ""} итога стадии «${gate.stage_name}»`}
     >
       <form
         className="flex flex-col gap-4"
@@ -322,6 +335,11 @@ function SignSheet({
           signM.mutate();
         }}
       >
+        {standIn && (
+          <p className="text-body-sm text-ink-2">
+            За сторону «{signer.label}» в команде никого нет. Решение запишется на вас с пометкой «за сторону».
+          </p>
+        )}
         {entering && (
           <p className="text-body-sm text-ink-2">
             {signer.label} не работает в портале: решение вносит уполномоченный с тем, как и когда получено, и подтверждением.
@@ -329,8 +347,8 @@ function SignSheet({
         )}
         <Field label="Решение" htmlFor="gate-decision">
           <Select id="gate-decision" value={decision} onChange={(e) => setDecision(e.target.value as "signed" | "returned")}>
-            <option value="signed">Подписал итог стадии</option>
-            <option value="returned">Вернул с замечаниями</option>
+            <option value="signed">{standIn ? "Принять итог стадии" : "Подписал итог стадии"}</option>
+            <option value="returned">{standIn ? "Вернуть с замечаниями" : "Вернул с замечаниями"}</option>
           </Select>
         </Field>
         {entering && (
@@ -378,7 +396,9 @@ function SignSheet({
           <label className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
             <Checkbox checked={sure} onCheckedChange={(v) => setSure(v === true)} />
             <span>
-              {entering
+              {standIn
+                ? `Я посмотрел пакет v${gate.package?.version ?? ""} и принимаю итог стадии за сторону «${signer.label}». Отменить нельзя.`
+                : entering
                 ? `${signer.member_name} подписал пакет v${gate.package?.version ?? ""}; подтверждение приложено.`
                 : `Я посмотрел пакет и подписываю итог стадии, версия v${gate.package?.version ?? ""}.`}
             </span>
@@ -394,7 +414,7 @@ function SignSheet({
             Отмена
           </Button>
           <Button type="submit" disabled={!ready} loading={signM.isPending}>
-            {entering ? "Внести решение" : decision === "signed" ? "Подписать" : "Вернуть"}
+            {entering ? "Внести решение" : decision === "returned" ? "Вернуть" : standIn ? "Принять" : "Подписать"}
           </Button>
         </div>
       </form>

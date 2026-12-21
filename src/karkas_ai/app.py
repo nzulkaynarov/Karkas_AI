@@ -1659,7 +1659,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             base_geometry_dir=cfg.base_geometry_dir,
             deliverables_dir=cfg.deliverables_dir,
             template=load_template(cfg.object_template_path),
+            server_people=_server_people(),
         )
+
+    def _server_people() -> tuple[Principal, ...]:
+        try:
+            return tuple(p for p in parse_tokens(cfg.auth_tokens).values() if p.role != "guest")
+        except AuthConfigError:
+            return ()
 
     def _team_view(request: Request) -> TeamView:
         template = load_template(cfg.object_template_path)

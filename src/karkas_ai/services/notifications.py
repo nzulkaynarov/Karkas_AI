@@ -358,6 +358,8 @@ def _signatures(cfg: Settings, everyone: list[Principal], prefs: dict[str, dict[
                 f"Пакет ждёт вашей подписи: итог стадии «{item.stage_name}»"
                 if item.own
                 else f"Внесите решение: {item.signer_label.lower()}, «{item.stage_name}»"
+                if item.member_name
+                else f"Решите за сторону: {item.signer_label.lower()}, «{item.stage_name}»"
             )
             _notify(
                 [key],
@@ -365,7 +367,8 @@ def _signatures(cfg: Settings, everyone: list[Principal], prefs: dict[str, dict[
                     key=f"sign:stage:{item.stage}:v{item.version}:{item.signer}",
                     kind="ball",
                     title=title,
-                    body=f"Ворота {item.number}, пакет v{item.version} · {item.member_name}",
+                    body=f"Ворота {item.number}, пакет v{item.version} · "
+                    + (item.member_name or "человека за стороной нет"),
                     link=item.link,
                 ),
             )

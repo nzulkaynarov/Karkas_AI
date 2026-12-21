@@ -739,7 +739,8 @@ export interface StageAwaiting {
   version: number;
   signer: string;
   signer_label: string;
-  member_name: string;
+  /** null: nobody in the team signs as this party, the ГИП decides for it. */
+  member_name: string | null;
   own: boolean;
   sent_at: string;
   link: string;
@@ -802,6 +803,8 @@ export interface TaskSignature {
   note: string;
   entered_by: string;
   how: string;
+  /** The ГИП decided for a party nobody in the team signs as. */
+  stand_in?: boolean;
   proof: TaskResultFile[];
   at: string;
 }
@@ -887,6 +890,8 @@ export interface TaskDetail extends TaskSummary {
   can_sign?: boolean;
   /** Step 8: you enter the outside party's signature for them, with proof. */
   can_enter_signature?: boolean;
+  /** Nobody in the team signs as the party: this person (the ГИП) decides for it. */
+  can_stand_in?: boolean;
   signer_name?: string | null;
 }
 
@@ -1044,6 +1049,7 @@ export interface StageSigner {
   state_label: string;
   can_sign: boolean;
   can_enter: boolean;
+  can_stand_in?: boolean;
   signature: TaskSignature | null;
 }
 

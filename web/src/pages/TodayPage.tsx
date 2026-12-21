@@ -49,9 +49,15 @@ function taskItem(task: TaskSummary): TodayItem {
 function signItem(item: StageAwaiting): TodayItem {
   return {
     key: `sign-${item.stage}-${item.version}-${item.signer}`,
-    label: item.own ? "Ждёт вашей подписи" : `Внести решение: ${item.signer_label.toLowerCase()}`,
+    label: item.own
+      ? "Ждёт вашей подписи"
+      : `${item.member_name ? "Внести решение" : "Решить за сторону"}: ${item.signer_label.toLowerCase()}`,
     title: `Итог стадии «${item.stage_name}», пакет v${item.version}`,
-    meta: item.own ? `Ворота ${item.number}` : `${item.member_name} не работает в портале`,
+    meta: item.own
+      ? `Ворота ${item.number}`
+      : item.member_name
+        ? `${item.member_name} не работает в портале`
+        : "Человека за стороной нет",
     action: "Открыть пакет",
     to: item.link,
     tone: "sign",

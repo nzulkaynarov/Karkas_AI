@@ -38,7 +38,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page).toHaveURL(/\/documents\/PKG_03_Fabrication$/);
   });
 
-  test("Tasks: stages of the object template and the six steps; results tab in Documents", async ({
+  test("Tasks: stages of the object template, the rules on the help page; results tab in Documents", async ({
     page,
   }) => {
     await page.goto("/tasks");
@@ -46,7 +46,8 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     const tabs = page.getByRole("tablist", { name: "Задания" });
     await expect(tabs.getByRole("tab", { name: /Стадия «Проект»/ })).toBeVisible();
     await expect(tabs.getByRole("tab", { name: /Ждут меня/ })).toBeVisible();
-    await expect(page.getByText("Каждое задание проходит одни и те же шесть шагов")).toBeVisible();
+    // The rules of work are on «Как это устроено», not on the working screen (plan Ш2).
+    await expect(page.getByRole("link", { name: /Как это устроено/ })).toBeVisible();
     // The foreman does not issue assignments: that is the ГИП's.
     await expect(page.getByRole("button", { name: "Выдать задание" })).toHaveCount(0);
 
@@ -178,7 +179,8 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await page.goto("/documents");
     await page.getByRole("link", { name: /Изделия/ }).click();
     await expect(page).toHaveURL(/\/documents\/PKG_03_Fabrication$/);
-    await expect(page.getByRole("button", { name: /BOM_PKG03/ })).toBeVisible();
+    // Sheets of the workbook are named in words (plan Ш1).
+    await expect(page.getByRole("button", { name: /Ведомость материалов/ })).toBeVisible();
     await expect(page.getByText(/WIN-AL-RAL7024/)).toBeVisible();
 
     // Read-only proposal check (do NOT click apply!)

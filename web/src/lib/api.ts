@@ -219,6 +219,7 @@ export const api = {
   pascal: () => apiFetch<PascalAccess>("/api/pascal"),
   modelCheckout: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout"),
   takeModel: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout", { method: "POST" }),
+  relinkModel: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout/link", { method: "POST" }),
   releaseModel: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout", { method: "DELETE" }),
   compareModel: (file: File) => {
     const form = new FormData();

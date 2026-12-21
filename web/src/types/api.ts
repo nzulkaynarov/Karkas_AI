@@ -1310,6 +1310,7 @@ export interface ModelChange {
   label: string;
   detail: string;
   conflict: boolean;
+  theirs?: string;
 }
 
 export interface ModelReturnPreview {
@@ -1319,6 +1320,7 @@ export interface ModelReturnPreview {
   furnish: ModelChange[];
   finish: ModelChange[];
   shell: ModelChange[];
+  skipped: ModelChange[];
 }
 
 export interface ModelReturnResult {
@@ -1326,5 +1328,6 @@ export interface ModelReturnResult {
   accepted: number;
   issues: number[];
   lost: string[];
+  skipped: string[];
   photos_queued: number;
 }

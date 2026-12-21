@@ -151,8 +151,9 @@ export function ModelPage() {
         </TabsList>
         <TabsContent value="3d" className="pt-6">
           {/* Beside the model: taking the project into one's own editor (plan К11), at a computer. */}
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*95)]">
-            <div className="min-w-0">
+          {/* The model takes the whole width for those the panel is not for. */}
+          <div className="flex flex-col items-start gap-6 lg:flex-row">
+            <div className="w-full min-w-0 flex-1">
               <PascalViewer access={pascalQ.data ?? null} />
             </div>
             {!phone && <ModelCheckoutPanel />}

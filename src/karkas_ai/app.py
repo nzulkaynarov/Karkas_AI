@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import shutil
+import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
@@ -932,6 +933,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ---- The project edited in a local stock editor (plan К11) ----
 
+    # One return at a time: a second press must not write the same version and issues twice.
+    model_return_lock = threading.Lock()
+
+    def _import_url(request: Request, record: dict[str, Any], token: str) -> str:
+        host = request.url.hostname or "127.0.0.1"
+        src = f"https://{host}:{cfg.https_port}/api/pascal/checkout/file/{token}"
+        name = f"Проект v{record['base_version']} на правке"
+        return (
+            f"{cfg.pascal_local_editor_url.rstrip('/')}/import?src={quote(src, safe='')}"
+            f"&name={quote(name, safe='')}"
+        )
+
     def _checkout_view(request: Request, import_url: str | None = None) -> ModelCheckoutView:
         principal = _principal(request)
         may_edit = team.may_edit_model(principal, _model_sections())
@@ -949,7 +962,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             project_version=version,
             taken=record is not None,
             mine=mine,
-            taken_by=record["taken_by_name"] if record else None,
+            # Who works on the model is the team's own: the client sees only that it is taken.
+            taken_by=record["taken_by_name"] if record and principal.role != "guest" else None,
             taken_at=record["taken_at"] if record else None,
             base_version=record["base_version"] if record else None,
             can_take=may_edit and record is None and version is not None,
@@ -987,14 +1001,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         except model_checkout.CheckoutError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        host = request.url.hostname or "127.0.0.1"
-        src = f"https://{host}:{cfg.https_port}/api/pascal/checkout/file/{token}"
-        name = f"Проект v{record['base_version']} на правке"
-        url = (
-            f"{cfg.pascal_local_editor_url.rstrip('/')}/import?src={quote(src, safe='')}"
-            f"&name={quote(name, safe='')}"
-        )
-        return _checkout_view(request, import_url=url)
+        return _checkout_view(request, import_url=_import_url(request, record, token))
+
+    @app.post("/api/pascal/checkout/link", response_model=ModelCheckoutView)
+    def api_model_relink(request: Request) -> ModelCheckoutView:
+        """A fresh link to the project given out, for the one who has it: the editor was not
+        running when it was taken, or the page was reloaded. The earlier link stops working."""
+        try:
+            record, token = model_checkout.relink(
+                cfg.pascal_project, issue_store.principal_party(_principal(request))
+            )
+        except model_checkout.CheckoutError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return _checkout_view(request, import_url=_import_url(request, record, token))
 
     @app.get("/api/pascal/checkout/file/{token}")
     def api_model_checkout_file(token: str) -> FileResponse:
@@ -1031,11 +1050,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             now = pascal_scene.fetch_record(cfg.pascal_upstream, cfg.pascal_project)
         except pascal_scene.PascalSceneError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        return record, now, (base, mine, model_checkout.compare(base, mine, now["graph"]))
+        names = model_checkout.item_names(cfg.repo_root)
+        return record, now, (base, mine, model_checkout.compare(base, mine, now["graph"], names))
 
     def _changes(rows: list[model_checkout.Change]) -> list[ModelChange]:
         return [
-            ModelChange(node_id=c.node_id, label=c.label, detail=c.detail, conflict=c.conflict)
+            ModelChange(
+                node_id=c.node_id,
+                label=c.label,
+                detail=c.detail,
+                conflict=c.conflict,
+                theirs=c.theirs if c.conflict else "",
+            )
             for c in rows
         ]
 
@@ -1053,6 +1079,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             furnish=_changes(comparison.furnish),
             finish=_changes(comparison.finish),
             shell=_changes(comparison.shell),
+            skipped=_changes(comparison.skipped),
         )
 
     @app.post("/api/pascal/checkout/return", response_model=ModelReturnResult)
@@ -1073,6 +1100,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ) from exc
 
         def apply() -> tuple[ModelReturnResult, set[str]]:
+            with model_return_lock:
+                return apply_locked()
+
+        def apply_locked() -> tuple[ModelReturnResult, set[str]]:
             record, now, (base, mine, comparison) = _returned(request, raw)
             merged, lost = model_checkout.merge(base, mine, now["graph"], comparison, chosen)
             accepted = (
@@ -1102,11 +1133,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         f"{record['base_version']}). Размеры стен и проёмов меняются только "
                         "решением ГИП и пересборкой модели и документов."
                     ),
-                    ball="role:gip",
+                    # a repeated return of the same file opens nothing twice
+                    client_id=f"checkout-{record['id']}-{change.node_id}",
                 )
                 issue_ids.append(issue.id)
             result = ModelReturnResult(
-                version=version, accepted=max(accepted, 0), issues=issue_ids, lost=lost
+                version=version,
+                accepted=max(accepted, 0),
+                issues=issue_ids,
+                lost=lost,
+                skipped=sorted({c.label for c in comparison.skipped}),
             )
             model_checkout.close(
                 record["id"],
@@ -1147,7 +1183,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=403, detail=f"Проект на правке у {record['taken_by_name']}."
             )
-        model_checkout.close(record["id"], principal, "released")
+        try:
+            model_checkout.close(record["id"], principal, "released")
+        except model_checkout.CheckoutError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return _checkout_view(request)
 
     def _master_scene() -> dict[str, Any]:

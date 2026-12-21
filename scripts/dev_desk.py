@@ -121,6 +121,11 @@ def refresh_model(home: Path) -> None:
         sqlite3.connect(target) as copy,
     ):
         source.backup(copy)
+    # Which projects are open by a link (the viewer on «Модель» → «3D») is kept beside the store.
+    shares = Path.home() / ".pascal" / "data" / "shares"
+    shutil.rmtree(pascal / "data" / "shares", ignore_errors=True)
+    if shares.is_dir():
+        shutil.copytree(shares, pascal / "data" / "shares")
     print(f"model project copied to {target}")
 
 

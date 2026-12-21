@@ -79,6 +79,21 @@ describe("ModelCheckoutPanel (plan К11)", () => {
     expect(screen.getByRole("link", { name: /Открыть проект в редакторе/ })).toBeInTheDocument();
   });
 
+  it("opens the project in the editor again after a reload, by a fresh link", async () => {
+    vi.spyOn(api, "modelCheckout").mockResolvedValue(MINE);
+    const link = vi
+      .spyOn(api, "relinkModel")
+      .mockResolvedValue({ ...MINE, import_url: "http://pascal.localhost:3311/import?src=y" });
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Открыть проект в редакторе ещё раз" }));
+    await vi.waitFor(() => expect(link).toHaveBeenCalled());
+    expect(open).toHaveBeenCalledWith("http://pascal.localhost:3311/import?src=y", "_blank", "noopener");
+    expect(
+      await screen.findByRole("link", { name: "Открыть проект в редакторе ещё раз" }),
+    ).toBeInTheDocument();
+  });
+
   it("compares the returned file and lets choose on a piece changed on both sides", async () => {
     vi.spyOn(api, "modelCheckout").mockResolvedValue(MINE);
     vi.spyOn(api, "compareModel").mockResolvedValue({
@@ -98,10 +113,11 @@ describe("ModelCheckoutPanel (plan К11)", () => {
           conflict: false,
         },
       ],
+      skipped: [{ node_id: "w1", label: "Стена в помещении «Кухня»", detail: "свой цвет", conflict: false }],
     });
     const back = vi
       .spyOn(api, "returnModel")
-      .mockResolvedValue({ version: 24, accepted: 2, issues: [13], lost: [], photos_queued: 1 });
+      .mockResolvedValue({ version: 24, accepted: 2, issues: [13], lost: [], skipped: [], photos_queued: 1 });
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Вернуть с правкой" }));
     const file = new File(["{}"], "scene_2026-12-21.json", { type: "application/json" });
@@ -111,6 +127,7 @@ describe("ModelCheckoutPanel (plan К11)", () => {
     fireEvent.click(within(choice).getByRole("button", { name: "Ваше" }));
     expect(screen.getByText("Станут замечаниями")).toBeInTheDocument();
     expect(screen.getByText("Размеры в модель не войдут")).toBeInTheDocument();
+    expect(screen.getByText("Свой цвет не войдёт")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
     await vi.waitFor(() => expect(back).toHaveBeenCalledWith(file, ["chair"]));
     expect(await screen.findByText("Правка вернулась")).toBeInTheDocument();

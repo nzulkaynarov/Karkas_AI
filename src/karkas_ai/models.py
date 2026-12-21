@@ -1528,6 +1528,8 @@ class ModelChange(BaseModel):
     label: str
     detail: str
     conflict: bool = False
+    #: For a conflict: what the portal did with the same piece meanwhile.
+    theirs: str = ""
 
 
 class ModelCheckoutView(BaseModel):
@@ -1555,6 +1557,8 @@ class ModelReturnPreview(BaseModel):
     furnish: list[ModelChange]
     finish: list[ModelChange]
     shell: list[ModelChange]
+    #: Finishes the file cannot carry (a colour made at home): they stay as in the portal.
+    skipped: list[ModelChange] = []
 
 
 class ModelReturnResult(BaseModel):
@@ -1562,4 +1566,5 @@ class ModelReturnResult(BaseModel):
     accepted: int
     issues: list[int]
     lost: list[str]
+    skipped: list[str] = []
     photos_queued: int = 0

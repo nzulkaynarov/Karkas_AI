@@ -114,7 +114,7 @@ _PUBLIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     # The handler lets only those who may edit the model (ГИП, a design lead) take it.
-    ("POST", re.compile(r"^/api/pascal/checkout(/compare|/return)?$")),
+    ("POST", re.compile(r"^/api/pascal/checkout(/compare|/return|/link)?$")),
     ("DELETE", re.compile(r"^/api/pascal/checkout$")),
     ("POST", re.compile(r"^/api/rfcs$")),
     ("PATCH", re.compile(r"^/api/rfcs/[^/]+$")),

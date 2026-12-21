@@ -108,7 +108,8 @@ def test_a_question_gets_one_draft_answer_that_reaches_the_asker_once_approved(
         assert approved["state"] == "approved"
         asked = client.get(f"/api/tasks/{task['id']}", headers=GIP).json()
         reply = [e for e in asked["events"] if e["author_name"] == "ИИ-ГИП"]
-        assert len(reply) == 1 and reply[0]["body"].startswith("Ответ №1")
+        # The number is the model's call count: after 18:00 the summary of the day calls it too.
+        assert len(reply) == 1 and reply[0]["body"].startswith("Ответ №")
 
         row = _routine(client, "answer")
         assert row["runs"] == 1 and row["decided"] == 1 and row["returned_pct"] == 0

@@ -39,6 +39,14 @@ export function ModelCheckoutPanel() {
       if (view.import_url) window.open(view.import_url, "_blank", "noopener");
     },
   });
+  // After a reload, or when the editor was not running: a fresh link to the same project.
+  const linkM = useMutation({
+    mutationFn: api.relinkModel,
+    onSuccess: (view) => {
+      setImportUrl(view.import_url);
+      if (view.import_url) window.open(view.import_url, "_blank", "noopener");
+    },
+  });
   const releaseM = useMutation({
     mutationFn: api.releaseModel,
     onSuccess: (view) => {
@@ -53,7 +61,7 @@ export function ModelCheckoutPanel() {
   const others = view.taken && !view.mine;
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex w-full min-w-0 flex-col gap-6 lg:w-95 lg:shrink-0">
       <Panel title="Правка у себя">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-body-sm">
           <dt className="text-ink-2">Версия проекта</dt>
@@ -83,7 +91,7 @@ export function ModelCheckoutPanel() {
             <Notice tone="info" title="Пока проект у вас, его могут менять и в портале">
               При возврате портал сверит обе правки и покажет, где они совпали.
             </Notice>
-            {importUrl && (
+            {importUrl ? (
               <a
                 className="inline-flex items-center gap-2 text-body-sm text-brand underline"
                 href={importUrl}
@@ -93,6 +101,11 @@ export function ModelCheckoutPanel() {
                 <ExternalLink className="size-4" aria-hidden="true" />
                 Открыть проект в редакторе ещё раз
               </a>
+            ) : (
+              <Button block variant="quiet" disabled={linkM.isPending} onClick={() => linkM.mutate()}>
+                <ExternalLink aria-hidden="true" />
+                Открыть проект в редакторе ещё раз
+              </Button>
             )}
             <Button block onClick={() => setReturning(true)}>
               <Upload aria-hidden="true" />
@@ -105,9 +118,9 @@ export function ModelCheckoutPanel() {
             Снять с правки без изменений
           </Button>
         )}
-        {(takeM.isError || releaseM.isError) && (
+        {(takeM.isError || releaseM.isError || linkM.isError) && (
           <Notice tone="danger" title="Не получилось">
-            {(takeM.error ?? releaseM.error)?.message}
+            {(takeM.error ?? releaseM.error ?? linkM.error)?.message}
           </Notice>
         )}
       </Panel>
@@ -281,7 +294,7 @@ function Comparison({
   const look = [...preview.furnish, ...preview.finish];
   const conflicts = look.filter((c) => c.conflict);
   const clean = look.filter((c) => !c.conflict);
-  const nothing = look.length === 0 && preview.shell.length === 0;
+  const nothing = look.length === 0 && preview.shell.length === 0 && preview.skipped.length === 0;
   return (
     <>
       {preview.portal_changed_since ? (
@@ -295,7 +308,7 @@ function Comparison({
         <Notice tone="info" title="Изменений нет">
           Файл совпадает с выданной версией. Вернуть его — то же, что снять проект с правки.
         </Notice>
-      ) : (
+      ) : look.length === 0 && preview.shell.length === 0 ? null : (
         <ul className="flex flex-col rounded-lg border border-line" aria-label="Что войдёт после возврата">
           {conflicts.map((c) => (
             <ConflictRow key={c.node_id} change={c} mine={keepMine.has(c.node_id)} onChoose={onChoose} />
@@ -319,6 +332,13 @@ function Comparison({
       {preview.shell.length > 0 && (
         <Notice tone="attention" title="Размеры в модель не войдут">
           По каждому изменению стен и проёмов откроется замечание «было → станет». Решает ГИП.
+        </Notice>
+      )}
+      {preview.skipped.length > 0 && (
+        <Notice tone="attention" title="Свой цвет не войдёт">
+          {[...new Set(preview.skipped.map((c) => c.label))].join("; ")}: цвет создан у вас, а редактор не
+          кладёт такие цвета в файл. Здесь останется отделка из портала. Чтобы вошла, покрасьте цветом из
+          библиотеки редактора.
         </Notice>
       )}
       {look.length > 0 && (
@@ -361,7 +381,9 @@ function ConflictRow({
     <li className="flex flex-wrap items-start justify-between gap-3 border-b border-line p-4 last:border-b-0">
       <div className="min-w-0 flex-1">
         <div className="text-label text-ink">{change.label}</div>
-        <div className="text-body-sm text-ink-2">Изменено и у вас, и в портале</div>
+        <div className="text-body-sm text-ink-2">
+          У вас: {change.detail}. В портале: {change.theirs || "изменено"}.
+        </div>
       </div>
       <div className="flex gap-2" role="group" aria-label={`Что оставить: ${change.label}`}>
         <Button
@@ -391,13 +413,19 @@ function Done({ result, onClose }: { result: ModelReturnResult; onClose: () => v
       <Notice tone="ok" title="Правка вернулась">
         {result.version !== null
           ? `Новая версия проекта: ${result.version}. Вошло: ${changesWord(result.accepted)}.`
-          : "Мебель, свет и отделка не менялись: проект в портале остался прежним."}
-        {result.issues.length > 0 && ` Открыто замечаний о размерах: ${result.issues.length}, решает ГИП.`}
+          : "В проект ничего не вошло: в портале он остался прежним."}
+        {result.issues.length > 0 &&
+          ` Открыто замечаний о стенах и проёмах: ${result.issues.length}, решает ГИП.`}
         {result.photos_queued > 0 && " Черновые фото комнат переснимаются."}
       </Notice>
       {result.lost.length > 0 && (
         <Notice tone="attention" title="Не нашлось места">
-          {result.lost.join("; ")}: то, на чём они стояли, в портале убрали.
+          {result.lost.join("; ")}: стены или предмета, на котором это стоит, в проекте портала нет.
+        </Notice>
+      )}
+      {result.skipped.length > 0 && (
+        <Notice tone="attention" title="Свой цвет не вошёл">
+          {result.skipped.join("; ")}: здесь осталась отделка из портала.
         </Notice>
       )}
       {result.issues.length > 0 && (

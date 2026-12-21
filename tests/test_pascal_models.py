@@ -159,7 +159,15 @@ def test_api_gip_uploads_others_download(tmp_path: Path, monkeypatch: pytest.Mon
     scene: dict[str, Any] = {"nodes": dict(MASTER["nodes"])}
     monkeypatch.setattr(pascal_scene, "fetch_scene", lambda upstream, project: scene)
     monkeypatch.setattr(app_module, "PascalMcp", lambda: pascal)
-    settings = Settings(repo_root=tmp_path, auth_tokens=TOKENS, blender_cmd=_fake_blender(tmp_path))
+    settings = Settings(
+        repo_root=tmp_path,
+        auth_tokens=TOKENS,
+        blender_cmd=_fake_blender(tmp_path),
+        # The job must not wait for room on the real host: neighbours' load is not under test.
+        host_max_load_per_core=10_000,
+        host_min_free_mem_mb=0,
+        host_min_free_vram_mb=0,
+    )
     gip = {"Authorization": f"Bearer {GIP_TOKEN}"}
     foreman = {"Authorization": f"Bearer {FOREMAN_TOKEN}"}
     guest = {"Authorization": f"Bearer {GUEST_TOKEN}"}

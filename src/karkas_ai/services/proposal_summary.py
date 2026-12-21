@@ -36,12 +36,22 @@ def is_working(proposal_id: int) -> bool:
     return proposal_id in _working
 
 
-def with_working(issue: IssueDetail) -> IssueDetail:
-    if not any(is_working(p.id) for p in issue.proposals):
+def working_now() -> frozenset[int]:
+    """The proposals being summarised at this moment: take it before reading an issue."""
+    return frozenset(_working)
+
+
+def with_working(issue: IssueDetail, working: frozenset[int] | None = None) -> IssueDetail:
+    """Mark the proposals whose summary is being prepared.
+
+    A reader passes ``working`` taken before it read the issue: a summary that ends during
+    the read is still reported as working, so «not working» always comes with what the
+    summary left (its text or the reason it waits).
+    """
+    busy = working_now() if working is None else working
+    if not any(p.id in busy for p in issue.proposals):
         return issue
-    proposals = [
-        p.model_copy(update={"ai_summary_working": is_working(p.id)}) for p in issue.proposals
-    ]
+    proposals = [p.model_copy(update={"ai_summary_working": p.id in busy}) for p in issue.proposals]
     return issue.model_copy(update={"proposals": proposals})
 
 

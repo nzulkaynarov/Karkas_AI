@@ -1496,11 +1496,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/issues/{issue_id}", response_model=IssueDetail)
     def api_get_issue(issue_id: int, request: Request) -> IssueDetail:
+        working = proposal_summary.working_now()  # before the read, see with_working
         try:
             issue = issue_store.get_issue(cfg.wip_dir, issue_id, _principal(request))
         except issue_store.IssueNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        return proposal_summary.with_working(issue)
+        return proposal_summary.with_working(issue, working)
 
     @app.get("/api/issues/{issue_id}/proposals/{proposal_id}/effect", response_model=ProposalEffect)
     def api_proposal_effect(issue_id: int, proposal_id: int, request: Request) -> ProposalEffect:

@@ -789,6 +789,7 @@ def sign(
                 f"версия {version}. Вернул: {member['name']}"
                 + (f", внёс {principal.name}." if entering else ".")
             ),
+            due_date=due,
         )
     return view(ctx, principal, stage)
 

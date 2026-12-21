@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Box, Mic } from "lucide-react";
-import { type FormEvent, useCallback, useState } from "react";
+import { type FormEvent, Fragment, type ReactNode, useCallback, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import {
@@ -29,17 +29,19 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Field,
+  Input,
   Notice,
   Num,
   Panel,
   Textarea,
   YourTurn,
   cn,
+  formatDay,
   type Tone,
 } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
-import { hasRole, useAuth } from "@/lib/auth";
 import { domainName } from "@/lib/glossary";
 import { useRoomLabel } from "@/lib/rooms";
 import { useDictation } from "@/lib/useDictation";
@@ -123,6 +125,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             </div>
           )}
           {proposal && <ElementPanel issue={issue} proposal={proposal} />}
+          <DuePanel issue={issue} />
           <CoursePanel issue={issue} proposal={proposal} />
           {!(proposal && isOpenProposal(proposal)) && <StatusActions issue={issue} />}
         </div>
@@ -174,7 +177,7 @@ function ElementPanel({ issue, proposal }: { issue: IssueDetail; proposal: Issue
   const effectQ = useProposalEffect(issue, proposal);
   const e = effectQ.data;
   if (!e) return null;
-  const rows: [string, React.ReactNode][] = [
+  const rows: [string, ReactNode][] = [
     ["Элемент", e.element_label],
     ["Размер сейчас", <Num key="size" className="whitespace-normal">{e.size_now}</Num>],
     ["Откуда размер", e.size_source],
@@ -425,8 +428,93 @@ function ReplyForm({ issue }: { issue: IssueDetail }) {
   );
 }
 
+function yesNo(v: boolean): string {
+  return v ? "Да" : "Нет";
+}
+
+/** Э3: by when, and whether it touches the price or the schedule. */
+function DuePanel({ issue }: { issue: IssueDetail }) {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [due, setDue] = useState(issue.due_date ?? "");
+  const [price, setPrice] = useState(issue.affects_price);
+  const [time, setTime] = useState(issue.affects_time);
+  const mut = useMutation({
+    mutationFn: () => api.updateIssue(issue.id, { due_date: due, affects_price: price, affects_time: time }),
+    onSuccess: (updated) => {
+      qc.setQueryData(["issues", issue.id], updated);
+      void qc.invalidateQueries({ queryKey: ["issues"], exact: true });
+      setEditing(false);
+    },
+  });
+  if (editing) {
+    return (
+      <Panel title="Срок и влияние">
+        <Field label="Срок решения" htmlFor="issue-due">
+          <Input id="issue-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+        </Field>
+        <label className="flex cursor-pointer items-center gap-3 text-body-sm text-ink">
+          <Checkbox checked={price} onCheckedChange={(v) => setPrice(v === true)} />
+          Влияет на цену
+        </label>
+        <label className="flex cursor-pointer items-center gap-3 text-body-sm text-ink">
+          <Checkbox checked={time} onCheckedChange={(v) => setTime(v === true)} />
+          Влияет на срок
+        </label>
+        {mut.isError && (
+          <Notice tone="danger" title="Не сохранено">
+            {mut.error.message}
+          </Notice>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" loading={mut.isPending} onClick={() => mut.mutate()}>
+            Сохранить
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>
+            Отмена
+          </Button>
+        </div>
+      </Panel>
+    );
+  }
+  const rows: [string, ReactNode][] = [
+    [
+      "Срок решения",
+      issue.due_date ? (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {formatDay(issue.due_date)}
+          {issue.overdue && <Badge variant="danger">Просрочено</Badge>}
+        </span>
+      ) : (
+        "не задан"
+      ),
+    ],
+    ["Влияет на цену", yesNo(issue.affects_price)],
+    ["Влияет на срок", yesNo(issue.affects_time)],
+  ];
+  return (
+    <Panel title="Срок и влияние">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-body-sm">
+        {rows.map(([k, v]) => (
+          <Fragment key={k}>
+            <dt className="text-ink-2">{k}</dt>
+            <dd className="text-ink">{v}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      <p className="text-body-sm text-ink-2">
+        Закрывает автор или ведущий объекта. Исполнитель отмечает «Устранено, ждёт проверки».
+      </p>
+      {issue.can_close && isActiveIssue(issue) && (
+        <Button size="sm" variant="secondary" className="w-fit" onClick={() => setEditing(true)}>
+          Изменить
+        </Button>
+      )}
+    </Panel>
+  );
+}
+
 function StatusActions({ issue }: { issue: IssueDetail }) {
-  const { user } = useAuth();
   const qc = useQueryClient();
   const mut = useMutation({
     mutationFn: (status: IssueStatus) => api.updateIssue(issue.id, { status }),
@@ -435,11 +523,22 @@ function StatusActions({ issue }: { issue: IssueDetail }) {
       void qc.invalidateQueries({ queryKey: ["issues"], exact: true });
     },
   });
-  if (!hasRole(user, "foreman")) return null;
   const active = isActiveIssue(issue);
+  // Э2: whoever holds the move marks it fixed; the author or the lead closes it.
+  const canFix = issue.status === "open" && issue.ball_is_mine && !issue.can_close;
+  if (!issue.can_close && !canFix) return null;
   return (
     <Panel title="Состояние">
-      {active ? (
+      {canFix ? (
+        <Button
+          block
+          variant="secondary"
+          loading={mut.isPending && mut.variables === "fixed"}
+          onClick={() => mut.mutate("fixed")}
+        >
+          Устранено, передать на проверку
+        </Button>
+      ) : active ? (
         <>
           <Button
             block

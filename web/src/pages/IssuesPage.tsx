@@ -28,6 +28,7 @@ import {
   TabsList,
   TabsTrigger,
   YourTurn,
+  formatDay,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { DOMAIN_OPTIONS, domainName } from "@/lib/glossary";
@@ -175,6 +176,7 @@ function IssueTable({ issues, roomLabel }: { issues: IssueSummary[]; roomLabel: 
             <TH>Где</TH>
             <TH>Раздел</TH>
             <TH>Чей ход</TH>
+            <TH>Срок</TH>
             <TH>Состояние</TH>
           </TR>
         </THead>
@@ -200,6 +202,15 @@ function IssueTable({ issues, roomLabel }: { issues: IssueSummary[]; roomLabel: 
               <TD className="text-body-sm">{domainName(issue.origin_domain)}</TD>
               <TD className="text-body-sm">
                 {!isActiveIssue(issue) ? "—" : issue.ball_is_mine ? <YourTurn /> : (issue.ball?.label ?? "—")}
+              </TD>
+              <TD className="text-body-sm whitespace-nowrap">
+                {issue.overdue ? (
+                  <Badge variant="danger">Просрочено</Badge>
+                ) : issue.due_date && isActiveIssue(issue) ? (
+                  formatDay(issue.due_date)
+                ) : (
+                  "—"
+                )}
               </TD>
               <TD>
                 <div className="flex flex-wrap gap-1">

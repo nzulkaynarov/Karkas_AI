@@ -32,6 +32,7 @@ from karkas_ai.db.schema import (
     tasks,
 )
 from karkas_ai.models import (
+    ACTIVE_ISSUE_STATUSES,
     AiDigest,
     AiRoutineRun,
     AiRoutinesView,
@@ -278,7 +279,7 @@ def day_facts(ctx: task_store.TaskContext, cfg: Settings, day_start: datetime) -
     issues = [
         f"- №{x.id} {x.title} — ход: {x.ball.label if x.ball else 'ничей'}"
         for x in issue_store.list_issues(cfg.wip_dir)
-        if x.status in {"open", "proposed"}
+        if x.status in ACTIVE_ISSUE_STATUSES
     ]
     return (
         "## Сегодня в заданиях\n"

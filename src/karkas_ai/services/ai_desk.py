@@ -23,6 +23,7 @@ from karkas_ai.db import transaction
 from karkas_ai.db.schema import task_events, task_results, tasks
 from karkas_ai.glossary import package_name
 from karkas_ai.models import (
+    ACTIVE_ISSUE_STATUSES,
     AiClassStat,
     AiDesk,
     AiDeskItem,
@@ -136,7 +137,7 @@ def build_context(cfg: Settings, detail: TaskDetail) -> str:
             )
         elif i.kind == "task":
             parts.append(f"## {i.label} (версия {i.version})")
-    issues = [x for x in issue_store.list_issues(cfg.wip_dir) if x.status in {"open", "proposed"}]
+    issues = [x for x in issue_store.list_issues(cfg.wip_dir) if x.status in ACTIVE_ISSUE_STATUSES]
     if issues:
         parts.append(
             "## Открытые замечания\n"

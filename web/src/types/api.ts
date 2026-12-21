@@ -174,7 +174,7 @@ export interface RfcItem {
   updated_at: string;
 }
 
-export type IssueStatus = "open" | "proposed" | "resolved" | "rejected";
+export type IssueStatus = "open" | "proposed" | "fixed" | "resolved" | "rejected";
 export type IssueEventKind = "created" | "comment" | "ball" | "status" | "proposal" | "decision";
 export type ProposalStatus = "pending" | "returned" | "rejected" | "applying" | "applied" | "failed";
 
@@ -299,6 +299,11 @@ export interface IssueSummary {
   red_zone: boolean;
   /** Raised from the site as «it stops the work». */
   blocks_work: boolean;
+  due_date: string | null;
+  overdue: boolean;
+  affects_price: boolean;
+  affects_time: boolean;
+  can_close: boolean;
   proposal_id: string | null;
   resolved_versions: string[];
   comment_count: number;
@@ -849,6 +854,7 @@ export interface TaskSummary {
   ball: TaskParty | null;
   my_turn: boolean;
   latest_version: number | null;
+  rework_note: string;
   updated_at: string;
 }
 
@@ -1249,4 +1255,19 @@ export interface Notifications {
   telegram: { available: boolean; linked: boolean };
   answered_within_day: number;
   answered_total: number;
+}
+
+export interface TaskRework {
+  task_id: number;
+  title: string;
+  version: number;
+  reason: string;
+}
+
+export interface TaskMetrics {
+  decided: number;
+  admission_avg_hours: number | null;
+  results: number;
+  reworked: number;
+  reworks: TaskRework[];
 }

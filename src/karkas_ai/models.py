@@ -212,7 +212,9 @@ class UpdateRfcStatusRequest(BaseModel):
 
 # --- Location-bound issues (BCF-like topics) ------------------------------------------
 
-IssueStatus = Literal["open", "proposed", "resolved", "rejected"]
+IssueStatus = Literal["open", "proposed", "fixed", "resolved", "rejected"]
+#: An issue still in work: open, with a proposal on decision, or fixed and waiting for check.
+ACTIVE_ISSUE_STATUSES = ("open", "proposed", "fixed")
 IssueEventKind = Literal["created", "comment", "ball", "status", "proposal", "decision"]
 ProposalStatus = Literal["pending", "returned", "rejected", "applying", "applied", "failed"]
 ProposalField = Literal["width_mm", "height_mm", "sill_mm"]
@@ -301,6 +303,13 @@ class IssueSummary(BaseModel):
     affected_domains: list[DomainCode] = Field(default_factory=list)
     red_zone: bool = False
     blocks_work: bool = False
+    # Э3: by when, overdue, and whether it touches the price or the schedule.
+    due_date: str | None = None
+    overdue: bool = False
+    affects_price: bool = False
+    affects_time: bool = False
+    #: Э2: the viewer may close it (its author or the one who leads the object).
+    can_close: bool = False
     proposal_id: str | None = None
     resolved_versions: list[str] = Field(default_factory=list)
     comment_count: int = 0
@@ -406,6 +415,10 @@ class UpdateIssueRequest(BaseModel):
     status: IssueStatus | None = None
     ball: str | None = Field(default=None, description="Party key, e.g. 'role:gip'.")
     note: str = ""
+    #: YYYY-MM-DD; "" clears it; None leaves it as it is.
+    due_date: str | None = None
+    affects_price: bool | None = None
+    affects_time: bool | None = None
 
 
 class QrStatusResponse(BaseModel):
@@ -936,7 +949,26 @@ class TaskSummary(BaseModel):
     ball: TaskParty | None = None
     my_turn: bool = False
     latest_version: int | None = None
+    #: Э7: the reason the latest version was returned, while it is being redone.
+    rework_note: str = ""
     updated_at: str
+
+
+class TaskRework(BaseModel):
+    task_id: int
+    title: str
+    version: int
+    reason: str
+
+
+class TaskMetrics(BaseModel):
+    """Э7: how long admission takes and what went back for rework (for a stage or all)."""
+
+    decided: int = 0
+    admission_avg_hours: float | None = None
+    results: int = 0
+    reworked: int = 0
+    reworks: list[TaskRework] = Field(default_factory=list)
 
 
 class TaskDetail(TaskSummary):

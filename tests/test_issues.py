@@ -204,7 +204,9 @@ def test_issue_http_api_and_role_parity(tmp_path: Path) -> None:
     assert client.get("/api/issues/999", headers=_bearer(GIP_TOKEN)).status_code == 404
 
     parties = client.get("/api/issues/parties", headers=_bearer(GUEST_TOKEN)).json()
-    assert {"key": "domain:D02_Electrical_Automation", "label": "Электрика"} in parties
+    # Э5: only parties a person answers for; no one leads «Электрика» here.
+    assert {"key": "role:foreman", "label": "Прораб"} in parties
+    assert all(p["key"] != "domain:D02_Electrical_Automation" for p in parties)
 
     # The legacy RFC list shows the same record.
     rfcs = client.get("/api/rfcs", headers=_bearer(GUEST_TOKEN)).json()

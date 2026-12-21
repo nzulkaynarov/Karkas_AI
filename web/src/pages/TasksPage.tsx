@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ListPlus, Plus } from "lucide-react";
+import { ListPlus, Plus, RotateCcw } from "lucide-react";
 import * as React from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -9,11 +9,14 @@ import { z } from "zod";
 import { PageHeader } from "@/components/layout";
 import { TaskStateMark, TaskStep } from "@/components/tasks";
 import {
+  Badge,
   Button,
   Checkbox,
   Field,
   Input,
+  KeyFigure,
   Notice,
+  Panel,
   Progress,
   Select,
   Sheet,
@@ -135,6 +138,8 @@ export function TasksPage() {
           <TaskTable tasks={shown} />
         )}
 
+        {isGip && <MetricsPanel stage={stage?.key} />}
+
         <Notice tone="info" title="Каждое задание проходит одни и те же восемь шагов">
           Задание → Исходные → Работа → Результат → Расчёт → Проверка → Пакет → Подпись. Внутри
           результат допускают, подписывают снаружи. Подписанный результат ложится в «Документы»
@@ -180,13 +185,55 @@ function TaskTable({ tasks }: { tasks: TaskSummary[] }) {
               </TD>
               <TD className="text-body-sm whitespace-nowrap">{t.due_date ? formatDay(t.due_date) : "—"}</TD>
               <TD>
-                <TaskStateMark task={t} />
+                {t.rework_note ? (
+                  <Badge variant="attention" icon={RotateCcw}>
+                    Переделка: {t.rework_note}
+                  </Badge>
+                ) : (
+                  <TaskStateMark task={t} />
+                )}
               </TD>
             </TR>
           ))}
         </TBody>
       </Table>
     </div>
+  );
+}
+
+function days(hours: number): string {
+  if (hours < 24) return `${hours.toLocaleString("ru-RU")} ч`;
+  return `${(Math.round((hours / 24) * 10) / 10).toLocaleString("ru-RU")} дн.`;
+}
+
+/** Э7: how long admission takes and what went back for rework. */
+function MetricsPanel({ stage }: { stage?: string }) {
+  const q = useQuery({ queryKey: ["tasks", "metrics", stage ?? ""], queryFn: () => api.taskMetrics(stage) });
+  const m = q.data;
+  if (!m || m.results === 0) return null;
+  return (
+    <Panel title={stage ? "Показатели стадии" : "Показатели"}>
+      <div className="flex flex-wrap gap-8">
+        <KeyFigure
+          label="Допуск в среднем"
+          value={m.admission_avg_hours === null ? "—" : days(m.admission_avg_hours)}
+          hint="от сдачи результата до решения"
+        />
+        <KeyFigure label="Ушло на переделку" value={`${m.reworked} из ${m.results}`} hint="версий результата" />
+      </div>
+      {m.reworks.length > 0 && (
+        <ul className="flex flex-col gap-1 text-body-sm text-ink-2">
+          {m.reworks.map((r) => (
+            <li key={`${r.task_id}-${r.version}`}>
+              <Link to={`/tasks/${r.task_id}`} className="text-brand hover:underline">
+                {r.title}
+              </Link>
+              , v{r.version}: {r.reason}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }
 

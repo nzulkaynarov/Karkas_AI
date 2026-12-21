@@ -16,9 +16,9 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, Literal, get_args
 from uuid import uuid4
 
 from sqlalchemy import Connection, RowMapping, Select, func, insert, or_, select, update
@@ -27,6 +27,7 @@ from karkas_ai.db import transaction
 from karkas_ai.db.schema import issue_attachments, issue_events, issue_proposals, issues
 from karkas_ai.glossary import DOMAIN_NAMES
 from karkas_ai.models import (
+    ACTIVE_ISSUE_STATUSES,
     DomainCode,
     IssueAttachment,
     IssueDetail,
@@ -63,6 +64,10 @@ class IssueNotFoundError(LookupError):
 
 class IssueValidationError(ValueError):
     """Raised for an invalid party, attachment or transition."""
+
+
+class IssueForbiddenError(PermissionError):
+    """The person may not make this change (Э2: only the author or the lead closes)."""
 
 
 def _now() -> datetime:
@@ -167,8 +172,22 @@ def _location(row: RowMapping) -> IssueLocation:
     )
 
 
+def _is_author(row: RowMapping, principal: Principal | None) -> bool:
+    if principal is None:
+        return False
+    if row["author_party"]:
+        return row["author_party"] in principal_parties(principal)
+    return row["author_name"] == principal.name
+
+
+def can_close(row: RowMapping, principal: Principal | None) -> bool:
+    """Э2: an issue is closed by its author or by the one who leads the object."""
+    return principal is not None and (principal.role == "gip" or _is_author(row, principal))
+
+
 def _summary(row: RowMapping, principal: Principal | None) -> IssueSummary:
     ball = row["ball_party"]
+    due = row["due_date"]
     return IssueSummary(
         id=row["id"],
         number=issue_number(row["id"]),
@@ -182,6 +201,11 @@ def _summary(row: RowMapping, principal: Principal | None) -> IssueSummary:
         affected_domains=list(row["affected_domains"]),
         red_zone=bool(row["red_zone"]),
         blocks_work=bool(row["blocks_work"]),
+        due_date=due.isoformat() if due else None,
+        overdue=bool(due and row["status"] in ACTIVE_ISSUE_STATUSES and due < date.today()),
+        affects_price=bool(row["affects_price"]),
+        affects_time=bool(row["affects_time"]),
+        can_close=can_close(row, principal),
         proposal_id=row["proposal_id"],
         resolved_versions=list(row["resolved_versions"]),
         comment_count=row["comment_count"],
@@ -338,6 +362,9 @@ def create_issue(
     attachments: list[tuple[str, str, bytes]] | None = None,
     client_id: str | None = None,
     blocks_work: bool = False,
+    due_date: date | None = None,
+    affects_price: bool = False,
+    affects_time: bool = False,
 ) -> IssueDetail:
     """Open a new issue; its ball goes to `ball`, else to the ГИП.
 
@@ -376,6 +403,10 @@ def create_issue(
                     affected_domains=affected,
                     red_zone=red_zone,
                     blocks_work=blocks_work,
+                    due_date=due_date,
+                    affects_price=affects_price,
+                    affects_time=affects_time,
+                    author_party=principal_party(principal),
                     room_num=loc.room_num,
                     element_mark=(loc.element_mark or "").strip() or None,
                     plan_x_mm=loc.plan_x_mm,
@@ -427,8 +458,16 @@ def update_issue(
     status: IssueStatus | None = None,
     ball: str | None = None,
     note: str = "",
+    due_date: date | None | Literal[False] = False,
+    affects_price: bool | None = None,
+    affects_time: bool | None = None,
 ) -> IssueDetail:
-    """Change status and/or pass the ball, each recorded as an event."""
+    """Change status and/or pass the ball, each recorded as an event.
+
+    Э2: the issue is closed (resolved, rejected) or reopened only by its author or the one
+    who leads the object; whoever holds the move marks it fixed, and the move goes back to
+    the author to check. Э3: the author or the lead sets the due date and the flags
+    (`due_date=False` leaves the date as it is)."""
     if ball:
         party_label(ball)
     with _connect(wip_dir) as conn:
@@ -437,7 +476,26 @@ def update_issue(
             raise IssueValidationError(
                 "The issue has a proposal awaiting decision: decide on the proposal instead."
             )
+        facts: dict[str, Any] = {}
+        if due_date is not False:
+            facts["due_date"] = due_date
+        if affects_price is not None:
+            facts["affects_price"] = affects_price
+        if affects_time is not None:
+            facts["affects_time"] = affects_time
+        if facts:
+            if not can_close(row, principal):
+                raise IssueForbiddenError("Срок и признаки меняет автор или ведущий объекта.")
+            _set_issue(conn, issue_id, **facts)
         if status and status != row["status"]:
+            if status == "fixed":
+                if row["status"] != "open" or not (
+                    _is_mine(row["ball_party"], principal) or principal.role == "gip"
+                ):
+                    raise IssueForbiddenError("«Устранено» отмечает тот, чей сейчас ход.")
+                ball = ball or row["author_party"] or "role:gip"
+            elif not can_close(row, principal):
+                raise IssueForbiddenError("Закрывает замечание его автор или ведущий объекта.")
             _set_issue(conn, issue_id, status=status)
             _add_event(
                 conn, issue_id, "status", principal, note, {"from": row["status"], "to": status}
@@ -695,7 +753,7 @@ def list_issues(
     """Issues newest-updated first, filtered by status/room/element/ball."""
     query = _summary_select(principal)
     if status == "active":
-        query = query.where(issues.c.status.in_(("open", "proposed")))
+        query = query.where(issues.c.status.in_(ACTIVE_ISSUE_STATUSES))
     elif status:
         query = query.where(issues.c.status == status)
     if room_num is not None:

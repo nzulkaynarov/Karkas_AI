@@ -52,6 +52,12 @@ issues = Table(
     Column("red_zone", Boolean, nullable=False, server_default=text("false")),
     # Raised from the site as «it stops the work»: the move is urgent.
     Column("blocks_work", Boolean, nullable=False, server_default=text("false")),
+    # Э3: by when, and whether it touches the price or the schedule (migration 0014).
+    Column("due_date", Date),
+    Column("affects_price", Boolean, nullable=False, server_default=text("false")),
+    Column("affects_time", Boolean, nullable=False, server_default=text("false")),
+    # Э2: the author's party, whose move it is once the issue is marked fixed.
+    Column("author_party", Text),
     Column("room_num", Integer),
     Column("element_mark", Text),
     Column("plan_x_mm", Float),

@@ -88,6 +88,7 @@ from karkas_ai.models import (
     TaskBoard,
     TaskCreateRequest,
     TaskDetail,
+    TaskMetrics,
     TaskParty,
     TaskSummary,
     TaskViewSlot,
@@ -1355,9 +1356,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 out.append((upload.filename, upload.content_type or "", await upload.read()))
         return out
 
+    def _held_parties() -> set[str]:
+        """Э5: parties a person answers for (a sign-in, a team member, or their proxy)."""
+        try:
+            env = list(parse_tokens(cfg.auth_tokens).values())
+        except AuthConfigError:
+            env = []
+        held: set[str] = {"ai:gip"}
+        for p in [*env, *team.active_principals()]:
+            held.update(issue_store.principal_parties(p))
+        if not auth_enabled:
+            held.update(f"role:{r}" for r in ("gip", "foreman", "guest"))
+        return held
+
+    def _require_held(ball: str | None) -> None:
+        if ball and ball not in _held_parties():
+            try:
+                label = issue_store.party_label(ball)
+            except issue_store.IssueValidationError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=409,
+                detail=f"За «{label}» в команде никто не отвечает: передайте ход человеку.",
+            )
+
     @app.get("/api/issues/parties", response_model=list[IssueParty])
     def api_issue_parties() -> list[IssueParty]:
-        return issue_store.list_parties()
+        held = _held_parties()
+        return [p for p in issue_store.list_parties() if p.key in held]
 
     @app.get("/api/issues", response_model=list[IssueSummary])
     def api_list_issues(
@@ -1383,8 +1409,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         location: Annotated[str, Form()] = "{}",
         client_id: Annotated[str | None, Form()] = None,
         blocks_work: Annotated[bool, Form()] = False,
+        due_date: Annotated[str, Form()] = "",
+        affects_price: Annotated[bool, Form()] = False,
+        affects_time: Annotated[bool, Form()] = False,
         files: Annotated[list[UploadFile] | None, File()] = None,
     ) -> IssueDetail:
+        _require_held(ball or None)
         try:
             loc = IssueLocation.model_validate_json(location or "{}")
             domains = json.loads(affected_domains or "[]")
@@ -1401,6 +1431,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 attachments=await _read_uploads(files),
                 client_id=client_id,
                 blocks_work=blocks_work,
+                due_date=date.fromisoformat(due_date) if due_date else None,
+                affects_price=affects_price,
+                affects_time=affects_time,
             )
         except (ValueError, issue_store.IssueValidationError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1478,6 +1511,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pass_ball_to: Annotated[str | None, Form()] = None,
         files: Annotated[list[UploadFile] | None, File()] = None,
     ) -> IssueDetail:
+        _require_held(pass_ball_to or None)
         try:
             return issue_store.add_comment(
                 cfg.wip_dir,
@@ -1590,6 +1624,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def api_update_issue(
         issue_id: int, payload: UpdateIssueRequest, request: Request
     ) -> IssueDetail:
+        if payload.ball:
+            _require_held(payload.ball)
         try:
             return issue_store.update_issue(
                 cfg.wip_dir,
@@ -1598,10 +1634,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status=payload.status,
                 ball=payload.ball,
                 note=payload.note,
+                due_date=False
+                if payload.due_date is None
+                else (date.fromisoformat(payload.due_date) if payload.due_date else None),
+                affects_price=payload.affects_price,
+                affects_time=payload.affects_time,
             )
         except issue_store.IssueNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except issue_store.IssueValidationError as exc:
+        except issue_store.IssueForbiddenError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (ValueError, issue_store.IssueValidationError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # --- Assignments: six steps ------------------------------------------------------
@@ -1804,6 +1847,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         mine: Annotated[bool, Query()] = False,
     ) -> list[TaskSummary]:
         return task_store.list_tasks(_task_ctx(), _principal(request), stage=stage, mine=mine)
+
+    @app.get("/api/tasks/metrics", response_model=TaskMetrics)
+    def api_task_metrics(stage: Annotated[str | None, Query()] = None) -> TaskMetrics:
+        """Э7: admission time and what went back for rework."""
+        return task_store.metrics(_task_ctx(), stage=stage)
 
     @app.post("/api/tasks", response_model=TaskDetail)
     def api_create_task(payload: TaskCreateRequest, request: Request) -> TaskDetail:

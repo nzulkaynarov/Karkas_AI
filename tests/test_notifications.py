@@ -109,10 +109,11 @@ def test_what_was_switched_off_does_not_come(tmp_path: Path) -> None:
             "digest": False,
         }
         saved = client.put("/api/notifications/prefs", headers=FOREMAN, json=prefs).json()
-        assert saved["prefs"]["ball"] is False
+        # Э4: «the move came to you» cannot be switched off; only its channel is chosen.
+        assert saved["prefs"]["ball"] is True
         _task(client)
         _tick(cfg)
-        assert _mine(client, FOREMAN)["items"] == []
+        assert [n["kind"] for n in _mine(client, FOREMAN)["items"]] == ["ball"]
 
 
 def test_a_decision_on_my_issue_comes_to_me(tmp_path: Path) -> None:

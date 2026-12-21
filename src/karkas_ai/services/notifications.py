@@ -46,7 +46,7 @@ from karkas_ai.services.auth import Principal, parse_tokens
 logger = logging.getLogger(__name__)
 
 KINDS = ("ball", "decisions", "documents", "digest")
-OPEN_ISSUE = {"open", "proposed"}
+OPEN_ISSUE = {"open", "proposed", "fixed"}
 DECIDED_ISSUE = {"resolved", "rejected", "closed"}
 #: A package of documents and the section whose work it carries.
 PACKAGE_SECTIONS = {
@@ -145,6 +145,8 @@ def _all_prefs() -> dict[str, dict[str, Any]]:
 
 
 def _wants(prefs: dict[str, dict[str, Any]], person: str, kind: str) -> bool:
+    if kind == "ball":
+        return True  # Э4: «the move came to you» cannot be switched off; only its channel
     row = prefs.get(person)
     defaults = {"ball": True, "decisions": True, "documents": True, "digest": False}
     return bool(row[kind]) if row else defaults[kind]
@@ -162,7 +164,7 @@ def save_prefs(principal: Principal, payload: NotificationPrefs) -> None:
             .where(notification_prefs.c.person == person_key(principal))
             .values(
                 channel=payload.channel,
-                ball=payload.ball,
+                ball=True,
                 decisions=payload.decisions,
                 documents=payload.documents,
                 digest=payload.digest,
@@ -367,6 +369,39 @@ def _signatures(cfg: Settings, everyone: list[Principal], prefs: dict[str, dict[
                     link=item.link,
                 ),
             )
+
+
+def _overdue(everyone: list[Principal]) -> None:
+    """Э3: an issue past its due date: once per due date to whoever holds its move."""
+    today = datetime.now(UTC).date()
+    with transaction() as conn:
+        rows = list(
+            conn.execute(
+                select(issues.c.id, issues.c.title, issues.c.ball_party, issues.c.due_date).where(
+                    issues.c.status.in_(OPEN_ISSUE),
+                    issues.c.due_date.is_not(None),
+                    issues.c.due_date < today,
+                )
+            ).all()
+        )
+    for r in rows:
+        holders = [
+            person_key(p)
+            for p in everyone
+            if r.ball_party and r.ball_party in issue_store.principal_parties(p)
+        ]
+        # Nobody holds it (a party without a person): the lead hears of it.
+        holders = holders or [person_key(p) for p in everyone if p.role == "gip"]
+        _notify(
+            holders,
+            _Event(
+                key=f"overdue:issue:{r.id}:{r.due_date.isoformat()}",
+                kind="ball",
+                title=f"Просрочено замечание {issue_store.issue_number(r.id)}",
+                body=f"{r.title} · срок был {r.due_date.strftime('%d.%m.%Y')}",
+                link=f"/issues/{r.id}",
+            ),
+        )
 
 
 def _decisions(everyone: list[Principal], prefs: dict[str, dict[str, Any]]) -> None:
@@ -582,6 +617,7 @@ async def tick(cfg: Settings, client: httpx.AsyncClient | None = None) -> None:
         prefs = _all_prefs()
         _balls(everyone, prefs, since)
         _decisions(everyone, prefs)
+        _overdue(everyone)
         try:
             _signatures(cfg, everyone, prefs)
         except Exception:  # the template or packages unreadable: the rest still goes
@@ -656,7 +692,7 @@ def view(cfg: Settings, principal: Principal) -> NotificationsView:
         unread=unread,
         prefs=NotificationPrefs(
             channel=prefs["channel"],
-            ball=prefs["ball"],
+            ball=True,
             decisions=prefs["decisions"],
             documents=prefs["documents"],
             digest=prefs["digest"],

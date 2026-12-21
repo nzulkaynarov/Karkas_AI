@@ -21,6 +21,7 @@ PHOTO_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
 _TO_RFC_STATUS: dict[str, str] = {
     "open": "open",
     "proposed": "proposed",
+    "fixed": "open",  # marked fixed, still waits for the author's check
     "resolved": "resolved",
     "rejected": "rejected",
 }

@@ -12,6 +12,7 @@ import type { IssueDetail, IssueLocation, IssueParty, IssueStatus, IssueSummary 
 export const ISSUE_STATUS_LABEL: Record<IssueStatus, string> = {
   open: "Открыто",
   proposed: "Предложение на решении",
+  fixed: "Устранено, ждёт проверки",
   resolved: "Решено",
   rejected: "Отклонено",
 };
@@ -19,6 +20,7 @@ export const ISSUE_STATUS_LABEL: Record<IssueStatus, string> = {
 export const ISSUE_STATUS_STYLE: Record<IssueStatus, string> = {
   open: "text-attention-ink",
   proposed: "text-brand",
+  fixed: "text-brand-strong",
   resolved: "text-ok-ink",
   rejected: "text-ink-2",
 };
@@ -26,6 +28,7 @@ export const ISSUE_STATUS_STYLE: Record<IssueStatus, string> = {
 const ISSUE_STATUS_TONE: Record<IssueStatus, Tone> = {
   open: "info",
   proposed: "attention",
+  fixed: "info",
   resolved: "ok",
   rejected: "neutral",
 };
@@ -39,12 +42,13 @@ export function IssueStatusMark({ issue }: { issue: Pick<IssueSummary, "status">
 export const ISSUE_PIN_COLOR: Record<IssueStatus, string> = {
   open: "var(--color-attention-ink)",
   proposed: "var(--color-brand)",
+  fixed: "var(--color-brand-deep)",
   resolved: "var(--color-ok)",
   rejected: "var(--color-ink-3)",
 };
 
 export function isActiveIssue(issue: IssueSummary): boolean {
-  return issue.status === "open" || issue.status === "proposed";
+  return issue.status === "open" || issue.status === "proposed" || issue.status === "fixed";
 }
 
 export function describeLocation(

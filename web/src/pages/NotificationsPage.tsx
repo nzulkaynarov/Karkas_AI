@@ -146,8 +146,7 @@ function Row({ item: n, onRead }: { item: NotificationItem; onRead: (v: Notifica
   );
 }
 
-const CHOICES: [keyof Omit<NotificationPrefs, "channel">, string][] = [
-  ["ball", "Ход перешёл ко мне"],
+const CHOICES: [keyof Omit<NotificationPrefs, "channel" | "ball">, string][] = [
   ["decisions", "Принято решение по моему замечанию"],
   ["documents", "Вышла новая версия документов моего раздела"],
   ["digest", "Сводка дня от ИИ-ГИП в 18:00"],
@@ -173,6 +172,10 @@ function SettingsPanel({ data, onSaved }: { data: Notifications; onSaved: (v: No
         </Select>
       </Field>
       <div className="flex flex-col gap-3">
+        <label className="flex items-start gap-3 text-body-sm text-ink">
+          <Checkbox checked disabled aria-describedby="ball-always" />
+          <span id="ball-always">Ход перешёл ко мне — всегда включено</span>
+        </label>
         {CHOICES.map(([key, label]) => (
           <label key={key} className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
             <Checkbox checked={prefs[key]} onCheckedChange={(v) => setPrefs({ ...prefs, [key]: v === true })} />

@@ -33,6 +33,11 @@ function summary(overrides: Partial<IssueSummary>): IssueSummary {
     affected_domains: [],
     red_zone: false,
     blocks_work: false,
+    due_date: null,
+    overdue: false,
+    affects_price: false,
+    affects_time: false,
+    can_close: false,
     proposal_id: null,
     resolved_versions: [],
     comment_count: 0,
@@ -147,5 +152,35 @@ describe("Issues", () => {
     const form = call?.[1]?.body as FormData;
     expect(form.get("body")).toBe("Посмотрю на месте");
     expect(form.get("pass_ball_to")).toBe("role:foreman");
+  });
+
+  it("lets whoever holds the move mark it fixed but not close it, and shows the deadline", async () => {
+    const detail: IssueDetail = {
+      ...summary({ due_date: "2026-12-01", overdue: true, affects_price: true }),
+      description: "",
+      proposals: [],
+      participants: [],
+      events: [],
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/issues/parties") return json([]);
+      if (url === "/api/geometry/eh-section") return json({ opening_records: [] });
+      if (url === "/api/issues/1" && init?.method === "PATCH") {
+        return json({ ...detail, status: "fixed", ball_is_mine: false, ball: { key: "role:gip", label: "ГИП" } });
+      }
+      return json(detail);
+    });
+    renderAt("/issues/1");
+
+    await waitFor(() => expect(screen.getByText("Срок и влияние")).toBeInTheDocument());
+    expect(screen.getByText("Просрочено")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Закрыть как решённое" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Изменить" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Устранено, передать на проверку" }));
+
+    await waitFor(() => expect(screen.getByText("Устранено, ждёт проверки")).toBeInTheDocument());
+    const call = fetchMock.mock.calls.find(([u, i]) => String(u) === "/api/issues/1" && i?.method === "PATCH");
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ status: "fixed" });
   });
 });

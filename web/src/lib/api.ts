@@ -5,6 +5,7 @@ import type {
   TaskCreatePayload,
   AiDesk,
   TaskDetail,
+  TaskMetrics,
   TaskViewSlot,
   Notifications,
   NotificationPrefs,
@@ -163,6 +164,8 @@ export const api = {
   listLidarScans: () => apiFetch<RoomPlanPuzzleReport[]>("/api/lidar/scans"),
   getIssue: (id: number) => apiFetch<IssueDetail>(`/api/issues/${id}`),
   listIssueParties: () => apiFetch<IssueParty[]>("/api/issues/parties"),
+  taskMetrics: (stage?: string) =>
+    apiFetch<TaskMetrics>(`/api/tasks/metrics${stage ? `?stage=${encodeURIComponent(stage)}` : ""}`),
   createIssue: (payload: {
     title: string;
     description?: string;
@@ -255,7 +258,18 @@ export const api = {
     }),
   dismissLidarScan: (scanId: string) =>
     apiFetch<RoomPlanPuzzleReport>(`/api/lidar/scans/${scanId}/dismiss`, { method: "POST" }),
-  updateIssue: (id: number, payload: { status?: IssueStatus; ball?: string; note?: string }) =>
+  updateIssue: (
+    id: number,
+    payload: {
+      status?: IssueStatus;
+      ball?: string;
+      note?: string;
+      /** YYYY-MM-DD; "" clears it. */
+      due_date?: string;
+      affects_price?: boolean;
+      affects_time?: boolean;
+    },
+  ) =>
     apiFetch<IssueDetail>(`/api/issues/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },

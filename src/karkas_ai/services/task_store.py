@@ -41,9 +41,11 @@ from karkas_ai.models import (
     TaskEvent,
     TaskInputSpec,
     TaskInputState,
+    TaskMetrics,
     TaskParty,
     TaskResult,
     TaskResultFile,
+    TaskRework,
     TaskSignature,
     TaskStageInfo,
     TaskSummary,
@@ -609,10 +611,77 @@ def list_tasks(
                 )
             ).all()
         )
+        returned = {
+            r["task_id"]: r["return_note"]
+            for r in conn.execute(
+                select(task_results.c.task_id, task_results.c.return_note)
+                .where(task_results.c.status == "returned")
+                .order_by(task_results.c.version)
+            ).mappings()
+        }
     return [
-        TaskSummary(**_summary_fields(ctx, r, principal), latest_version=latest.get(r["id"]))
+        TaskSummary(
+            **_summary_fields(ctx, r, principal),
+            latest_version=latest.get(r["id"]),
+            rework_note=returned.get(r["id"], "") if r["state"] == "work" else "",
+        )
         for r in rows
     ]
+
+
+def metrics(ctx: TaskContext, *, stage: str | None = None) -> TaskMetrics:
+    """Э7: admission time (a version handed in → the approver's decision) and rework."""
+    with transaction() as conn:
+        query = select(tasks.c.id, tasks.c.title)
+        if stage:
+            query = query.where(tasks.c.stage.in_(ctx.template.stage_aliases(stage)))
+        titles = {r.id: r.title for r in conn.execute(query)}
+        results = list(
+            conn.execute(
+                select(task_results)
+                .where(task_results.c.task_id.in_(titles))
+                .order_by(task_results.c.task_id, task_results.c.version)
+            ).mappings()
+        )
+        decisions = list(
+            conn.execute(
+                select(task_events)
+                .where(
+                    task_events.c.task_id.in_(titles),
+                    task_events.c.kind.in_(("approved", "returned")),
+                )
+                .order_by(task_events.c.created_at)
+            ).mappings()
+        )
+    waits: list[float] = []
+    for ev in decisions:
+        version = ev["data"].get("version")
+        handed = [
+            r
+            for r in results
+            if r["task_id"] == ev["task_id"]
+            and (r["version"] == version if version else r["submitted_at"] <= ev["created_at"])
+        ]
+        if handed:
+            delta = ev["created_at"] - handed[-1]["submitted_at"]
+            waits.append(max(delta.total_seconds(), 0) / 3600)
+    reworks = [
+        TaskRework(
+            task_id=r["task_id"],
+            title=titles[r["task_id"]],
+            version=r["version"],
+            reason=r["return_note"],
+        )
+        for r in results
+        if r["status"] == "returned"
+    ]
+    return TaskMetrics(
+        decided=len(waits),
+        admission_avg_hours=round(sum(waits) / len(waits), 1) if waits else None,
+        results=len(results),
+        reworked=len(reworks),
+        reworks=reworks,
+    )
 
 
 def get_task(ctx: TaskContext, task_id: int, principal: Principal | None) -> TaskDetail:
@@ -1109,7 +1178,14 @@ def return_for_rework(
             .where(tasks.c.id == task_id)
             .values(state="work", ball_party=row["assignee"], updated_at=_now())
         )
-        _event(conn, task_id, principal, "returned", note.strip())
+        _event(
+            conn,
+            task_id,
+            principal,
+            "returned",
+            note.strip(),
+            version=latest["version"] if latest is not None else None,
+        )
         return _detail(ctx, conn, _load(conn, task_id), principal)
 
 

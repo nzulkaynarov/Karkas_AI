@@ -39,6 +39,8 @@ os.environ["KARKAS_DATABASE_URL"] = TEST_DATABASE_URL
 # Tests never write to the portal's Langfuse project (traces, prompt versions, scores).
 os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
+# Standing instructions run in a test only when it calls ai_routines.tick itself.
+os.environ["KARKAS_AI_ROUTINES_INTERVAL_S"] = "0"
 
 
 @pytest.fixture(scope="session")

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCw, Sparkles } from "lucide-react";
+import { Repeat, RotateCw, Sparkles } from "lucide-react";
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { PageHeader } from "@/components/layout";
+import { DigestPanel } from "@/pages/AiRoutinesPage";
 import {
   AI_NAME,
   Badge,
@@ -36,12 +37,21 @@ export function AiDeskPage() {
     refetchInterval: (q) => ((q.state.data?.working ?? []).some((w) => w.working) ? 3000 : 30000),
   });
   const desk = deskQ.data;
+  const routinesQ = useQuery({ queryKey: ["ai-routines"], queryFn: api.aiRoutines });
 
   return (
     <>
       <PageHeader
         title={AI_NAME}
         sub="Рутину ведёт ИИ-ГИП: готовит, сверяет, напоминает. Расчёт проверяет, вы утверждаете. Без вашего утверждения ничего не меняется."
+        actions={
+          <Button asChild variant="secondary">
+            <Link to="/ai/routines">
+              <Repeat aria-hidden="true" />
+              Постоянные поручения
+            </Link>
+          </Button>
+        }
       />
       {deskQ.isError && (
         <Notice tone="danger" title="Страница не открылась">
@@ -113,6 +123,7 @@ export function AiDeskPage() {
               </Panel>
             </div>
             <div className="flex min-w-0 flex-col gap-6">
+              {routinesQ.data && <DigestPanel data={routinesQ.data} />}
               <Panel title="Как это устроено">
                 <RuleRow
                   code={["ok", "Считает и проверяет"]}

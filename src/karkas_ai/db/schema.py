@@ -295,3 +295,33 @@ client_showings = Table(
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
     Column("closed_at", DateTime(timezone=True)),
 )
+
+
+# Standing instructions of the ИИ-ГИП (plan package 2.11): switched on or off from the
+# interface (the template gives the default), and each run — one per event, never twice.
+ai_routine_settings = Table(
+    "ai_routine_settings",
+    metadata,
+    Column("key", Text, primary_key=True),
+    Column("enabled", Boolean, nullable=False),
+    # Events before this moment do not start it (switching on does not replay history).
+    Column("since", DateTime(timezone=True), nullable=False),
+    Column("changed_by", Text, nullable=False),
+    Column("changed_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+)
+
+ai_routine_runs = Table(
+    "ai_routine_runs",
+    metadata,
+    _id(),
+    Column("routine", Text, nullable=False),
+    Column("ref", Text, nullable=False),
+    Column("label", Text, nullable=False, server_default=""),
+    Column("task_id", BigInteger, ForeignKey("tasks.id", ondelete="SET NULL")),
+    Column("job_ids", Text, nullable=False, server_default=""),
+    Column("body", Text, nullable=False, server_default=""),
+    Column("trace_id", Text),
+    Column("wait", Text, nullable=False, server_default=""),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+    Index("ux_ai_routine_runs_routine_ref", "routine", "ref", unique=True),
+)

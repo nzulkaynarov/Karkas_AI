@@ -1020,3 +1020,43 @@ export interface DesignMaterials {
   rooms: number;
   rooms_without_finish: string[];
 }
+
+// --- Standing instructions of the ИИ-ГИП (plan package 2.11) -----------------------------
+
+export interface AiRoutineRun {
+  at: string;
+  label: string;
+  task_id: number | null;
+  wait: string;
+}
+
+export interface AiRoutine {
+  key: string;
+  stage: string;
+  stage_label: string;
+  title: string;
+  when: string;
+  prepares: string;
+  approver_label: string;
+  /** Changes nothing (a summary, draft photos): goes without anyone's approval. */
+  auto: boolean;
+  enabled: boolean;
+  runs: number;
+  decided: number;
+  returned: number;
+  returned_pct: number | null;
+  last: AiRoutineRun | null;
+}
+
+export interface AiDigest {
+  day: string;
+  at: string;
+  text: string;
+  wait: string;
+}
+
+export interface AiRoutines {
+  items: AiRoutine[];
+  can_edit: boolean;
+  digest: AiDigest | null;
+}

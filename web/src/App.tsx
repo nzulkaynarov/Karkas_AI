@@ -23,6 +23,7 @@ import { AuthContext, type AuthState, hasRole, useAuth } from "@/lib/auth";
 import { discardIssue } from "@/lib/outbox";
 import { useOutbox } from "@/lib/useOutbox";
 import { AiDeskPage } from "@/pages/AiDeskPage";
+import { AiRoutinesPage } from "@/pages/AiRoutinesPage";
 import { DesignSamplePage } from "@/pages/DesignSamplePage";
 import { IssuePage } from "@/pages/IssuePage";
 import { IssuesPage } from "@/pages/IssuesPage";
@@ -273,6 +274,7 @@ function ShellLayout() {
         <Route path="/tasks" element={<TasksPage />} />
         <Route path="/tasks/:taskId" element={<TaskPage />} />
         <Route path="/ai" element={<AiDeskPage />} />
+        <Route path="/ai/routines" element={<AiRoutinesPage />} />
         <Route path="/team" element={<TeamPage />} />
         {/* Former addresses, kept for links and bookmarks. */}
         <Route path="/plan" element={<RedirectKeepingQuery to="/model" add={{ tab: "plan" }} />} />

@@ -1,5 +1,5 @@
 {
-  "$comment": "Object template: stages of the object and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas, room_views (a view of every room of the model and of the house from the street), model_sizes (walls and openings of the Pascal model as the last house build left them). Gates: conditions to leave a stage, checked by code (services/object_stage.py): passport_filled, tasks_approved, openings_measured, packages_fresh, no_open_issues, engineer_signatures, model_fresh. Sections are the object's disciplines (data, not code): the team picks from them and the lead engineer may add more on the «Команда» page; a task's assignee 'domain:<key>' must name one. A section with 'edits_model' may arrange furniture, light and finishes in the model editor.",
+  "$comment": "Object template: stages of the object and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas, room_views (a view of every room of the model and of the house from the street), model_sizes (walls and openings of the Pascal model as the last house build left them). Gates: conditions to leave a stage, checked by code (services/object_stage.py): passport_filled, tasks_approved, openings_measured, packages_fresh, no_open_issues, engineer_signatures, model_fresh. Sections are the object's disciplines (data, not code): the team picks from them and the lead engineer may add more on the «Команда» page; a task's assignee 'domain:<key>' must name one. A section with 'edits_model' may arrange furniture, light and finishes in the model editor. 'ai_routines': standing instructions the ИИ-ГИП does by itself on an event (issue_proposal, task_question, design_task_issued, model_changed) or daily at 'at'; 'approver' is role:gip, task_approver (who approves the assignment asked about), section (its lead) or none (it changes nothing). Each can be switched off in «ИИ-ГИП» → «Постоянные поручения».",
   "name": "Частный дом",
   "sections": [
     {
@@ -380,6 +380,82 @@
           "kind": "passport"
         }
       ]
+    }
+  ],
+  "ai_routines": [
+    {
+      "key": "impact",
+      "stage": "project",
+      "title": "Что заденет изменение",
+      "trigger": "issue_proposal",
+      "when": "Создано предложение изменить размер",
+      "prepares": "Что изменится у смежников, в сметах и ведомостях: сводка к решению",
+      "approver": "role:gip",
+      "class": "work"
+    },
+    {
+      "key": "answer",
+      "stage": "*",
+      "title": "Ответ на вопрос по документам",
+      "trigger": "task_question",
+      "when": "Исполнитель задал вопрос в задании",
+      "prepares": "Черновик ответа со ссылкой на документ и его версию",
+      "approver": "task_approver",
+      "class": "reference",
+      "inputs": [
+        {
+          "kind": "passport"
+        },
+        {
+          "kind": "house_model"
+        }
+      ],
+      "brief": "Подготовь ответ на вопрос исполнителя по документам объекта. Ссылайся на документ и его версию. Если в документах ответа нет, так и скажи и напиши, у кого спросить."
+    },
+    {
+      "key": "layout_draft",
+      "stage": "project",
+      "title": "Черновая расстановка мебели и света",
+      "trigger": "design_task_issued",
+      "when": "Выдано задание по дизайну",
+      "prepares": "Вариант расстановки по комнатам: предметы, светильники, проходы",
+      "approver": "section",
+      "section": "design",
+      "class": "work",
+      "domain": "design",
+      "inputs": [
+        {
+          "kind": "passport"
+        },
+        {
+          "kind": "house_model"
+        }
+      ],
+      "brief": "Предложи черновую расстановку мебели и света по каждой комнате модели: предметы с размерами в мм, светильники, проходы не уже 800 мм. Размеры стен и проёмов не меняй. Это вариант для дизайнера: он берёт его за основу или отказывается."
+    },
+    {
+      "key": "views_draft",
+      "stage": "project",
+      "title": "Черновые виды комнат",
+      "trigger": "model_changed",
+      "when": "Изменилась модель дома, пока делаются виды",
+      "prepares": "Фото каждой комнаты и дома с улицы из модели",
+      "approver": "section",
+      "section": "design",
+      "class": "fast",
+      "domain": "design"
+    },
+    {
+      "key": "daily_summary",
+      "stage": "*",
+      "title": "Сводка дня",
+      "trigger": "daily",
+      "at": "18:00",
+      "when": "Каждый день, 18:00",
+      "prepares": "Сводка команде: что сделано за день, что ждёт и чей ход",
+      "approver": "none",
+      "class": "fast",
+      "brief": "Составь короткую сводку дня по объекту для команды: что сделано сегодня, что ждёт и чей ход, что просрочено. Не больше 10 строк, без вступлений."
     }
   ]
 }

@@ -8,7 +8,8 @@ import json
 import logging
 import re
 import shutil
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -29,6 +30,8 @@ from karkas_ai.models import (
     AiChatResponse,
     AiDesk,
     AiInstructRequest,
+    AiRoutinesView,
+    AiRoutineToggle,
     AiStatusResponse,
     ApprovedResult,
     ApprovePackageRequest,
@@ -93,6 +96,7 @@ from karkas_ai.models import (
 )
 from karkas_ai.services import (
     ai_desk,
+    ai_routines,
     furnish_takeoff,
     issue_store,
     object_stage,
@@ -142,7 +146,7 @@ from karkas_ai.services.intake_service import (
     save_intake_file,
 )
 from karkas_ai.services.job_queue import JobQueueManager
-from karkas_ai.services.object_template import TemplateError, load_template
+from karkas_ai.services.object_template import ObjectTemplate, TemplateError, load_template
 from karkas_ai.services.pascal_mcp import PascalMcp, PascalMcpError
 from karkas_ai.services.passport_service import read_passport, update_passport
 from karkas_ai.services.proposal_service import (
@@ -264,7 +268,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         logger.exception("Could not check interrupted proposal rebuilds")
     ai_service = AiAssistantService(cfg=cfg, job_queue=job_queue)
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        """Standing instructions of the ИИ-ГИП look for events while the portal runs."""
+        loop_task = None
+        if cfg.ai_routines_interval_s > 0:
+            loop_task = asyncio.create_task(_routines_loop())
+        try:
+            yield
+        finally:
+            if loop_task is not None:
+                loop_task.cancel()
+
     app = FastAPI(
+        lifespan=lifespan,
         title="Karkas Desk API",
         version="0.2.0",
         description="Cycle 2 v0.2 engineering workspace over ISO 19650 repository.",
@@ -847,16 +864,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for v in pascal_scene.photo_views(_master_scene())
         ]
 
-    @app.post("/api/pascal/photos", response_model=JobRecord, status_code=202)
-    async def api_pascal_photo(payload: PascalPhotoRequest, request: Request) -> JobRecord:
-        """Queue a Blender photo of the master project from one of its views (a D05 draft):
-        the stock editor exports the scene (headless), then Blender renders it."""
-        scene = await asyncio.to_thread(_master_scene)
-        views = {v["id"]: v for v in pascal_scene.photo_views(scene)}
-        view = views.get(payload.view)
+    def _photo_view(view_id: str) -> dict[str, Any]:
+        """One of the master project's views to photograph (reads the scene: a worker thread)."""
+        views = {v["id"]: v for v in pascal_scene.photo_views(_master_scene())}
+        view = views.get(view_id)
         if view is None:
             raise HTTPException(status_code=404, detail="Такого вида в модели нет.")
-        who = _principal(request).name
+        return view
+
+    def _queue_photo(view: dict[str, Any], quality: str, who: str) -> JobRecord:
+        """Queue a Blender photo of the master project from one of its views (a D05 draft):
+        the stock editor exports the scene (headless), then Blender renders it. On the
+        server's loop (the job queue lives there)."""
 
         def run(progress: Callable[[int, str], None]) -> dict[str, Any]:
             progress(5, "Выгрузка 3D-модели")
@@ -871,7 +890,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 cfg.wip_dir,
                 scene_glb=glb,
                 camera=view["camera"],
-                quality=payload.quality,
+                quality=quality,
                 variant=view["label"],
                 view_id=view["id"],
                 requested_by=who,
@@ -891,8 +910,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             kind="pascal_photo",
             title=f"Фото: {view['label']}",
             fn=run,
-            resource="gpu" if payload.quality == "fast" else "cpu",
+            resource="gpu" if quality == "fast" else "cpu",
         )
+
+    @app.post("/api/pascal/photos", response_model=JobRecord, status_code=202)
+    async def api_pascal_photo(payload: PascalPhotoRequest, request: Request) -> JobRecord:
+        """Queue a photo of the master project from one of its views."""
+        who = _principal(request).name
+        view = await asyncio.to_thread(_photo_view, payload.view)
+        return _queue_photo(view, payload.quality, who)
 
     @app.get("/api/pascal/places", response_model=list[PascalPlace])
     def api_pascal_places() -> list[PascalPlace]:
@@ -1320,10 +1346,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Attachment not found.") from exc
         return _file_response(path)
 
+    def _routine_allows_summary(issue_id: int, proposal_id: int) -> bool:
+        try:
+            template = _template()
+        except TemplateError:
+            return True  # no object template: the summary is prepared as before
+        return ai_routines.note_proposal(template, issue_id, proposal_id)
+
     def _start_summary(issue: IssueDetail) -> IssueDetail:
         """The ИИ-ГИП prepares its summary of the newest pending proposal."""
         latest = issue.proposals[0] if issue.proposals else None
-        if latest and latest.status == "pending" and not latest.ai_summary:
+        if (
+            latest
+            and latest.status == "pending"
+            and not latest.ai_summary
+            # «Что заденет изменение» is a standing instruction that can be switched off.
+            and _routine_allows_summary(issue.id, latest.id)
+        ):
             proposal_summary.start(cfg, ai_service.llm, issue.id, latest.id)
         return proposal_summary.with_working(issue)
 
@@ -1499,6 +1538,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # --- Assignments: six steps ------------------------------------------------------
+
+    def _template() -> ObjectTemplate:
+        return load_template(cfg.object_template_path)
 
     def _task_ctx() -> task_store.TaskContext:
         return task_store.TaskContext(
@@ -1691,6 +1733,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         detail: TaskDetail = await asyncio.to_thread(_task_call, run)
         if detail.assignee.key == task_store.AI_PARTY and detail.state == "approved":
             ai_desk.record_decision(cfg, task_id, approved=True)
+            # An approved answer to a question goes where the question was asked.
+            await asyncio.to_thread(ai_routines.on_approved, ctx, task_id, principal.name)
         return detail
 
     @app.post("/api/tasks/{task_id}/return", response_model=TaskDetail)
@@ -1707,6 +1751,47 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ai_desk.start(ctx, cfg, ai_service.llm, task_id)
             detail = ai_desk.with_working(detail)
         return detail
+
+    # --- Standing instructions (plan package 2.11) ------------------------------------
+
+    def _routine_hooks() -> ai_routines.Hooks:
+        loop = asyncio.get_running_loop()
+
+        def start_ai(task_id: int) -> None:
+            # Called from a worker thread: the assignment runs on the server's loop.
+            loop.call_soon_threadsafe(ai_desk.start, _task_ctx(), cfg, ai_service.llm, task_id)
+
+        def photo(view_id: str) -> str:
+            # Called from a worker thread: the scene is read here, the job queued on the loop.
+            view = _photo_view(view_id)
+
+            async def queue() -> JobRecord:
+                return _queue_photo(view, "fast", f"{task_store.AI_LABEL}: черновые виды")
+
+            return asyncio.run_coroutine_threadsafe(queue(), loop).result(timeout=60).id
+
+        return ai_routines.Hooks(start_ai=start_ai, photo=photo, gateway=ai_service.llm, cfg=cfg)
+
+    async def _routines_loop() -> None:
+        hooks = _routine_hooks()
+        while True:
+            try:
+                await ai_routines.tick(_task_ctx(), hooks)
+            except Exception:  # a failed pass is logged; the next one tries again
+                logger.exception("Standing instructions pass failed")
+            await asyncio.sleep(cfg.ai_routines_interval_s)
+
+    @app.get("/api/ai/routines", response_model=AiRoutinesView)
+    def api_ai_routines(request: Request) -> AiRoutinesView:
+        return ai_routines.view(_template(), _principal(request))
+
+    @app.put("/api/ai/routines/{key}", response_model=AiRoutinesView)
+    def api_ai_routine_toggle(
+        key: str, payload: AiRoutineToggle, request: Request
+    ) -> AiRoutinesView:
+        principal = _principal(request)
+        _task_call(lambda: ai_routines.set_enabled(_template(), key, payload.enabled, principal))
+        return ai_routines.view(_template(), principal)
 
     @app.get("/api/ai/desk", response_model=AiDesk)
     def api_ai_desk(request: Request) -> AiDesk:

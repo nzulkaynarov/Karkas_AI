@@ -6,6 +6,7 @@ import type {
   AiDesk,
   TaskDetail,
   TaskViewSlot,
+  AiRoutines,
   DesignViews,
   DesignMaterials,
   TaskSummary,
@@ -388,6 +389,14 @@ export const api = {
     }
     return apiFetch<TaskDetail>(`/api/tasks/${id}/views`, { method: "POST", body: form });
   },
+  /** Standing instructions of the ИИ-ГИП, how each went, and the summary of the day. */
+  aiRoutines: () => apiFetch<AiRoutines>("/api/ai/routines"),
+  setAiRoutine: (key: string, enabled: boolean) =>
+    apiFetch<AiRoutines>(`/api/ai/routines/${key}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    }),
   designViews: () => apiFetch<DesignViews>("/api/design/views"),
   showViewsToClient: () => apiFetch<DesignViews>("/api/design/show", { method: "POST" }),
   closeViewsShowing: () => apiFetch<DesignViews>("/api/design/show/close", { method: "POST" }),

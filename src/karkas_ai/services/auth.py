@@ -136,6 +136,7 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/tasks(/.*)?$")),
     ("GET", re.compile(r"^/api/ai/desk$")),
+    ("GET", re.compile(r"^/api/ai/routines$")),
     ("GET", re.compile(r"^/api/object/stage$")),
     ("GET", re.compile(r"^/api/team$")),
     # Finishes and their quantities are the team's work until the client is shown them.

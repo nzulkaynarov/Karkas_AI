@@ -1109,9 +1109,11 @@ def issue_to_ai(
     stage: str,
     inputs: list[TaskInputSpec],
     ai_class: str,
+    approver: str | None = None,
 ) -> TaskDetail:
-    """An instruction to the ИИ-ГИП: an assignment like any other, approved by who gave it."""
-    approver = issue_store.principal_party(principal)
+    """An instruction to the ИИ-ГИП: an assignment like any other, approved by who gave it
+    (a standing instruction names its approver from the object template)."""
+    approver = approver or issue_store.principal_party(principal)
     checks = ["result_files", "inputs_current"]
     _validate_common(ctx, domain, stage, [AI_PARTY, approver], checks)
     with transaction() as conn:

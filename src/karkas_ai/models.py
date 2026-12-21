@@ -1203,3 +1203,48 @@ class DesignMaterials(BaseModel):
     rows: list[FinishRow] = Field(default_factory=list)
     rooms: int = 0
     rooms_without_finish: list[str] = Field(default_factory=list)
+
+
+# --- Standing instructions of the ИИ-ГИП (plan package 2.11) -------------------------------
+
+
+class AiRoutineRun(BaseModel):
+    at: str
+    label: str
+    task_id: int | None = None
+    wait: str = ""
+
+
+class AiRoutineView(BaseModel):
+    key: str
+    stage: str
+    stage_label: str
+    title: str
+    when: str
+    prepares: str
+    approver_label: str
+    # Changes nothing (a summary, draft photos): goes without anyone's approval.
+    auto: bool
+    enabled: bool
+    runs: int = 0
+    decided: int = 0
+    returned: int = 0
+    returned_pct: int | None = None
+    last: AiRoutineRun | None = None
+
+
+class AiDigest(BaseModel):
+    day: str
+    at: str
+    text: str = ""
+    wait: str = ""
+
+
+class AiRoutinesView(BaseModel):
+    items: list[AiRoutineView]
+    can_edit: bool
+    digest: AiDigest | None = None
+
+
+class AiRoutineToggle(BaseModel):
+    enabled: bool

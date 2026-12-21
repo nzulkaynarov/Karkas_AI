@@ -149,6 +149,12 @@ class Settings(BaseSettings):
         gt=0,
         description="How long a job may wait for the machine before it fails with the reason.",
     )
+    ai_routines_interval_s: float = Field(
+        default=30.0,
+        validation_alias="KARKAS_AI_ROUTINES_INTERVAL_S",
+        ge=0,
+        description="How often standing instructions of the ИИ-ГИП look for events; 0 — off.",
+    )
     job_concurrency: int = Field(
         default=1,
         validation_alias="KARKAS_JOB_CONCURRENCY",

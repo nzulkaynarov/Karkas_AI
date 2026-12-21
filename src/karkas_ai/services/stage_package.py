@@ -20,7 +20,7 @@ import json
 import shutil
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import Connection, RowMapping, insert, select, update
 
@@ -43,7 +43,14 @@ from karkas_ai.models import (
     StagePackageVersion,
     StageSigner,
 )
-from karkas_ai.services import deliverables_service, issue_store, object_stage, task_store, team
+from karkas_ai.services import (
+    deliverables_service,
+    issue_store,
+    object_stage,
+    object_template,
+    task_store,
+    team,
+)
 from karkas_ai.services.auth import Principal
 from karkas_ai.services.deliverables_service import PACKAGE_TITLE_MAP
 from karkas_ai.services.passport_service import passport_pdf, read_passport
@@ -165,7 +172,7 @@ def _task_parts(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]]
     summaries = [
         t
         for t in task_store.list_tasks(ctx, None, stage=stage)
-        if t.assignee.key != task_store.AI_PARTY and t.signed_by != task_store.INTERNAL
+        if t.assignee.key != task_store.AI_PARTY and t.signed_by != object_template.INTERNAL
     ]
     issued = {t.template_key for t in summaries if t.template_key}
     out: list[dict[str, Any]] = []
@@ -191,7 +198,7 @@ def _task_parts(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]]
                 }
             out.append(part)
     for tt in ctx.template.tasks:
-        if tt.stage == stage and tt.key not in issued and tt.signed_by != task_store.INTERNAL:
+        if tt.stage == stage and tt.key not in issued and tt.signed_by != object_template.INTERNAL:
             out.append(
                 {
                     "key": f"template:{tt.key}",
@@ -353,7 +360,9 @@ def _latest(conn: Connection, stage: str) -> RowMapping | None:
     )
 
 
-def _stale_reasons(ctx: task_store.TaskContext, conn: Connection, manifest: dict) -> list[str]:
+def _stale_reasons(
+    ctx: task_store.TaskContext, conn: Connection, manifest: dict[str, Any]
+) -> list[str]:
     """What changed since the version was sent: a document, or a newer result."""
     reasons: list[str] = []
     for part in manifest.get("parts", []):
@@ -471,7 +480,9 @@ def outcome_status(ctx: task_store.TaskContext, stage: str) -> tuple[bool, str]:
         if latest["status"] == "sent" and _stale_reasons(ctx, conn, latest["manifest"]):
             return False, f"Пакет v{latest['version']} устарел: отправьте новую версию"
         signed = _signatures_on(conn, stage, latest["version"])
-    waiting = [labels.get(k, k) for k in keys if signed.get(k, {}).get("decision") != "signed"]
+    waiting = [
+        labels.get(k, k) for k in keys if k not in signed or signed[k]["decision"] != "signed"
+    ]
     if waiting:
         return False, f"Пакет v{latest['version']} ждёт подписи: {', '.join(waiting).lower()}"
     return True, f"Подписан пакет v{latest['version']}"
@@ -503,10 +514,11 @@ def _signers(
     for key in _signer_keys(ctx, stage):
         member = team.signer_member(key)
         sig = signed.get(key)
+        state: Literal["no_member", "no_package", "waiting", "signed", "returned"]
         if latest is None or stale or latest["status"] == "superseded":
             state = "no_package" if member else "no_member"
         elif sig is not None:
-            state = sig["decision"]
+            state = "returned" if sig["decision"] == "returned" else "signed"
         elif latest["status"] == "returned":
             state = "no_package" if member else "no_member"
         else:
@@ -554,7 +566,9 @@ def view(ctx: task_store.TaskContext, principal: Principal | None, stage: str) -
     overview = object_stage.state(ctx, principal)
     now = keys.index(overview.current)
     idx = keys.index(stage)
-    position = "done" if idx < now else "current" if idx == now else "next"
+    position: Literal["done", "current", "next"] = (
+        "done" if idx < now else "current" if idx == now else "next"
+    )
     active = position == "current" and idx + 1 < len(keys)
     gates = object_stage.check_gates(ctx, stage) if position != "done" else []
     with transaction() as conn:
@@ -602,12 +616,17 @@ def _qr_data_uri(payload: str) -> str:
     qr.add_data(payload)
     qr.make(fit=True)
     buffer = io.BytesIO()
-    qr.make_image(fill_color="black", back_color="white").save(buffer, format="PNG")
+    qr.make_image(fill_color="black", back_color="white").save(buffer)  # PNG by default
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 def _inventory_pdf(
-    ctx: task_store.TaskContext, stage: str, version: int, manifest: dict, link: str, by: str
+    ctx: task_store.TaskContext,
+    stage: str,
+    version: int,
+    manifest: dict[str, Any],
+    link: str,
+    by: str,
 ) -> bytes:
     from weasyprint import HTML
 
@@ -642,7 +661,7 @@ th {{ text-align: left }}
 Подписывают: {e(signers)}<br>Проверка состава: {e(link)}</p>
 <table><tr><th>Часть</th><th>Что это</th><th>Файлы и их отпечатки SHA-256</th></tr>
 {"".join(rows)}</table></body></html>"""
-    return HTML(string=page).write_pdf()
+    return bytes(HTML(string=page).write_pdf())
 
 
 def send(
@@ -713,7 +732,11 @@ def send(
 
 
 def _freeze(
-    ctx: task_store.TaskContext, stage: str, version: int, folder: Path, parts: list[dict]
+    ctx: task_store.TaskContext,
+    stage: str,
+    version: int,
+    folder: Path,
+    parts: list[dict[str, Any]],
 ) -> None:
     """Keep a copy of every file of the version as it is sent (plan К7).
 
@@ -906,7 +929,7 @@ def sign(
                     if v
                 )
                 + f"\n\nПакет итога стадии «{ctx.template.stage_name(stage)}», "
-                f"версия {version}. Вернул: {member['name']}"
+                f"версия {version}. Вернул: {member['name'] if member else principal.name}"
                 + (f", внёс {principal.name}." if entering else ".")
             ),
             due_date=due,
@@ -941,7 +964,7 @@ def _close(
         if not task_id:
             continue
         row = conn.execute(select(tasks).where(tasks.c.id == task_id)).mappings().first()
-        if row is None or row["signed_by"] != task_store.SIGNED_WITH_STAGE:
+        if row is None or row["signed_by"] != object_template.SIGNED_WITH_STAGE:
             continue
         if row["state"] != "approved":
             continue

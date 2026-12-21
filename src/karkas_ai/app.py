@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, TypeVar
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -198,6 +198,7 @@ from scripts.build_master_budget import build_master_budget
 from scripts.import_base_geometry import BaseGeometryLockError, import_base_geometry
 
 logger = logging.getLogger(__name__)
+R = TypeVar("R")
 
 BASE_GEOMETRY_CONFIRM_DETAIL = "Действие меняет обмеры дома. Нужно явное подтверждение ГИП."
 SESSION_MAX_AGE_S = 30 * 24 * 3600
@@ -206,7 +207,7 @@ SESSION_MAX_AGE_S = 30 * 24 * 3600
 def _principal(request: Request) -> Principal:
     """Return the authenticated principal attached by the auth middleware."""
     principal = getattr(request.state, "principal", None)
-    if principal is None:
+    if not isinstance(principal, Principal):
         raise HTTPException(status_code=401, detail="Требуется вход в Karkas Desk.")
     return principal
 
@@ -1901,7 +1902,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             height_mm=result.height_mm,
             sill_mm=result.sill_mm,
             changes=result.draft.changes,
-            source=result.source,  # type: ignore[arg-type]
+            source=result.source,
             model=result.model,
         )
 
@@ -2008,7 +2009,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     name=p.name,
                     works_as=issue_store.PARTY_ROLE_LABELS[p.role],
                     section_names=["Весь объект"] if p.role == "gip" else [],
-                    access=access,  # type: ignore[arg-type]
+                    access=access,
                     access_label=team.level_label(access),
                     signed_in=True,
                     open_tasks=task_store.open_task_count(f"role:{p.role}"),
@@ -2083,7 +2084,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- The stage gate: the package for the outside parties and their signatures (3.3) ---
 
-    def _gate_call(fn: Callable[[], Any]) -> Any:
+    def _gate_call(fn: Callable[[], R]) -> R:
         try:
             return fn()
         except stage_package.StagePackageForbiddenError as exc:
@@ -2157,7 +2158,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         path = _gate_call(lambda: stage_package.inventory_file(_task_ctx(), stage, version))
         return _file_response(path)
 
-    def _task_call(fn: Callable[[], Any]) -> Any:
+    def _task_call(fn: Callable[[], R]) -> R:
         try:
             return fn()
         except task_store.TaskNotFoundError as exc:
@@ -2457,7 +2458,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- Design and visualisation (plan package 2.9) ---------------------------------
 
-    def _views_call(fn: Callable[[], Any]) -> Any:
+    def _views_call(fn: Callable[[], R]) -> R:
         try:
             return _task_call(fn)
         except room_views.ViewsError as exc:

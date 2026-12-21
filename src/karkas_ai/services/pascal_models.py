@@ -133,7 +133,7 @@ def get_model(wip_dir: Path, model_id: str) -> dict[str, Any]:
     path = _model_dir(wip_dir, model_id) / "model.json"
     if not path.is_file():
         raise ModelNotFoundError("Модель не найдена.")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return dict(json.loads(path.read_text(encoding="utf-8")))
 
 
 def model_glb(wip_dir: Path, model_id: str) -> Path:

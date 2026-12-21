@@ -198,4 +198,4 @@ th, td {{ border-bottom: 0.5pt solid #bbb; padding: 2.5mm 2mm; text-align: left;
   vertical-align: top }}
 th {{ width: 38%; font-weight: 600 }} .no {{ color: #a15c00 }}
 </style></head><body><h1>Паспорт объекта</h1><table>{rows}</table></body></html>"""
-    return HTML(string=page).write_pdf()
+    return bytes(HTML(string=page).write_pdf())

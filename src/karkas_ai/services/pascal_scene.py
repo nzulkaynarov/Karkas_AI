@@ -30,7 +30,7 @@ class PascalSceneError(RuntimeError):
 
 def fetch_scene(upstream: str, project: str) -> dict[str, Any]:
     """The project's scene graph ({nodes, rootNodeIds, ...}) as Pascal stores it."""
-    return fetch_record(upstream, project)["graph"]
+    return dict(fetch_record(upstream, project)["graph"])
 
 
 def fetch_record(upstream: str, project: str) -> dict[str, Any]:

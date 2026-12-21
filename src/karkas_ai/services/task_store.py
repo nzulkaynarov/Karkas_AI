@@ -793,13 +793,14 @@ def board(ctx: TaskContext) -> TaskBoard:
 
 def approved_results(ctx: TaskContext) -> list[ApprovedResult]:
     with transaction() as conn:
-        rows = conn.execute(
-            select(task_results, tasks.c.title, tasks.c.domain)
-            .join(tasks, tasks.c.id == task_results.c.task_id)
-            .where(task_results.c.status == "approved", tasks.c.state.in_(DONE_STATES))
-            .order_by(task_results.c.approved_at.desc())
-        ).mappings()
-        rows = list(rows)
+        rows = list(
+            conn.execute(
+                select(task_results, tasks.c.title, tasks.c.domain)
+                .join(tasks, tasks.c.id == task_results.c.task_id)
+                .where(task_results.c.status == "approved", tasks.c.state.in_(DONE_STATES))
+                .order_by(task_results.c.approved_at.desc())
+            ).mappings()
+        )
         signed: dict[tuple[int, int], TaskSignature] = {}
         for sig in conn.execute(
             select(signatures)
@@ -811,8 +812,8 @@ def approved_results(ctx: TaskContext) -> list[ApprovedResult]:
             )
         out = []
         for r in rows:
-            sig = signed.get((r["task_id"], r["version"]))
-            result = _result(r, r["task_id"], sig)
+            done_sig = signed.get((r["task_id"], r["version"]))
+            result = _result(r, r["task_id"], done_sig)
             out.append(
                 ApprovedResult(
                     task_id=r["task_id"],
@@ -825,8 +826,8 @@ def approved_results(ctx: TaskContext) -> list[ApprovedResult]:
                     approved_by=result.approved_by or "",
                     approved_at=result.approved_at or "",
                     files=result.files,
-                    signed_by_name=sig.signer_name if sig else None,
-                    signed_by_label=sig.signer_label if sig else None,
+                    signed_by_name=done_sig.signer_name if done_sig else None,
+                    signed_by_label=done_sig.signer_label if done_sig else None,
                 )
             )
     return out
@@ -1009,14 +1010,8 @@ def confirm_inputs(
                 updated_at=_now(),
             )
         )
-        _event(
-            conn,
-            task_id,
-            principal,
-            "inputs_confirmed",
-            versions=versions,
-            **({"proxy": proxy.data()} if proxy else {}),
-        )
+        extra: dict[str, Any] = {"proxy": proxy.data()} if proxy else {}
+        _event(conn, task_id, principal, "inputs_confirmed", versions=versions, **extra)
         return _detail(ctx, conn, _load(conn, task_id), principal)
 
 
@@ -1317,7 +1312,7 @@ def sign(
             if not rights.get("can_stand_in"):
                 raise TaskForbiddenError(f"За сторону «{label}» человека нет: решает ГИП.")
         elif not rights.get("can_sign") and not entering:
-            raise TaskForbiddenError(f"Подписывает {label}: {member['name']}.")
+            raise TaskForbiddenError(f"Подписывает {label}: {member['name'] if member else ''}.")
         if entering:
             if via not in RECEIVED_VIA:
                 raise TaskError("Укажите, как получено решение.")

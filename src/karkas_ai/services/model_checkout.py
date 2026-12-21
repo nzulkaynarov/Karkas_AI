@@ -280,7 +280,8 @@ def read_returned(raw: bytes, record: dict[str, Any]) -> dict[str, Any]:
         raise CheckoutError("Это не файл проекта: выгрузите его из редактора заново.") from exc
     if not isinstance(data, dict):
         raise CheckoutError("Это не файл проекта: выгрузите его из редактора заново.")
-    graph = data.get("graph") if isinstance(data.get("graph"), dict) else data
+    inner = data.get("graph")
+    graph: dict[str, Any] = inner if isinstance(inner, dict) else data
     if not isinstance(graph.get("nodes"), dict) or not isinstance(graph.get("rootNodeIds"), list):
         raise CheckoutError("Это не файл проекта: выгрузите его из редактора заново.")
     if record["id"] not in _marks(graph):
@@ -306,7 +307,8 @@ def item_names(repo_root: Path) -> dict[str, str]:
 def _label(node: dict[str, Any], graph: dict[str, Any], names: dict[str, str]) -> str:
     kind = TYPE_LABELS.get(str(node.get("type")), "Элемент")
     if node.get("type") == "item":
-        asset = node.get("asset") if isinstance(node.get("asset"), dict) else {}
+        raw_asset = node.get("asset")
+        asset: dict[str, Any] = raw_asset if isinstance(raw_asset, dict) else {}
         name = names.get(str(asset.get("id") or "")) or node.get("name")
         room = _room_of(node, graph)
         said = f"{kind} «{name}»" if name else kind
@@ -359,7 +361,7 @@ def zone_of(node: dict[str, Any], graph: dict[str, Any]) -> dict[str, Any] | Non
         # a wall or an opening lies on the boundary: look a little to each side of it
         for dx, dz in ((0.0, 0.0), (0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)):
             if len(polygon) >= 3 and _inside((p[0] + dx, p[1] + dz), polygon):
-                return zone
+                return dict(zone)
     return None
 
 

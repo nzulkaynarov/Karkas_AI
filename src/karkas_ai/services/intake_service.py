@@ -57,7 +57,7 @@ def list_intake_files(master_context_dir: Path) -> list[IntakeFileItem]:
             ext = entry.suffix.lower()
             items.append(
                 IntakeFileItem(
-                    category=category,  # type: ignore[arg-type]
+                    category=category,
                     name=entry.name,
                     size_bytes=stat.st_size,
                     modified_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),

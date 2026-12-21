@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -86,7 +87,7 @@ def draft_opening_proposal(
         if round(after) == round(before):
             continue
         changes.append(
-            ProposalChange(field=field, label=FIELD_LABELS[field], before=before, after=after)  # type: ignore[arg-type]
+            ProposalChange(field=field, label=FIELD_LABELS[field], before=before, after=after)
         )
     if not changes:
         raise ProposalDraftError("Новые размеры совпадают с текущими: менять нечего.")
@@ -235,7 +236,7 @@ def _packages(repo_root: Path) -> tuple[list[str], int]:
 def proposal_effect(
     repo_root: Path,
     proposal: IssueProposal,
-    affected_domains: list[str],
+    affected_domains: Sequence[str],
     red_zone: bool,
 ) -> ProposalEffect:
     """«Что изменится», если принять: rows by section, budget by a trial recalculation."""

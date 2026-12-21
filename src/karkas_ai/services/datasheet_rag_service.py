@@ -16,7 +16,7 @@ import mimetypes
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 import httpx
 import numpy as np
@@ -26,6 +26,7 @@ from karkas_ai.config import Settings
 from karkas_ai.models import DatasheetSearchResponse, DatasheetSearchResult
 
 F = TypeVar("F", bound=Callable[..., Any])
+Backend = Literal["paperless", "docling_bge_m3", "local"]
 
 _CACHE_FILENAME = ".datasheet_rag_cache.json"
 _DOCLING_EXTS = {".pdf", ".docx", ".pptx", ".html", ".htm"}
@@ -245,7 +246,7 @@ async def search_datasheets_hybrid(
                 )
                 resp.raise_for_status()
                 data = resp.json()
-                results = [
+                found = [
                     DatasheetSearchResult(
                         source="paperless",
                         title=str(doc.get("title") or doc.get("original_file_name") or "PDF"),
@@ -257,7 +258,7 @@ async def search_datasheets_hybrid(
                     )
                     for doc in data.get("results", [])[:limit]
                 ]
-                return DatasheetSearchResponse(query=clean_q, backend="paperless", results=results)
+                return DatasheetSearchResponse(query=clean_q, backend="paperless", results=found)
         except Exception:
             pass
 
@@ -349,7 +350,7 @@ async def search_datasheets_hybrid(
                     score=1.0 if rec["chunker"] == "docling_hybrid" else 0.5,
                 )
             )
-        backend = "docling_bge_m3" if used_docling or used_vectors else "local"
+        backend: Backend = "docling_bge_m3" if used_docling or used_vectors else "local"
         return DatasheetSearchResponse(query=clean_q, backend=backend, results=results[:limit])
 
     # 3. Hybrid Reciprocal Rank Fusion (Lexical + bge-m3 Cosine)
@@ -396,7 +397,7 @@ async def search_datasheets_hybrid(
 
     # Keep highest-scoring chunk per file first, then extra relevant chunks
     ordered = sorted(rrf_scores.keys(), key=lambda i: rrf_scores[i], reverse=True)
-    backend_val = "docling_bge_m3" if (used_docling or q_vec_norm is not None) else "local"
+    backend_val: Backend = "docling_bge_m3" if (used_docling or q_vec_norm is not None) else "local"
     results = []
     seen_files: set[str] = set()
     for i in ordered:

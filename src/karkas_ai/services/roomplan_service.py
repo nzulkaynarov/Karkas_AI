@@ -259,7 +259,7 @@ def _match_openings(
         matches.append(
             RoomPlanOpeningMatch(
                 scan_id=scan_elem_id,
-                kind=kind,  # type: ignore[arg-type]
+                kind=kind,
                 matched_record_id=best.record_id if best else None,
                 matched_mark=best.mark if best else None,
                 element_name=best.element_name if best else None,

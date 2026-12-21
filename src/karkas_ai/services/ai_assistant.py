@@ -87,7 +87,7 @@ class AiAssistantService:
         if not summary_path.is_file():
             return {}
         try:
-            return json.loads(summary_path.read_text(encoding="utf-8"))
+            return dict(json.loads(summary_path.read_text(encoding="utf-8")))
         except ValueError:
             return {}
 
@@ -96,7 +96,7 @@ class AiAssistantService:
         if not summary_path.is_file():
             return {}
         try:
-            return json.loads(summary_path.read_text(encoding="utf-8"))
+            return dict(json.loads(summary_path.read_text(encoding="utf-8")))
         except ValueError:
             return {}
 
@@ -105,7 +105,7 @@ class AiAssistantService:
         if not summary_path.is_file():
             return {}
         try:
-            return json.loads(summary_path.read_text(encoding="utf-8"))
+            return dict(json.loads(summary_path.read_text(encoding="utf-8")))
         except ValueError:
             return {}
 
@@ -114,7 +114,7 @@ class AiAssistantService:
         if not summary_path.is_file():
             return {}
         try:
-            return json.loads(summary_path.read_text(encoding="utf-8"))
+            return dict(json.loads(summary_path.read_text(encoding="utf-8")))
         except ValueError:
             return {}
 

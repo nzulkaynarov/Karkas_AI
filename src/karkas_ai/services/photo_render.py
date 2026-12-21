@@ -156,7 +156,7 @@ def get_photo(wip_dir: Path, photo_id: str) -> dict[str, Any]:
     path = _photo_dir(wip_dir, photo_id) / "photo.json"
     if not path.is_file():
         raise PhotoNotFoundError(f"Фото {photo_id} не найдено.")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return dict(json.loads(path.read_text(encoding="utf-8")))
 
 
 def photo_image(wip_dir: Path, photo_id: str) -> Path:

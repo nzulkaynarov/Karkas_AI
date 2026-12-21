@@ -59,7 +59,7 @@ def _read_meta(deliverables_dir: Path, pkg: str) -> dict[str, Any]:
     if not path.is_file():
         return {}
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return dict(json.loads(path.read_text(encoding="utf-8")))
     except ValueError:
         return {}
 
@@ -183,7 +183,7 @@ def get_package_summary(
         pkg=pkg,
         title=PACKAGE_TITLE_MAP[pkg],
         recommended_first=(pkg in RECOMMENDED_SET),
-        traffic_light=traffic_light,  # type: ignore[arg-type]
+        traffic_light=traffic_light,
         status_label=status_label,
         current_version=current_version,
         approved_version=approved_version,

@@ -143,23 +143,27 @@ def _row(node: dict[str, Any]) -> tuple[str, str, str, str, float] | None:
     return None
 
 
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def compute_takeoff(repo_root: Path, scene: dict[str, Any]) -> dict[str, Any]:
     """Sum a scene's placed nodes by trade; `scene` is a Pascal scene graph ({nodes, ...})."""
     names: dict[str, str] = _catalog(repo_root, "item-names-ru.json")
     trades: list[dict[str, Any]] = _catalog(repo_root, "item-trades.json")
     sums: dict[tuple[str, str, str, str], float] = defaultdict(float)
-    nodes = scene.get("nodes") if isinstance(scene.get("nodes"), dict) else {}
+    nodes = _dict(scene.get("nodes"))
     for node in nodes.values():
         if not isinstance(node, dict):
             continue
         if node.get("type") == "item":
-            asset = node.get("asset") if isinstance(node.get("asset"), dict) else {}
+            asset = _dict(node.get("asset"))
             asset_id = str(asset.get("id", ""))
             base = asset_id[:-9] if len(asset_id) > 9 and asset_id[-9] == "-" else asset_id
             name = names.get(asset_id) or names.get(base) or str(asset.get("name") or asset_id)
             sums[(_item_trade(asset_id, trades), name, "", "шт")] += 1
             continue
-        metadata = node.get("metadata") if isinstance(node.get("metadata"), dict) else {}
+        metadata = _dict(node.get("metadata"))
         if node.get("type") == "imported-mesh" and metadata.get("kind") == OWN_MODEL_KIND:
             # an own model the ГИП uploaded (services/pascal_models): one piece each
             sums[("furniture", str(node.get("name") or "Своя модель"), "своя модель", "шт")] += 1
@@ -193,7 +197,7 @@ def takeoff_workbook(takeoff: dict[str, Any], *, variant: str, saved_at: str) ->
     from openpyxl.styles import Alignment, Font, PatternFill
 
     wb = Workbook()
-    ws = wb.active
+    ws = wb.worksheets[0]
     ws.title = "Ведомость инженерии"
     ws.append(["ЧЕРНОВИК — НЕ ДЛЯ ПРОИЗВОДСТВА"])
     ws["A1"].font = Font(bold=True, color="B91C1C", size=13)

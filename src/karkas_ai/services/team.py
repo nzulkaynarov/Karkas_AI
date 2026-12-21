@@ -71,7 +71,7 @@ def _hash(token: str) -> str:
 
 
 def levels() -> list[TeamLevel]:
-    return [TeamLevel(key=k, label=label, hint=hint) for k, (label, _, hint) in LEVELS.items()]  # type: ignore[arg-type]
+    return [TeamLevel(key=k, label=label, hint=hint) for k, (label, _, hint) in LEVELS.items()]
 
 
 def level_label(access: str) -> str:

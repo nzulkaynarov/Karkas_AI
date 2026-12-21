@@ -66,7 +66,8 @@ def recorded_shell(repo_root: Path) -> str | None:
     path = repo_root / RECORD
     if not path.is_file():
         return None
-    return json.loads(path.read_text(encoding="utf-8")).get("shell")
+    shell = json.loads(path.read_text(encoding="utf-8")).get("shell")
+    return str(shell) if shell is not None else None
 
 
 def is_carried(node: dict[str, Any]) -> bool:
@@ -120,7 +121,7 @@ def carried_nodes(graph: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _occupied_level(pascal: PascalMcp) -> str:
     levels = pascal.call("list_levels", {})["levels"]
-    return next(item["id"] for item in levels if item["role"] == "occupied")
+    return str(next(item["id"] for item in levels if item["role"] == "occupied"))
 
 
 def restore_carried(

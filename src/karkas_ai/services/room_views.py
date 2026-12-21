@@ -256,7 +256,7 @@ def board(
             RoomView(
                 key=key,
                 label=label,
-                state=state,  # type: ignore[arg-type]
+                state=state,
                 version=r["version"],
                 image_url=f"/api/design/views/{key}/image?v={r['version']}",
                 outdated=outdated(r),
@@ -391,7 +391,7 @@ def materials(scene: dict[str, Any]) -> DesignMaterials:
     order = {"Пол": 0, "Стены": 1, "Потолок": 2}
     rows = [
         FinishRow(
-            surface=surface,  # type: ignore[arg-type]
+            surface=surface,
             finish=finish or "не выбрана",
             chosen=bool(finish),
             rooms=sorted(where),

@@ -176,8 +176,8 @@ def _is_author(row: RowMapping, principal: Principal | None) -> bool:
     if principal is None:
         return False
     if row["author_party"]:
-        return row["author_party"] in principal_parties(principal)
-    return row["author_name"] == principal.name
+        return str(row["author_party"]) in principal_parties(principal)
+    return bool(row["author_name"] == principal.name)
 
 
 def can_close(row: RowMapping, principal: Principal | None) -> bool:

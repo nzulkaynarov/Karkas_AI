@@ -39,6 +39,7 @@ To prevent hallucination and context rot, this repository uses a **3-layer truth
 uv sync                                         # Install/sync Python 3.11+ deps
 uv run ruff format --check .                    # Check Python formatting
 uv run ruff check .                             # Lint all scripts & tests
+uv run mypy                                     # Strict type check of src/ (config in pyproject.toml)
 uv run pytest -q                                # Run full verification suite
 uv run pytest tests/test_repo_integrity.py -q   # Fast structure, docs & safety check
 

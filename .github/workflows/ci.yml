@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   python:
-    name: Python (ruff + pytest)
+    name: Python (ruff + mypy + pytest)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The record store is PostgreSQL: tests run against a database of their own.
@@ -46,6 +46,7 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff format --check .
       - run: uv run ruff check .
+      - run: uv run mypy
       # FreeCAD/Blender host runtimes are absent on CI: those tests skip themselves.
       - run: uv run pytest -q
 

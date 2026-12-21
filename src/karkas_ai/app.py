@@ -261,12 +261,14 @@ def _render_qr_fallback_html(status: QrStatusResponse) -> str:
 _INLINE_SUFFIXES = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".txt"}
 
 
-def _file_response(path: Path, *, generated_svg: bool = False) -> FileResponse:
+def _file_response(
+    path: Path, name: str | None = None, *, generated_svg: bool = False
+) -> FileResponse:
     suffix = path.suffix.lower()
     inline = suffix in _INLINE_SUFFIXES or (generated_svg and suffix == ".svg")
     return FileResponse(
         path,
-        filename=path.name,
+        filename=name or path.name,
         content_disposition_type="inline" if inline else "attachment",
     )
 
@@ -1251,14 +1253,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/budget", response_model=MasterBudgetResponse)
     def api_get_budget() -> MasterBudgetResponse:
         summary_path = cfg.repo_root / "04_BUDGET_AND_PROCUREMENT" / "budget_summary.json"
-        budget: MasterBudgetResponse | None = None
         if summary_path.is_file():
             try:
                 raw = json.loads(summary_path.read_text(encoding="utf-8"))
                 budget = MasterBudgetResponse.model_validate(raw)
-            except (OSError, ValueError):
-                budget = None
-        if budget is None:
+            except (OSError, ValueError) as exc:
+                # Never rebuilt quietly: the estimate would change without anyone seeing why
+                # (plan К6). The next rebuild of the packages writes it again.
+                logger.exception("Budget summary %s does not read", summary_path)
+                raise HTTPException(
+                    status_code=409,
+                    detail="Сводка сметы не читается. Пересоберите пакеты: сводка сложится заново.",
+                ) from exc
+        else:
+            # The first summary of the object: built from the packages' workbooks.
             budget = MasterBudgetResponse.model_validate(build_master_budget(cfg.repo_root))
         # The workbook keeps its marks (RED ZONE, ASSUMPTION); screens show them as words.
         budget = budget.model_copy(
@@ -1788,7 +1796,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except stage_package.StagePackageForbiddenError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except task_store.TaskNotFoundError as exc:
-            raise HTTPException(status_code=404, detail="Нет такой описи.") from exc
+            raise HTTPException(status_code=404, detail="Нет такой версии пакета.") from exc
         except (stage_package.StagePackageError, task_store.TaskError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -1843,6 +1851,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def api_awaiting_signature(request: Request) -> list[StageAwaiting]:
         """Stage packages that wait for this person's signature, or one they enter."""
         return stage_package.awaiting(_task_ctx(), _principal(request))
+
+    @app.get("/api/object/gates/{stage}/packages/{version}/files/{part}/{index}")
+    def api_stage_frozen_file(stage: str, version: int, part: int, index: int) -> FileResponse:
+        path, name = _gate_call(
+            lambda: stage_package.frozen_file(_task_ctx(), stage, version, part, index)
+        )
+        return _file_response(path, name)
 
     @app.get("/api/object/gates/{stage}/packages/{version}/inventory")
     def api_stage_inventory(stage: str, version: int) -> FileResponse:

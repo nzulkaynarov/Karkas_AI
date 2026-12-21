@@ -22,9 +22,14 @@ REPO = Path(__file__).resolve().parents[1]
 TEMPLATE = REPO / "templates" / "objects" / "private_house.json"
 GIP_TOKEN = "gip-token-0123456789abcdef0123"
 FOREMAN_TOKEN = "foreman-token-0123456789abcdef"
-TOKENS = f"gip:Алишер Юсупов:{GIP_TOKEN};foreman:Прораб Бахтиёр:{FOREMAN_TOKEN}"
+GUEST_TOKEN = "guest-token-0123456789abcdef00"
+TOKENS = (
+    f"gip:Алишер Юсупов:{GIP_TOKEN};foreman:Прораб Бахтиёр:{FOREMAN_TOKEN};"
+    f"guest:Заказчик:{GUEST_TOKEN}"
+)
 GIP = {"Authorization": f"Bearer {GIP_TOKEN}"}
 FOREMAN = {"Authorization": f"Bearer {FOREMAN_TOKEN}"}
+GUEST = {"Authorization": f"Bearer {GUEST_TOKEN}"}
 PROOF = [("files", ("подпись.jpg", b"\xff\xd8\xff", "image/jpeg"))]
 PASSPORT = "".join(
     f"- **{label}:** {value}\n"
@@ -170,6 +175,17 @@ def test_a_document_changed_after_sending_makes_the_package_stale(tmp_path: Path
 
         gate = client.get("/api/object/gates/intake", headers=GIP).json()
         assert gate["package"]["stale"] is True and gate["package"]["status_label"] == "Устарел"
+        # The sent version still opens as it was sent (plan К7), by the team only.
+        (file,) = gate["package"]["parts"][0]["files"]
+        assert file["url"] == "/api/object/gates/intake/packages/1/files/0/0"
+        frozen = client.get(file["url"], headers=GIP)
+        assert frozen.status_code == 200 and frozen.content.startswith(b"%PDF")
+        assert "filename*=utf-8''%D0%9F%D0%B0%D1%81" in frozen.headers["content-disposition"]
+        assert client.get(file["url"], headers=GUEST).status_code == 403
+        assert (
+            client.get("/api/object/gates/intake/packages/1/files/0/9", headers=GIP).status_code
+            == 404
+        )
         assert gate["package"]["stale_reasons"] == ["«Паспорт объекта» изменился после отправки"]
         assert gate["signers"][0]["state"] == "no_package" and gate["can_send"] is True
         outcome = next(g for g in gate["gates"] if g["key"] == "outcome_signed")

@@ -152,6 +152,7 @@ MASTER = {
 }
 
 
+@pytest.mark.slow
 def test_api_photo_of_the_master_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "02_WORK_IN_PROGRESS").mkdir()
     settings = Settings(repo_root=tmp_path, auth_tokens=TOKENS, blender_cmd=_fake_blender(tmp_path))

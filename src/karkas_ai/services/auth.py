@@ -148,7 +148,7 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/ai/routines$")),
     ("GET", re.compile(r"^/api/notifications$")),
     ("GET", re.compile(r"^/api/object/(stage|awaiting-signature)$")),
-    ("GET", re.compile(r"^/api/object/gates/[a-z_]+(/packages/\d+/inventory)?$")),
+    ("GET", re.compile(r"^/api/object/gates/[a-z_]+(/packages/\d+/(inventory|files/\d+/\d+))?$")),
     ("GET", re.compile(r"^/api/team$")),
     # Finishes and their quantities are the team's work until the client is shown them.
     ("GET", re.compile(r"^/api/design/materials$")),

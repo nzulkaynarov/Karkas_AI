@@ -152,6 +152,7 @@ def test_takeoff_counts_own_models() -> None:
     assert {(r["name"], r["spec"], r["quantity"]) for r in rows} == {("Кресло", "своя модель", 2)}
 
 
+@pytest.mark.slow
 def test_api_gip_uploads_others_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "02_WORK_IN_PROGRESS").mkdir()
     pascal = FakePascal()

@@ -63,6 +63,7 @@ def test_repository_site_artifacts_are_fresh() -> None:
     assert "EH" in inventory["from_house_model"]
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(not FC_PYTHON.is_file(), reason="CAD runtime Python not on this host")
 def test_composite_worker_swaps_the_house(tmp_path: Path) -> None:
     base = REPO_ROOT / "01_BASE_GEOMETRY"

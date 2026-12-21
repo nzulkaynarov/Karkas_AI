@@ -9,6 +9,7 @@ from scripts.run_dh_engine import REPO_ROOT, resolve_freecad_python, run_dh_pipe
 FREECAD_PY = resolve_freecad_python()
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(not FREECAD_PY.is_file(), reason="FreeCAD embedded Python not installed")
 def test_dh_engine_check_and_sheets() -> None:
     """Verify dh_engine parameter/module checks and 1:50 plan/survey sheet generation."""

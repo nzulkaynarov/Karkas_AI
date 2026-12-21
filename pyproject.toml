@@ -55,3 +55,5 @@ pythonpath = ["."]
 addopts = "-q"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# Quick check after each edit: `uv run pytest -m "not slow"`; the full run includes them.
+markers = ["slow: drives FreeCAD, Blender or the live Pascal editor (tens of seconds)"]

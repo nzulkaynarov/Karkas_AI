@@ -13,6 +13,7 @@ FREECAD_BIN = Path("/data/luna-cad/runtime/freecad/usr/bin/freecadcmd")
 BLENDER_BIN = Path("/data/luna-cad/runtime/blender/blender")
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(
     not (FREECAD_BIN.is_file() and BLENDER_BIN.is_file()),
     reason="Host FreeCAD/Blender runtimes not available",

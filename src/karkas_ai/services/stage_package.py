@@ -17,6 +17,7 @@ import hashlib
 import html
 import io
 import json
+import shutil
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -45,7 +46,7 @@ from karkas_ai.models import (
 from karkas_ai.services import deliverables_service, issue_store, object_stage, task_store, team
 from karkas_ai.services.auth import Principal
 from karkas_ai.services.deliverables_service import PACKAGE_TITLE_MAP
-from karkas_ai.services.passport_service import read_passport
+from karkas_ai.services.passport_service import passport_pdf, read_passport
 
 PACKAGES_DIRNAME = "stage_packages"
 OUTCOME_GATE = "outcome_signed"
@@ -113,11 +114,51 @@ def _passport_part(ctx: task_store.TaskContext, stage: str) -> list[dict[str, An
             "ready": path.is_file(),
             "detail": "название, адрес, нормы, бюджет",
             "link": "/source?tab=passport",
-            "files": [_file(ctx, path, "/api/passport/document", "Паспорт объекта.pdf")]
+            # Hashed as the source (staleness), frozen as the sheet people read.
+            "files": [
+                _file(ctx, path, "/api/passport/document", "Паспорт объекта.pdf")
+                | {"render": "passport_pdf"}
+            ]
             if path.is_file()
             else [],
         }
     ]
+
+
+def _admitted_result(conn: Connection, task_id: int) -> RowMapping | None:
+    """The latest admitted result version of an assignment."""
+    return (
+        conn.execute(
+            select(task_results)
+            .where(task_results.c.task_id == task_id, task_results.c.status == "approved")
+            .order_by(task_results.c.version.desc())
+            .limit(1)
+        )
+        .mappings()
+        .first()
+    )
+
+
+def _result_fields(ctx: task_store.TaskContext, task_id: int, result: RowMapping) -> dict[str, Any]:
+    """What a package part carries of an admitted result: who, and its files with hashes."""
+    version = result["version"]
+    folder = ctx.files_root / str(task_id) / f"v{version}"
+    return {
+        "ready": True,
+        "version": version,
+        "made_by": result["made_by"],
+        "entered_by": result["entered_by_name"],
+        "approved_by": result["approved_by"],
+        "files": [
+            _file(
+                ctx,
+                folder / f["name"],
+                f"/api/tasks/{task_id}/results/{version}/files/{f['name']}",
+            )
+            for f in result["files"]
+            if (folder / f["name"]).is_file()
+        ],
+    }
 
 
 def _task_parts(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]]:
@@ -138,41 +179,15 @@ def _task_parts(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]]
                 "link": f"/tasks/{t.id}",
                 "files": [],
             }
-            result = None
-            if t.state in task_store.DONE_STATES:
-                result = (
-                    conn.execute(
-                        select(task_results)
-                        .where(task_results.c.task_id == t.id, task_results.c.status == "approved")
-                        .order_by(task_results.c.version.desc())
-                        .limit(1)
-                    )
-                    .mappings()
-                    .first()
-                )
+            result = _admitted_result(conn, t.id) if t.state in task_store.DONE_STATES else None
             if result is None:
                 part |= {"ready": False, "detail": f"{t.state_label} · {t.assignee.label}"}
             else:
-                folder = ctx.files_root / str(t.id) / f"v{result['version']}"
-                part |= {
-                    "ready": True,
-                    "version": result["version"],
+                part |= _result_fields(ctx, t.id, result) | {
                     "detail": (
                         f"v{result['version']} · сделал {result['made_by']}"
                         f" · допустил {result['approved_by']}"
                     ),
-                    "made_by": result["made_by"],
-                    "entered_by": result["entered_by_name"],
-                    "approved_by": result["approved_by"],
-                    "files": [
-                        _file(
-                            ctx,
-                            folder / f["name"],
-                            f"/api/tasks/{t.id}/results/{result['version']}/files/{f['name']}",
-                        )
-                        for f in result["files"]
-                        if (folder / f["name"]).is_file()
-                    ],
                 }
             out.append(part)
     for tt in ctx.template.tasks:
@@ -205,19 +220,9 @@ def _report_part(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]
         return []
     t = reports[-1]
     with transaction() as conn:
-        result = (
-            conn.execute(
-                select(task_results)
-                .where(task_results.c.task_id == t.id, task_results.c.status == "approved")
-                .order_by(task_results.c.version.desc())
-                .limit(1)
-            )
-            .mappings()
-            .first()
-        )
+        result = _admitted_result(conn, t.id)
     if result is None:
         return []
-    folder = ctx.files_root / str(t.id) / f"v{result['version']}"
     return [
         {
             "key": f"report:{t.id}",
@@ -225,26 +230,13 @@ def _report_part(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]
             "label": "Отчёт об увязке разделов",
             "task_id": t.id,
             "link": f"/tasks/{t.id}",
-            "ready": True,
             "ai_draft": True,
-            "version": result["version"],
             "detail": (
                 f"что с чем сверено и что решено · v{result['version']}"
                 f" · допустил {result['approved_by']}"
             ),
-            "made_by": result["made_by"],
-            "entered_by": result["entered_by_name"],
-            "approved_by": result["approved_by"],
-            "files": [
-                _file(
-                    ctx,
-                    folder / f["name"],
-                    f"/api/tasks/{t.id}/results/{result['version']}/files/{f['name']}",
-                )
-                for f in result["files"]
-                if (folder / f["name"]).is_file()
-            ],
         }
+        | _result_fields(ctx, t.id, result)
     ]
 
 
@@ -701,6 +693,7 @@ def send(
         }
         folder = _package_dir(ctx, stage, version)
         folder.mkdir(parents=True, exist_ok=True)
+        _freeze(ctx, stage, version, folder, parts)
         inventory = folder / "opis.pdf"
         inventory.write_bytes(_inventory_pdf(ctx, stage, version, manifest, link, principal.name))
         manifest["inventory"] = {
@@ -717,6 +710,63 @@ def send(
             )
         )
     return view(ctx, principal, stage)
+
+
+def _freeze(
+    ctx: task_store.TaskContext, stage: str, version: int, folder: Path, parts: list[dict]
+) -> None:
+    """Keep a copy of every file of the version as it is sent (plan К7).
+
+    Drafts are rebuilt and archived, results superseded: the copy is what the outside party
+    signed, readable years later. The manifest keeps the source path too, for staleness.
+    """
+    frozen = folder / "files"
+    for pi, part in enumerate(parts):
+        for fi, f in enumerate(part["files"]):
+            target = frozen / f"{pi:02d}-{fi:02d}-{task_store.safe_name(f['name'])}"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            source = _root(ctx) / f["path"]
+            if f.get("render") == "passport_pdf":
+                if _sha256(source) != f["sha256"]:
+                    raise StagePackageError(
+                        f"«{f['name']}» изменился во время отправки: повторите."
+                    )
+                target.write_bytes(passport_pdf(ctx.master_context_dir))
+            else:
+                shutil.copy2(source, target)
+                if _sha256(target) != f["sha256"]:
+                    raise StagePackageError(
+                        f"«{f['name']}» изменился во время отправки: повторите."
+                    )
+            f["frozen"] = target.relative_to(_root(ctx)).as_posix()
+            f["frozen_sha256"] = _sha256(target)
+            f["url"] = f"/api/object/gates/{stage}/packages/{version}/files/{pi}/{fi}"
+
+
+def frozen_file(
+    ctx: task_store.TaskContext, stage: str, version: int, part: int, index: int
+) -> tuple[Path, str]:
+    """A file of a sent version as it was sent, and its name."""
+    stage = ctx.template.resolve_stage(stage)
+    with transaction() as conn:
+        row = conn.execute(
+            select(stage_packages.c.manifest).where(
+                stage_packages.c.stage == stage, stage_packages.c.version == version
+            )
+        ).scalar()
+    try:
+        f = (row or {})["parts"][part]["files"][index]
+    except (KeyError, IndexError, TypeError):
+        raise task_store.TaskNotFoundError(version) from None
+    path = _root(ctx) / f.get("frozen", "")
+    if "frozen" not in f or not path.is_file():
+        # Sent before copies were kept: only the hash is on record.
+        raise task_store.TaskNotFoundError(version)
+    if _sha256(path) != f.get("frozen_sha256"):
+        raise StagePackageError(
+            "Копия файла не совпадает с отправленной: откройте резервную копию."
+        )
+    return path, f["name"]
 
 
 def inventory_file(ctx: task_store.TaskContext, stage: str, version: int) -> Path:

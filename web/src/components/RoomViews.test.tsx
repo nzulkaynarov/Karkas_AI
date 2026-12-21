@@ -53,7 +53,7 @@ describe("ViewsBoard", () => {
   it("keeps the showing closed until every room's view is approved", async () => {
     respond({ "/api/design/views": board({}) });
     wrap(GIP, <ViewsBoard />);
-    expect(await screen.findByText("Утверждено видов: 1 из 2")).toBeInTheDocument();
+    expect(await screen.findByText("Допущено видов: 1 из 2")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Показать заказчику" })).toBeDisabled();
     expect(screen.getByText("На проверке")).toBeInTheDocument();
     expect(screen.getByText(/Сделаны по прежней версии модели: «Кухня»/)).toBeInTheDocument();
@@ -67,7 +67,7 @@ describe("ViewsBoard", () => {
     wrap(GIP, <ViewsBoard />);
     fireEvent.click(await screen.findByRole("button", { name: "Показать заказчику" }));
     fireEvent.click(screen.getByRole("button", { name: "Показать" }));
-    expect(await screen.findByText("Заказчик видит утверждённые виды")).toBeInTheDocument();
+    expect(await screen.findByText("Заказчик видит допущенные виды")).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([u, init]) => String(u) === "/api/design/show" && init?.method === "POST")).toBe(true);
   });
 

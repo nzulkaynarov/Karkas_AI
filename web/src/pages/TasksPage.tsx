@@ -36,7 +36,7 @@ import type { TaskBoard, TaskSummary } from "@/types/api";
 
 /**
  * «Задания»: all work on the object. A stage's assignments come from the object template;
- * the ГИП issues his own to anyone. Every assignment goes the same six steps.
+ * the ГИП issues his own to anyone. Every assignment goes the same eight steps.
  */
 export function TasksPage() {
   const qc = useQueryClient();
@@ -61,9 +61,9 @@ export function TasksPage() {
   const stage = tab.startsWith("stage:") ? stages.find((s) => `stage:${s.key}` === tab) : undefined;
 
   const mine = tasks.filter((t) => t.my_turn);
-  const approved = tasks.filter((t) => t.state === "approved");
+  const signed = tasks.filter((t) => t.state === "signed");
   const shown =
-    tab === "mine" ? mine : tab === "approved" ? approved : stage ? tasks.filter((t) => t.stage === stage.key) : tasks;
+    tab === "mine" ? mine : tab === "signed" ? signed : stage ? tasks.filter((t) => t.stage === stage.key) : tasks;
 
   return (
     <>
@@ -92,8 +92,8 @@ export function TasksPage() {
           <TabsTrigger value="all">
             Все <span className="text-ink-3">· {tasks.length}</span>
           </TabsTrigger>
-          <TabsTrigger value="approved">
-            Утверждённые <span className="text-ink-3">· {approved.length}</span>
+          <TabsTrigger value="signed">
+            Подписанные <span className="text-ink-3">· {signed.length}</span>
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -103,7 +103,7 @@ export function TasksPage() {
           <div className="rounded-lg border border-line bg-surface p-5">
             <Progress
               value={Math.round((stage.approved / stage.issued) * 100)}
-              label={`Утверждено ${stage.approved} из ${stage.issued} заданий стадии «${stage.name}»`}
+              label={`Готово ${stage.approved} из ${stage.issued} заданий стадии «${stage.name}»: допущены или подписаны`}
             />
           </div>
         )}
@@ -135,9 +135,10 @@ export function TasksPage() {
           <TaskTable tasks={shown} />
         )}
 
-        <Notice tone="info" title="Каждое задание проходит одни и те же шесть шагов">
-          Задание → Исходные → Работа → Результат → Проверка → Утверждение. Утверждённый результат
-          ложится в «Документы» версией.
+        <Notice tone="info" title="Каждое задание проходит одни и те же восемь шагов">
+          Задание → Исходные → Работа → Результат → Расчёт → Проверка → Пакет → Подпись. Внутри
+          результат допускают, подписывают снаружи. Подписанный результат ложится в «Документы»
+          версией.
         </Notice>
       </div>
 
@@ -175,7 +176,7 @@ function TaskTable({ tasks }: { tasks: TaskSummary[] }) {
               <TD className="text-body-sm">{t.domain_label}</TD>
               <TD className="text-body-sm">{t.assignee.label}</TD>
               <TD>
-                <TaskStep step={t.step} />
+                <TaskStep task={t} />
               </TD>
               <TD className="text-body-sm whitespace-nowrap">{t.due_date ? formatDay(t.due_date) : "—"}</TD>
               <TD>
@@ -198,6 +199,7 @@ const taskSchema = z.object({
   due_date: z.string().optional(),
   inputs: z.array(z.string()),
   checks: z.array(z.string()).min(1, "Нужна хотя бы одна проверка"),
+  signed_by: z.string(),
 });
 type TaskValues = z.infer<typeof taskSchema>;
 
@@ -223,6 +225,7 @@ function TaskForm({
       due_date: "",
       inputs: [],
       checks: ["result_files", "inputs_current"],
+      signed_by: "stage",
     },
   });
   const createM = useMutation({
@@ -239,6 +242,7 @@ function TaskForm({
           return { kind: input?.kind ?? key, ref: input?.ref ?? null };
         }),
         checks: v.checks,
+        signed_by: v.signed_by,
       }),
     onSuccess: (task) => {
       void qc.invalidateQueries({ queryKey: ["tasks"] });
@@ -295,6 +299,21 @@ function TaskForm({
           <Input id="task-due" type="date" {...form.register("due_date")} />
         </Field>
       </div>
+      {(board.signers ?? []).length > 0 && (
+        <Field
+          label="Кто подписывает результат"
+          hint="Допускает ведущий объекта, подписывает сторона вне фирмы. Справка и черновик не подписываются."
+          htmlFor="task-signed-by"
+        >
+          <Select id="task-signed-by" {...form.register("signed_by")}>
+            {(board.signers ?? []).map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-label text-ink">Исходные</legend>
         {board.input_kinds.map((i) => (

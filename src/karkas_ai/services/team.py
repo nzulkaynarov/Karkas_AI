@@ -39,11 +39,15 @@ LEVELS: dict[str, tuple[str, str | None, str]] = {
     "section": ("Ведёт раздел", "foreman", "Задания и замечания своих разделов, рабочее место"),
     "reviewer": ("Проверяет", "foreman", "Видит работу и проверяет её, рабочее место"),
     "executor": ("Исполнитель", "foreman", "Свои задания и исходные к ним"),
-    "client": ("Заказчик", "guest", "Показ проекта; кабинет откроется на «Согласовании»"),
+    "client": ("Заказчик", "guest", "Показ проекта; пока подписи заказчика вносит уполномоченный"),
     "none": ("Без доступа", None, "В портал не входит: за него вносит уполномоченный"),
 }
-# Levels that sign in by a link now. The client's own cabinet comes with plan package 3.1.
+# Levels that sign in by a link now. The client's own cabinet comes with plan package 4.1.
 INVITABLE = {"lead", "section", "reviewer", "executor"}
+# Who may sign for an outside party: never a member of the firm (the reference process).
+SIGNER_ACCESS = {"reviewer", "client", "none"}
+# Levels someone else enters for (a proxy): no access, and the client until the cabinet.
+PROXIED = {"none", "client"}
 INVITE_DAYS = 7
 SESSION_DAYS = 30
 SEEN_EVERY = timedelta(minutes=5)
@@ -176,6 +180,25 @@ def member_access(party: str) -> str | None:
         ).scalar()
 
 
+def signer_member(signer: str) -> RowMapping | None:
+    """The active participant who signs for this outside party (first added wins)."""
+    with transaction() as conn:
+        return (
+            conn.execute(
+                select(team_members)
+                .where(
+                    team_members.c.signs_as == signer,
+                    team_members.c.active.is_(True),
+                    team_members.c.access.in_(SIGNER_ACCESS),
+                )
+                .order_by(team_members.c.id)
+                .limit(1)
+            )
+            .mappings()
+            .first()
+        )
+
+
 def member_parties() -> list[tuple[str, str]]:
     """Active members as parties a move can go to."""
     with transaction() as conn:
@@ -187,14 +210,26 @@ def member_parties() -> list[tuple[str, str]]:
         return [(f"member:{r.id}", r.name) for r in rows]
 
 
-def _validate(conn: Connection, payload: TeamMemberRequest, member_id: int | None) -> None:
+def _validate(
+    conn: Connection,
+    payload: TeamMemberRequest,
+    member_id: int | None,
+    template: ObjectTemplate | None = None,
+) -> None:
     known = set(conn.execute(select(object_sections.c.key)).scalars())
     unknown = [s for s in payload.sections if s not in known]
     if unknown:
         raise TeamError("Такого раздела нет в объекте.")
-    if payload.access == "none":
-        if payload.proxy_id is None:
-            raise TeamError("Укажите, кто вносит за участника без доступа.")
+    if payload.signs_as:
+        if template is not None and payload.signs_as not in dict(template.signers):
+            raise TeamError("Такой подписывающей стороны нет в шаблоне объекта.")
+        if payload.access not in SIGNER_ACCESS:
+            raise TeamError(
+                "Подписывает сторона вне фирмы: заказчик, проверяющий или участник без доступа."
+            )
+    if payload.access == "none" and payload.proxy_id is None:
+        raise TeamError("Укажите, кто вносит за участника без доступа.")
+    if payload.access in PROXIED and payload.proxy_id is not None:
         proxy = conn.execute(
             select(team_members.c.access, team_members.c.active).where(
                 team_members.c.id == payload.proxy_id
@@ -215,7 +250,8 @@ def _values(payload: TeamMemberRequest) -> dict[str, Any]:
         "works_as": payload.works_as.strip(),
         "sections": list(dict.fromkeys(payload.sections)),
         "access": payload.access,
-        "proxy_id": payload.proxy_id if payload.access == "none" else None,
+        "proxy_id": payload.proxy_id if payload.access in PROXIED else None,
+        "signs_as": payload.signs_as if payload.access in SIGNER_ACCESS else "",
         "confirm_inputs": payload.confirm_inputs,
         "active": payload.active,
     }
@@ -226,7 +262,7 @@ def create_member(
 ) -> int:
     ensure_sections(template)
     with transaction() as conn:
-        _validate(conn, payload, None)
+        _validate(conn, payload, None, template)
         return int(
             conn.execute(
                 insert(team_members)
@@ -244,7 +280,7 @@ def update_member(template: ObjectTemplate, member_id: int, payload: TeamMemberR
             is None
         ):
             raise TeamNotFoundError(member_id)
-        _validate(conn, payload, member_id)
+        _validate(conn, payload, member_id, template)
         conn.execute(
             update(team_members)
             .where(team_members.c.id == member_id)
@@ -285,14 +321,14 @@ def list_members(template: ObjectTemplate) -> list[TeamMember]:
         open_tasks = dict(
             conn.execute(
                 select(tasks.c.assignee, func.count())
-                .where(tasks.c.state != "approved")
+                .where(tasks.c.state.not_in(["approved", "signed"]))
                 .group_by(tasks.c.assignee)
             ).all()
         )
         first_open = dict(
             conn.execute(
                 select(tasks.c.assignee, func.min(tasks.c.id))
-                .where(tasks.c.state != "approved")
+                .where(tasks.c.state.not_in(["approved", "signed"]))
                 .group_by(tasks.c.assignee)
             ).all()
         )
@@ -317,6 +353,8 @@ def list_members(template: ObjectTemplate) -> list[TeamMember]:
             access_label=level_label(r["access"]),
             proxy_id=r["proxy_id"],
             proxy_name=by_id.get(r["proxy_id"]) if r["proxy_id"] else None,
+            signs_as=r["signs_as"],
+            signs_as_label=dict(template.signers).get(r["signs_as"], "") if r["signs_as"] else "",
             confirm_inputs=r["confirm_inputs"],
             active=r["active"],
             signed_in=r["id"] in sessions,
@@ -515,7 +553,7 @@ def principal_for_session(token: str | None) -> Principal | None:
             for i in conn.execute(
                 select(team_members.c.id).where(
                     team_members.c.proxy_id == row["id"],
-                    team_members.c.access == "none",
+                    team_members.c.access.in_(PROXIED),
                     team_members.c.active.is_(True),
                 )
             ).scalars()

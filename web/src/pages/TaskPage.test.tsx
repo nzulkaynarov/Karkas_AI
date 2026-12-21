@@ -35,8 +35,11 @@ const TASK: TaskDetail = {
   assignee: { key: "domain:D02_Electrical_Automation", label: "Электрика" },
   approver: { key: "role:gip", label: "ГИП" },
   state: "approval",
-  state_label: "На утверждении",
+  state_label: "Ждёт допуска",
   step: 5,
+  steps: 8,
+  signed_by: "client",
+  signed_by_label: "Заказчик",
   due_date: "2026-12-24",
   ball: { key: "role:gip", label: "ГИП" },
   my_turn: true,
@@ -86,26 +89,28 @@ function renderTask() {
 describe("TaskPage", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("shows the six steps, the checks by calculation and approves only after confirmation", async () => {
+  it("shows the eight steps, the checks by calculation and admits only after confirmation", async () => {
     const calls: string[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const url = typeof input === "string" ? input : input.toString();
       calls.push(`${init?.method ?? "GET"} ${url}`);
       const body = url.endsWith("/approve")
-        ? { ...TASK, state: "approved", step: 6, ball: null, my_turn: false, can_decide: false }
+        ? { ...TASK, state: "signing", step: 7, ball: null, my_turn: false, can_decide: false }
         : TASK;
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
     });
     renderTask();
 
     const steps = await screen.findByRole("list", { name: "Шаги задания" });
-    expect(within(steps).getByText("Утверждение").closest("li")).toHaveAttribute("aria-current", "step");
+    expect(within(steps).getAllByRole("listitem")).toHaveLength(8);
+    expect(within(steps).getByText("Проверка").closest("li")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText(/уйдёт пакетом на подпись: заказчик/)).toBeInTheDocument();
     expect(screen.getAllByText("Сходится")).toHaveLength(2);
     expect(screen.getByText(/сделал Дильшод Юсупов · внёс Алишер Юсупов/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Утвердить v2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Допустить v2" }));
     const dialog = await screen.findByRole("dialog");
-    const approve = within(dialog).getByRole("button", { name: "Утвердить" });
+    const approve = within(dialog).getByRole("button", { name: "Допустить" });
     expect(approve).toBeDisabled();
     fireEvent.click(within(dialog).getByRole("checkbox"));
     fireEvent.click(approve);
@@ -129,5 +134,41 @@ describe("TaskPage", () => {
     expect(await screen.findByText("Исходные изменились после получения")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Подтвердить получение новых версий" })).toBeInTheDocument();
     expect(screen.getByText("Проверки запустятся, когда результат сдадут.")).toBeInTheDocument();
+  });
+
+  it("enters the client's signature for them only with how it came and a proof", async () => {
+    const calls: { url: string; body: FormData | null }[] = [];
+    const signing: TaskDetail = {
+      ...TASK,
+      state: "signing",
+      state_label: "Ждёт подписи",
+      step: 7,
+      can_decide: false,
+      can_enter_signature: true,
+      signer_name: "Азиз Рахимов",
+      results: [{ ...TASK.results[0], status: "approved", approved_by: "Алишер Юсупов", approved_at: "2026-12-21T09:00:00Z" }],
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      calls.push({ url, body: (init?.body as FormData) ?? null });
+      return Promise.resolve(new Response(JSON.stringify(signing), { status: 200 }));
+    });
+    renderTask();
+
+    const steps = await screen.findByRole("list", { name: "Шаги задания" });
+    expect(within(steps).getByText("Подпись").closest("li")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText(/Подписывает заказчик: Азиз Рахимов/)).toBeInTheDocument();
+    const enter = screen.getByRole("button", { name: "Внести решение" });
+    expect(enter).toBeDisabled(); // no proof yet
+    fireEvent.change(screen.getByLabelText("Подтверждение"), {
+      target: { files: [new File(["x"], "подпись.jpg", { type: "image/jpeg" })] },
+    });
+    expect(enter).toBeEnabled();
+    fireEvent.click(enter);
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/tasks/7/sign")).toBe(true));
+    const sent = calls.find((c) => c.url === "/api/tasks/7/sign")!.body!;
+    expect(sent.get("decision")).toBe("signed");
+    expect(sent.get("via")).toBe("telegram");
+    expect(sent.getAll("files")).toHaveLength(1);
   });
 });

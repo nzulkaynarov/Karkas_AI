@@ -220,7 +220,7 @@ export function RoomViewsResult({ task, onDone }: { task: TaskDetail; onDone: (t
 function viewMarks(v: RoomView): React.ReactNode {
   return (
     <>
-      {v.state === "approved" && <OriginMark kind="human">Утверждён</OriginMark>}
+      {v.state === "approved" && <OriginMark kind="admit">Допущен</OriginMark>}
       {v.state === "review" && <Badge variant="attention">На проверке</Badge>}
       {v.state === "none" && <Badge>Нет вида</Badge>}
       {v.outdated && (
@@ -260,12 +260,12 @@ export function ViewsBoard() {
   if (!hasRole(user, "foreman")) {
     return v.items.length === 0 ? (
       <Notice tone="info" title="Виды комнат готовятся">
-        Здесь появятся виды всех комнат, когда их утвердит ведущий объекта.
+        Здесь появятся виды всех комнат, когда их допустит ведущий объекта.
       </Notice>
     ) : (
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {v.items.map((i) => (
-          <Tile key={i.key} label={i.label} image={i.image_url} marks={<OriginMark kind="human">Утверждён</OriginMark>} />
+          <Tile key={i.key} label={i.label} image={i.image_url} marks={<OriginMark kind="admit">Допущен</OriginMark>} />
         ))}
       </div>
     );
@@ -307,15 +307,15 @@ export function ViewsBoard() {
         <Panel title="Готовность к показу">
           <Progress
             value={v.total ? (100 * v.approved) / v.total : 0}
-            label={`Утверждено видов: ${v.approved} из ${v.total}`}
+            label={`Допущено видов: ${v.approved} из ${v.total}`}
           />
           {v.shown ? (
-            <Notice tone="ok" title="Заказчик видит утверждённые виды">
+            <Notice tone="ok" title="Заказчик видит допущенные виды">
               Показ открыл {v.shown_by}, {formatDay(v.shown_at!, true)}.
             </Notice>
           ) : (
             <p className="text-body-sm text-ink-2">
-              Показ заказчику откроется, когда утверждены виды всех комнат и дома с улицы.
+              Показ заказчику откроется, когда допущены виды всех комнат и дома с улицы.
             </p>
           )}
           {v.can_change &&
@@ -350,7 +350,7 @@ export function ViewsBoard() {
         title={confirm === "show" ? "Показать виды заказчику?" : "Закрыть показ заказчику?"}
         description={
           confirm === "show"
-            ? `Заказчик увидит утверждённые виды: ${v.total}. Версии на проверке он не видит.`
+            ? `Заказчик увидит допущенные виды: ${v.total}. Версии на проверке он не видит.`
             : "Заказчик перестанет видеть виды комнат, пока показ не откроют снова."
         }
       >

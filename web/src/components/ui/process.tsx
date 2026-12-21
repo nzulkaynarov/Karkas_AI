@@ -1,4 +1,4 @@
-import { Calculator, Check, Sparkles, UserCheck, UserPen, type LucideIcon } from "lucide-react";
+import { Calculator, Check, PenLine, Sparkles, UserCheck, UserPen, type LucideIcon } from "lucide-react";
 import * as React from "react";
 
 import { Badge, type Tone } from "@/components/ui/badge";
@@ -8,13 +8,16 @@ export const AI_NAME = "ИИ-ГИП";
 
 // ---------- the rule of the product: code decides, the AI proposes, a person approves ----------
 
-export type OriginKind = "code" | "ai" | "human" | "proxy";
+// Inside the firm a result is admitted («Допущено»); outside it is signed («Подписано»).
+export type OriginKind = "code" | "ai" | "human" | "proxy" | "admit" | "signed";
 
 const ORIGIN: Record<OriginKind, { tone: Tone; icon: LucideIcon; text: string }> = {
   code: { tone: "neutral", icon: Calculator, text: "Расчёт" },
   ai: { tone: "info", icon: Sparkles, text: `Предложение ${AI_NAME}` },
   human: { tone: "ok", icon: UserCheck, text: "Утверждено" },
   proxy: { tone: "neutral", icon: UserPen, text: "Внесено за участника" },
+  admit: { tone: "info", icon: UserCheck, text: "Допущено" },
+  signed: { tone: "ok", icon: PenLine, text: "Подписано" },
 };
 
 /** Where a value, a document or an answer comes from. Fixed vocabulary. */
@@ -77,7 +80,23 @@ export function RuleRow({ code, ai, human }: { code: RuleCell; ai: RuleCell; hum
 // ---------- stages of the object and steps of an assignment ----------
 
 // Stage names come from the object template (the API), never from here.
-export const STEPS = ["Задание", "Исходные", "Работа", "Результат", "Проверка", "Утверждение"] as const;
+// The eight steps of the reference process; internal work ends at «Проверка» (the first six).
+export const STEPS = [
+  "Задание",
+  "Исходные",
+  "Работа",
+  "Результат",
+  "Расчёт",
+  "Проверка",
+  "Пакет",
+  "Подпись",
+] as const;
+export const STEPS_IN = STEPS.slice(0, 6);
+
+/** The steps of this assignment: all eight, or six for internal work. */
+export function stepsOf(task: { steps?: number }): readonly string[] {
+  return task.steps === 6 ? STEPS_IN : STEPS;
+}
 
 /** Stage bar (or the steps of an assignment): done, current, ahead. Stages count from 0. */
 export function StageBar({

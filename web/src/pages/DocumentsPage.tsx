@@ -73,7 +73,7 @@ export function DocumentsPage() {
     <>
       <PageHeader
         title="Документы"
-        sub="Архив материалов объекта. Пакеты собирает расчёт из модели; результаты заданий ложатся сюда после утверждения. У каждого видно, кто сделал, кто внёс и кто утвердил."
+        sub="Архив материалов объекта. Пакеты собирает расчёт из модели; результаты заданий ложатся сюда после подписи. У каждого видно, кто сделал, кто внёс, кто допустил и кто подписал."
         actions={
           isGip && (
             <Button loading={rebuildM.isPending} onClick={() => rebuildM.mutate()}>
@@ -198,7 +198,7 @@ export function DocumentsPage() {
         <TabsContent value="results" className="pt-6">
           {results.length === 0 ? (
             <p className="text-body-sm text-ink-2">
-              Утверждённых результатов пока нет. Они появляются здесь, когда ГИП утверждает задание.
+              Готовых результатов пока нет. Они появляются здесь, когда результат допущен, а если его подписывают снаружи, — подписан.
             </p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-line bg-surface">
@@ -209,7 +209,7 @@ export function DocumentsPage() {
                     <TH>Из задания</TH>
                     <TH>Кто сделал</TH>
                     <TH>Как попал в архив</TH>
-                    <TH>Утвердил</TH>
+                    <TH>Допустил и подписал</TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -242,7 +242,14 @@ export function DocumentsPage() {
                         )}
                       </TD>
                       <TD>
-                        <OriginMark kind="human">{r.approved_by}</OriginMark>
+                        <div className="flex flex-col items-start gap-1">
+                          <OriginMark kind="admit">Допустил {r.approved_by}</OriginMark>
+                          {r.signed_by_name && (
+                            <OriginMark kind="signed" className="whitespace-normal">
+                              Подписал {r.signed_by_name}
+                            </OriginMark>
+                          )}
+                        </div>
                         <div className="text-caption text-ink-3">{formatDay(r.approved_at)}</div>
                       </TD>
                     </TR>

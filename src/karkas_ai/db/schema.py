@@ -162,6 +162,9 @@ tasks = Table(
     Column("work_link", Text, nullable=False, server_default=""),
     # Assignments of the ИИ-ГИП: kind of instruction (reference/work/heavy/fast).
     Column("ai_class", Text, nullable=True),
+    # Who signs step 8 from outside: a signer key of the object template, "stage" (with
+    # the stage result) or "none" (internal work, it ends at step 6).
+    Column("signed_by", Text, nullable=False, server_default="stage"),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=NOW),
     Index("ix_tasks_stage", "stage"),
@@ -203,6 +206,29 @@ task_results = Table(
     Column("approved_at", DateTime(timezone=True)),
     Index("ix_task_results_task_id", "task_id"),
     Index("ux_task_results_task_version", "task_id", "version", unique=True),
+)
+
+# Signatures from outside (the reference process: the firm never signs its own result).
+# subject "task:<id>" signs a result version; a stage package signs as "stage:<key>" (3.3).
+signatures = Table(
+    "signatures",
+    metadata,
+    _id(),
+    Column("subject", Text, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("signer", Text, nullable=False),
+    Column("member_id", BigInteger, ForeignKey("team_members.id")),
+    Column("signer_name", Text, nullable=False),
+    Column("decision", Text, nullable=False),
+    Column("note", Text, nullable=False, server_default=""),
+    Column("entered_by_name", Text, nullable=False),
+    Column("entered_by_role", Text, nullable=False),
+    # Entered for the signer: how and when it was received, and the proof attached.
+    Column("received_via", Text, nullable=False, server_default=""),
+    Column("received_on", Date),
+    Column("proof", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+    Index("ix_signatures_subject", "subject"),
 )
 
 task_events = Table(
@@ -259,6 +285,8 @@ team_members = Table(
     Column("sections", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     Column("access", Text, nullable=False),
     Column("proxy_id", BigInteger, ForeignKey("team_members.id")),
+    # An outside party this participant signs for (a signer key of the object template).
+    Column("signs_as", Text, nullable=False, server_default=""),
     Column("confirm_inputs", Boolean, nullable=False, server_default=text("true")),
     Column("active", Boolean, nullable=False, server_default=text("true")),
     Column("created_by", Text, nullable=False),

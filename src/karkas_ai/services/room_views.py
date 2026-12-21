@@ -290,7 +290,7 @@ def show(ctx: task_store.TaskContext, scene: dict[str, Any], principal: Principa
     if view.shown:
         return view
     if not view.can_show:
-        raise ViewsError(f"Утверждено видов {view.approved} из {view.total}: показ закрыт.")
+        raise ViewsError(f"Допущено видов {view.approved} из {view.total}: показ закрыт.")
     with transaction() as conn:
         conn.execute(
             insert(client_showings).values(

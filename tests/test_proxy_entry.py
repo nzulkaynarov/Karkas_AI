@@ -150,6 +150,7 @@ def test_a_leftover_result_folder_is_kept_aside_not_a_failure(tmp_path: Path) ->
                 "domain": "D05_Visuals_Landscape",
                 "stage": "project",
                 "assignee": "role:gip",
+                "approver": "role:foreman",  # the author never admits their own result
                 "checks": ["result_files"],
             },
         ).json()

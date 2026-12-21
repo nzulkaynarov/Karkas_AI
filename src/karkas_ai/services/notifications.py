@@ -245,7 +245,9 @@ def _balls(everyone: list[Principal], prefs: dict[str, dict[str, Any]], since: d
             (
                 "task",
                 str(r.id),
-                f"{r.ball_party or ''}#{t_count.get(r.id, 0)}" if r.state != "approved" else "",
+                f"{r.ball_party or ''}#{t_count.get(r.id, 0)}"
+                if r.state not in ("approved", "signed")
+                else "",
                 r.title,
                 r.created_at,
             )

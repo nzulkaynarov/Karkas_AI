@@ -444,6 +444,24 @@ export const api = {
     form.append("version", String(version));
     return apiFetch<TaskDetail>(`/api/tasks/${id}/approve`, { method: "POST", body: form });
   },
+  signTask: (
+    id: number,
+    payload: {
+      decision: "signed" | "returned";
+      note: string;
+      via?: string;
+      on?: string;
+      files?: File[];
+    },
+  ) => {
+    const form = new FormData();
+    form.append("decision", payload.decision);
+    form.append("note", payload.note);
+    if (payload.via) form.append("via", payload.via);
+    if (payload.on) form.append("on", payload.on);
+    (payload.files ?? []).forEach((f) => form.append("files", f));
+    return apiFetch<TaskDetail>(`/api/tasks/${id}/sign`, { method: "POST", body: form });
+  },
   returnTask: (id: number, note: string) => {
     const form = new FormData();
     form.append("note", note);

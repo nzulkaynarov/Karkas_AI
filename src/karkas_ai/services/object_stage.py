@@ -94,16 +94,17 @@ def _tasks(ctx: task_store.TaskContext, stage: str) -> StageGate:
     ]
     issued = {t.template_key for t in rows if t.template_key}
     not_issued = [t.title for t in ctx.template.tasks if t.stage == stage and t.key not in issued]
-    open_rows = [t for t in rows if t.state != "approved"]
+    # Done: admitted (internal work, or work signed with the stage result) or signed.
+    open_rows = [t for t in rows if t.state not in task_store.DONE_STATES]
     total = len(rows) + len(not_issued)
     if total == 0:
         return StageGate(
             key="tasks_approved",
-            title="Все задания стадии утверждены",
+            title="Все задания стадии допущены к подписи",
             state="ok",
             detail="У стадии нет заданий",
         )
-    parts = [f"Утверждено {len(rows) - len(open_rows)} из {total}"]
+    parts = [f"Готово {len(rows) - len(open_rows)} из {total}"]
     if not_issued:
         parts.append(f"не выдано: {_list(not_issued)}")
     links = [StageGateLink(label=t.title, to=f"/tasks/{t.id}") for t in open_rows[:MAX_LINKS]]
@@ -111,7 +112,7 @@ def _tasks(ctx: task_store.TaskContext, stage: str) -> StageGate:
         links.append(StageGateLink(label="Выдать задания стадии", to=f"/tasks?tab=stage:{stage}"))
     return StageGate(
         key="tasks_approved",
-        title="Все задания стадии утверждены",
+        title="Все задания стадии допущены к подписи",
         state="wait" if open_rows or not_issued else "ok",
         detail="; ".join(parts),
         links=links,

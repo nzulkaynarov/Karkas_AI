@@ -34,7 +34,14 @@ class TemplateTask:
     work_link: str = ""
     inputs: list[dict[str, str]] = field(default_factory=list)
     checks: list[str] = field(default_factory=list)
+    #: Who signs step 8 from outside: a signer key, "stage" (signed with the stage result)
+    #: or "none" (internal work: it ends at step 6, nothing is signed).
+    signed_by: str = "stage"
 
+
+#: Step 8 of an assignment that is not signed on its own.
+SIGNED_WITH_STAGE = "stage"
+INTERNAL = "none"
 
 AI_CLASSES = ("reference", "work", "heavy", "fast")
 #: Conditions to leave a stage; each is checked by code in services/object_stage.py.
@@ -146,6 +153,17 @@ class ObjectTemplate:
         """Stages are numbered from 0, as in the reference process."""
         return self.stage_keys().index(self.resolve_stage(key))
 
+    def signed_by_ok(self, value: str) -> bool:
+        return value in {SIGNED_WITH_STAGE, INTERNAL} or value in dict(self.signers)
+
+    def signed_by_label(self, value: str) -> str:
+        """People's words for who signs an assignment's result."""
+        if value == SIGNED_WITH_STAGE:
+            return "В составе итога стадии"
+        if value == INTERNAL:
+            return "Не подписывается: внутренняя работа"
+        return dict(self.signers).get(value, value)
+
     def signer_names(self, stage: str) -> list[str]:
         info = self.stage_info.get(self.resolve_stage(stage))
         names = dict(self.signers)
@@ -212,7 +230,13 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
                 work_link=str(raw.get("work_link", "")),
                 inputs=[dict(i) for i in raw.get("inputs", [])],
                 checks=[str(c) for c in raw.get("checks", [])],
+                signed_by=str(raw.get("signed_by", SIGNED_WITH_STAGE)),
             )
+            if task.signed_by not in {SIGNED_WITH_STAGE, INTERNAL} | set(dict(signers)):
+                raise TemplateError(f"Task '{task.key}' names an unknown signer.")
+            if task.assignee == task.approver:
+                # The reference process: the author never admits their own result.
+                raise TemplateError(f"Task '{task.key}' is admitted by its own assignee.")
             if task.stage not in keys:
                 raise TemplateError(f"Task '{task.key}' names an unknown stage '{task.stage}'.")
             section = task.assignee.removeprefix("domain:")

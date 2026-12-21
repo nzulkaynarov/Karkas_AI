@@ -29,13 +29,18 @@ def test_backup_holds_dump_attachments_and_task_results(tmp_path: Path) -> None:
     results = tmp_path / "tasks" / "4" / "v1"
     results.mkdir(parents=True)
     (results / "plan.pdf").write_bytes(b"%PDF")
+    proof = tmp_path / "signatures" / "2"
+    proof.mkdir(parents=True)
+    (proof / "подпись.jpg").write_bytes(b"jpeg")
     target = backup_record_store(
         "postgresql://u@h/db",
         _attachments(tmp_path),
         tmp_path / "b",
         dump=_fake_dump,
         task_files=tmp_path / "tasks",
+        signature_files=tmp_path / "signatures",
     )
+    assert (target / "signatures" / "2" / "подпись.jpg").read_bytes() == b"jpeg"
     assert (target / DUMP_NAME).read_bytes().startswith(b"PGDMP")
     assert (target / "attachments" / "photo.jpg").read_bytes() == b"jpeg"
     assert (target / "tasks" / "4" / "v1" / "plan.pdf").read_bytes() == b"%PDF"

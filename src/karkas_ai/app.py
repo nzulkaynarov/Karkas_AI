@@ -85,6 +85,7 @@ from karkas_ai.models import (
     TaskBoard,
     TaskCreateRequest,
     TaskDetail,
+    TaskParty,
     TaskSummary,
     TaskViewSlot,
     TeamMember,
@@ -1599,6 +1600,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             members=[ai, *server, *members],
             sections=team.sections(template),
             levels=team.levels(),
+            signers=[TaskParty(key=k, label=v) for k, v in template.signers],
             can_edit=principal.role == "gip",
         )
 
@@ -1759,6 +1761,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ai_desk.start(ctx, cfg, ai_service.llm, task_id)
             detail = ai_desk.with_working(detail)
         return detail
+
+    @app.post("/api/tasks/{task_id}/sign", response_model=TaskDetail)
+    async def api_sign_task(
+        task_id: int,
+        request: Request,
+        decision: Annotated[str, Form()],
+        note: Annotated[str, Form()] = "",
+        via: Annotated[str, Form()] = "",
+        on: Annotated[str, Form()] = "",
+        files: Annotated[list[UploadFile] | None, File()] = None,
+    ) -> TaskDetail:
+        """Step 8: the outside party signs, or it is entered for them with proof."""
+        proof = [(name, data) for name, _type, data in await _read_uploads(files)]
+        ctx, principal = _task_ctx(), _principal(request)
+        received = date.fromisoformat(on) if on else None
+        return await asyncio.to_thread(
+            _task_call,
+            lambda: task_store.sign(
+                ctx,
+                task_id,
+                principal,
+                decision=decision,
+                note=note,
+                via=via,
+                on=received,
+                proof=proof,
+            ),
+        )
+
+    @app.get("/api/signatures/{signature_id}/proof/{name}")
+    def api_signature_proof(signature_id: int, name: str) -> FileResponse:
+        path = _task_call(lambda: task_store.signature_proof(_task_ctx(), signature_id, name))
+        return _file_response(path)
 
     # --- Notifications (plan package 2.14) --------------------------------------------
 

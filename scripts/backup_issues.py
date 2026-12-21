@@ -2,10 +2,11 @@
 """Back up the record store (PostgreSQL dump + record files) outside the repository.
 
 Records live in PostgreSQL (plan package 2.2), their files on disk: issue attachments in
-02_WORK_IN_PROGRESS/issues/attachments/ and assignment results in
-02_WORK_IN_PROGRESS/tasks/; all are outside Git and outside the rebuild
-rollback, so they need their own copy. The database is dumped with pg_dump in its custom
-format (consistent snapshot while the portal writes; restore with pg_restore). pg_dump runs
+02_WORK_IN_PROGRESS/issues/attachments/, assignment results in 02_WORK_IN_PROGRESS/tasks/
+and the proof of outside signatures in 02_WORK_IN_PROGRESS/signatures/; all are outside
+Git and outside the rebuild rollback, so they need their own copy. The database is dumped
+with pg_dump in its custom format (consistent snapshot while the portal writes; restore with
+pg_restore). pg_dump runs
 inside the database container (`docker exec`), or from PATH when KARKAS_PG_CONTAINER is
 empty. Old copies beyond --keep are removed.
 
@@ -69,6 +70,7 @@ def backup_record_store(
     keep: int = 30,
     dump: Dumper = pg_dump,
     task_files: Path | None = None,
+    signature_files: Path | None = None,
 ) -> Path:
     """Dump the database and copy record files into dest_root/records-<UTC stamp>/."""
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
@@ -81,6 +83,8 @@ def backup_record_store(
             shutil.copytree(attachments, tmp / "attachments")
         if task_files is not None and task_files.is_dir():
             shutil.copytree(task_files, tmp / "tasks")
+        if signature_files is not None and signature_files.is_dir():
+            shutil.copytree(signature_files, tmp / "signatures")
         tmp.rename(target)  # a backup folder is either complete or absent
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -112,7 +116,12 @@ def main() -> int:
         return 1
     attachments = cfg.wip_dir / "issues" / "attachments"
     result = backup_record_store(
-        cfg.database_url, attachments, args.dest, args.keep, task_files=cfg.wip_dir / "tasks"
+        cfg.database_url,
+        attachments,
+        args.dest,
+        args.keep,
+        task_files=cfg.wip_dir / "tasks",
+        signature_files=cfg.wip_dir / "signatures",
     )
     print(f"Record store backed up to {result}")
     return 0

@@ -224,7 +224,7 @@ def _questions(since: datetime) -> list[dict[str, Any]]:
 def _design_tasks(since: datetime | None = None) -> list[Any]:
     with transaction() as conn:
         query = select(tasks).where(
-            tasks.c.checks.contains(["room_views"]), tasks.c.state != "approved"
+            tasks.c.checks.contains(["room_views"]), tasks.c.state.not_in(["approved", "signed"])
         )
         if since is not None:
             query = query.where(tasks.c.created_at > since)
@@ -254,13 +254,15 @@ def day_facts(ctx: task_store.TaskContext, cfg: Settings, day_start: datetime) -
         open_rows = list(
             conn.execute(
                 select(tasks.c.title, tasks.c.state, tasks.c.ball_party, tasks.c.due_date).where(
-                    tasks.c.state != "approved"
+                    tasks.c.state.not_in(["approved", "signed"])
                 )
             ).all()
         )
     done = {
         "result": "сдан результат",
-        "approved": "утверждено",
+        "approved": "допущено",
+        "signed": "подписано",
+        "sign_returned": "возвращено с замечаниями при подписи",
         "returned": "возвращено на доработку",
         "issued": "выдано задание",
         "comment": "вопрос",

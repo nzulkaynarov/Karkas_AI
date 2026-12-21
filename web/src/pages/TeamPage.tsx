@@ -40,8 +40,11 @@ const EMPTY: TeamMemberRequest = {
   proxy_id: null,
   confirm_inputs: true,
   active: true,
+  signs_as: "",
 };
 const SIGN_IN = new Set(["lead", "section", "reviewer", "executor"]);
+// Only a party outside the firm signs: the client, a reviewer, or someone without access.
+const SIGNER_ACCESS = new Set(["reviewer", "client", "none"]);
 
 /** «Команда»: who works on the object, as what, in which sections and with what access. */
 export function TeamPage() {
@@ -136,6 +139,17 @@ export function TeamPage() {
 }
 
 function accessCell(m: TeamMember) {
+  const cell = accessText(m);
+  if (!m.signs_as_label) return cell;
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      {cell}
+      <OriginMark kind="signed">Подписывает: {m.signs_as_label.toLowerCase()}</OriginMark>
+    </span>
+  );
+}
+
+function accessText(m: TeamMember) {
   if (m.source === "ai")
     return (
       <Badge variant="info" icon={Sparkles}>
@@ -148,12 +162,9 @@ function accessCell(m: TeamMember) {
     );
   if (m.access === "client")
     return (
-      <span>
-        Заказчик{" "}
-        <span className="text-ink-2">
-          · кабинет откроется на «Согласовании»
-        </span>
-      </span>
+      <OriginMark kind="proxy">
+        Заказчик · подписи вносит {m.proxy_name ?? "тот, кто ведёт объект"}
+      </OriginMark>
     );
   if (m.source === "server") return m.access_label;
   const state = m.signed_in
@@ -305,16 +316,20 @@ function MemberSheet({
           proxy_id: member.proxy_id,
           confirm_inputs: member.confirm_inputs,
           active: member.active,
+          signs_as: member.signs_as ?? "",
         }
       : EMPTY,
   );
   const set = (patch: Partial<TeamMemberRequest>) =>
     setForm((f) => ({ ...f, ...patch }));
   const saveM = useMutation({
-    mutationFn: () =>
-      member?.id
-        ? api.updateTeamMember(member.id, form)
-        : api.addTeamMember(form),
+    mutationFn: () => {
+      // A member of the firm never signs for an outside party.
+      const payload = SIGNER_ACCESS.has(form.access) ? form : { ...form, signs_as: "" };
+      return member?.id
+        ? api.updateTeamMember(member.id, payload)
+        : api.addTeamMember(payload);
+    },
     onSuccess: (next) => {
       qc.setQueryData(["team"], next);
       void qc.invalidateQueries({ queryKey: ["issue-parties"] });
@@ -448,13 +463,15 @@ function MemberSheet({
             ))}
           </Select>
         </Field>
-        {form.access === "none" && (
+        {(form.access === "none" || form.access === "client") && (
           <Field
             label="Кто вносит за участника"
             hint={
-              proxies.length
-                ? "Исходные уполномоченный передаст сам, а ответ и результат внесёт от имени участника."
-                : "Сначала добавьте в команду того, кто будет вносить за участника."
+              form.access === "client"
+                ? "Пока у заказчика нет кабинета, его подписи вносит уполномоченный с подтверждением. Не выбран — вносит тот, кто ведёт объект."
+                : proxies.length
+                  ? "Исходные уполномоченный передаст сам, а ответ и результат внесёт от имени участника."
+                  : "Сначала добавьте в команду того, кто будет вносить за участника."
             }
             htmlFor="m-proxy"
           >
@@ -467,11 +484,33 @@ function MemberSheet({
                 })
               }
             >
-              <option value="">Выберите участника</option>
+              <option value="">
+                {form.access === "client" ? "Тот, кто ведёт объект" : "Выберите участника"}
+              </option>
               {proxies.map((p) => (
                 <option key={p.party} value={p.id ?? ""}>
                   {p.name}
                   {p.works_as ? ` · ${p.works_as}` : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {SIGNER_ACCESS.has(form.access) && (view.signers ?? []).length > 0 && (
+          <Field
+            label="Подписывает снаружи как"
+            hint="Только для стороны вне фирмы: заказчика, проверяющего или участника без доступа. Работник фирмы ничего не подписывает."
+            htmlFor="m-signs"
+          >
+            <Select
+              id="m-signs"
+              value={form.signs_as ?? ""}
+              onChange={(e) => set({ signs_as: e.target.value })}
+            >
+              <option value="">Не подписывает</option>
+              {(view.signers ?? []).map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
                 </option>
               ))}
             </Select>

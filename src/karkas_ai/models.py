@@ -790,7 +790,9 @@ class MasterBudgetResponse(BaseModel):
 
 # --- Assignments: task → inputs → work → result → check → approval ---------------------
 
-TaskState = Literal["inputs", "work", "check_failed", "approval", "approved"]
+# "approval" waits for admission (step 6), "approved" is admitted, "signing" waits for the
+# outside signature (step 8), "signed" is signed. Internal work ends at "approved".
+TaskState = Literal["inputs", "work", "check_failed", "approval", "approved", "signing", "signed"]
 
 
 class TaskParty(BaseModel):
@@ -828,8 +830,24 @@ class TaskResultFile(BaseModel):
     url: str
 
 
+class TaskSignature(BaseModel):
+    """An outside party's decision on a result version: signed, or returned with notes."""
+
+    signer: str
+    signer_label: str
+    signer_name: str
+    decision: Literal["signed", "returned"]
+    note: str = ""
+    entered_by: str
+    #: «Подписал в портале» or who entered it for the signer, how and when it came.
+    how: str
+    proof: list[TaskResultFile] = Field(default_factory=list)
+    at: str
+
+
 class TaskResult(BaseModel):
-    """A version of an assignment's result: who made it, who entered it, who approved it."""
+    """A version of an assignment's result: who made it, who entered it, who admitted it
+    (``approved_by``) and who signed it from outside."""
 
     version: int
     note: str = ""
@@ -843,6 +861,7 @@ class TaskResult(BaseModel):
     submitted_at: str
     approved_by: str | None = None
     approved_at: str | None = None
+    signature: TaskSignature | None = None
 
 
 class TaskEvent(BaseModel):
@@ -867,7 +886,12 @@ class TaskSummary(BaseModel):
     approver: TaskParty
     state: TaskState
     state_label: str
-    step: int = Field(description="Index of the current step 0..5; 6 when approved.")
+    step: int = Field(description="Index of the current step from 0; equal to steps when done.")
+    #: 8 for work signed from outside, 6 for internal work (it ends at the internal check).
+    steps: int = 8
+    #: Who signs step 8: a signer key of the object template, "stage" or "none".
+    signed_by: str = "stage"
+    signed_by_label: str = ""
     due_date: str | None = None
     ball: TaskParty | None = None
     my_turn: bool = False
@@ -895,6 +919,12 @@ class TaskDetail(TaskSummary):
     can_enter_for: bool = False
     # A design assignment: its result is a view of every room (plan package 2.9).
     views_required: bool = False
+    # Step 8: this person signs for the outside party, under their own sign-in.
+    can_sign: bool = False
+    # Step 8: this person enters the outside party's signature for them, with proof.
+    can_enter_signature: bool = False
+    # Who signs, by name, when the object's team says it (a member who signs as that party).
+    signer_name: str | None = None
 
 
 class TaskInputSpec(BaseModel):
@@ -912,6 +942,7 @@ class TaskCreateRequest(BaseModel):
     due_date: str | None = None
     inputs: list[TaskInputSpec] = Field(default_factory=list)
     checks: list[str] = Field(default_factory=lambda: ["result_files", "inputs_current"])
+    signed_by: str = "stage"
 
 
 class TaskStageInfo(BaseModel):
@@ -931,6 +962,8 @@ class TaskBoard(BaseModel):
     template_name: str
     stages: list[TaskStageInfo]
     parties: list[TaskParty]
+    #: Who can sign an assignment's result (step 8): with the stage, an outside party, nobody.
+    signers: list[TaskParty] = Field(default_factory=list)
     input_kinds: list[TaskInputState]
     checks: list[TaskCheck]
 
@@ -948,6 +981,8 @@ class ApprovedResult(BaseModel):
     approved_by: str
     approved_at: str
     files: list[TaskResultFile] = Field(default_factory=list)
+    signed_by_name: str | None = None
+    signed_by_label: str | None = None
 
 
 class AiInstructRequest(BaseModel):
@@ -1104,6 +1139,8 @@ class TeamMember(BaseModel):
     proxy_name: str | None = None
     confirm_inputs: bool = True
     active: bool = True
+    signs_as: str = ""
+    signs_as_label: str = ""
     signed_in: bool = False
     invite_until: str | None = None
     last_seen_at: str | None = None
@@ -1116,6 +1153,8 @@ class TeamView(BaseModel):
     members: list[TeamMember]
     sections: list[TeamSection]
     levels: list[TeamLevel]
+    #: The outside parties of the object template that sign stage results.
+    signers: list[TaskParty] = Field(default_factory=list)
     can_edit: bool = False
 
 
@@ -1130,6 +1169,8 @@ class TeamMemberRequest(BaseModel):
     proxy_id: int | None = None
     confirm_inputs: bool = True
     active: bool = True
+    #: An outside party this participant signs for (a signer key of the object template).
+    signs_as: str = ""
 
 
 class TeamSectionRequest(BaseModel):

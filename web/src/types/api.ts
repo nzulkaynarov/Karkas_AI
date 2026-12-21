@@ -707,7 +707,14 @@ export interface ActivityItem {
 
 // --- Assignments: Задание → Исходные → Работа → Результат → Проверка → Утверждение ---
 
-export type TaskState = "inputs" | "work" | "check_failed" | "approval" | "approved";
+export type TaskState =
+  | "inputs"
+  | "work"
+  | "check_failed"
+  | "approval"
+  | "approved"
+  | "signing"
+  | "signed";
 
 export interface TaskParty {
   key: string;
@@ -738,6 +745,19 @@ export interface TaskResultFile {
   url: string;
 }
 
+/** An outside party's decision on a result version (step 8). */
+export interface TaskSignature {
+  signer: string;
+  signer_label: string;
+  signer_name: string;
+  decision: "signed" | "returned";
+  note: string;
+  entered_by: string;
+  how: string;
+  proof: TaskResultFile[];
+  at: string;
+}
+
 export interface TaskResult {
   version: number;
   note: string;
@@ -751,6 +771,7 @@ export interface TaskResult {
   submitted_at: string;
   approved_by: string | null;
   approved_at: string | null;
+  signature?: TaskSignature | null;
 }
 
 export interface TaskEvent {
@@ -776,6 +797,11 @@ export interface TaskSummary {
   state: TaskState;
   state_label: string;
   step: number;
+  /** 8 for work signed from outside, 6 for internal work. */
+  steps: number;
+  /** A signer key of the object template, "stage" or "none". */
+  signed_by: string;
+  signed_by_label: string;
   due_date: string | null;
   ball: TaskParty | null;
   my_turn: boolean;
@@ -805,6 +831,11 @@ export interface TaskDetail extends TaskSummary {
   can_enter_for?: boolean;
   /** A design assignment: its result is a view of every room. */
   views_required?: boolean;
+  /** Step 8: you sign for the outside party under your own sign-in. */
+  can_sign?: boolean;
+  /** Step 8: you enter the outside party's signature for them, with proof. */
+  can_enter_signature?: boolean;
+  signer_name?: string | null;
 }
 
 export interface TaskStageInfo {
@@ -822,6 +853,8 @@ export interface TaskBoard {
   parties: TaskParty[];
   input_kinds: TaskInputState[];
   checks: TaskCheck[];
+  /** Who can sign an assignment's result: with the stage, an outside party, nobody. */
+  signers?: TaskParty[];
 }
 
 export interface TaskCreatePayload {
@@ -834,6 +867,7 @@ export interface TaskCreatePayload {
   due_date?: string | null;
   inputs: { kind: string; ref?: string | null }[];
   checks: string[];
+  signed_by?: string;
 }
 
 export interface ApprovedResult {
@@ -847,6 +881,8 @@ export interface ApprovedResult {
   approved_by: string;
   approved_at: string;
   files: TaskResultFile[];
+  signed_by_name?: string | null;
+  signed_by_label?: string | null;
 }
 
 export interface AiDeskItem {
@@ -935,6 +971,9 @@ export interface TeamMember {
   proxy_name: string | null;
   confirm_inputs: boolean;
   active: boolean;
+  /** An outside party this participant signs for (a signer key), or "". */
+  signs_as?: string;
+  signs_as_label?: string;
   signed_in: boolean;
   invite_until: string | null;
   last_seen_at: string | null;
@@ -953,6 +992,8 @@ export interface TeamView {
   members: TeamMember[];
   sections: TeamSection[];
   levels: { key: TeamAccess; label: string; hint: string }[];
+  /** The outside parties of the object template that sign stage results. */
+  signers?: { key: string; label: string }[];
   can_edit: boolean;
 }
 
@@ -967,6 +1008,7 @@ export interface TeamMemberRequest {
   proxy_id: number | null;
   confirm_inputs: boolean;
   active: boolean;
+  signs_as?: string;
 }
 
 export interface InviteInfo {

@@ -30,6 +30,8 @@ export {
   RuleRow,
   StageBar,
   STEPS,
+  STEPS_IN,
+  stepsOf,
   type OriginKind,
   type RuleState,
 } from "./process";

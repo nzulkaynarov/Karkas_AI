@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, RotateCw, Send, Upload, UserPen } from "lucide-react";
+import { ArrowUpRight, PenLine, RotateCw, Send, Upload, UserPen } from "lucide-react";
 import * as React from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
-import { ProxyEntrySheet } from "@/components/ProxyEntry";
+import { ProxyEntrySheet, RECEIVED_VIA } from "@/components/ProxyEntry";
 import { RoomViewsResult } from "@/components/RoomViews";
 
 import { PageHeader } from "@/components/layout";
@@ -22,18 +22,19 @@ import {
   OriginMark,
   Panel,
   RuleRow,
-  STEPS,
+  Select,
   StageBar,
   Textarea,
   formatBytes,
   formatDay,
+  stepsOf,
   type RuleState,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { TaskDetail, TaskEvent, TaskResult } from "@/types/api";
 
-/** One assignment on the «Запись» template: the six steps on the left, decision and facts on the right. */
+/** One assignment on the «Запись» template: the steps on the left, admission, signature and facts on the right. */
 export function TaskPage() {
   const { taskId } = useParams();
   const id = Number(taskId);
@@ -94,7 +95,7 @@ export function TaskPage() {
         <ProxyEntrySheet task={task} open={entering} onClose={() => setEntering(false)} onDone={onDone} />
       )}
       <div className="mb-6 rounded-lg border border-line bg-surface p-5">
-        <StageBar current={task.step} names={STEPS} label="Шаги задания" />
+        <StageBar current={task.step} names={stepsOf(task)} label="Шаги задания" />
       </div>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*96)]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -105,6 +106,7 @@ export function TaskPage() {
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <DecisionPanel task={task} />
+          {task.steps === 8 && <SignPanel task={task} />}
           <FactsPanel task={task} />
           <QuestionsPanel task={task} />
         </div>
@@ -214,7 +216,7 @@ function WorkPanel({ task }: { task: TaskDetail }) {
 
 const RESULT_STATUS: Record<TaskResult["status"], React.ReactNode> = {
   submitted: <Badge variant="info">Сдан</Badge>,
-  approved: <OriginMark kind="human">Утверждён</OriginMark>,
+  approved: <OriginMark kind="admit">Допущен</OriginMark>,
   returned: <Badge variant="attention">Возвращён</Badge>,
   superseded: <Badge>Заменён новой версией</Badge>,
 };
@@ -296,9 +298,30 @@ function ResultPanel({ task }: { task: TaskDetail }) {
               </OriginMark>
             )}
           </div>
+          {r.approved_by && (
+            <p className="text-body-sm text-ink-2">
+              допустил {r.approved_by}
+              {r.approved_at && ` ${formatDay(r.approved_at, true)}`}
+            </p>
+          )}
+          {r.signature?.decision === "signed" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <OriginMark kind="signed" className="whitespace-normal">
+                Подписал {r.signature.signer_name}, {r.signature.signer_label.toLowerCase()}
+              </OriginMark>
+              <span className="text-body-sm text-ink-2">{r.signature.how}</span>
+            </div>
+          )}
           {r.note && <p className="text-body-sm whitespace-pre-line text-ink">{r.note}</p>}
           {r.return_note && (
-            <Notice tone="attention" title="Вернули на доработку">
+            <Notice
+              tone="attention"
+              title={
+                r.signature?.decision === "returned"
+                  ? `Вернул при подписи: ${r.signature.signer_name}`
+                  : "Вернули на доработку"
+              }
+            >
               {r.return_note}
             </Notice>
           )}
@@ -414,27 +437,33 @@ function DecisionPanel({ task }: { task: TaskDetail }) {
     : failed
       ? ["bad", `Не сходится: ${failed}`]
       : ["ok", "Всё сходится"];
-  const approvedBy = task.results.find((r) => r.status === "approved");
-  const human: [RuleState, React.ReactNode] = approvedBy
-    ? ["ok", `Утвердил ${approvedBy.approved_by}`]
+  const admitted = task.results.find((r) => r.approved_by);
+  const human: [RuleState, React.ReactNode] = admitted
+    ? ["ok", `Допустил ${admitted.approved_by}`]
     : task.state === "approval"
       ? ["wait", "Ждёт решения"]
-      : ["off", "После проверки"];
+      : ["off", "После расчёта"];
+  const after =
+    task.signed_by === "none"
+      ? "После допуска результат ляжет в «Документы» версией: он не подписывается."
+      : task.signed_by === "stage"
+        ? "После допуска результат войдёт в пакет стадии и подписывается вместе с её итогом."
+        : `После допуска результат уйдёт пакетом на подпись: ${task.signed_by_label.toLowerCase()}.`;
 
   return (
-    <Panel title="Утверждение">
+    <Panel title="Допуск">
       <RuleRow
         code={code}
         ai={isAi(task) ? (latest ? ["ok", "Предложено"] : ["wait", "Готовит"]) : ["off", "Не участвует"]}
         human={human}
       />
       <p className="text-body-sm text-ink-2">
-        Утверждает {task.approver.label}. После утверждения результат ляжет в «Документы» версией.
+        Допускает {task.approver.label}, не исполнитель. {after}
       </p>
       {task.can_decide && latest && (
         <div className="flex flex-col gap-3">
           <Button block onClick={() => setOpen(true)}>
-            Утвердить v{latest.version}
+            Допустить v{latest.version}
           </Button>
           {!returning ? (
             <Button block variant="secondary" onClick={() => setReturning(true)}>
@@ -472,24 +501,197 @@ function DecisionPanel({ task }: { task: TaskDetail }) {
         <Dialog
           open={open}
           onClose={() => setOpen(false)}
-          title={`Утвердить «${task.title}» v${latest.version}?`}
-          description="Версия станет действующей и ляжет в «Документы». Отменить утверждение нельзя: изменения пойдут новой версией."
+          title={`Допустить «${task.title}» v${latest.version}?`}
+          description={`${after} Отменить допуск нельзя: изменения пойдут новой версией.`}
         >
           <div className="flex flex-col gap-4">
             <p className="text-body-sm text-ink-2">
-              Утверждает: <strong>{user?.name}</strong>. Сделал: {latest.made_by}
+              Допускает: <strong>{user?.name}</strong>. Сделал: {latest.made_by}
               {latest.made_by !== latest.entered_by && `, внёс: ${latest.entered_by}`}.
             </p>
             <label className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
               <Checkbox checked={sure} onCheckedChange={(v) => setSure(v === true)} />
-              <span>Я посмотрел результат и утверждаю версию v{latest.version}.</span>
+              <span>Я посмотрел результат и допускаю версию v{latest.version}.</span>
             </label>
             <div className="flex justify-end gap-3">
               <Button variant="secondary" onClick={() => setOpen(false)}>
                 Отмена
               </Button>
               <Button disabled={!sure} loading={approveM.isPending} onClick={() => approveM.mutate()}>
-                Утвердить
+                Допустить
+              </Button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </Panel>
+  );
+}
+
+/** Step 8: the outside party signs the admitted version, or it is entered for them with proof. */
+function SignPanel({ task }: { task: TaskDetail }) {
+  const onDone = useTaskUpdate(task.id);
+  const latest = task.results[0];
+  const [open, setOpen] = React.useState(false);
+  const [sure, setSure] = React.useState(false);
+  const [decision, setDecision] = React.useState<"signed" | "returned">("signed");
+  const [note, setNote] = React.useState("");
+  const [via, setVia] = React.useState("telegram");
+  const [on, setOn] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [proof, setProof] = React.useState<File[]>([]);
+  const signM = useMutation({
+    mutationFn: (d: "signed" | "returned") =>
+      api.signTask(task.id, task.can_enter_signature ? { decision: d, note, via, on, files: proof } : { decision: d, note }),
+    onSuccess: (t) => {
+      setOpen(false);
+      setNote("");
+      setProof([]);
+      onDone(t);
+    },
+  });
+  const signature = task.results.find((r) => r.signature?.decision === "signed")?.signature;
+  const label = task.signed_by_label.toLowerCase();
+
+  return (
+    <Panel title="Подпись" meta={<OriginMark kind="signed">Снаружи</OriginMark>}>
+      {task.signed_by === "stage" ? (
+        <p className="text-body-sm text-ink-2">
+          Подписывается в составе итога стадии: после допуска результат входит в пакет ворот.
+        </p>
+      ) : signature ? (
+        <div className="flex flex-col gap-2">
+          <OriginMark kind="signed" className="whitespace-normal">
+            Подписал {signature.signer_name}, {signature.signer_label.toLowerCase()}
+          </OriginMark>
+          <p className="text-body-sm text-ink-2">
+            {signature.how} · {formatDay(signature.at, true)}
+          </p>
+          {signature.proof.map((f) => (
+            <FileRow key={f.name} name={f.name} href={f.url} meta={formatBytes(f.size)} />
+          ))}
+        </div>
+      ) : (
+        <p className="text-body-sm text-ink-2">
+          Подписывает {label}
+          {task.signer_name ? `: ${task.signer_name}` : ""}. Фирма свой результат не подписывает.
+        </p>
+      )}
+      {task.signed_by !== "stage" && !task.signer_name && (
+        <Notice tone="attention" title="Не указано, кто подписывает">
+          В «Команде» отметьте участника, который подписывает как «{task.signed_by_label}».
+        </Notice>
+      )}
+      {task.can_sign && latest && (
+        <div className="flex flex-col gap-3">
+          <Button block onClick={() => setOpen(true)}>
+            <PenLine aria-hidden="true" />
+            Подписать v{latest.version}
+          </Button>
+          <Field label="Замечания, если возвращаете" htmlFor="sign-note">
+            <Textarea id="sign-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          <Button
+            block
+            variant="secondary"
+            disabled={!note.trim()}
+            loading={signM.isPending && signM.variables === "returned"}
+            onClick={() => signM.mutate("returned")}
+          >
+            Вернуть с замечаниями
+          </Button>
+        </div>
+      )}
+      {task.can_enter_signature && latest && (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            signM.mutate(decision);
+          }}
+        >
+          <p className="text-body-sm text-ink-2">
+            Пока {label} не работает в портале, его решение вносит уполномоченный: с тем, как и когда
+            получено, и подтверждением.
+          </p>
+          <Field label="Решение" htmlFor="sign-decision">
+            <Select
+              id="sign-decision"
+              value={decision}
+              onChange={(e) => setDecision(e.target.value as "signed" | "returned")}
+            >
+              <option value="signed">Подписал v{latest.version}</option>
+              <option value="returned">Вернул с замечаниями</option>
+            </Select>
+          </Field>
+          <div className="flex flex-wrap gap-3">
+            <Field label="Как получено" htmlFor="sign-via" className="min-w-40 flex-1">
+              <Select id="sign-via" value={via} onChange={(e) => setVia(e.target.value)}>
+                {RECEIVED_VIA.map(([key, text]) => (
+                  <option key={key} value={key}>
+                    {text}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Когда" htmlFor="sign-on" className="min-w-40 flex-1">
+              <Input id="sign-on" type="date" value={on} onChange={(e) => setOn(e.target.value)} />
+            </Field>
+          </div>
+          <Field
+            label="Подтверждение"
+            hint="Фото подписанного листа, снимок сообщения или письмо."
+            htmlFor="sign-proof"
+          >
+            <Input
+              id="sign-proof"
+              type="file"
+              multiple
+              onChange={(e) => setProof(Array.from(e.target.files ?? []))}
+            />
+          </Field>
+          <Field label={decision === "returned" ? "Замечания" : "Комментарий"} htmlFor="sign-entered-note">
+            <Textarea id="sign-entered-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          <Button
+            type="submit"
+            disabled={proof.length === 0 || !on || (decision === "returned" && !note.trim())}
+            loading={signM.isPending}
+          >
+            <UserPen aria-hidden="true" />
+            Внести решение
+          </Button>
+        </form>
+      )}
+      {signM.error && (
+        <Notice tone="danger" title="Подпись не записана">
+          {signM.error.message}
+        </Notice>
+      )}
+      {latest && task.can_sign && (
+        <Dialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title={`Подписать «${task.title}» v${latest.version}?`}
+          description="Версия станет действующей и ляжет в «Документы» с вашей подписью. Изменения после подписи пойдут новой версией."
+        >
+          <div className="flex flex-col gap-4">
+            <p className="text-body-sm text-ink-2">
+              Сделал: {latest.made_by}. Допустил: {latest.approved_by}.
+            </p>
+            <label className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
+              <Checkbox checked={sure} onCheckedChange={(v) => setSure(v === true)} />
+              <span>Я посмотрел пакет и подписываю версию v{latest.version}.</span>
+            </label>
+            <div className="flex justify-end gap-3">
+              <Button variant="secondary" onClick={() => setOpen(false)}>
+                Отмена
+              </Button>
+              <Button
+                disabled={!sure}
+                loading={signM.isPending && signM.variables === "signed"}
+                onClick={() => signM.mutate("signed")}
+              >
+                Подписать
               </Button>
             </div>
           </div>
@@ -505,7 +707,11 @@ function FactsPanel({ task }: { task: TaskDetail }) {
     ["Раздел", task.domain_label],
     ["Стадия", task.stage_label],
     ["Исполнитель", task.assignee.label],
-    ["Утверждает", task.approver.label],
+    ["Допускает", task.approver.label],
+    [
+      "Подписывает",
+      task.signer_name ? `${task.signed_by_label}: ${task.signer_name}` : task.signed_by_label,
+    ],
     ["Срок", task.due_date ? formatDay(task.due_date) : "не задан"],
     ["Чей ход", task.ball?.label ?? "ничей: задание закрыто"],
   ];
@@ -545,11 +751,19 @@ function eventText(e: TaskEvent): string {
     case "result":
       return `сдал результат ${v}${e.data.passed ? "" : " — проверка не прошла"}`;
     case "checks_failed":
-      return `при утверждении ${v} проверка не прошла`;
+      return `при допуске ${v} расчёт не сошёлся`;
     case "returned":
       return "вернул на доработку";
     case "approved":
-      return `утвердил ${v}`;
+      return `допустил ${v}`;
+    case "signed":
+      return e.data.entered
+        ? `внёс подпись: ${String(e.data.signer_name)} подписал ${v}`
+        : `подписал ${v}`;
+    case "sign_returned":
+      return e.data.entered
+        ? `внёс: ${String(e.data.signer_name)} вернул ${v} с замечаниями`
+        : `вернул ${v} с замечаниями`;
     case "ai_waiting":
       return "ждёт";
     default:
@@ -558,7 +772,7 @@ function eventText(e: TaskEvent): string {
 }
 
 // The brief and results have their own panels: the history repeats only what is said here.
-const SHOWN_BODY = new Set(["comment", "returned", "ai_waiting", "checks_failed"]);
+const SHOWN_BODY = new Set(["comment", "returned", "sign_returned", "ai_waiting", "checks_failed"]);
 
 function QuestionsPanel({ task }: { task: TaskDetail }) {
   const onDone = useTaskUpdate(task.id);

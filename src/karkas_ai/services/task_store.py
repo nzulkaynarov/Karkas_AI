@@ -1,13 +1,17 @@
-"""Assignments (plan package 2.6): one path for any work, in six steps.
+"""Assignments (plan packages 2.6, 3.2): one path for any work, in the eight steps of the
+reference process (docs/PROCESS.md).
 
-Задание → Исходные → Работа → Результат → Проверка → Утверждение. The issuer writes the
-task and names its inputs; the assignee confirms receiving the inputs at their versions,
-works, and hands in a result as a version; calculation checks it; the approver approves or
-returns it. An approved result is part of the object's documents with who made it, who
-entered it and who approved it.
+Задание → Исходные → Работа → Результат → Расчёт → Проверка → Пакет → Подпись. The issuer
+writes the task and names its inputs; the assignee confirms receiving the inputs at their
+versions, works, and hands in a result as a version; calculation checks it; the approver
+(never the author) admits it or returns it. Internal work ends there. Work signed from
+outside goes as a package (the version, its inputs and checks, who did what) to the party
+the template names, who signs or returns it; work signed with the stage result waits for
+the stage package. A done result is part of the object's documents with who made it, who
+entered it, who admitted it and who signed it.
 
-Records live in PostgreSQL (``tasks``, ``task_results``, ``task_events``); result files on
-disk under ``02_WORK_IN_PROGRESS/tasks/<id>/v<N>/``.
+Records live in PostgreSQL (``tasks``, ``task_results``, ``task_events``, ``signatures``);
+result files on disk under ``02_WORK_IN_PROGRESS/tasks/<id>/v<N>/``.
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ from typing import Any
 from sqlalchemy import Connection, RowMapping, func, insert, select, update
 
 from karkas_ai.db import transaction
-from karkas_ai.db.schema import task_events, task_results, tasks
+from karkas_ai.db.schema import signatures, task_events, task_results, tasks
 from karkas_ai.glossary import DOMAIN_NAMES, PACKAGE_NAMES, package_name
 from karkas_ai.models import (
     ApprovedResult,
@@ -40,12 +44,18 @@ from karkas_ai.models import (
     TaskParty,
     TaskResult,
     TaskResultFile,
+    TaskSignature,
     TaskStageInfo,
     TaskSummary,
 )
 from karkas_ai.services import issue_store, team
 from karkas_ai.services.auth import Principal
-from karkas_ai.services.object_template import ObjectTemplate, TemplateTask
+from karkas_ai.services.object_template import (
+    INTERNAL,
+    SIGNED_WITH_STAGE,
+    ObjectTemplate,
+    TemplateTask,
+)
 from scripts.verify_bom import verify_bom_workbook
 
 logger = logging.getLogger(__name__)
@@ -61,12 +71,25 @@ _SAFE_NAME = re.compile(r"[^\w.\-() ]+", re.UNICODE)
 STATE_LABELS = {
     "inputs": "Ждём подтверждения исходных",
     "work": "В работе",
-    "check_failed": "Проверка не прошла",
-    "approval": "На утверждении",
-    "approved": "Утверждено",
+    "check_failed": "Расчёт не сошёлся",
+    "approval": "Ждёт допуска",
+    "approved": "Допущено",
+    "signing": "Ждёт подписи",
+    "signed": "Подписано",
 }
-# Index of the current step in Задание · Исходные · Работа · Результат · Проверка · Утверждение
-STATE_STEP = {"inputs": 1, "work": 2, "check_failed": 4, "approval": 5, "approved": 6}
+# Index of the current step in the eight steps of the reference process: Задание · Исходные ·
+# Работа · Результат · Расчёт · Проверка · Пакет · Подпись. Internal work has the first six.
+STATE_STEP = {
+    "inputs": 1,
+    "work": 2,
+    "check_failed": 4,
+    "approval": 5,
+    "approved": 6,
+    "signing": 7,
+    "signed": 8,
+}
+#: Nothing more is done on these: admitted internal work, admitted for the stage, signed.
+DONE_STATES = ("approved", "signed")
 
 
 class TaskNotFoundError(LookupError):
@@ -135,7 +158,9 @@ def open_task_count(party: str) -> int:
     with transaction() as conn:
         return int(
             conn.execute(
-                select(func.count()).where(tasks.c.assignee == party, tasks.c.state != "approved")
+                select(func.count()).where(
+                    tasks.c.assignee == party, tasks.c.state.not_in(DONE_STATES)
+                )
             ).scalar_one()
         )
 
@@ -205,7 +230,7 @@ def _resolve_input(ctx: TaskContext, conn: Connection, spec: dict[str, Any]) -> 
         template_task = ctx.template.task(ref)
         title = source["title"] if source else (template_task.title if template_task else ref)
         version = None
-        if source is not None:
+        if source is not None and source["state"] in DONE_STATES:
             approved = conn.execute(
                 select(func.max(task_results.c.version)).where(
                     task_results.c.task_id == source["id"], task_results.c.status == "approved"
@@ -369,6 +394,9 @@ def _summary_fields(
         "state": row["state"],
         "state_label": STATE_LABELS[row["state"]],
         "step": STATE_STEP[row["state"]],
+        "steps": 6 if row["signed_by"] == INTERNAL else 8,
+        "signed_by": row["signed_by"],
+        "signed_by_label": ctx.template.signed_by_label(row["signed_by"]),
         "due_date": row["due_date"].isoformat() if row["due_date"] else None,
         "ball": _party(ball),
         "my_turn": bool(principal and ball and ball in issue_store.principal_parties(principal)),
@@ -376,7 +404,39 @@ def _summary_fields(
     }
 
 
-def _result(row: RowMapping, task_id: int) -> TaskResult:
+def _signature(row: RowMapping, template: ObjectTemplate | None = None) -> TaskSignature:
+    if row["received_via"]:
+        how = f"Внёс {row['entered_by_name']} · получено " + received_text(
+            row["received_via"], row["received_on"]
+        )
+    else:
+        how = "Подписал в портале"
+    subject = row["subject"]
+    return TaskSignature(
+        signer=row["signer"],
+        signer_label=(
+            dict(template.signers).get(row["signer"], row["signer"]) if template else row["signer"]
+        ),
+        signer_name=row["signer_name"],
+        decision=row["decision"],
+        note=row["note"],
+        entered_by=row["entered_by_name"],
+        how=how,
+        proof=[
+            TaskResultFile(
+                name=f["name"],
+                size=f["size"],
+                url=f"/api/signatures/{row['id']}/proof/{f['name']}",
+            )
+            for f in row["proof"]
+        ]
+        if subject
+        else [],
+        at=row["created_at"].isoformat(),
+    )
+
+
+def _result(row: RowMapping, task_id: int, signature: TaskSignature | None = None) -> TaskResult:
     entered = row["entered_by_name"]
     if row["entered_by_role"] == AI_PARTY:
         how = f"Подготовил {AI_LABEL}"
@@ -406,7 +466,22 @@ def _result(row: RowMapping, task_id: int) -> TaskResult:
         submitted_at=row["submitted_at"].isoformat(),
         approved_by=row["approved_by"],
         approved_at=_iso(row["approved_at"]),
+        signature=signature,
     )
+
+
+def _signatures_of(
+    conn: Connection, task_id: int, template: ObjectTemplate
+) -> dict[int, TaskSignature]:
+    """The latest outside decision on each result version of an assignment."""
+    out: dict[int, TaskSignature] = {}
+    for r in conn.execute(
+        select(signatures)
+        .where(signatures.c.subject == f"task:{task_id}")
+        .order_by(signatures.c.id)
+    ).mappings():
+        out[r["version"]] = _signature(r, template)
+    return out
 
 
 def _event(
@@ -437,8 +512,9 @@ def _load(conn: Connection, task_id: int, *, lock: bool = False) -> RowMapping:
 def _detail(
     ctx: TaskContext, conn: Connection, row: RowMapping, principal: Principal | None
 ) -> TaskDetail:
+    signed = _signatures_of(conn, row["id"], ctx.template)
     results = [
-        _result(r, row["id"])
+        _result(r, row["id"], signed.get(r["version"]))
         for r in conn.execute(
             select(task_results)
             .where(task_results.c.task_id == row["id"])
@@ -463,7 +539,7 @@ def _detail(
     assignee_ok = principal is not None and _acts_as(principal, row["assignee"])
     enter_ok = (
         principal is not None
-        and state != "approved"
+        and state not in {*DONE_STATES, "signing"}
         and row["assignee"] != AI_PARTY
         and _may_enter_for(principal, row["assignee"])
     )
@@ -489,7 +565,29 @@ def _detail(
         can_decide=approver_ok and state == "approval",
         can_enter_for=enter_ok,
         views_required="room_views" in row["checks"],
+        **_sign_rights(row, principal),
     )
+
+
+# --- Step 8: the outside signature ---------------------------------------------------
+
+
+def _sign_rights(row: RowMapping, principal: Principal | None) -> dict[str, Any]:
+    """Who may sign this result now: the outside party itself, or who enters for it."""
+    signer = row["signed_by"]
+    if signer in {SIGNED_WITH_STAGE, INTERNAL}:
+        return {}
+    member = team.signer_member(signer)
+    rights: dict[str, Any] = {"signer_name": member["name"] if member else None}
+    if row["state"] != "signing" or principal is None or member is None:
+        return rights
+    # A reviewer signs under their own sign-in; for a party that does not work in the
+    # portal (the client, a state body) the signature is entered with proof (decision Р15).
+    rights["can_sign"] = principal.member_id == member["id"] and member["access"] == "reviewer"
+    rights["can_enter_signature"] = member["access"] in team.PROXIED and (
+        principal.role == "gip" or f"member:{member['id']}" in principal.enters_for
+    )
+    return rights
 
 
 # --- Queries -------------------------------------------------------------------------
@@ -550,7 +648,7 @@ def board(ctx: TaskContext) -> TaskBoard:
                 name=name,
                 template_tasks=len(template_tasks),
                 issued=sum(1 for stage, _ in resolved if stage == key),
-                approved=sum(1 for stage, st in resolved if stage == key and st == "approved"),
+                approved=sum(1 for stage, st in resolved if stage == key and st in DONE_STATES),
                 not_issued=[t.title for t in template_tasks if t.key not in issued_keys],
             )
         )
@@ -560,6 +658,10 @@ def board(ctx: TaskContext) -> TaskBoard:
         parties=list_parties(),
         input_kinds=input_kinds,
         checks=[TaskCheck(key=k, label=label, ok=True) for k, (label, _) in CHECKS.items()],
+        signers=[
+            TaskParty(key=k, label=ctx.template.signed_by_label(k))
+            for k in [SIGNED_WITH_STAGE, *dict(ctx.template.signers), INTERNAL]
+        ],
     )
 
 
@@ -568,12 +670,23 @@ def approved_results(ctx: TaskContext) -> list[ApprovedResult]:
         rows = conn.execute(
             select(task_results, tasks.c.title, tasks.c.domain)
             .join(tasks, tasks.c.id == task_results.c.task_id)
-            .where(task_results.c.status == "approved")
+            .where(task_results.c.status == "approved", tasks.c.state.in_(DONE_STATES))
             .order_by(task_results.c.approved_at.desc())
         ).mappings()
+        rows = list(rows)
+        signed: dict[tuple[int, int], TaskSignature] = {}
+        for sig in conn.execute(
+            select(signatures)
+            .where(signatures.c.subject.like("task:%"), signatures.c.decision == "signed")
+            .order_by(signatures.c.id)
+        ).mappings():
+            signed[(int(sig["subject"].split(":", 1)[1]), sig["version"])] = _signature(
+                sig, ctx.template
+            )
         out = []
         for r in rows:
-            result = _result(r, r["task_id"])
+            sig = signed.get((r["task_id"], r["version"]))
+            result = _result(r, r["task_id"], sig)
             out.append(
                 ApprovedResult(
                     task_id=r["task_id"],
@@ -586,6 +699,8 @@ def approved_results(ctx: TaskContext) -> list[ApprovedResult]:
                     approved_by=result.approved_by or "",
                     approved_at=result.approved_at or "",
                     files=result.files,
+                    signed_by_name=sig.signer_name if sig else None,
+                    signed_by_label=sig.signer_label if sig else None,
                 )
             )
     return out
@@ -626,6 +741,7 @@ def _insert_task(
     work_hint: str = "",
     work_link: str = "",
     ai_class: str | None = None,
+    signed_by: str = SIGNED_WITH_STAGE,
 ) -> int:
     task_id = conn.execute(
         insert(tasks)
@@ -647,6 +763,7 @@ def _insert_task(
             work_hint=work_hint,
             work_link=work_link,
             ai_class=ai_class,
+            signed_by=signed_by,
         )
         .returning(tasks.c.id)
     ).scalar_one()
@@ -676,7 +793,11 @@ def create_task(ctx: TaskContext, principal: Principal, req: TaskCreateRequest) 
         raise TaskForbiddenError("Выдать задание может ГИП.")
     stage = _validate_common(ctx, req.domain, req.stage, [req.assignee, req.approver], req.checks)
     if not req.approver.startswith("role:") and team.member_access(req.approver) not in APPROVERS:
-        raise TaskError("Утверждает тот, кто ведёт объект или раздел, или проверяет.")
+        raise TaskError("Допускает тот, кто ведёт объект или раздел, или проверяет.")
+    if req.assignee == req.approver:
+        raise TaskError("Исполнитель не допускает свой результат: выберите другого участника.")
+    if not ctx.template.signed_by_ok(req.signed_by):
+        raise TaskError("Нет такой подписывающей стороны.")
     due = date.fromisoformat(req.due_date) if req.due_date else None
     inputs = _validate_inputs(req.inputs, ctx)
     with transaction() as conn:
@@ -692,6 +813,7 @@ def create_task(ctx: TaskContext, principal: Principal, req: TaskCreateRequest) 
             due=due,
             inputs=inputs,
             checks=req.checks,
+            signed_by=req.signed_by,
         )
         return _detail(ctx, conn, _load(conn, task_id), principal)
 
@@ -729,6 +851,7 @@ def issue_stage(ctx: TaskContext, principal: Principal, stage: str) -> list[Task
                 template_key=t.key,
                 work_hint=t.work_hint,
                 work_link=t.work_link,
+                signed_by=t.signed_by,
             )
     return list_tasks(ctx, principal, stage=stage)
 
@@ -742,7 +865,7 @@ def confirm_inputs(
         if not _acts_as(principal, row["assignee"]):
             raise TaskForbiddenError("Подтвердить получение исходных может исполнитель.")
         if row["state"] not in {"inputs", "work", "check_failed"}:
-            raise TaskError("Исходные подтверждаются до сдачи результата на утверждение.")
+            raise TaskError("Исходные подтверждаются до сдачи результата на допуск.")
         inputs = _inputs_now(ctx, conn, row)
         missing = [i.label for i in inputs if i.version is None]
         if missing:
@@ -806,8 +929,8 @@ def submit_result(
             raise TaskForbiddenError("Сдать результат может исполнитель.")
         if row["state"] == "inputs":
             raise TaskError("Сначала подтвердите получение исходных.")
-        if row["state"] == "approved":
-            raise TaskError("Задание уже утверждено.")
+        if row["state"] in {*DONE_STATES, "signing"}:
+            raise TaskError("Результат уже допущен: изменения пойдут новым заданием.")
         maker = (made_by or "").strip() or principal.name
         own = {issue_store.principal_party(principal), *principal.acts_for}
         if row["assignee"] not in own and maker == principal.name:
@@ -918,9 +1041,12 @@ def approve(
         _require_approver(principal, row)
         latest = _latest_result(conn, task_id)
         if row["state"] != "approval" or latest is None:
-            raise TaskError("Утверждать нечего: результат не сдан или не прошёл проверку.")
+            raise TaskError("Допускать нечего: результат не сдан или расчёт не сошёлся.")
         if latest["version"] != version:
             raise TaskError(f"Есть более новая версия результата: v{latest['version']}.")
+        own = {issue_store.principal_party(principal), *principal.acts_for}
+        if row["assignee"] in own or latest["made_by"] == principal.name:
+            raise TaskForbiddenError("Свой результат не допускают: его допускает другой участник.")
         folder = ctx.files_root / str(task_id) / f"v{version}"
         checks = run_checks(
             list(row["checks"]),
@@ -948,10 +1074,19 @@ def approve(
             .where(task_results.c.id == latest["id"])
             .values(status="approved", approved_by=principal.name, approved_at=_now())
         )
+        signer = row["signed_by"]
+        if signer in {SIGNED_WITH_STAGE, INTERNAL}:
+            # Internal work ends here; work for the stage goes into the stage package (3.3).
+            nxt, ball = "approved", None
+        else:
+            # Step 7: the package is this version with its inputs, checks and who did what;
+            # step 8 waits for the outside party (or for whoever enters it for them).
+            member = team.signer_member(signer)
+            nxt, ball = "signing", f"member:{member['id']}" if member else "role:gip"
         conn.execute(
             update(tasks)
             .where(tasks.c.id == task_id)
-            .values(state="approved", ball_party=None, updated_at=_now())
+            .values(state=nxt, ball_party=ball, updated_at=_now())
         )
         _event(conn, task_id, principal, "approved", version=version)
         return _detail(ctx, conn, _load(conn, task_id), principal)
@@ -966,7 +1101,7 @@ def return_for_rework(
         row = _load(conn, task_id, lock=True)
         _require_approver(principal, row)
         if row["state"] != "approval":
-            raise TaskError("Вернуть можно результат, который ждёт утверждения.")
+            raise TaskError("Вернуть можно результат, который ждёт допуска.")
         latest = _latest_result(conn, task_id)
         if latest is not None:
             conn.execute(
@@ -981,6 +1116,128 @@ def return_for_rework(
         )
         _event(conn, task_id, principal, "returned", note.strip())
         return _detail(ctx, conn, _load(conn, task_id), principal)
+
+
+MAX_PROOF_BYTES = 50 * 1024 * 1024
+
+
+def signatures_root(ctx: TaskContext) -> Path:
+    """Proof of signatures entered for an outside party (outside Git, in the records backup)."""
+    return ctx.files_root.parent / "signatures"
+
+
+def sign(
+    ctx: TaskContext,
+    task_id: int,
+    principal: Principal,
+    *,
+    decision: str,
+    note: str = "",
+    via: str = "",
+    on: date | None = None,
+    proof: list[tuple[str, bytes]] | None = None,
+) -> TaskDetail:
+    """Step 8: the outside party signs the admitted version, or returns it with notes.
+
+    The party signs under their own sign-in (a reviewer), or the one who enters for them
+    records it with how and when it came and the proof attached. The firm never signs.
+    """
+    if decision not in {"signed", "returned"}:
+        raise TaskError("Решение: подписать или вернуть с замечаниями.")
+    if decision == "returned" and not note.strip():
+        raise TaskError("Напишите замечания: что исправить.")
+    proof = proof or []
+    if sum(len(d) for _, d in proof) > MAX_PROOF_BYTES:
+        raise TaskError("Подтверждение больше 50 МБ.")
+    with transaction() as conn:
+        row = _load(conn, task_id, lock=True)
+        if row["state"] != "signing":
+            raise TaskError("Подписывать нечего: результат не допущен к подписи.")
+        signer = row["signed_by"]
+        label = ctx.template.signed_by_label(signer)
+        member = team.signer_member(signer)
+        if member is None:
+            raise TaskError(f"В «Команде» не указано, кто подписывает как «{label}».")
+        rights = _sign_rights(row, principal)
+        entering = bool(rights.get("can_enter_signature"))
+        if not rights.get("can_sign") and not entering:
+            raise TaskForbiddenError(f"Подписывает {label}: {member['name']}.")
+        if entering:
+            if via not in RECEIVED_VIA:
+                raise TaskError("Укажите, как получено решение.")
+            if on is None:
+                raise TaskError("Укажите, когда получено решение.")
+            if not proof:
+                raise TaskError("Приложите подтверждение: фото подписанного листа или сообщение.")
+        latest = _latest_result(conn, task_id)
+        if latest is None or latest["status"] != "approved":
+            raise TaskError("Нет допущенной версии результата.")
+        names = [safe_name(n) for n, _ in proof]
+        sig_id = conn.execute(
+            insert(signatures)
+            .values(
+                subject=f"task:{task_id}",
+                version=latest["version"],
+                signer=signer,
+                member_id=member["id"],
+                signer_name=member["name"],
+                decision=decision,
+                note=note.strip(),
+                entered_by_name=principal.name,
+                entered_by_role=_who(principal),
+                received_via=via if entering else "",
+                received_on=on if entering else None,
+                proof=[{"name": n, "size": len(d)} for n, (_, d) in zip(names, proof, strict=True)],
+            )
+            .returning(signatures.c.id)
+        ).scalar_one()
+        if proof:
+            folder = signatures_root(ctx) / str(sig_id)
+            folder.mkdir(parents=True, exist_ok=False)
+            for n, (_, data) in zip(names, proof, strict=True):
+                (folder / n).write_bytes(data)
+        if decision == "signed":
+            conn.execute(
+                update(tasks)
+                .where(tasks.c.id == task_id)
+                .values(state="signed", ball_party=None, updated_at=_now())
+            )
+        else:
+            conn.execute(
+                update(task_results)
+                .where(task_results.c.id == latest["id"])
+                .values(status="returned", return_note=note.strip())
+            )
+            conn.execute(
+                update(tasks)
+                .where(tasks.c.id == task_id)
+                .values(state="work", ball_party=row["assignee"], updated_at=_now())
+            )
+        _event(
+            conn,
+            task_id,
+            principal,
+            "signed" if decision == "signed" else "sign_returned",
+            note.strip(),
+            version=latest["version"],
+            signer=label,
+            signer_name=member["name"],
+            entered=entering,
+        )
+        return _detail(ctx, conn, _load(conn, task_id), principal)
+
+
+def signature_proof(ctx: TaskContext, signature_id: int, name: str) -> Path:
+    with transaction() as conn:
+        row = conn.execute(
+            select(signatures.c.proof).where(signatures.c.id == signature_id)
+        ).first()
+    if row is None or name not in {f["name"] for f in row.proof}:
+        raise TaskNotFoundError(signature_id)
+    path = signatures_root(ctx) / str(signature_id) / name
+    if not path.is_file():
+        raise TaskNotFoundError(signature_id)
+    return path
 
 
 # --- Entered for a participant without access (plan package 2.8) ---------------------
@@ -1136,6 +1393,7 @@ def issue_to_ai(
             checks=checks,
             work_hint=f"Делает {AI_LABEL}: готовит ответ по исходным и сдаёт его версией.",
             ai_class=ai_class,
+            signed_by=INTERNAL,  # what the ИИ-ГИП prepares is internal work
         )
         return _detail(ctx, conn, _load(conn, task_id), principal)
 

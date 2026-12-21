@@ -1,7 +1,8 @@
 """The object's stage and the gates to leave it (plan packages 2.13, 3.1).
 
-The move button stays closed while a gate fails, and every failing gate links to the thing
-that fails it. Gates come from the object template; code checks them.
+Every failing gate links to the thing that fails it. Gates come from the object template;
+code checks them. The last gate is the stage result signed from outside
+(tests/test_stage_package.py): the firm never moves the object by hand.
 """
 
 from __future__ import annotations
@@ -69,60 +70,43 @@ def _ctx(cfg: Settings) -> task_store.TaskContext:
     )
 
 
-def test_the_move_is_closed_until_the_gate_holds_and_then_recorded(tmp_path: Path) -> None:
+def test_the_gates_are_checked_by_code_and_the_firm_does_not_move_the_stage(
+    tmp_path: Path,
+) -> None:
     cfg = _object(tmp_path)
     with TestClient(create_app(cfg)) as client:
         stage = client.get("/api/object/stage", headers=FOREMAN).json()
         assert stage["current"] == "intake" and stage["next"] == "brief"
         assert [s["number"] for s in stage["stages"]] == list(range(8))
         assert stage["stages"][0]["signers"] == ["Заказчик"]
-        assert stage["can_change"] is False  # only the one who leads the object moves it
-        (gate,) = stage["gates"]
-        assert gate["key"] == "passport_filled" and gate["state"] == "wait"
-        assert "код" in gate["detail"]
-        assert gate["links"] == [{"label": "Паспорт", "to": "/source?tab=passport"}]
-        assert stage["can_advance"] is False
-
-        refused = client.post("/api/object/stage", headers=GIP, json={"to": "brief"})
-        assert refused.status_code == 409 and "Паспорт объекта заполнен" in refused.json()["detail"]
-        assert (
-            client.post("/api/object/stage", headers=FOREMAN, json={"to": "brief"}).status_code
-            == 403
-        )
+        assert stage["can_change"] is False  # only the one who leads the object sends
+        passport, outcome = stage["gates"]
+        assert passport["key"] == "passport_filled" and passport["state"] == "wait"
+        assert "код" in passport["detail"]
+        assert passport["links"] == [{"label": "Паспорт", "to": "/source?tab=passport"}]
+        # The last gate of every stage: its result signed from outside.
+        assert outcome["key"] == "outcome_signed" and outcome["state"] == "sign"
+        assert outcome["links"] == [{"label": "Ворота стадии", "to": "/gates/intake"}]
+        assert stage["can_send"] is False
 
         (tmp_path / "00_MASTER_CONTEXT" / "project_passport.md").write_text(
             f"# Паспорт\n\n{FULL_PASSPORT}", "utf-8"
         )
         ready = client.get("/api/object/stage", headers=GIP).json()
-        assert ready["can_advance"] is True and ready["can_change"] is True
-        skip = client.post("/api/object/stage", headers=GIP, json={"to": "project"})
-        assert skip.status_code == 409  # only the next stage
-
-        moved = client.post(
-            "/api/object/stage", headers=GIP, json={"to": "brief", "note": "Паспорт готов"}
-        )
-        assert moved.status_code == 200, moved.text
-        body = moved.json()
-        assert body["current"] == "brief"
-        assert [s["state"] for s in body["stages"][:3]] == ["done", "current", "next"]
-        assert body["history"][0]["by_name"] == "Алишер Юсупов"
-        assert body["history"][0]["from_stage"] == "intake"
-
-        # The survey's gates: its assignments are not issued yet, there are no measurements.
-        gates = {g["key"]: g for g in body["gates"]}
-        assert gates["tasks_approved"]["state"] == "wait"
-        assert {"label": "Выдать задания стадии", "to": "/tasks?tab=stage:brief"} in gates[
-            "tasks_approved"
-        ]["links"]
-        assert gates["openings_measured"]["links"][0]["to"] == "/source?tab=measurements"
-        assert body["can_advance"] is False
+        assert ready["can_send"] is True and ready["can_change"] is True
+        # There is no way for the firm to move the object by hand.
+        assert client.post("/api/object/stage", headers=GIP, json={"to": "brief"}).status_code in {
+            404,
+            405,
+        }
 
         # The ИИ-ГИП reads the same stage.
         desk = client.get("/api/ai/desk", headers=GIP).json()
-        assert desk["stage_label"] == "Задание"
+        assert desk["stage_label"] == "Обращение"
 
     assert required_role("GET", "/api/object/stage") == "foreman"
-    assert required_role("POST", "/api/object/stage") == "gip"
+    assert required_role("GET", "/api/object/gates/intake") == "foreman"
+    assert required_role("POST", "/api/object/gates/intake/send") == "gip"
 
 
 def test_project_gates_link_to_what_fails_them(tmp_path: Path) -> None:

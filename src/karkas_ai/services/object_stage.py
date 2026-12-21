@@ -1,17 +1,20 @@
-"""The object's stage and the conditions to move to the next one (plan packages 2.13, 3.1).
+"""The object's stage and the conditions to move to the next one (plan packages 2.13, 3.1,
+3.3).
 
 Stages and the gates to leave each come from the object template (the reference process,
 ``docs/PROCESS.md``); code checks every gate and says what fails it, with links to those
-things. The one who leads the object (ГИП) moves it on, and only when every gate holds; the
-move is recorded with what the gates said. Records keep the stage key they were written
-with: a key from before the reference process reads as the stage it is now.
+things. The last gate of a stage is its result signed from outside on the package the
+portal assembles (``services/stage_package.py``): when every party has signed, code moves
+the object on and records who signed. Nobody in the firm closes a gate by hand. Records
+keep the stage key they were written with: a key from before the reference process reads
+as the stage it is now.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
-from sqlalchemy import insert, select
+from sqlalchemy import select
 
 from karkas_ai.db import transaction
 from karkas_ai.db.schema import object_stage_events, tasks
@@ -41,10 +44,6 @@ PASSPORT_REQUIRED: dict[str, str] = {
 }
 VERIFIED_OPENINGS = {"замер", "решение"}
 MAX_LINKS = 5
-
-
-class StageError(ValueError):
-    """The move is not allowed: a gate fails, or the target is not the next stage."""
 
 
 def _list(items: list[str]) -> str:
@@ -223,6 +222,20 @@ def _model(ctx: task_store.TaskContext, _stage: str) -> StageGate:
     )
 
 
+def _outcome(ctx: task_store.TaskContext, stage: str) -> StageGate:
+    from karkas_ai.services import stage_package  # the package reads the other gates
+
+    ok, detail = stage_package.outcome_status(ctx, stage)
+    names = ctx.template.signer_names(stage)
+    return StageGate(
+        key="outcome_signed",
+        title="Итог стадии подписан снаружи" + (f": {', '.join(names).lower()}" if names else ""),
+        state="ok" if ok else "sign",
+        detail=detail,
+        links=[] if ok else [StageGateLink(label="Ворота стадии", to=f"/gates/{stage}")],
+    )
+
+
 GATES: dict[str, Callable[[task_store.TaskContext, str], StageGate]] = {
     "passport_filled": _passport,
     "tasks_approved": _tasks,
@@ -231,11 +244,16 @@ GATES: dict[str, Callable[[task_store.TaskContext, str], StageGate]] = {
     "no_open_issues": _issues,
     "engineer_signatures": _signatures,
     "model_fresh": _model,
+    "outcome_signed": _outcome,
 }
 
 
 def check_gates(ctx: task_store.TaskContext, stage: str) -> list[StageGate]:
     return [GATES[kind](ctx, stage) for kind in ctx.template.stage_gates(stage)]
+
+
+def check_one(ctx: task_store.TaskContext, stage: str, kind: str) -> StageGate:
+    return GATES[kind](ctx, stage)
 
 
 # ---------- the stage and the move ----------
@@ -285,33 +303,8 @@ def state(ctx: task_store.TaskContext, principal: Principal | None) -> ObjectSta
         next=nxt,
         next_name=ctx.template.stage_name(nxt) if nxt else None,
         gates=gates,
-        can_advance=nxt is not None and all(g.state == "ok" for g in gates),
+        can_send=nxt is not None
+        and all(g.state == "ok" for g in gates if g.key != "outcome_signed"),
         can_change=principal is not None and principal.role == "gip",
         history=_history(ctx),
     )
-
-
-def advance(
-    ctx: task_store.TaskContext, principal: Principal, to: str, note: str = ""
-) -> ObjectStage:
-    """Move the object to the next stage; every gate is checked again here."""
-    if principal.role != "gip":
-        raise StageError("Стадию меняет тот, кто ведёт объект.")
-    now = state(ctx, principal)
-    if to != now.next:
-        raise StageError("Перейти можно только на следующую стадию.")
-    failing = [g.title for g in now.gates if g.state != "ok"]
-    if failing:
-        raise StageError("Не выполнено: " + "; ".join(failing) + ".")
-    with transaction() as conn:
-        conn.execute(
-            insert(object_stage_events).values(
-                stage=to,
-                from_stage=now.current,
-                by_name=principal.name,
-                by_role=principal.role,
-                note=note.strip(),
-                gates=[g.model_dump(mode="json") for g in now.gates],
-            )
-        )
-    return state(ctx, principal)

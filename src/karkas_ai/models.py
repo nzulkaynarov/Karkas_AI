@@ -1092,14 +1092,78 @@ class ObjectStage(BaseModel):
     next: str | None = None
     next_name: str | None = None
     gates: list[StageGate] = Field(default_factory=list)
-    can_advance: bool = False
+    #: Every gate but the outside signature holds: the package can go for signing.
+    can_send: bool = False
+    #: This person sends the stage package (the one who leads the object).
     can_change: bool = False
     history: list[ObjectStageEvent] = Field(default_factory=list)
 
 
-class StageAdvanceRequest(BaseModel):
-    to: str = Field(..., min_length=1, max_length=64)
-    note: str = Field(default="", max_length=2000)
+class StagePackageFile(BaseModel):
+    name: str
+    size: int
+    sha256: str
+    url: str | None = None
+
+
+class StagePackagePart(BaseModel):
+    """One part of a stage's package for the outside parties: a result, documents, issues."""
+
+    key: str
+    label: str
+    detail: str = ""
+    ready: bool
+    kind: Literal["task", "documents", "issues"]
+    files: list[StagePackageFile] = Field(default_factory=list)
+    link: str | None = None
+
+
+class StagePackageVersion(BaseModel):
+    """A version of the stage package as sent: frozen, with what made it stale since."""
+
+    version: int
+    status: Literal["sent", "signed", "returned", "superseded"]
+    status_label: str
+    sent_by: str
+    sent_at: str
+    stale: bool = False
+    stale_reasons: list[str] = Field(default_factory=list)
+    inventory_url: str
+    parts: list[StagePackagePart] = Field(default_factory=list)
+
+
+class StageSigner(BaseModel):
+    """An outside party who signs the stage result, and where their signature stands."""
+
+    key: str
+    label: str
+    member_name: str | None = None
+    #: «Без доступа, вносит Рустам Каримов» and the like.
+    how: str = ""
+    state: Literal["no_member", "no_package", "waiting", "signed", "returned"]
+    state_label: str
+    can_sign: bool = False
+    can_enter: bool = False
+    signature: TaskSignature | None = None
+
+
+class StageGateView(BaseModel):
+    """The gate page: conditions, the package for the outside parties and who signs it."""
+
+    stage: str
+    stage_name: str
+    number: int
+    outcome: str = ""
+    state: Literal["done", "current", "next"]
+    next_name: str | None = None
+    opened_at: str | None = None
+    stages: list[ObjectStageStep]
+    gates: list[StageGate] = Field(default_factory=list)
+    parts: list[StagePackagePart] = Field(default_factory=list)
+    package: StagePackageVersion | None = None
+    signers: list[StageSigner] = Field(default_factory=list)
+    can_send: bool = False
+    can_change: bool = False
 
 
 # --- Team as data (plan package 2.7) -------------------------------------------------------

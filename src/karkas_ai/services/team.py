@@ -199,6 +199,17 @@ def signer_member(signer: str) -> RowMapping | None:
         )
 
 
+def sign_rights(member: RowMapping, principal: Principal) -> tuple[bool, bool]:
+    """(signs themselves, enters for them): a reviewer signs under their own sign-in; for a
+    party that does not work in the portal (the client, a state body) the signature is
+    entered with proof by their proxy or the one who leads the object (decision Р15)."""
+    own = principal.member_id == member["id"] and member["access"] == "reviewer"
+    enters = member["access"] in PROXIED and (
+        principal.role == "gip" or f"member:{member['id']}" in principal.enters_for
+    )
+    return own, enters
+
+
 def member_parties() -> list[tuple[str, str]]:
     """Active members as parties a move can go to."""
     with transaction() as conn:

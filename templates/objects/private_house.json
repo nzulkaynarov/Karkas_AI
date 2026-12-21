@@ -60,7 +60,8 @@
       "name": "Обращение",
       "outcome": "Договор на проектирование подписан, класс объекта определён, решение о независимом контроле записано.",
       "gates": [
-        "passport_filled"
+        "passport_filled",
+        "outcome_signed"
       ],
       "signed_by": [
         "client"
@@ -90,7 +91,8 @@
       "gates": [
         "tasks_approved",
         "openings_measured",
-        "model_fresh"
+        "model_fresh",
+        "outcome_signed"
       ],
       "signed_by": [
         "client"
@@ -122,7 +124,8 @@
       "outcome": "Планировка и облик объекта подписаны, вопросов по планировке не осталось, задание заморожено.",
       "gates": [
         "tasks_approved",
-        "no_open_issues"
+        "no_open_issues",
+        "outcome_signed"
       ],
       "signed_by": [
         "client"
@@ -154,7 +157,8 @@
         "packages_fresh",
         "no_open_issues",
         "engineer_signatures",
-        "model_fresh"
+        "model_fresh",
+        "outcome_signed"
       ],
       "signed_by": [
         "client",
@@ -185,7 +189,8 @@
       "gates": [
         "tasks_approved",
         "packages_fresh",
-        "no_open_issues"
+        "no_open_issues",
+        "outcome_signed"
       ],
       "signed_by": [
         "client"
@@ -222,7 +227,8 @@
       "gates": [
         "tasks_approved",
         "no_open_issues",
-        "engineer_signatures"
+        "engineer_signatures",
+        "outcome_signed"
       ],
       "signed_by": [
         "client",
@@ -249,7 +255,8 @@
       "outcome": "Приёмка подписана, недоделки закрыты, заключение контроля положительное, разрешение на эксплуатацию получено.",
       "gates": [
         "tasks_approved",
-        "no_open_issues"
+        "no_open_issues",
+        "outcome_signed"
       ],
       "signed_by": [
         "client",

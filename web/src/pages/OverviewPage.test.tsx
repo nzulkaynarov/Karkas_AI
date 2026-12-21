@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -43,7 +43,7 @@ function stage(overrides: Partial<ObjectStage>): ObjectStage {
       },
       { key: "model_fresh", title: "Модель и виды собраны из текущих обмеров", state: "ok", detail: "", links: [] },
     ],
-    can_advance: false,
+    can_send: false,
     can_change: true,
     history: [],
     ...overrides,
@@ -90,35 +90,24 @@ describe("Overview", () => {
 
   it("keeps the move closed while a gate fails and links every gate to what fails it", async () => {
     renderWith(stage({}));
-    const move = await screen.findByRole("button", { name: /Перейти к стадии «Документация и договор»/ });
-    expect(move).toBeDisabled();
+    const send = await screen.findByRole("button", { name: "Отправить пакет на подпись" });
+    expect(send).toBeDisabled();
     expect(screen.getByText("Проект").closest("li")).toHaveAttribute("aria-current", "step");
     expect(screen.getByRole("heading", { name: "Ворота 3: чтобы закрыть стадию «Проект»" })).toBeInTheDocument();
     expect(screen.getByText(/подписывают: заказчик, государственный орган/)).toBeInTheDocument();
     expect(screen.getByText("Нужна подпись инженера")).toBeInTheDocument();
     const links = screen.getAllByRole("link", { name: "№12 Окно О8" });
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["/issues/12", "/issues/12"]);
-    expect(screen.getByText("Кнопка перехода откроется, когда все условия выполнены")).toBeInTheDocument();
+    expect(screen.getByText("Пакет уйдёт на подпись, когда все условия выполнены")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Подготовить сводку" })).toBeInTheDocument();
   });
 
-  it("moves on after the confirmation once every gate holds", async () => {
-    const fetchMock = renderWith(
-      stage({ can_advance: true, gates: [{ key: "model_fresh", title: "Модель", state: "ok", detail: "", links: [] }] }),
+  it("sends to the gate page once every other gate holds; the firm never moves the stage", async () => {
+    renderWith(
+      stage({ can_send: true, gates: [{ key: "model_fresh", title: "Модель", state: "ok", detail: "", links: [] }] }),
     );
-    const move = await screen.findByRole("button", { name: /Перейти к стадии «Документация и договор»/ });
-    await waitFor(() => expect(move).toBeEnabled());
-    fireEvent.click(move);
-    const go = screen.getByRole("button", { name: "Перейти" });
-    expect(go).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(go);
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(([u, i]) => String(u) === "/api/object/stage" && i?.method === "POST"),
-      ).toBe(true),
-    );
-    const call = fetchMock.mock.calls.find(([u, i]) => String(u) === "/api/object/stage" && i?.method === "POST");
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ to: "s4", note: "" });
+    const send = await screen.findByRole("link", { name: "Отправить пакет на подпись" });
+    expect(send).toHaveAttribute("href", "/gates/s3");
+    expect(screen.queryByRole("button", { name: /Перейти к стадии/ })).not.toBeInTheDocument();
   });
 });

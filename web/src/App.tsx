@@ -34,6 +34,7 @@ import { LoginPage } from "@/pages/LoginPage";
 import { DocumentsPage } from "@/pages/DocumentsPage";
 import { ModelPage } from "@/pages/ModelPage";
 import { OverviewPage } from "@/pages/OverviewPage";
+import { GatePage } from "@/pages/GatePage";
 import { TeamPage } from "@/pages/TeamPage";
 import { PackagePage } from "@/pages/PackagePage";
 import { SourcePage } from "@/pages/SourcePage";
@@ -278,6 +279,7 @@ function ShellLayout() {
         <Route path="/issues/:issueId" element={<IssuePage />} />
         {/* The team's own pages: the client's old link or typed address leads home, not to an empty page. */}
         <Route path="/tasks" element={team ? <TasksPage /> : <Navigate to="/" replace />} />
+        <Route path="/gates/:stage" element={team ? <GatePage /> : <Navigate to="/" replace />} />
         <Route path="/tasks/:taskId" element={team ? <TaskPage /> : <Navigate to="/" replace />} />
         <Route path="/ai" element={team ? <AiDeskPage /> : <Navigate to="/" replace />} />
         <Route path="/ai/routines" element={team ? <AiRoutinesPage /> : <Navigate to="/" replace />} />

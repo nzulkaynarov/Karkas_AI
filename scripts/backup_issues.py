@@ -2,13 +2,13 @@
 """Back up the record store (PostgreSQL dump + record files) outside the repository.
 
 Records live in PostgreSQL (plan package 2.2), their files on disk: issue attachments in
-02_WORK_IN_PROGRESS/issues/attachments/, assignment results in 02_WORK_IN_PROGRESS/tasks/
-and the proof of outside signatures in 02_WORK_IN_PROGRESS/signatures/; all are outside
-Git and outside the rebuild rollback, so they need their own copy. The database is dumped
-with pg_dump in its custom format (consistent snapshot while the portal writes; restore with
-pg_restore). pg_dump runs
-inside the database container (`docker exec`), or from PATH when KARKAS_PG_CONTAINER is
-empty. Old copies beyond --keep are removed.
+02_WORK_IN_PROGRESS/issues/attachments/, assignment results in 02_WORK_IN_PROGRESS/tasks/,
+the proof of outside signatures in 02_WORK_IN_PROGRESS/signatures/ and the inventories of
+stage packages in 02_WORK_IN_PROGRESS/stage_packages/; all are outside Git and outside the
+rebuild rollback, so they need their own copy. The database is dumped with pg_dump in its
+custom format (consistent snapshot while the portal writes; restore with pg_restore).
+pg_dump runs inside the database container (`docker exec`), or from PATH when
+KARKAS_PG_CONTAINER is empty. Old copies beyond --keep are removed.
 
 Usage:
     uv run python scripts/backup_issues.py [--dest /data/backups/karkas_ai/records] [--keep 30]
@@ -71,6 +71,7 @@ def backup_record_store(
     dump: Dumper = pg_dump,
     task_files: Path | None = None,
     signature_files: Path | None = None,
+    stage_package_files: Path | None = None,
 ) -> Path:
     """Dump the database and copy record files into dest_root/records-<UTC stamp>/."""
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
@@ -85,6 +86,8 @@ def backup_record_store(
             shutil.copytree(task_files, tmp / "tasks")
         if signature_files is not None and signature_files.is_dir():
             shutil.copytree(signature_files, tmp / "signatures")
+        if stage_package_files is not None and stage_package_files.is_dir():
+            shutil.copytree(stage_package_files, tmp / "stage_packages")
         tmp.rename(target)  # a backup folder is either complete or absent
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -122,6 +125,7 @@ def main() -> int:
         args.keep,
         task_files=cfg.wip_dir / "tasks",
         signature_files=cfg.wip_dir / "signatures",
+        stage_package_files=cfg.wip_dir / "stage_packages",
     )
     print(f"Record store backed up to {result}")
     return 0

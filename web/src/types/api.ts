@@ -944,9 +944,71 @@ export interface ObjectStage {
   next: string | null;
   next_name: string | null;
   gates: StageGate[];
-  can_advance: boolean;
+  /** Every gate but the outside signature holds: the package can go for signing. */
+  can_send: boolean;
+  /** This person sends the stage package (the one who leads the object). */
   can_change: boolean;
   history: { stage: string; stage_name: string; from_stage: string | null; by_name: string; note: string; at: string }[];
+}
+
+// --- The stage gate: the package for the outside parties (plan package 3.3) ---
+
+export interface StagePackageFile {
+  name: string;
+  size: number;
+  sha256: string;
+  url: string | null;
+}
+
+export interface StagePackagePart {
+  key: string;
+  label: string;
+  detail: string;
+  ready: boolean;
+  kind: "task" | "documents" | "issues";
+  files: StagePackageFile[];
+  link: string | null;
+}
+
+export interface StagePackageVersion {
+  version: number;
+  status: "sent" | "signed" | "returned" | "superseded";
+  status_label: string;
+  sent_by: string;
+  sent_at: string;
+  stale: boolean;
+  stale_reasons: string[];
+  inventory_url: string;
+  parts: StagePackagePart[];
+}
+
+export interface StageSigner {
+  key: string;
+  label: string;
+  member_name: string | null;
+  how: string;
+  state: "no_member" | "no_package" | "waiting" | "signed" | "returned";
+  state_label: string;
+  can_sign: boolean;
+  can_enter: boolean;
+  signature: TaskSignature | null;
+}
+
+export interface StageGateView {
+  stage: string;
+  stage_name: string;
+  number: number;
+  outcome: string;
+  state: "done" | "current" | "next";
+  next_name: string | null;
+  opened_at: string | null;
+  stages: ObjectStage["stages"];
+  gates: StageGate[];
+  parts: StagePackagePart[];
+  package: StagePackageVersion | null;
+  signers: StageSigner[];
+  can_send: boolean;
+  can_change: boolean;
 }
 
 // --- Team as data (plan package 2.7) ---

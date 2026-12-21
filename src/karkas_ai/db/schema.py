@@ -231,6 +231,24 @@ signatures = Table(
     Index("ix_signatures_subject", "subject"),
 )
 
+# A stage's package as sent to the outside parties for signing: what was in it (files and
+# their hashes) is frozen with the version; a signature (subject "stage:<key>") refers to it.
+stage_packages = Table(
+    "stage_packages",
+    metadata,
+    _id(),
+    Column("stage", Text, nullable=False),
+    Column("version", Integer, nullable=False),
+    # sent → signed | returned | superseded (a newer version was sent)
+    Column("status", Text, nullable=False, server_default="sent"),
+    Column("manifest", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("sent_by_name", Text, nullable=False),
+    Column("sent_by_role", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+    Column("closed_at", DateTime(timezone=True)),
+    Index("ux_stage_packages_stage_version", "stage", "version", unique=True),
+)
+
 task_events = Table(
     "task_events",
     metadata,

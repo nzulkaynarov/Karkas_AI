@@ -53,6 +53,8 @@ GATE_KINDS = (
     "no_open_issues",
     "engineer_signatures",
     "model_fresh",
+    # The stage result is signed from outside on the package the portal assembles (3.3).
+    "outcome_signed",
 )
 
 

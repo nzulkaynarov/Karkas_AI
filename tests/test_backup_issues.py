@@ -32,6 +32,9 @@ def test_backup_holds_dump_attachments_and_task_results(tmp_path: Path) -> None:
     proof = tmp_path / "signatures" / "2"
     proof.mkdir(parents=True)
     (proof / "подпись.jpg").write_bytes(b"jpeg")
+    inventory = tmp_path / "stage_packages" / "intake" / "v1"
+    inventory.mkdir(parents=True)
+    (inventory / "opis.pdf").write_bytes(b"%PDF")
     target = backup_record_store(
         "postgresql://u@h/db",
         _attachments(tmp_path),
@@ -39,7 +42,9 @@ def test_backup_holds_dump_attachments_and_task_results(tmp_path: Path) -> None:
         dump=_fake_dump,
         task_files=tmp_path / "tasks",
         signature_files=tmp_path / "signatures",
+        stage_package_files=tmp_path / "stage_packages",
     )
+    assert (target / "stage_packages" / "intake" / "v1" / "opis.pdf").read_bytes() == b"%PDF"
     assert (target / "signatures" / "2" / "подпись.jpg").read_bytes() == b"jpeg"
     assert (target / DUMP_NAME).read_bytes().startswith(b"PGDMP")
     assert (target / "attachments" / "photo.jpg").read_bytes() == b"jpeg"

@@ -128,6 +128,7 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/tasks/\d+/(approve|return)$")),
     # Step 8: the store lets only the outside party, or who enters for it, through.
     ("POST", re.compile(r"^/api/tasks/\d+/sign$")),
+    ("POST", re.compile(r"^/api/object/gates/[a-z_]+/sign$")),
     ("POST", re.compile(r"^/api/ai/assignments(/\d+/retry)?$")),
     ("POST", re.compile(r"^/api/tasks/\d+/comments$")),
     # Entered for a participant without access: the store lets only their proxy through.
@@ -145,6 +146,7 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/ai/routines$")),
     ("GET", re.compile(r"^/api/notifications$")),
     ("GET", re.compile(r"^/api/object/stage$")),
+    ("GET", re.compile(r"^/api/object/gates/[a-z_]+(/packages/\d+/inventory)?$")),
     ("GET", re.compile(r"^/api/team$")),
     # Finishes and their quantities are the team's work until the client is shown them.
     ("GET", re.compile(r"^/api/design/materials$")),

@@ -581,12 +581,7 @@ def _sign_rights(row: RowMapping, principal: Principal | None) -> dict[str, Any]
     rights: dict[str, Any] = {"signer_name": member["name"] if member else None}
     if row["state"] != "signing" or principal is None or member is None:
         return rights
-    # A reviewer signs under their own sign-in; for a party that does not work in the
-    # portal (the client, a state body) the signature is entered with proof (decision Р15).
-    rights["can_sign"] = principal.member_id == member["id"] and member["access"] == "reviewer"
-    rights["can_enter_signature"] = member["access"] in team.PROXIED and (
-        principal.role == "gip" or f"member:{member['id']}" in principal.enters_for
-    )
+    rights["can_sign"], rights["can_enter_signature"] = team.sign_rights(member, principal)
     return rights
 
 

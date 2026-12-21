@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Lock, PenLine } from "lucide-react";
-import { useState } from "react";
+import { Lock, Send } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { ActivityFeed } from "@/components/ActivityFeed";
+import { GateList } from "@/components/gates";
 import { describeLocation, formatWhen, isActiveIssue } from "@/components/issues";
 import { PageHeader } from "@/components/layout";
 import { VERIFIED_STATUSES } from "@/components/PlanView";
@@ -11,22 +11,18 @@ import {
   AI_NAME,
   Badge,
   Button,
-  Checkbox,
-  Dialog,
-  Field,
   KeyFigure,
   Notice,
   OriginMark,
   Panel,
   Person,
   StageBar,
-  Textarea,
   YourTurn,
   formatUsd,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
-import type { AiDesk, ObjectStage, StageGate } from "@/types/api";
+import type { AiDesk, ObjectStage } from "@/types/api";
 
 const MAX_MINE = 5;
 const MAX_PEOPLE = 6;
@@ -60,7 +56,7 @@ export function OverviewPage() {
       <PageHeader
         title={passport?.object_name || "Объект"}
         sub={[passport?.project_code, passport?.location].filter(Boolean).join(" · ")}
-        actions={stage?.can_change && stage.next ? <AdvanceButton stage={stage} /> : undefined}
+        actions={stage?.can_change && stage.next ? <SendButton stage={stage} /> : undefined}
       />
       {stage && (
         <div className="mb-6 rounded-lg border border-line bg-surface p-5">
@@ -204,12 +200,6 @@ export function OverviewPage() {
   );
 }
 
-const GATE_BADGE: Record<StageGate["state"], { tone: "ok" | "attention"; text: string }> = {
-  ok: { tone: "ok", text: "Выполнено" },
-  wait: { tone: "attention", text: "Не выполнено" },
-  sign: { tone: "attention", text: "Нужна подпись инженера" },
-};
-
 function GatesPanel({ stage }: { stage: ObjectStage }) {
   if (!stage.next) {
     return (
@@ -225,109 +215,46 @@ function GatesPanel({ stage }: { stage: ObjectStage }) {
       meta={<OriginMark kind="code">Проверяет расчёт</OriginMark>}
     >
       {now?.outcome && <p className="text-body-sm text-ink-2">{now.outcome}</p>}
-      {stage.gates.length === 0 ? (
-        <p className="text-body-sm text-ink-2">У стадии нет условий перехода.</p>
-      ) : (
-        <ul className="-my-3" aria-label="Условия перехода">
-          {stage.gates.map((g) => (
-            <li
-              key={g.key}
-              data-state={g.state}
-              className="flex flex-wrap items-start gap-3 border-b border-line py-3 last:border-b-0"
-            >
-              <div className="min-w-0 flex-1 basis-80">
-                <div className="text-label text-ink">{g.title}</div>
-                {g.detail && <div className="text-body-sm text-ink-2">{g.detail}</div>}
-                {g.links.length > 0 && (
-                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                    {g.links.map((l) => (
-                      <Link key={l.to + l.label} to={l.to} className="text-body-sm text-brand hover:underline">
-                        {l.label}
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <Badge
-                variant={GATE_BADGE[g.state].tone}
-                icon={g.state === "sign" ? PenLine : undefined}
-              >
-                {GATE_BADGE[g.state].text}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-      )}
+      <GateList gates={stage.gates} />
       <Notice
-        tone={stage.can_advance ? "ok" : "info"}
+        tone={stage.can_send ? "ok" : "info"}
         title={
-          stage.can_advance
-            ? "Все условия выполнены: переход открыт"
-            : "Кнопка перехода откроется, когда все условия выполнены"
+          stage.can_send
+            ? "Условия выполнены: пакет можно отправить на подпись"
+            : "Пакет уйдёт на подпись, когда все условия выполнены"
+        }
+        action={
+          <Button asChild variant="quiet" size="sm">
+            <Link to={`/gates/${stage.current}`}>Открыть ворота</Link>
+          </Button>
         }
       >
         Условия задаёт шаблон объекта и проверяет расчёт.
         {now && now.signers.length > 0 && (
           <> Итог стадии подписывают: {now.signers.join(", ").toLowerCase()}. Фирма сама себя не утверждает.</>
-        )}{" "}
-        Пока подпись снаружи не вносится в портал, следующую стадию открывает тот, кто ведёт объект.
+        )}
       </Notice>
     </Panel>
   );
 }
 
-function AdvanceButton({ stage }: { stage: ObjectStage }) {
-  const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [sure, setSure] = useState(false);
-  const [note, setNote] = useState("");
-  const advanceM = useMutation({
-    mutationFn: () => api.advanceStage(stage.next!, note),
-    onSuccess: (next) => {
-      qc.setQueryData(["object-stage"], next);
-      void qc.invalidateQueries({ queryKey: ["ai-desk"] });
-      void qc.invalidateQueries({ queryKey: ["task-board"] });
-      setOpen(false);
-      setNote("");
-      setSure(false);
-    },
-  });
-  return (
-    <>
-      <Button disabled={!stage.can_advance} onClick={() => setOpen(true)}>
-        {!stage.can_advance && <Lock aria-hidden="true" />}
-        Перейти к стадии «{stage.next_name}»
+/** «Отправить пакет на подпись»: closed until every other gate holds; the sending is on the gate page. */
+function SendButton({ stage }: { stage: ObjectStage }) {
+  if (!stage.can_send) {
+    return (
+      <Button disabled>
+        <Lock aria-hidden="true" />
+        Отправить пакет на подпись
       </Button>
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={`Перейти к стадии «${stage.next_name}»?`}
-        description="Все условия выполнены. Переход запишется в истории объекта с тем, кто его сделал."
-      >
-        <div className="flex flex-col gap-4">
-          <Field label="Комментарий (не обязательно)" htmlFor="stage-note">
-            <Textarea id="stage-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-          <label className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
-            <Checkbox checked={sure} onCheckedChange={(v) => setSure(v === true)} />
-            <span>Я проверил условия и перевожу объект на стадию «{stage.next_name}»</span>
-          </label>
-          {advanceM.isError && (
-            <Notice tone="danger" title="Переход не выполнен">
-              {advanceM.error.message}
-            </Notice>
-          )}
-          <div className="flex flex-wrap justify-end gap-3">
-            <Button variant="secondary" onClick={() => setOpen(false)}>
-              Отмена
-            </Button>
-            <Button disabled={!sure} loading={advanceM.isPending} onClick={() => advanceM.mutate()}>
-              Перейти
-            </Button>
-          </div>
-        </div>
-      </Dialog>
-    </>
+    );
+  }
+  return (
+    <Button asChild>
+      <Link to={`/gates/${stage.current}`}>
+        <Send aria-hidden="true" />
+        Отправить пакет на подпись
+      </Link>
+    </Button>
   );
 }
 

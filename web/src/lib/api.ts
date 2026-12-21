@@ -36,6 +36,7 @@ import type {
   IssueDetail,
   InviteInfo,
   ObjectStage,
+  StageGateView,
   TeamMemberRequest,
   TeamView,
   ProposalEffect,
@@ -503,12 +504,29 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token, name }),
     }),
-  advanceStage: (to: string, note: string) =>
-    apiFetch<ObjectStage>("/api/object/stage", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to, note }),
-    }),
+  getStageGate: (stage: string) => apiFetch<StageGateView>(`/api/object/gates/${stage}`),
+  sendStagePackage: (stage: string) =>
+    apiFetch<StageGateView>(`/api/object/gates/${stage}/send`, { method: "POST" }),
+  signStage: (
+    stage: string,
+    payload: {
+      signer: string;
+      decision: "signed" | "returned";
+      note: string;
+      via?: string;
+      on?: string;
+      files?: File[];
+    },
+  ) => {
+    const form = new FormData();
+    form.append("signer", payload.signer);
+    form.append("decision", payload.decision);
+    form.append("note", payload.note);
+    if (payload.via) form.append("via", payload.via);
+    if (payload.on) form.append("on", payload.on);
+    (payload.files ?? []).forEach((f) => form.append("files", f));
+    return apiFetch<StageGateView>(`/api/object/gates/${stage}/sign`, { method: "POST", body: form });
+  },
   instructAi: (payload: { text?: string; key?: string }) =>
     apiFetch<TaskDetail>("/api/ai/assignments", {
       method: "POST",

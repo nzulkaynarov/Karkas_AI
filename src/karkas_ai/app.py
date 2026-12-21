@@ -81,7 +81,7 @@ from karkas_ai.models import (
     RfcItem,
     RoomPlanApplyRequest,
     RoomPlanPuzzleReport,
-    StageAdvanceRequest,
+    StageGateView,
     TaskBoard,
     TaskCreateRequest,
     TaskDetail,
@@ -110,6 +110,7 @@ from karkas_ai.services import (
     photo_render,
     proposal_summary,
     room_views,
+    stage_package,
     task_store,
     team,
 )
@@ -1652,12 +1653,62 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """The object's stage, the gates to leave it (checked by code) and who may move it."""
         return object_stage.state(_task_ctx(), _principal(request))
 
-    @app.post("/api/object/stage", response_model=ObjectStage)
-    def api_advance_stage(payload: StageAdvanceRequest, request: Request) -> ObjectStage:
+    # --- The stage gate: the package for the outside parties and their signatures (3.3) ---
+
+    def _gate_call(fn: Callable[[], Any]) -> Any:
         try:
-            return object_stage.advance(_task_ctx(), _principal(request), payload.to, payload.note)
-        except object_stage.StageError as exc:
+            return fn()
+        except stage_package.StagePackageForbiddenError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except task_store.TaskNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Нет такой описи.") from exc
+        except (stage_package.StagePackageError, task_store.TaskError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.get("/api/object/gates/{stage}", response_model=StageGateView)
+    def api_stage_gate(stage: str, request: Request) -> StageGateView:
+        return _gate_call(lambda: stage_package.view(_task_ctx(), _principal(request), stage))
+
+    @app.post("/api/object/gates/{stage}/send", response_model=StageGateView)
+    async def api_send_stage_package(stage: str, request: Request) -> StageGateView:
+        ctx, principal = _task_ctx(), _principal(request)
+        return await asyncio.to_thread(
+            _gate_call, lambda: stage_package.send(ctx, principal, stage, cfg.portal_url)
+        )
+
+    @app.post("/api/object/gates/{stage}/sign", response_model=StageGateView)
+    async def api_sign_stage(
+        stage: str,
+        request: Request,
+        signer: Annotated[str, Form()],
+        decision: Annotated[str, Form()],
+        note: Annotated[str, Form()] = "",
+        via: Annotated[str, Form()] = "",
+        on: Annotated[str, Form()] = "",
+        files: Annotated[list[UploadFile] | None, File()] = None,
+    ) -> StageGateView:
+        proof = [(name, data) for name, _type, data in await _read_uploads(files)]
+        ctx, principal = _task_ctx(), _principal(request)
+        received = date.fromisoformat(on) if on else None
+        return await asyncio.to_thread(
+            _gate_call,
+            lambda: stage_package.sign(
+                ctx,
+                principal,
+                stage,
+                signer=signer,
+                decision=decision,
+                note=note,
+                via=via,
+                on=received,
+                proof=proof,
+            ),
+        )
+
+    @app.get("/api/object/gates/{stage}/packages/{version}/inventory")
+    def api_stage_inventory(stage: str, version: int) -> FileResponse:
+        path = _gate_call(lambda: stage_package.inventory_file(_task_ctx(), stage, version))
+        return _file_response(path)
 
     def _task_call(fn: Callable[[], Any]) -> Any:
         try:

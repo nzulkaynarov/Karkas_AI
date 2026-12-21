@@ -276,12 +276,13 @@ function ShellLayout() {
         <Route path="/source" element={<SourcePage />} />
         <Route path="/issues" element={<IssuesPage />} />
         <Route path="/issues/:issueId" element={<IssuePage />} />
-        <Route path="/tasks" element={<TasksPage />} />
-        <Route path="/tasks/:taskId" element={<TaskPage />} />
-        <Route path="/ai" element={<AiDeskPage />} />
-        <Route path="/ai/routines" element={<AiRoutinesPage />} />
-        <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/team" element={<TeamPage />} />
+        {/* The team's own pages: the client's old link or typed address leads home, not to an empty page. */}
+        <Route path="/tasks" element={team ? <TasksPage /> : <Navigate to="/" replace />} />
+        <Route path="/tasks/:taskId" element={team ? <TaskPage /> : <Navigate to="/" replace />} />
+        <Route path="/ai" element={team ? <AiDeskPage /> : <Navigate to="/" replace />} />
+        <Route path="/ai/routines" element={team ? <AiRoutinesPage /> : <Navigate to="/" replace />} />
+        <Route path="/notifications" element={team ? <NotificationsPage /> : <Navigate to="/" replace />} />
+        <Route path="/team" element={team ? <TeamPage /> : <Navigate to="/" replace />} />
         {/* Former addresses, kept for links and bookmarks. */}
         <Route path="/plan" element={<RedirectKeepingQuery to="/model" add={{ tab: "plan" }} />} />
         <Route path="/intake" element={<Navigate to="/source" replace />} />

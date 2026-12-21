@@ -366,7 +366,7 @@ function ScanPanel({ scanId }: { scanId: string | null }) {
                 {report.matches.map((m) => (
                   <TR key={m.scan_id}>
                     <TD>
-                      <Num>{m.matched_mark || m.kind}</Num>
+                      <Num>{m.matched_mark || SCAN_KIND[m.kind] || m.kind}</Num>
                     </TD>
                     <TD>
                       <Num>
@@ -743,3 +743,6 @@ function DatasheetSearch() {
     </Panel>
   );
 }
+
+/** What the scanner calls an opening, in the portal's words. */
+const SCAN_KIND: Record<string, string> = { window: "окно", door: "дверь", opening: "проём" };

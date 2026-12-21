@@ -136,9 +136,10 @@ function Contents({ pkg }: { pkg: PackageSummary }) {
         {pkg.files.map((f) => (
           <FileRow
             key={f.name}
-            name={f.name}
+            // A mandatory file by what it is; a file someone added keeps the name they gave it.
+            name={pkg.mandatory_slots.find((s) => s.matched_files.includes(f.name))?.label ?? f.name}
             href={f.download_url}
-            meta={`${f.extension.replace(".", "").toUpperCase()} · ${formatBytes(f.size_bytes)}`}
+            meta={`${fileKind(f.extension)} · ${formatBytes(f.size_bytes)}`}
             right={
               <a href={f.download_url} download aria-label={`Скачать ${f.name}`} className="text-ink-2">
                 <Download className="size-5" aria-hidden="true" />
@@ -519,4 +520,10 @@ function Facts({ pkg }: { pkg: PackageSummary }) {
       )}
     </Panel>
   );
+}
+
+/** The kind of a file in words people use: a table, else the format's own name (PDF, DXF). */
+function fileKind(extension: string): string {
+  const ext = extension.replace(".", "").toLowerCase();
+  return ext === "xlsx" || ext === "xls" ? "Таблица" : ext.toUpperCase();
 }

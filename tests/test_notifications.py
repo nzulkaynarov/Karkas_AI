@@ -227,3 +227,27 @@ def test_without_a_bot_telegram_cannot_be_linked(tmp_path: Path) -> None:
     with TestClient(create_app(cfg)) as client:
         assert _mine(client, FOREMAN)["telegram"] == {"available": False, "linked": False}
         assert client.post("/api/notifications/telegram/link", headers=FOREMAN).status_code == 409
+
+
+def test_a_move_nobody_answers_for_goes_to_the_lead_engineer(tmp_path: Path) -> None:
+    cfg = _object(tmp_path)
+    with TestClient(create_app(cfg)) as client:
+        _tick(cfg)
+        res = client.post(
+            "/api/tasks",
+            headers=GIP,
+            json={
+                "title": "Отопление: петли",
+                "domain": "D03_MEP_HVAC_Plumbing",
+                "stage": "project",
+                "assignee": "domain:D03_MEP_HVAC_Plumbing",
+                "checks": ["result_files"],
+            },
+        )
+        assert res.status_code == 200, res.text
+        _tick(cfg)
+        came = _mine(client, GIP)["items"]
+        assert len(came) == 1
+        assert came[0]["title"].startswith("Ход у «") and "никто не отвечает" in came[0]["title"]
+        assert came[0]["link"] == f"/tasks/{res.json()['id']}"
+        assert _mine(client, FOREMAN)["items"] == []

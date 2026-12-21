@@ -48,7 +48,9 @@ export function ModelPage() {
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab");
   // `?step=2` is the former wizard's scene step, which held the plan.
-  const tab: ModelTab = isTab(requested)
+  // «Материалы» is the team's: the client's link to it opens the model itself.
+  const allowed = isTab(requested) && (requested !== "materials" || hasRole(user, "foreman"));
+  const tab: ModelTab = allowed
     ? requested
     : params.get("issue") || params.get("element") || params.get("step") === "2"
       ? "plan"

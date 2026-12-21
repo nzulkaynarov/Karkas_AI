@@ -299,14 +299,35 @@ def _balls(everyone: list[Principal], prefs: dict[str, dict[str, Any]], since: d
                 .returning(ball_moves.c.id)
             ).scalar_one()
         what = "Задание" if kind == "task" else f"Замечание № {ref}"
+        link = f"/{'tasks' if kind == 'task' else 'issues'}/{ref}"
+        holders = [p for p in everyone if ball in issue_store.principal_parties(p)]
+        if holders or ball.startswith("ai:") or ball == "role:guest":
+            # The ИИ-ГИП takes its own moves; the client's come with their cabinet (Cycle 3).
+            _notify(
+                _receivers(everyone, prefs, "ball", ball),
+                _Event(
+                    key=f"ball:{kind}:{ref}:{move_id}",
+                    kind="ball",
+                    title=f"{what}: ход за вами" if kind == "issue" else f"Ход за вами: «{title}»",
+                    body=title if kind == "issue" else f"Задание № {ref}",
+                    link=link,
+                ),
+            )
+            continue
+        # Nobody in the team answers for that party: the move would hang unseen.
+        label = issue_store.party_label(ball)
         _notify(
-            _receivers(everyone, prefs, "ball", ball),
+            [
+                person_key(p)
+                for p in everyone
+                if p.role == "gip" and _wants(prefs, person_key(p), "ball")
+            ],
             _Event(
                 key=f"ball:{kind}:{ref}:{move_id}",
                 kind="ball",
-                title=f"{what}: ход за вами" if kind == "issue" else f"Ход за вами: «{title}»",
-                body=title if kind == "issue" else f"Задание № {ref}",
-                link=f"/{'tasks' if kind == 'task' else 'issues'}/{ref}",
+                title=f"Ход у «{label}», но в команде за это никто не отвечает",
+                body=f"{what}: {title}" if kind == "issue" else f"Задание № {ref}: {title}",
+                link=link,
             ),
         )
 

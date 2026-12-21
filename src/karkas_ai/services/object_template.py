@@ -115,7 +115,6 @@ class AiRoutine:
     """A standing instruction: the ИИ-ГИП does it by itself on an event or on a schedule."""
 
     key: str
-    stage: str
     title: str
     trigger: str
     when: str
@@ -318,16 +317,12 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
             instructions.append(item)
         routines = []
         for raw in data.get("ai_routines", []):
-            raw_stage = raw["stage"]
-            on_stages = (
-                tuple(str(s) for s in raw_stage)
-                if isinstance(raw_stage, list)
-                else (() if raw_stage == "*" else (str(raw_stage),))
-            )
+            if "stage" in raw or not isinstance(raw.get("stages", []), list):
+                # One form only (plan К9): a list of stages, or none for every stage.
+                raise TemplateError(f"Routine '{raw.get('key')}' names its stages as a list.")
             routine = AiRoutine(
                 key=str(raw["key"]),
-                stage=on_stages[0] if on_stages else "*",
-                stages=on_stages,
+                stages=tuple(str(s) for s in raw.get("stages", [])),
                 title=str(raw["title"]),
                 trigger=str(raw["trigger"]),
                 when=str(raw["when"]),

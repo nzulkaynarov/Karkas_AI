@@ -108,8 +108,18 @@ def test_standing_instructions_work_on_their_stages_and_the_summary_names_the_ga
 
 def test_a_routine_stage_must_exist(tmp_path: Path) -> None:
     data = json.loads(TEMPLATE.read_text("utf-8"))
-    data["ai_routines"][0]["stage"] = ["project", "nowhere"]
+    data["ai_routines"][0]["stages"] = ["project", "nowhere"]
     bad = tmp_path / "t.json"
     bad.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
     with pytest.raises(Exception, match="unknown stage"):
+        load_template(bad)
+
+
+def test_a_routine_names_its_stages_in_one_form(tmp_path: Path) -> None:
+    """Plan К9: `stages` is a list (none for every stage); the former `stage` is refused."""
+    data = json.loads(TEMPLATE.read_text("utf-8"))
+    data["ai_routines"][0]["stage"] = "project"
+    bad = tmp_path / "t.json"
+    bad.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+    with pytest.raises(Exception, match="as a list"):
         load_template(bad)

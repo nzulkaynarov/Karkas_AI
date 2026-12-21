@@ -1207,7 +1207,8 @@ export interface AiRoutineRun {
 
 export interface AiRoutine {
   key: string;
-  stage: string;
+  /** The stages it works on; empty means every stage. */
+  stages: string[];
   stage_label: string;
   title: string;
   when: string;

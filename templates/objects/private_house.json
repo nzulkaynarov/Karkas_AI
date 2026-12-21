@@ -821,7 +821,7 @@
   "ai_routines": [
     {
       "key": "impact",
-      "stage": [
+      "stages": [
         "concept",
         "project",
         "documents",
@@ -836,7 +836,6 @@
     },
     {
       "key": "answer",
-      "stage": "*",
       "title": "Ответ на вопрос по документам",
       "trigger": "task_question",
       "when": "Исполнитель задал вопрос в задании",
@@ -855,7 +854,7 @@
     },
     {
       "key": "layout_draft",
-      "stage": [
+      "stages": [
         "concept",
         "project"
       ],
@@ -879,7 +878,7 @@
     },
     {
       "key": "views_draft",
-      "stage": [
+      "stages": [
         "concept",
         "project"
       ],
@@ -894,7 +893,6 @@
     },
     {
       "key": "daily_summary",
-      "stage": "*",
       "title": "Сводка дня",
       "trigger": "daily",
       "at": "18:00",

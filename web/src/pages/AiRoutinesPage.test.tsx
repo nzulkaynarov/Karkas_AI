@@ -8,7 +8,7 @@ import type { AiRoutine, AiRoutines } from "@/types/api";
 
 const routine = (over: Partial<AiRoutine>): AiRoutine => ({
   key: "answer",
-  stage: "*",
+  stages: [],
   stage_label: "Любая стадия",
   title: "Ответ на вопрос по документам",
   when: "Исполнитель задал вопрос в задании",

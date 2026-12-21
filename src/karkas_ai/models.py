@@ -1433,7 +1433,7 @@ class AiRoutineRun(BaseModel):
 
 class AiRoutineView(BaseModel):
     key: str
-    stage: str
+    stages: list[str]  # empty: every stage (plan К9)
     stage_label: str
     title: str
     when: str

@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
 
+REPO = Path(__file__).resolve().parents[1]
 GIP_TOKEN = "gip-token-0123456789abcdef0123"
 FOREMAN_TOKEN = "foreman-token-0123456789abcdef"
 TOKENS = f"gip:Алишер Юсупов:{GIP_TOKEN};foreman:Прораб Бахтиёр:{FOREMAN_TOKEN}"
@@ -116,6 +117,22 @@ def test_a_light_structure_goes_through_all_eight_stages_with_the_same_code(
         # a draft package built from the model (class 4).
         budget = client.get("/api/budget", headers=GIP).json()
         assert budget["accuracy_class"] == 5 and budget["accuracy_range"] == "−30…+50 %"
+
+        # Р17: a norm nobody checked keeps its condition from counting as done.
+        gate = client.get("/api/object/gates/intake", headers=GIP).json()
+        norms = next(g for g in gate["gates"] if g["key"] == "norms_verified")
+        assert norms["state"] == "wait"
+        assert norms["detail"].startswith("Нужно проверить по нормам: ")
+        # Once a lawyer checked them, the norms are data with their reference.
+        data = json.loads((REPO / "templates" / "objects" / "light_structure.json").read_text())
+        for n in data["norms"]:
+            n.update(status="Проверено", ref="[ASSUMPTION] ссылка на норму для теста")
+        own = tmp_path / "templates" / "objects"
+        own.mkdir(parents=True, exist_ok=True)
+        (own / "light_structure.json").write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+        gate = client.get("/api/object/gates/intake", headers=GIP).json()
+        norms = next(g for g in gate["gates"] if g["key"] == "norms_verified")
+        assert norms["state"] == "ok" and "ссылка на норму" in norms["detail"]
 
         keys = [s["key"] for s in stage["stages"]]
         for key in keys[:-1]:

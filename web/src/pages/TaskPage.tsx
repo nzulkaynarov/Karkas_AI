@@ -715,6 +715,19 @@ function FactsPanel({ task }: { task: TaskDetail }) {
     ["Срок", task.due_date ? formatDay(task.due_date) : "не задан"],
     ["Чей ход", task.ball?.label ?? "ничей: задание закрыто"],
   ];
+  if (task.norm_text) {
+    rows.push([
+      "Норма",
+      task.norm_checked ? (
+        task.norm_ref
+      ) : (
+        <span className="flex flex-col items-start gap-1">
+          <Badge variant="attention">Нужно проверить по нормам</Badge>
+          <span className="text-ink-2">{task.norm_text}</span>
+        </span>
+      ),
+    ]);
+  }
   return (
     <Panel title="Факты">
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-body-sm">

@@ -37,6 +37,28 @@ class TemplateTask:
     #: Who signs step 8 from outside: a signer key, "stage" (signed with the stage result)
     #: or "none" (internal work: it ends at step 6, nothing is signed).
     signed_by: str = "stage"
+    #: The norm that requires this work (a key of the template's `norms`, plan package 3.9).
+    norm: str = ""
+
+
+#: A norm's status until a lawyer or the building authority confirmed its reference (Р17).
+NORM_UNVERIFIED = "Нужно проверить по нормам"
+NORM_VERIFIED = "Проверено"
+
+
+@dataclass(frozen=True)
+class Norm:
+    """What the law asks for this class of object, kept as data with its reference (3.9)."""
+
+    key: str
+    stage: str
+    text: str
+    ref: str = ""
+    status: str = NORM_UNVERIFIED
+
+    @property
+    def verified(self) -> bool:
+        return self.status == NORM_VERIFIED and bool(self.ref)
 
 
 #: Step 8 of an assignment that is not signed on its own.
@@ -55,6 +77,8 @@ GATE_KINDS = (
     "model_fresh",
     # The estimate is at least as accurate as the stage asks (`estimate_class`, 3.6).
     "estimate_class",
+    # Every norm the stage's conditions rest on has a checked reference (3.9, Р17).
+    "norms_verified",
     # The stage result is signed from outside on the package the portal assembles (3.3).
     "outcome_signed",
 )
@@ -140,6 +164,18 @@ class ObjectTemplate:
     former: dict[str, tuple[str, str]] = field(default_factory=dict)
     #: The class of object this template is for (key and people's name), see classes.json.
     object_class: tuple[str, str] = ("", "")
+    #: What the law asks, with references or «Нужно проверить по нормам» (3.9).
+    norms: list[Norm] = field(default_factory=list)
+
+    def norm(self, key: str) -> Norm | None:
+        return next((n for n in self.norms if n.key == key), None)
+
+    def stage_norms(self, stage: str) -> list[Norm]:
+        """The norms a stage's conditions rest on: its own and those of its assignments."""
+        stage = self.resolve_stage(stage)
+        keys = [n.key for n in self.norms if n.stage == stage]
+        keys += [t.norm for t in self.tasks if t.stage == stage and t.norm]
+        return [n for k in dict.fromkeys(keys) if (n := self.norm(k))]
 
     def stage_gates(self, key: str) -> list[str]:
         return self.gates.get(key, [])
@@ -250,6 +286,7 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
                 inputs=[dict(i) for i in raw.get("inputs", [])],
                 checks=[str(c) for c in raw.get("checks", [])],
                 signed_by=str(raw.get("signed_by", SIGNED_WITH_STAGE)),
+                norm=str(raw.get("norm") or ""),
             )
             if task.signed_by not in {SIGNED_WITH_STAGE, INTERNAL} | set(dict(signers)):
                 raise TemplateError(f"Task '{task.key}' names an unknown signer.")
@@ -330,8 +367,31 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
         raise TemplateError("Stage keys in the object template must be unique.")
     if len(dict(signers)) != len(signers):
         raise TemplateError("Signer keys in the object template must be unique.")
+    norms = [
+        Norm(
+            key=str(n["key"]),
+            stage=str(n["stage"]),
+            text=str(n["text"]),
+            ref=str(n.get("ref") or ""),
+            status=str(n.get("status") or NORM_UNVERIFIED),
+        )
+        for n in data.get("norms", [])
+    ]
+    for n in norms:
+        if n.stage not in keys:
+            raise TemplateError(f"Norm '{n.key}' names an unknown stage.")
+        if n.status not in {NORM_UNVERIFIED, NORM_VERIFIED}:
+            raise TemplateError(f"Norm '{n.key}' has an unknown status.")
+        if n.status == NORM_VERIFIED and not n.ref:
+            raise TemplateError(f"Norm '{n.key}' is marked checked without a reference.")
+    if len({n.key for n in norms}) != len(norms):
+        raise TemplateError("Norm keys in the object template must be unique.")
+    unknown_norms = [t.key for t in tasks if t.norm and t.norm not in {n.key for n in norms}]
+    if unknown_norms:
+        raise TemplateError(f"Tasks name unknown norms: {', '.join(unknown_norms)}.")
     return ObjectTemplate(
         name=str(data.get("name", "")),
+        norms=norms,
         stages=stages,
         tasks=tasks,
         ai_instructions=instructions,

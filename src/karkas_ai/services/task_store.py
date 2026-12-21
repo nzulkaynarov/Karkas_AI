@@ -511,6 +511,14 @@ def _load(conn: Connection, task_id: int, *, lock: bool = False) -> RowMapping:
     return row
 
 
+def _norm_fields(ctx: TaskContext, row: RowMapping) -> dict[str, Any]:
+    tt = ctx.template.task(row["template_key"]) if row["template_key"] else None
+    norm = ctx.template.norm(tt.norm) if tt and tt.norm else None
+    if norm is None:
+        return {}
+    return {"norm_text": norm.text, "norm_ref": norm.ref, "norm_checked": norm.verified}
+
+
 def _detail(
     ctx: TaskContext, conn: Connection, row: RowMapping, principal: Principal | None
 ) -> TaskDetail:
@@ -556,6 +564,7 @@ def _detail(
         issued_by=row["issued_by_name"],
         work_hint=row["work_hint"],
         work_link=row["work_link"],
+        **_norm_fields(ctx, row),
         inputs=_inputs_now(ctx, conn, row),
         inputs_confirmed_at=_iso(row["inputs_confirmed_at"]),
         inputs_confirmed_by=row["inputs_confirmed_by"],

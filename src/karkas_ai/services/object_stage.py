@@ -32,6 +32,7 @@ from karkas_ai.services.auth import Principal
 from karkas_ai.services.deliverables_service import MANDATORY_SLOTS, PACKAGE_TITLE_MAP
 from karkas_ai.services.eh_table_service import list_eh_openings
 from karkas_ai.services.estimate_accuracy import Accuracy, accuracy
+from karkas_ai.services.object_template import NORM_UNVERIFIED
 from karkas_ai.services.passport_service import read_passport
 from karkas_ai.services.site_freshness import stale_packages, stale_site_artifacts
 
@@ -253,6 +254,25 @@ def _estimate(ctx: task_store.TaskContext, stage: str) -> StageGate:
     )
 
 
+def _norms(ctx: task_store.TaskContext, stage: str) -> StageGate:
+    """Р17: a condition resting on a norm nobody checked is never done by itself."""
+    norms = ctx.template.stage_norms(stage)
+    unchecked = [n for n in norms if not n.verified]
+    if unchecked:
+        return StageGate(
+            key="norms_verified",
+            title="Нормы условий стадии проверены",
+            state="wait",
+            detail=f"{NORM_UNVERIFIED}: " + "; ".join(n.text for n in unchecked),
+        )
+    return StageGate(
+        key="norms_verified",
+        title="Нормы условий стадии проверены",
+        state="ok",
+        detail="; ".join(f"{n.text} — {n.ref}" for n in norms) or "Нормативных условий нет",
+    )
+
+
 def _outcome(ctx: task_store.TaskContext, stage: str) -> StageGate:
     from karkas_ai.services import stage_package  # the package reads the other gates
 
@@ -276,6 +296,7 @@ GATES: dict[str, Callable[[task_store.TaskContext, str], StageGate]] = {
     "engineer_signatures": _signatures,
     "model_fresh": _model,
     "estimate_class": _estimate,
+    "norms_verified": _norms,
     "outcome_signed": _outcome,
 }
 

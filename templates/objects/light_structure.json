@@ -32,6 +32,7 @@
       "outcome": "Договор подписан, класс объекта определён, аванс получен.",
       "gates": [
         "passport_filled",
+        "norms_verified",
         "outcome_signed"
       ],
       "signed_by": [
@@ -78,6 +79,7 @@
       "gates": [
         "tasks_approved",
         "no_open_issues",
+        "norms_verified",
         "outcome_signed"
       ],
       "signed_by": [
@@ -97,6 +99,7 @@
         "tasks_approved",
         "no_open_issues",
         "engineer_signatures",
+        "norms_verified",
         "outcome_signed"
       ],
       "signed_by": [

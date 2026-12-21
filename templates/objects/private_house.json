@@ -38,6 +38,10 @@
     {
       "key": "construction",
       "name": "Стройка"
+    },
+    {
+      "key": "control",
+      "name": "Строительный контроль"
     }
   ],
   "signers": [
@@ -167,6 +171,7 @@
         "engineer_signatures",
         "model_fresh",
         "estimate_class",
+        "norms_verified",
         "outcome_signed"
       ],
       "signed_by": [
@@ -201,6 +206,7 @@
         "packages_fresh",
         "no_open_issues",
         "estimate_class",
+        "norms_verified",
         "outcome_signed"
       ],
       "signed_by": [
@@ -240,6 +246,7 @@
         "tasks_approved",
         "no_open_issues",
         "engineer_signatures",
+        "norms_verified",
         "outcome_signed"
       ],
       "signed_by": [
@@ -268,6 +275,7 @@
       "gates": [
         "tasks_approved",
         "no_open_issues",
+        "norms_verified",
         "outcome_signed"
       ],
       "signed_by": [
@@ -503,6 +511,206 @@
         "room_views",
         "model_sizes"
       ]
+    },
+    {
+      "key": "control_contract",
+      "stage": "documents",
+      "title": "Договор с независимым контролем",
+      "domain": "control",
+      "assignee": "domain:D01_Architecture_Layout",
+      "approver": "role:gip",
+      "signed_by": "control",
+      "norm": "control_contract",
+      "brief": "Подготовить договор с независимым строительным контролем: точки контроля, сроки, порядок предписаний. Подписывает контролёр.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "cp_pit",
+      "stage": "build",
+      "title": "Точка контроля 1: котлован",
+      "domain": "construction",
+      "assignee": "domain:construction",
+      "approver": "role:gip",
+      "signed_by": "control",
+      "norm": "cp_pit",
+      "brief": "Предъявить этап независимому контролю: листы действующей версии, фото скрытых работ, записи поставок, закрытые замечания.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "cp_foundation",
+      "stage": "build",
+      "title": "Точка контроля 2: фундамент",
+      "domain": "construction",
+      "assignee": "domain:construction",
+      "approver": "role:gip",
+      "signed_by": "control",
+      "norm": "cp_foundation",
+      "brief": "Предъявить этап независимому контролю: листы действующей версии, фото скрытых работ, записи поставок, закрытые замечания.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "cp_frame",
+      "stage": "build",
+      "title": "Точка контроля 3: каркас",
+      "domain": "construction",
+      "assignee": "domain:construction",
+      "approver": "role:gip",
+      "signed_by": "control",
+      "norm": "cp_frame",
+      "brief": "Предъявить этап независимому контролю: листы действующей версии, фото скрытых работ, записи поставок, закрытые замечания.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "cp_walls",
+      "stage": "build",
+      "title": "Точка контроля 4: стены",
+      "domain": "construction",
+      "assignee": "domain:construction",
+      "approver": "role:gip",
+      "signed_by": "control",
+      "norm": "cp_walls",
+      "brief": "Предъявить этап независимому контролю: листы действующей версии, фото скрытых работ, записи поставок, закрытые замечания.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "cp_roof",
+      "stage": "build",
+      "title": "Точка контроля 5: кровля",
+      "domain": "construction",
+      "assignee": "domain:construction",
+      "approver": "role:gip",
+      "signed_by": "control",
+      "norm": "cp_roof",
+      "brief": "Предъявить этап независимому контролю: листы действующей версии, фото скрытых работ, записи поставок, закрытые замечания.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "cp_mep_facade",
+      "stage": "build",
+      "title": "Точка контроля 6: инженерные работы и фасад",
+      "domain": "construction",
+      "assignee": "domain:construction",
+      "approver": "role:gip",
+      "signed_by": "control",
+      "norm": "cp_mep_facade",
+      "brief": "Предъявить этап независимому контролю: листы действующей версии, фото скрытых работ, записи поставок, закрытые замечания.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "control_conclusion",
+      "stage": "handover",
+      "title": "Заключение строительного контроля",
+      "domain": "control",
+      "assignee": "domain:construction",
+      "approver": "role:gip",
+      "signed_by": "control",
+      "norm": "control_conclusion",
+      "brief": "Собрать для контроля итог по всем точкам: подписанные точки, снятые предписания. Заключение подписывает контролёр.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "cadastral_passport",
+      "stage": "handover",
+      "title": "Кадастровый паспорт",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "domain:D01_Architecture_Layout",
+      "approver": "role:gip",
+      "signed_by": "state",
+      "norm": "cadastral_passport",
+      "brief": "Подать документы на кадастровый паспорт построенного объекта и внести полученный паспорт.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "occupancy_permit",
+      "stage": "handover",
+      "title": "Разрешение на эксплуатацию",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "domain:D01_Architecture_Layout",
+      "approver": "role:gip",
+      "signed_by": "state",
+      "norm": "occupancy_permit",
+      "brief": "Подать заявление на разрешение на эксплуатацию с заключением контроля и внести полученное разрешение.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
     }
   ],
   "ai_instructions": [
@@ -695,6 +903,85 @@
       "approver": "none",
       "class": "fast",
       "brief": "Составь короткую сводку дня по объекту для команды: сначала чего не хватает до ворот текущей стадии и кто это делает, потом что сделано сегодня, что ждёт и чей ход, что просрочено. Не больше 12 строк, без вступлений."
+    }
+  ],
+  "norms": [
+    {
+      "key": "state_approval",
+      "stage": "project",
+      "text": "Архитектурная часть проекта согласована государственным органом",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "control_contract",
+      "stage": "documents",
+      "text": "Договор с независимым строительным контролем заключён до начала работ (решение Р17)",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "cp_pit",
+      "stage": "build",
+      "text": "Освидетельствование котлована и основания",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "cp_foundation",
+      "stage": "build",
+      "text": "Освидетельствование фундамента и армирования до бетонирования",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "cp_frame",
+      "stage": "build",
+      "text": "Освидетельствование каркаса",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "cp_walls",
+      "stage": "build",
+      "text": "Освидетельствование стен и перемычек",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "cp_roof",
+      "stage": "build",
+      "text": "Освидетельствование кровли",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "cp_mep_facade",
+      "stage": "build",
+      "text": "Освидетельствование инженерных сетей до закрытия и фасада",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "control_conclusion",
+      "stage": "handover",
+      "text": "Заключение строительного контроля о соответствии проекту",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "cadastral_passport",
+      "stage": "handover",
+      "text": "Кадастровый паспорт на построенный объект",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "occupancy_permit",
+      "stage": "handover",
+      "text": "Разрешение на эксплуатацию",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
     }
   ]
 }

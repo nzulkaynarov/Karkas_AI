@@ -867,6 +867,9 @@ export interface TaskDetail extends TaskSummary {
   issued_by: string;
   work_hint: string;
   work_link: string;
+  norm_text?: string;
+  norm_ref?: string;
+  norm_checked?: boolean;
   inputs: TaskInputState[];
   inputs_confirmed_at: string | null;
   inputs_confirmed_by: string | null;

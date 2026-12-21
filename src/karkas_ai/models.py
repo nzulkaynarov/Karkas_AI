@@ -978,6 +978,11 @@ class TaskDetail(TaskSummary):
     issued_by: str
     work_hint: str = ""
     work_link: str = ""
+    #: The norm that requires this work (plan package 3.9): its text, its reference or
+    #: «Нужно проверить по нормам» while nobody checked it.
+    norm_text: str = ""
+    norm_ref: str = ""
+    norm_checked: bool = False
     inputs: list[TaskInputState] = Field(default_factory=list)
     inputs_confirmed_at: str | None = None
     inputs_confirmed_by: str | None = None

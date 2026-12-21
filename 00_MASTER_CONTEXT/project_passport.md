@@ -7,6 +7,9 @@
 ## 1. Object Name & Identification
 - **Object Name:** Дом мечты в Янгибазаре (Очередь 1: Старый дом EH; Очередь 2: Новый дом NH, Сауна SB, Бассейн)
 - **Project Code:** KRK-001
+- **Floor Area (m²):** 280,2 — расчёт по моделям, все здания участка: Старый дом EH 104,49 (сумма помещений `dream_home.ifc`, без веранды 27,3), Новый дом NH ≈ 137,95 (перекрытия 1-го и 2-го этажей `yangibazar.ifc`, 71,25 + 66,70, концепция), Сауна SB ≈ 37,8 (перекрытие `yangibazar.ifc`)
+- **Floors:** 2 — Новый дом NH (Очередь 2); Старый дом EH и Сауна SB — 1 этаж (по моделям)
+- **Building Height (m):** 8,34 — Новый дом NH, от земли до верха кровли по `yangibazar.ifc`; Старый дом EH — 6,75 (до конька, `dream_home.ifc`), Сауна SB — 4,23
 - **Project Owner / Architect (ГИП):** Нурбек
 - **Site Manager (PM / Прораб):** Камилла
 - **Active Cycle:** `Цикл 2 — v0.2` (see `docs/CURRENT_CYCLE.md`)
@@ -34,7 +37,7 @@
 - **Target Packages in Scope:** `PKG_04_General_Works`, `PKG_01_Electrical`, `PKG_03_Fabrication`, `PKG_02_MEP_HVAC`
 
 ## 5. Budget Cap & Timeline
-- **Total Budget Cap:** `[TBD владельцем]` (расчётная база по `04_BUDGET_AND_PROCUREMENT/Master_Budget_KRK001.xlsx`: прямые затраты Оч.1 EH `$34,251.75` + Оч.2 План `$3,183.00` = `$37,434.75`; с резервом 15% (`$5,615.21`) = **`$43,049.96`** `[ASSUMPTION — материалы и изделия без СМР, доставки и НДС; проёмы OP-* исключены из PKG_04 во избежание двойного счёта с PKG_03]`)
+- **Total Budget Cap:** $42,456.96 — расчёт по сводной смете `04_BUDGET_AND_PROCUREMENT/Master_Budget_KRK001.xlsx` (20.12.2026): прямые затраты Оч.1 EH `$33,736.10` + Оч.2 `$3,183.00` = `$36,919.10`, резерв 15 % `$5,537.86`; класс точности 4 (−20…+30 %, по ведомостям черновиков из модели); только материалы и изделия — без работ, доставки и НДС; проёмы OP-* учтены в PKG_03, не в PKG_04
 - **Procurement / Contingency Reserve:** 15%
 - **Target Milestone Dates:**
   - Intake Complete: `2026-12-18`

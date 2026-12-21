@@ -325,3 +325,60 @@ ai_routine_runs = Table(
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
     Index("ux_ai_routine_runs_routine_ref", "routine", "ref", unique=True),
 )
+
+
+# Notifications (plan package 2.14): what was last seen of each object (to notice a change),
+# each move of the ball (the «answered within 24 hours» measure), one message per event to
+# each person, and each person's settings (where to, what about, their Telegram chat).
+notification_marks = Table(
+    "notification_marks",
+    metadata,
+    Column("kind", Text, primary_key=True),
+    Column("ref", Text, primary_key=True),
+    Column("value", Text, nullable=False, server_default=""),
+    Column("changed_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+)
+
+ball_moves = Table(
+    "ball_moves",
+    metadata,
+    _id(),
+    Column("kind", Text, nullable=False),
+    Column("ref", Text, nullable=False),
+    Column("party", Text, nullable=False),
+    Column("at", DateTime(timezone=True), nullable=False, server_default=NOW),
+    Column("answered_at", DateTime(timezone=True)),
+    Index("ix_ball_moves_party", "party"),
+)
+
+notifications = Table(
+    "notifications",
+    metadata,
+    _id(),
+    Column("person", Text, nullable=False),
+    Column("event", Text, nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("title", Text, nullable=False),
+    Column("body", Text, nullable=False, server_default=""),
+    Column("link", Text, nullable=False, server_default=""),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+    Column("read_at", DateTime(timezone=True)),
+    Column("sent_at", DateTime(timezone=True)),
+    Column("send_error", Text, nullable=False, server_default=""),
+    Index("ux_notifications_person_event", "person", "event", unique=True),
+)
+
+notification_prefs = Table(
+    "notification_prefs",
+    metadata,
+    Column("person", Text, primary_key=True),
+    Column("channel", Text, nullable=False, server_default="portal"),
+    Column("ball", Boolean, nullable=False, server_default=text("true")),
+    Column("decisions", Boolean, nullable=False, server_default=text("true")),
+    Column("documents", Boolean, nullable=False, server_default=text("true")),
+    Column("digest", Boolean, nullable=False, server_default=text("false")),
+    Column("telegram_chat", Text),
+    Column("link_code", Text),
+    Column("link_code_at", DateTime(timezone=True)),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+)

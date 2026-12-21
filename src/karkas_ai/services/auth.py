@@ -130,6 +130,9 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/tasks/\d+/comments$")),
     # Entered for a participant without access: the store lets only their proxy through.
     ("POST", re.compile(r"^/api/tasks/\d+/proxy$")),
+    # Each person's own notifications and settings (the store keys them by the person).
+    ("POST", re.compile(r"^/api/notifications/(read|telegram/link|telegram/unlink)$")),
+    ("PUT", re.compile(r"^/api/notifications/prefs$")),
 )
 
 # Internal work of the team: not shown to the client (guest).
@@ -137,6 +140,7 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/tasks(/.*)?$")),
     ("GET", re.compile(r"^/api/ai/desk$")),
     ("GET", re.compile(r"^/api/ai/routines$")),
+    ("GET", re.compile(r"^/api/notifications$")),
     ("GET", re.compile(r"^/api/object/stage$")),
     ("GET", re.compile(r"^/api/team$")),
     # Finishes and their quantities are the team's work until the client is shown them.

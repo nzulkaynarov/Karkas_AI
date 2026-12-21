@@ -149,6 +149,26 @@ class Settings(BaseSettings):
         gt=0,
         description="How long a job may wait for the machine before it fails with the reason.",
     )
+    notifications_interval_s: float = Field(
+        default=15.0,
+        validation_alias="KARKAS_NOTIFICATIONS_INTERVAL_S",
+        ge=0,
+        description="How often notifications look for moves of the ball and send; 0 — off.",
+    )
+    telegram_bot_token: str | None = Field(
+        default=None,
+        validation_alias="KARKAS_TELEGRAM_BOT_TOKEN",
+        description="The object's Telegram bot (secret, .env only); without it — portal only.",
+    )
+    telegram_bot_name: str = Field(default="", validation_alias="KARKAS_TELEGRAM_BOT_NAME")
+    portal_url: str = Field(
+        default="https://192.168.88.241:8443",
+        validation_alias="KARKAS_PORTAL_URL",
+        description="Where people open the portal: links in messages sent outside it.",
+    )
+    telegram_api: str = Field(
+        default="https://api.telegram.org", validation_alias="KARKAS_TELEGRAM_API"
+    )
     ai_routines_interval_s: float = Field(
         default=30.0,
         validation_alias="KARKAS_AI_ROUTINES_INTERVAL_S",

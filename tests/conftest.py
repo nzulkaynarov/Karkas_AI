@@ -41,6 +41,9 @@ os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
 # Standing instructions run in a test only when it calls ai_routines.tick itself.
 os.environ["KARKAS_AI_ROUTINES_INTERVAL_S"] = "0"
+os.environ["KARKAS_NOTIFICATIONS_INTERVAL_S"] = "0"
+# Never a real Telegram bot from a test.
+os.environ["KARKAS_TELEGRAM_BOT_TOKEN"] = ""
 
 
 @pytest.fixture(scope="session")

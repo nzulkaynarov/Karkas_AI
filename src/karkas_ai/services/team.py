@@ -535,3 +535,26 @@ def end_session(token: str | None) -> None:
             .where(member_tokens.c.token_hash == _hash(token), member_tokens.c.kind == "session")
             .values(revoked_at=func.now())
         )
+
+
+def active_principals() -> list[Principal]:
+    """Every member who works in the portal, as they act (sections, those they enter for)."""
+    with transaction() as conn:
+        rows = list(
+            conn.execute(
+                select(team_members).where(
+                    team_members.c.active.is_(True), team_members.c.access.in_(INVITABLE)
+                )
+            ).mappings()
+        )
+        proxies = conn.execute(
+            select(team_members.c.id, team_members.c.proxy_id).where(
+                team_members.c.access == "none",
+                team_members.c.active.is_(True),
+                team_members.c.proxy_id.is_not(None),
+            )
+        ).all()
+    entered: dict[int, list[str]] = {}
+    for member_id, proxy_id in proxies:
+        entered.setdefault(proxy_id, []).append(f"member:{member_id}")
+    return [_principal(r, tuple(entered.get(r["id"], []))) for r in rows]

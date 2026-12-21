@@ -6,6 +6,8 @@ import type {
   AiDesk,
   TaskDetail,
   TaskViewSlot,
+  Notifications,
+  NotificationPrefs,
   AiRoutines,
   DesignViews,
   DesignMaterials,
@@ -397,6 +399,17 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
     }),
+  notifications: () => apiFetch<Notifications>("/api/notifications"),
+  readNotifications: (id?: number) =>
+    apiFetch<Notifications>(`/api/notifications/read${id === undefined ? "" : `?id=${id}`}`, { method: "POST" }),
+  saveNotificationPrefs: (prefs: NotificationPrefs) =>
+    apiFetch<Notifications>("/api/notifications/prefs", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(prefs),
+    }),
+  linkTelegram: () => apiFetch<{ link: string }>("/api/notifications/telegram/link", { method: "POST" }),
+  unlinkTelegram: () => apiFetch<Notifications>("/api/notifications/telegram/unlink", { method: "POST" }),
   designViews: () => apiFetch<DesignViews>("/api/design/views"),
   showViewsToClient: () => apiFetch<DesignViews>("/api/design/show", { method: "POST" }),
   closeViewsShowing: () => apiFetch<DesignViews>("/api/design/show/close", { method: "POST" }),

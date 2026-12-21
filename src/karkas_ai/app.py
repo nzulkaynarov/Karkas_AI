@@ -62,6 +62,8 @@ from karkas_ai.models import (
     JoinRequest,
     LoginRequest,
     MasterBudgetResponse,
+    NotificationPrefs,
+    NotificationsView,
     ObjectStage,
     PackageSummary,
     PascalAccess,
@@ -89,6 +91,7 @@ from karkas_ai.models import (
     TeamMemberRequest,
     TeamSectionRequest,
     TeamView,
+    TelegramLink,
     UpdateIssueRequest,
     UpdateRfcStatusRequest,
     VisualRenderItem,
@@ -99,6 +102,7 @@ from karkas_ai.services import (
     ai_routines,
     furnish_takeoff,
     issue_store,
+    notifications,
     object_stage,
     pascal_models,
     pascal_scene,
@@ -271,13 +275,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         """Standing instructions of the ИИ-ГИП look for events while the portal runs."""
-        loop_task = None
+        loops = []
         if cfg.ai_routines_interval_s > 0:
-            loop_task = asyncio.create_task(_routines_loop())
+            loops.append(asyncio.create_task(_routines_loop()))
+        if cfg.notifications_interval_s > 0:
+            loops.append(asyncio.create_task(_notifications_loop()))
         try:
             yield
         finally:
-            if loop_task is not None:
+            for loop_task in loops:
                 loop_task.cancel()
 
     app = FastAPI(
@@ -1751,6 +1757,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ai_desk.start(ctx, cfg, ai_service.llm, task_id)
             detail = ai_desk.with_working(detail)
         return detail
+
+    # --- Notifications (plan package 2.14) --------------------------------------------
+
+    async def _notifications_loop() -> None:
+        while True:
+            try:
+                await notifications.tick(cfg)
+            except Exception:  # a failed pass is logged; the next one tries again
+                logger.exception("Notifications pass failed")
+            await asyncio.sleep(cfg.notifications_interval_s)
+
+    @app.get("/api/notifications", response_model=NotificationsView)
+    def api_notifications(request: Request) -> NotificationsView:
+        return notifications.view(cfg, _principal(request))
+
+    @app.post("/api/notifications/read", response_model=NotificationsView)
+    def api_notifications_read(request: Request, id: int | None = None) -> NotificationsView:
+        principal = _principal(request)
+        notifications.mark_read(principal, id)
+        return notifications.view(cfg, principal)
+
+    @app.put("/api/notifications/prefs", response_model=NotificationsView)
+    def api_notification_prefs(payload: NotificationPrefs, request: Request) -> NotificationsView:
+        principal = _principal(request)
+        notifications.save_prefs(principal, payload)
+        return notifications.view(cfg, principal)
+
+    @app.post("/api/notifications/telegram/link", response_model=TelegramLink)
+    def api_telegram_link(request: Request) -> TelegramLink:
+        try:
+            return TelegramLink(link=notifications.link_telegram(cfg, _principal(request)))
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/notifications/telegram/unlink", response_model=NotificationsView)
+    def api_telegram_unlink(request: Request) -> NotificationsView:
+        principal = _principal(request)
+        notifications.unlink_telegram(principal)
+        return notifications.view(cfg, principal)
 
     # --- Standing instructions (plan package 2.11) ------------------------------------
 

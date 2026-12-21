@@ -24,6 +24,7 @@ import { discardIssue } from "@/lib/outbox";
 import { useOutbox } from "@/lib/useOutbox";
 import { AiDeskPage } from "@/pages/AiDeskPage";
 import { AiRoutinesPage } from "@/pages/AiRoutinesPage";
+import { NotificationBell, NotificationsPage } from "@/pages/NotificationsPage";
 import { DesignSamplePage } from "@/pages/DesignSamplePage";
 import { IssuePage } from "@/pages/IssuePage";
 import { IssuesPage } from "@/pages/IssuesPage";
@@ -254,6 +255,7 @@ function ShellLayout() {
               Инструменты {toolsReady}/{tools.length}
             </Badge>
           )}
+          {hasRole(user, "foreman") && <NotificationBell />}
           {user?.auth_enabled && (
             <Button size="icon" variant="quiet" onClick={logout} aria-label="Выйти">
               <LogOut aria-hidden="true" />
@@ -275,6 +277,7 @@ function ShellLayout() {
         <Route path="/tasks/:taskId" element={<TaskPage />} />
         <Route path="/ai" element={<AiDeskPage />} />
         <Route path="/ai/routines" element={<AiRoutinesPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/team" element={<TeamPage />} />
         {/* Former addresses, kept for links and bookmarks. */}
         <Route path="/plan" element={<RedirectKeepingQuery to="/model" add={{ tab: "plan" }} />} />

@@ -1248,3 +1248,45 @@ class AiRoutinesView(BaseModel):
 
 class AiRoutineToggle(BaseModel):
     enabled: bool
+
+
+# --- Notifications (plan package 2.14) -----------------------------------------------------
+
+
+class NotificationItem(BaseModel):
+    id: int
+    kind: Literal["ball", "decisions", "documents", "digest"]
+    title: str
+    body: str = ""
+    link: str = ""
+    created_at: str
+    read: bool
+    sent: bool = False
+    send_error: str = ""
+
+
+class NotificationPrefs(BaseModel):
+    channel: Literal["portal", "telegram"] = "portal"
+    ball: bool = True
+    decisions: bool = True
+    documents: bool = True
+    digest: bool = False
+
+
+class TelegramState(BaseModel):
+    available: bool
+    linked: bool
+
+
+class NotificationsView(BaseModel):
+    items: list[NotificationItem]
+    unread: int
+    prefs: NotificationPrefs
+    telegram: TelegramState
+    # Moves of the ball to you in the last 30 days, settled, and answered within 24 hours.
+    answered_within_day: int = 0
+    answered_total: int = 0
+
+
+class TelegramLink(BaseModel):
+    link: str

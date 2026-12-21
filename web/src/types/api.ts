@@ -1060,3 +1060,34 @@ export interface AiRoutines {
   can_edit: boolean;
   digest: AiDigest | null;
 }
+
+// --- Notifications (plan package 2.14) ----------------------------------------------------
+
+export interface NotificationItem {
+  id: number;
+  kind: "ball" | "decisions" | "documents" | "digest";
+  title: string;
+  body: string;
+  link: string;
+  created_at: string;
+  read: boolean;
+  sent: boolean;
+  send_error: string;
+}
+
+export interface NotificationPrefs {
+  channel: "portal" | "telegram";
+  ball: boolean;
+  decisions: boolean;
+  documents: boolean;
+  digest: boolean;
+}
+
+export interface Notifications {
+  items: NotificationItem[];
+  unread: number;
+  prefs: NotificationPrefs;
+  telegram: { available: boolean; linked: boolean };
+  answered_within_day: number;
+  answered_total: number;
+}

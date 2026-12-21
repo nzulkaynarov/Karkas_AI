@@ -103,6 +103,8 @@ _PUBLIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("PUT", re.compile(r"^/api/ops/restart$")),
     ("DELETE", re.compile(r"^/api/ops/restart$")),
     ("GET", re.compile(r"^/api/status/[^/]+/[^/]+$")),
+    # The project given out for editing, fetched by the local editor: the secret is the link.
+    ("GET", re.compile(r"^/api/pascal/checkout/file/[A-Za-z0-9_-]+$")),
     ("POST", re.compile(r"^/api/auth/(login|logout)$")),
     ("GET", re.compile(r"^/api/auth/me$")),
     # A personal invitation link: what it is for, and signing in with it.
@@ -111,6 +113,9 @@ _PUBLIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    # The handler lets only those who may edit the model (ГИП, a design lead) take it.
+    ("POST", re.compile(r"^/api/pascal/checkout(/compare|/return)?$")),
+    ("DELETE", re.compile(r"^/api/pascal/checkout$")),
     ("POST", re.compile(r"^/api/rfcs$")),
     ("PATCH", re.compile(r"^/api/rfcs/[^/]+$")),
     ("POST", re.compile(r"^/api/issues$")),

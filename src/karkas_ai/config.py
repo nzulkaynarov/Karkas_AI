@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     )
     pascal_port: int | None = Field(default=None, validation_alias="KARKAS_PASCAL_PORT")
     pascal_project: str = Field(default="yangibazar", validation_alias="KARKAS_PASCAL_PROJECT")
+    # The stock editor on the person's own computer (plan К11): `pascal editor --port 3311`.
+    pascal_local_editor_url: str = Field(
+        default="http://pascal.localhost:3311", validation_alias="KARKAS_PASCAL_LOCAL_EDITOR_URL"
+    )
     litellm_base_url: str = Field(
         default="http://127.0.0.1:4000",
         validation_alias="LITELLM_BASE_URL",

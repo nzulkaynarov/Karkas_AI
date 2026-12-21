@@ -1,4 +1,7 @@
 import type {
+  ModelCheckoutView,
+  ModelReturnPreview,
+  ModelReturnResult,
   RestartAnnouncement,
   ActivityItem,
   ApprovedResult,
@@ -214,6 +217,20 @@ export const api = {
   furnishPhotos: () => apiFetch<FurnishPhoto[]>("/api/furnish-photos"),
   /** The stock Pascal editor or viewer for this person (gateway port, project). */
   pascal: () => apiFetch<PascalAccess>("/api/pascal"),
+  modelCheckout: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout"),
+  takeModel: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout", { method: "POST" }),
+  releaseModel: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout", { method: "DELETE" }),
+  compareModel: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiFetch<ModelReturnPreview>("/api/pascal/checkout/compare", { method: "POST", body: form });
+  },
+  returnModel: (file: File, keepMine: string[]) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("keep_mine", JSON.stringify(keepMine));
+    return apiFetch<ModelReturnResult>("/api/pascal/checkout/return", { method: "POST", body: form });
+  },
   /** Takeoff of the master Pascal project by trade (computed on the server). */
   pascalTakeoff: () => apiFetch<PascalTakeoff>("/api/pascal/takeoff"),
   /** Views of the master project to photograph (the plot, the house, each room). */

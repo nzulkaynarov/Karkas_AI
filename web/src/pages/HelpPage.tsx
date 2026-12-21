@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen } from "lucide-react";
-import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
 
 import { PageHeader } from "@/components/layout";
 import { Button, Panel } from "@/components/ui";
@@ -13,6 +14,13 @@ export function HelpPage() {
     queryFn: api.getObjectStage,
   });
   const stages = stageQ.data?.stages ?? [];
+  const checkoutQ = useQuery({ queryKey: ["model-checkout"], queryFn: api.modelCheckout });
+  const version = checkoutQ.data?.editor_version || "1.1.6";
+  const { hash } = useLocation();
+  // «Как установить» from the model opens this page at its card.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, checkoutQ.isSuccess]);
   // Stage names come from the object template, never from code.
   const span =
     stages.length > 1
@@ -73,6 +81,27 @@ export function HelpPage() {
               внёс и как получено.
             </p>
           </Help>
+          <Help title="Редактор у себя" id="model-at-home">
+            <p>
+              Модель можно править без связи с сервером в редакторе Pascal на своём компьютере. Нужен Node.js
+              и редактор той же версии, что на сервере: в терминале{" "}
+              <code className="font-mono text-data">npx @pascal-app/cli@{version} editor --port 3311</code>.
+              Компьютер должен доверять сертификату портала: один раз установите{" "}
+              <a className="underline" href="/karkas-ca.crt">
+                сертификат
+              </a>
+              .
+            </p>
+            <p>
+              На «Модели» нажмите «Взять на правку»: портал откроет редактор и передаст в него проект.
+              Закончив, выгрузите проект файлом: в редакторе Ctrl+K, «Export Scene (JSON)». Затем «Вернуть с
+              правкой» и выберите этот файл.
+            </p>
+            <p>
+              Мебель, свет и отделка войдут новой версией. Изменения стен и проёмов станут замечаниями «было →
+              станет», решает ГИП.
+            </p>
+          </Help>
           <Help title="Чей ход">
             <p>
               Ход по замечанию и заданию передают только стороне, за которой есть человек. Ход у вас — дело в
@@ -85,11 +114,13 @@ export function HelpPage() {
   );
 }
 
-function Help({ title, children }: { title: string; children: React.ReactNode }) {
+function Help({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <Panel title={title}>
-      <div className="flex flex-col gap-3 text-body text-ink">{children}</div>
-    </Panel>
+    <div id={id} className="scroll-mt-24">
+      <Panel title={title}>
+        <div className="flex flex-col gap-3 text-body text-ink">{children}</div>
+      </Panel>
+    </div>
   );
 }
 

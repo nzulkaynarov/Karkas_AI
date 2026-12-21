@@ -1289,3 +1289,42 @@ export interface TaskMetrics {
 export interface RestartAnnouncement {
   at: string | null;
 }
+
+/** The master Pascal project taken for editing in a local editor (plan К11). */
+export interface ModelCheckoutView {
+  project_version: number | null;
+  taken: boolean;
+  mine: boolean;
+  taken_by: string | null;
+  taken_at: string | null;
+  base_version: number | null;
+  can_take: boolean;
+  can_release: boolean;
+  editor_version: string | null;
+  local_editor_url: string;
+  import_url: string | null;
+}
+
+export interface ModelChange {
+  node_id: string;
+  label: string;
+  detail: string;
+  conflict: boolean;
+}
+
+export interface ModelReturnPreview {
+  base_version: number;
+  project_version: number;
+  portal_changed_since: boolean;
+  furnish: ModelChange[];
+  finish: ModelChange[];
+  shell: ModelChange[];
+}
+
+export interface ModelReturnResult {
+  version: number | null;
+  accepted: number;
+  issues: number[];
+  lost: string[];
+  photos_queued: number;
+}

@@ -30,6 +30,11 @@ class PascalSceneError(RuntimeError):
 
 def fetch_scene(upstream: str, project: str) -> dict[str, Any]:
     """The project's scene graph ({nodes, rootNodeIds, ...}) as Pascal stores it."""
+    return fetch_record(upstream, project)["graph"]
+
+
+def fetch_record(upstream: str, project: str) -> dict[str, Any]:
+    """The stored project: its `version` (one more with every save) and its `graph`."""
     try:
         reply = httpx.get(f"{upstream}/api/scenes/{project}", timeout=30)
     except httpx.HTTPError as exc:
@@ -41,7 +46,36 @@ def fetch_scene(upstream: str, project: str) -> dict[str, Any]:
     graph = data.get("graph") if isinstance(data.get("graph"), dict) else data
     if not isinstance(graph.get("nodes"), dict):
         raise PascalSceneError("3D-модель проекта пуста.")
-    return graph
+    return {"version": int(data.get("version") or 0), "graph": graph}
+
+
+class PascalVersionConflict(PascalSceneError):
+    """The project was saved since it was read: nothing was written."""
+
+
+def save_scene(upstream: str, project: str, graph: dict[str, Any], expected_version: int) -> int:
+    """Write the graph as the project's next version, only over `expected_version`."""
+    try:
+        reply = httpx.put(
+            f"{upstream}/api/scenes/{project}",
+            json={"graph": graph, "expectedVersion": expected_version},
+            timeout=60,
+        )
+    except httpx.HTTPError as exc:
+        raise PascalSceneError("Редактор 3D-модели не отвечает. Сообщите ГИП.") from exc
+    if reply.status_code == 409:
+        raise PascalVersionConflict("Проект в портале только что изменили: сверьте файл ещё раз.")
+    if reply.status_code >= 400:
+        raise PascalSceneError("Редактор 3D-модели не принял проект.")
+    return int(reply.json()["version"])
+
+
+def editor_version(upstream: str) -> str | None:
+    """The version of the stock editor on the server: the local one must be the same."""
+    try:
+        return str(httpx.get(f"{upstream}/api/health", timeout=5).json().get("version") or "")
+    except (httpx.HTTPError, ValueError):
+        return None
 
 
 def resolve_node(node_cmd: Path | None = None) -> Path | None:

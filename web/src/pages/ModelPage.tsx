@@ -5,6 +5,7 @@ import { Navigate, useSearchParams } from "react-router-dom";
 
 import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
 import { PageHeader } from "@/components/layout";
+import { ModelCheckoutPanel } from "@/components/ModelCheckout";
 import { ModelPlan } from "@/components/ModelPlan";
 import { OwnModelsSection, PhotoSection, TakeoffSection } from "@/components/PascalWork";
 import { MaterialsBoard, ViewsBoard } from "@/components/RoomViews";
@@ -20,6 +21,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
+import { useIsPhone } from "@/lib/useIsPhone";
 
 const TABS = [
   ["3d", "3D"],
@@ -45,6 +47,7 @@ export function ModelPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const isGip = hasRole(user, "gip");
+  const phone = useIsPhone();
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab");
   // `?step=2` is the former wizard's scene step, which held the plan.
@@ -147,7 +150,13 @@ export function ModelPage() {
           ))}
         </TabsList>
         <TabsContent value="3d" className="pt-6">
-          <PascalViewer access={pascalQ.data ?? null} />
+          {/* Beside the model: taking the project into one's own editor (plan К11), at a computer. */}
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*95)]">
+            <div className="min-w-0">
+              <PascalViewer access={pascalQ.data ?? null} />
+            </div>
+            {!phone && <ModelCheckoutPanel />}
+          </div>
         </TabsContent>
         <TabsContent value="plan" className="pt-6">
           <ModelPlan />

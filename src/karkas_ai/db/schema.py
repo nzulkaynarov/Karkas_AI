@@ -255,6 +255,30 @@ stage_packages = Table(
     Index("ux_stage_packages_stage_version", "stage", "version", unique=True),
 )
 
+# The Pascal project taken for editing in a local stock editor (plan К11): one at a time.
+model_checkouts = Table(
+    "model_checkouts",
+    metadata,
+    _id(),
+    Column("project", Text, nullable=False),
+    Column("base_version", Integer, nullable=False),
+    # out → returned | released
+    Column("state", Text, nullable=False, server_default="out"),
+    Column("token_hash", Text, nullable=False),
+    Column("taken_by_name", Text, nullable=False),
+    Column("taken_by_party", Text, nullable=False),
+    Column("taken_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+    Column("closed_by_name", Text),
+    Column("closed_at", DateTime(timezone=True)),
+    Column("result", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Index(
+        "ux_model_checkouts_out",
+        "project",
+        unique=True,
+        postgresql_where=text("state = 'out'"),
+    ),
+)
+
 task_events = Table(
     "task_events",
     metadata,

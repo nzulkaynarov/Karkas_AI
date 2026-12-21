@@ -1521,3 +1521,45 @@ class RestartAnnouncement(BaseModel):
     """A restart of the portal announced by the deploy script: by `at` at the latest."""
 
     at: datetime | None = None
+
+
+class ModelChange(BaseModel):
+    node_id: str
+    label: str
+    detail: str
+    conflict: bool = False
+
+
+class ModelCheckoutView(BaseModel):
+    """The master Pascal project taken for editing in a local editor (plan К11)."""
+
+    project_version: int | None = None
+    taken: bool = False
+    mine: bool = False
+    taken_by: str | None = None
+    taken_at: datetime | None = None
+    base_version: int | None = None
+    can_take: bool = False
+    can_release: bool = False
+    editor_version: str | None = None
+    #: Where the local stock editor answers (the person starts it on this port).
+    local_editor_url: str
+    #: Set right after taking: open it on the same computer to bring the project into the editor.
+    import_url: str | None = None
+
+
+class ModelReturnPreview(BaseModel):
+    base_version: int
+    project_version: int
+    portal_changed_since: bool
+    furnish: list[ModelChange]
+    finish: list[ModelChange]
+    shell: list[ModelChange]
+
+
+class ModelReturnResult(BaseModel):
+    version: int | None = None
+    accepted: int
+    issues: list[int]
+    lost: list[str]
+    photos_queued: int = 0

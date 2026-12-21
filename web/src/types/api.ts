@@ -135,6 +135,12 @@ export interface PackageSummary {
   files: PackageFileItem[];
   archived_versions: string[];
   latest_signoff: SignoffRecord | null;
+  admitted_version: string | null;
+  admitted_by: string | null;
+  admitted_at: string | null;
+  signed_version: string | null;
+  signed_by: string[];
+  signed_at: string | null;
   qr_status_url: string | null;
   qr_data_uri: string | null;
 }

@@ -142,17 +142,8 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ version, approved: false }),
     }),
-  approvePackage: (
-    pkg: string,
-    payload: {
-      version: string;
-      approver_name: string;
-      approver_role: string;
-      comment: string;
-      confirmed: boolean;
-    },
-  ) =>
-    apiFetch<PackageSummary>(`/api/packages/${pkg}/approve`, {
+  admitPackage: (pkg: string, payload: { version: string; confirmed: boolean }) =>
+    apiFetch<PackageSummary>(`/api/packages/${pkg}/admit`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

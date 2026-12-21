@@ -154,50 +154,30 @@ async def test_passport_intake_packages_signoff_qr_and_rfc_flow(tmp_path: Path) 
         assert qr_draft.status_code == 200
         assert qr_draft.json()["traffic_light"] == "amber"
 
-        # Approve without confirmed=True must fail
+        # «Утверждено» is never the firm's: no approve route, and a build refuses it (Р14).
+        gone = await client.post(
+            "/api/packages/PKG_01_Electrical/approve", json={"version": "v1.0", "confirmed": True}
+        )
+        assert gone.status_code in (404, 405)
+        refused = await client.post(
+            "/api/packages/PKG_01_Electrical/build", json={"version": "v1.1", "approved": True}
+        )
+        assert refused.status_code == 409 and "подписи снаружи" in refused.json()["detail"]
+
+        # Admission needs confirmation; it stamps nothing.
         unconfirmed = await client.post(
-            "/api/packages/PKG_01_Electrical/approve",
-            json={
-                "version": "v1.1",
-                "approver_name": "Умарбек",
-                "approver_role": "ГИП",
-                "confirmed": False,
-            },
+            "/api/packages/PKG_01_Electrical/admit", json={"version": "v1.0", "confirmed": False}
         )
         assert unconfirmed.status_code == 400
-
-        # Approve v1.1 with confirmed=True -> green + archives v1.0 + logs signoff
-        approved = await client.post(
-            "/api/packages/PKG_01_Electrical/approve",
-            json={
-                "version": "v1.1",
-                "approver_name": "Умарбек",
-                "approver_role": "ГИП",
-                "comment": "Проверено, в работу",
-                "confirmed": True,
-            },
+        admitted = await client.post(
+            "/api/packages/PKG_01_Electrical/admit", json={"version": "v1.0", "confirmed": True}
         )
-        assert approved.status_code == 200
-        assert approved.json()["traffic_light"] == "green"
-        assert approved.json()["approved_version"] == "v1.1"
-        # Exactly one archive batch: the stamped v1.0 release. Raw unstamped sources are
-        # consumed by the first build and must not appear as a separate archived version.
-        assert len(approved.json()["archived_versions"]) == 1
-        batch = (
-            tmp_path / "99_ARCHIVE" / "PKG_01_Electrical" / approved.json()["archived_versions"][0]
-        )
-        assert sorted(f.name for f in batch.glob("*.pdf")) == [
-            "01_TZ_and_RFQ_v1.0.pdf",
-            "02_Drawings_v1.0.pdf",
-            "03_Schematics_Bindings_v1.0.pdf",
-        ]
-
-        # QR check: v1.0 must now be RED (obsolete), v1.1 must be GREEN
-        qr_old = await client.get("/api/status/PKG_01_Electrical/v1.0")
-        assert qr_old.json()["traffic_light"] == "red"
-        qr_new = await client.get("/api/status/PKG_01_Electrical/v1.1")
-        assert qr_new.json()["traffic_light"] == "green"
-        assert qr_new.json()["signoff"]["approver_name"] == "Умарбек"
+        assert admitted.status_code == 200, admitted.text
+        assert admitted.json()["traffic_light"] == "amber"
+        assert admitted.json()["status_label"] == "Допущен, v1.0"
+        assert admitted.json()["approved_version"] is None
+        qr = await client.get("/api/status/PKG_01_Electrical/v1.0")
+        assert qr.json()["traffic_light"] == "amber"
 
         qr_html = await client.get("/status/PKG_01_Electrical/v1.1")
         assert qr_html.status_code == 200

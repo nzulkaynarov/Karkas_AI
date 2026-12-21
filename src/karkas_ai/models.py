@@ -130,6 +130,13 @@ class PackageSummary(BaseModel):
     files: list[PackageFileItem]
     archived_versions: list[str] = Field(default_factory=list)
     latest_signoff: SignoffRecord | None = None
+    # Decision Р14: the one who leads the object admits a draft; an outside party signs it.
+    admitted_version: str | None = None
+    admitted_by: str | None = None
+    admitted_at: str | None = None
+    signed_version: str | None = None
+    signed_by: list[str] = Field(default_factory=list)
+    signed_at: str | None = None
     qr_status_url: str | None = None
     qr_data_uri: str | None = None
 
@@ -147,13 +154,10 @@ class BuildPackageRequest(BaseModel):
     approved: bool = False
 
 
-class ApprovePackageRequest(BaseModel):
+class AdmitPackageRequest(BaseModel):
+    """The one who leads the object admits the current draft for the outside signature."""
+
     version: str = Field(..., pattern=r"^v[0-9]+\.[0-9]+(?:\.[0-9]+)?$")
-    # Kept for backward compatibility: with auth enabled the server records the
-    # authenticated ГИП identity instead of these free-text values.
-    approver_name: str = ""
-    approver_role: str = ""
-    comment: str = ""
     confirmed: bool = False
 
 

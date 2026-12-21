@@ -41,7 +41,7 @@ from karkas_ai.models import (
     StagePackageVersion,
     StageSigner,
 )
-from karkas_ai.services import issue_store, object_stage, task_store, team
+from karkas_ai.services import deliverables_service, issue_store, object_stage, task_store, team
 from karkas_ai.services.auth import Principal
 from karkas_ai.services.deliverables_service import PACKAGE_TITLE_MAP
 from karkas_ai.services.passport_service import read_passport
@@ -199,23 +199,35 @@ def _document_parts(ctx: task_store.TaskContext, stage: str) -> list[dict[str, A
     for pkg in PACKAGE_TITLE_MAP:
         folder = ctx.deliverables_dir / pkg
         files = sorted(p for p in folder.iterdir() if p.is_file()) if folder.is_dir() else []
-        version = ""
+        data: dict[str, Any] = {}
         meta = folder / "package_meta.json"
         if meta.is_file():
             try:
-                version = str(json.loads(meta.read_text(encoding="utf-8")).get("version", ""))
+                data = json.loads(meta.read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                version = ""
-        ready = pkg not in failing and bool(files)
+                data = {}
+        version = str(data.get("current_version") or "")
+        # Decision Р14: a document goes for signing once the one who leads the object
+        # admitted its current version.
+        admitted = bool(version) and data.get("admitted_version") == version
+        files = [p for p in files if p.name != "package_meta.json"]
+        ready = pkg not in failing and bool(files) and admitted
+        if pkg in failing or not files:
+            state = "устарел или собран не полностью"
+        elif not admitted:
+            state = "ждёт допуска"
+        else:
+            state = f"допустил {data.get('admitted_by', '')}"
         out.append(
             {
                 "key": f"documents:{pkg}",
                 "kind": "documents",
                 "label": package_name(pkg),
                 "ready": ready,
-                "detail": (f"{version} · " if version else "")
-                + ("собран из текущей модели" if ready else "устарел или собран не полностью"),
+                "detail": (f"{version} · " if version else "") + state,
                 "link": f"/documents/{pkg}",
+                "pkg": pkg,
+                "version": version,
                 "files": [_file(ctx, p, f"/api/packages/{pkg}/files/{p.name}") for p in files],
             }
         )
@@ -611,6 +623,7 @@ def sign(
     principal: Principal,
     stage: str,
     *,
+    status_base_url: str = "",
     signer: str,
     decision: str,
     note: str = "",
@@ -649,6 +662,7 @@ def sign(
             )
     entering = enters and not own
     names = [task_store.safe_name(n) for n, _ in proof]
+    signed_docs: list[tuple[str, str, list[str]]] = []
     with transaction() as conn:
         latest = _latest(conn, stage)
         if latest is None or latest["status"] != "sent":
@@ -693,7 +707,20 @@ def sign(
                 signed.get(k) is not None and signed[k]["decision"] == "signed"
                 for k in _signer_keys(ctx, stage)
             ):
-                _close(ctx, conn, stage, latest, signed)
+                signed_docs = _close(ctx, conn, stage, latest, signed)
+    for pkg, pkg_version, who in signed_docs:
+        # The documents of the package are signed with the stage: only now are they stamped
+        # «Утверждено» (decision Р14); a failure here leaves them drafts, nothing else.
+        deliverables_service.record_package_signature(
+            deliverables_dir=ctx.deliverables_dir,
+            archive_dir=ctx.deliverables_dir.parent / "99_ARCHIVE",
+            master_context_dir=ctx.master_context_dir,
+            status_base_url=status_base_url,
+            pkg=pkg,
+            version=pkg_version,
+            signers=who,
+            note=f"Итог стадии «{ctx.template.stage_name(stage)}», пакет v{version}",
+        )
     if decision == "returned":
         number = ctx.template.stage_number(stage)
         issue_store.create_issue(
@@ -715,15 +742,22 @@ def _close(
     stage: str,
     latest: RowMapping,
     signed: dict[str, RowMapping],
-) -> str | None:
+) -> list[tuple[str, str, list[str]]]:
     """Every party signed: the package is signed, the stage's work with it, and code moves
-    the object to the next stage."""
+    the object to the next stage. Returns the document packages to stamp as signed."""
     conn.execute(
         update(stage_packages)
         .where(stage_packages.c.id == latest["id"])
         .values(status="signed", closed_at=_now())
     )
     # Work signed with the stage result is signed now, by the same parties.
+    labels = dict(ctx.template.signers)
+    who = [f"{labels.get(k, k)}: {s['signer_name']}" for k, s in signed.items()]
+    docs = [
+        (part["pkg"], part["version"], who)
+        for part in latest["manifest"].get("parts", [])
+        if part.get("pkg") and part.get("version")
+    ]
     for part in latest["manifest"].get("parts", []):
         task_id = part.get("task_id")
         if not task_id:
@@ -765,8 +799,7 @@ def _close(
     keys = ctx.template.stage_keys()
     nxt = keys[keys.index(stage) + 1] if keys.index(stage) + 1 < len(keys) else None
     if nxt is None:
-        return None
-    labels = dict(ctx.template.signers)
+        return docs
     conn.execute(
         insert(object_stage_events).values(
             stage=nxt,
@@ -777,4 +810,4 @@ def _close(
             gates=[],
         )
     )
-    return nxt
+    return docs

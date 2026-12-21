@@ -77,12 +77,17 @@ export function StatusPage() {
           </div>
           {data.current_approved_version && (
             <div>
-              <strong>Актуальная утверждённая:</strong> {data.current_approved_version}
+              <strong>Актуальная подписанная:</strong> {data.current_approved_version}
             </div>
           )}
           {data.signoff && (
             <div>
-              <strong>Утвердил:</strong> {data.signoff.approver_name} ({data.signoff.approver_role})
+              <strong>Подписал снаружи:</strong> {data.signoff.approver_name},{" "}
+              {new Date(data.signoff.approved_at).toLocaleDateString("ru-RU", {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
             </div>
           )}
         </div>

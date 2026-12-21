@@ -24,6 +24,7 @@ from starlette.datastructures import UploadFile as StarletteUpload
 from karkas_ai.config import Settings, get_settings
 from karkas_ai.models import (
     ActivityItem,
+    AdmitPackageRequest,
     AiApplyRequest,
     AiApplyResponse,
     AiChatRequest,
@@ -34,7 +35,6 @@ from karkas_ai.models import (
     AiRoutineToggle,
     AiStatusResponse,
     ApprovedResult,
-    ApprovePackageRequest,
     AssistantProposalDraft,
     AuthMeResponse,
     BomPreviewResponse,
@@ -132,7 +132,8 @@ from karkas_ai.services.datasheet_rag_service import (
 )
 from karkas_ai.services.deliverables_service import (
     PACKAGE_TITLE_MAP,
-    approve_package,
+    PackageNotSignedError,
+    admit_package,
     build_package_pdfs,
     get_package_summary,
     get_qr_status,
@@ -1160,38 +1161,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 version=payload.version,
                 approved=payload.approved,
             )
+        except PackageNotSignedError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    @app.post("/api/packages/{pkg}/approve", response_model=PackageSummary)
-    def api_approve_package(
-        pkg: str, payload: ApprovePackageRequest, request: Request
+    @app.post("/api/packages/{pkg}/admit", response_model=PackageSummary)
+    def api_admit_package(
+        pkg: str, payload: AdmitPackageRequest, request: Request
     ) -> PackageSummary:
+        """Admit the current draft for the outside signature; nothing is stamped (Р14)."""
+        if not payload.confirmed:
+            raise HTTPException(status_code=400, detail="Подтвердите допуск.")
         principal = _principal(request)
-        if auth_enabled:
-            payload = payload.model_copy(
-                update={
-                    "approver_name": principal.name,
-                    "approver_role": ROLE_LABELS[principal.role],
-                }
-            )
-        elif len(payload.approver_name.strip()) < 2 or len(payload.approver_role.strip()) < 2:
-            raise HTTPException(status_code=400, detail="Укажите ФИО и роль утверждающего.")
         try:
-            return approve_package(
+            return admit_package(
                 deliverables_dir=cfg.deliverables_dir,
                 archive_dir=cfg.archive_dir,
                 master_context_dir=cfg.master_context_dir,
                 status_base_url=cfg.status_base_url,
                 pkg=pkg,
-                payload=payload,
+                version=payload.version,
+                by_name=principal.name,
+                by_role=ROLE_LABELS[principal.role],
             )
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except FileNotFoundError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.get("/api/budget", response_model=MasterBudgetResponse)
     def api_get_budget() -> MasterBudgetResponse:
@@ -1696,6 +1693,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ctx,
                 principal,
                 stage,
+                status_base_url=cfg.status_base_url,
                 signer=signer,
                 decision=decision,
                 note=note,

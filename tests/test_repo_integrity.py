@@ -220,7 +220,33 @@ def test_build_deliverable_dry_run_and_stamp_archive(tmp_path: Path) -> None:
     v1_text = v1_reader.pages[0].extract_text() or ""
     assert "ЧЕРНОВИК" in v1_text
 
-    # Build v1.1 approved -> v1.0 must be archived
+    # «Утверждено» without a recorded outside signature is refused (decision Р14).
+    refused = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--pkg",
+            "PKG_01_Electrical",
+            "--version",
+            "v1.1",
+            "--input-pdf",
+            str(sample_pdf),
+            "--output-dir",
+            str(out_dir),
+            "--archive-dir",
+            str(archive_dir),
+            "--approved",
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert refused.returncode == 1 and "not signed from outside" in refused.stderr
+    assert stamped_v1.exists()
+
+    # Build v1.1 approved once the portal recorded its signature -> v1.0 must be archived
+    (out_dir / "package_meta.json").write_text('{"signed_version": "v1.1"}', encoding="utf-8")
     run_v2 = subprocess.run(
         [
             sys.executable,

@@ -264,7 +264,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--approved",
         action="store_true",
-        help="Mark package as approved (omits the DRAFT watermark).",
+        help="Stamp as approved (omits the DRAFT watermark); only for a version the portal "
+        "recorded as signed from outside (package_meta.json signed_version).",
     )
     parser.add_argument(
         "--dry-run",
@@ -295,6 +296,21 @@ def main(argv: list[str] | None = None) -> int:
             f"approved={args.approved} overlay_bytes={len(overlay_bytes)} url={status_url}"
         )
         return 0
+
+    if args.approved:
+        # Decision Р14: «Утверждено» only by an outside signature recorded by the portal.
+        meta_path = output_dir / "package_meta.json"
+        try:
+            signed = json.loads(meta_path.read_text(encoding="utf-8")).get("signed_version")
+        except (OSError, ValueError):
+            signed = None
+        if signed != args.version:
+            print(
+                f"[ERROR] {args.pkg} {args.version} is not signed from outside: "
+                "the approved stamp needs a recorded outside signature.",
+                file=sys.stderr,
+            )
+            return 1
 
     if args.input_pdf is not None:
         if not args.input_pdf.is_file():

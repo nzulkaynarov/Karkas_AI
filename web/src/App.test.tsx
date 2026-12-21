@@ -66,14 +66,14 @@ describe("Karkas Desk UI", () => {
           version: "v1.0",
           traffic_light: "green",
           headline: "Версия актуальна — можно работать",
-          message: "Пакет утверждён.",
+          message: "Пакет подписан снаружи.",
           current_approved_version: "v1.0",
           current_draft_version: null,
           signoff: {
             pkg: "PKG_01_Electrical",
             version: "v1.0",
-            approver_name: "Умарбек",
-            approver_role: "ГИП",
+            approver_name: "Заказчик: Фарида Рахимова",
+            approver_role: "подпись снаружи",
             comment: "OK",
             approved_at: "2026-12-18T11:00:00Z",
           },
@@ -93,10 +93,10 @@ describe("Karkas Desk UI", () => {
     await waitFor(() => {
       expect(screen.getByText("Версия актуальна — можно работать")).toBeInTheDocument();
     });
-    expect(screen.getByText(/Умарбек/)).toBeInTheDocument();
+    expect(screen.getByText(/Фарида Рахимова/)).toBeInTheDocument();
   });
 
-  it("asks to confirm before approving a package version", async () => {
+  it("asks to confirm before admitting a package version for signing", async () => {
     mockApi([
       [
         "/api/packages",
@@ -125,6 +125,12 @@ describe("Karkas Desk UI", () => {
             ],
             archived_versions: [],
             latest_signoff: null,
+            admitted_version: null,
+            admitted_by: null,
+            admitted_at: null,
+            signed_version: null,
+            signed_by: [],
+            signed_at: null,
             qr_status_url: null,
             qr_data_uri: null,
           },
@@ -141,8 +147,11 @@ describe("Karkas Desk UI", () => {
       "/documents/PKG_01_Electrical",
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Утвердить версию v1.0" }));
-    const confirmBtn = await screen.findByRole("button", { name: "Утвердить" });
+    const admit = await screen.findByRole("button", { name: "Допустить версию v1.0 к подписи" });
+    // Decision Р14: nobody in the firm approves; only an outside signature does.
+    expect(screen.queryByRole("button", { name: /Утвердить/ })).not.toBeInTheDocument();
+    fireEvent.click(admit);
+    const confirmBtn = await screen.findByRole("button", { name: "Допустить" });
     expect(confirmBtn).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox"));
     expect(confirmBtn).toBeEnabled();

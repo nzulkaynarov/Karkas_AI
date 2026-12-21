@@ -226,3 +226,84 @@ def test_work_signed_with_the_stage_is_signed_by_the_stage_signature(tmp_path: P
         assert task["state"] == "signed" and task["step"] == 8
         assert task["results"][0]["signature"]["signer_name"] == "Азиз Рахимов"
         assert client.get("/api/object/stage", headers=GIP).json()["current"] == "project"
+
+
+def _build_packages(client: TestClient, tmp_path: Path) -> None:
+    """Every contractor package built as a draft from fresh sheets."""
+    import openpyxl
+    from weasyprint import HTML
+
+    from karkas_ai.services.deliverables_service import PACKAGE_TITLE_MAP
+
+    for pkg in PACKAGE_TITLE_MAP:
+        folder = tmp_path / "03_DELIVERABLES" / pkg
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in ("01_TZ_and_RFQ", "02_Drawings", "03_Schematics_Bindings"):
+            HTML(string=f"<h1>{name}</h1>").write_pdf(str(folder / f"{name}.pdf"))
+        wb = openpyxl.Workbook()
+        wb.active.append(["SKU", "Qty"])
+        wb.save(folder / "04_BOM_Spec.xlsx")
+        built = client.post(
+            f"/api/packages/{pkg}/build", headers=GIP, json={"version": "v1.0", "approved": False}
+        )
+        assert built.status_code == 200, built.text
+
+
+def test_utverzhdeno_only_after_the_outside_signature(tmp_path: Path) -> None:
+    """Decision Р14: the firm admits a document; only the outside signature of the stage
+    result stamps it «Утверждено», and the QR page names who signed."""
+    from pypdf import PdfReader
+
+    data = json.loads(TEMPLATE.read_text("utf-8"))
+    intake = next(s for s in data["stages"] if s["key"] == "intake")
+    intake["gates"] = ["passport_filled", "packages_fresh", "outcome_signed"]
+    template = tmp_path / "template.json"
+    template.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+    pkg = "PKG_01_Electrical"
+    drawings = tmp_path / "03_DELIVERABLES" / pkg / "02_Drawings_v1.0.pdf"
+
+    with TestClient(create_app(_object(tmp_path, template))) as client:
+        _client_member(client)
+        _build_packages(client, tmp_path)
+        # A draft nobody admitted does not go for signing.
+        refused = client.post("/api/object/gates/intake/send", headers=GIP)
+        assert refused.status_code == 409 and "не готово" in refused.json()["detail"]
+        part = next(
+            p
+            for p in client.get("/api/object/gates/intake", headers=GIP).json()["parts"]
+            if p["key"] == f"documents:{pkg}"
+        )
+        assert part["ready"] is False and "ждёт допуска" in part["detail"]
+
+        # Admission is the ГИП's and stamps nothing; the foreman cannot admit.
+        admit = {"version": "v1.0", "confirmed": True}
+        no = client.post(f"/api/packages/{pkg}/admit", headers=FOREMAN, json=admit)
+        assert no.status_code == 403
+        for each in ("PKG_01_Electrical", "PKG_02_MEP_HVAC", "PKG_03_Fabrication"):
+            assert client.post(f"/api/packages/{each}/admit", headers=GIP, json=admit).is_success
+        last = client.post("/api/packages/PKG_04_General_Works/admit", headers=GIP, json=admit)
+        assert last.json()["admitted_by"] == "Алишер Юсупов"
+        text = PdfReader(str(drawings)).pages[0].extract_text() or ""
+        assert "ЧЕРНОВИК" in text and "УТВЕРЖДЕНО" not in text
+        assert client.get(f"/api/status/{pkg}/v1.0").json()["traffic_light"] == "amber"
+
+        # Neither a build nor the CLI path stamps «Утверждено» before the signature.
+        early = client.post(
+            f"/api/packages/{pkg}/build", headers=GIP, json={"version": "v1.0", "approved": True}
+        )
+        assert early.status_code == 409
+
+        assert client.post("/api/object/gates/intake/send", headers=GIP).status_code == 200
+        assert _enter(client, "intake", decision="signed").status_code == 200
+
+        summary = next(
+            p for p in client.get("/api/packages", headers=GIP).json() if p["pkg"] == pkg
+        )
+        assert summary["traffic_light"] == "green" and summary["signed_version"] == "v1.0"
+        assert summary["signed_by"] == ["Заказчик: Азиз Рахимов"]
+        text = PdfReader(str(drawings)).pages[0].extract_text() or ""
+        assert "УТВЕРЖДЕНО" in text and "НЕ ДЛЯ ПРОИЗВОДСТВА" not in text
+        qr = client.get(f"/api/status/{pkg}/v1.0").json()
+        assert qr["traffic_light"] == "green"
+        assert qr["signoff"]["approver_name"] == "Заказчик: Азиз Рахимов"
+        assert "Азиз Рахимов" in qr["message"]

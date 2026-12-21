@@ -51,6 +51,9 @@ Thumbs.db
 # Issue attachments and task result files: runtime field data, backed up separately
 02_WORK_IN_PROGRESS/issues/
 02_WORK_IN_PROGRESS/tasks/
+# Outside signatures' proof files and frozen stage packages: records, backed up separately
+02_WORK_IN_PROGRESS/signatures/
+02_WORK_IN_PROGRESS/stage_packages/
 # Photos of the Pascal model rendered on request (scene, camera, PNG): live service data
 02_WORK_IN_PROGRESS/D05_Visuals_Landscape/furnish_photos/
 # Bundled RoomPlan demo, re-parsed on every "load demo" (incl. E2E runs)
@@ -62,3 +65,6 @@ Thumbs.db
 # Research working folders (the final report lives in docs/audits/)
 research_notes/
 reports/
+
+# Unstamped sheets of each package slot, kept so a signed release is stamped from them
+03_DELIVERABLES/*/.sources/

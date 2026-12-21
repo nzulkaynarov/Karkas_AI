@@ -13,6 +13,7 @@ import {
   FileRow,
   Input,
   Notice,
+  OriginMark,
   Num,
   Panel,
   TBody,
@@ -397,19 +398,14 @@ function Approval({ pkg }: { pkg: PackageSummary }) {
   const hasPdf = pkg.files.some((f) => f.extension === ".pdf");
   const [version, setVersion] = React.useState(pkg.current_version ?? "v1.0");
   const [open, setOpen] = React.useState(false);
-  const [comment, setComment] = React.useState("");
   const [confirmed, setConfirmed] = React.useState(false);
   const refresh = () => void qc.invalidateQueries({ queryKey: ["packages"] });
   const buildM = useMutation({ mutationFn: () => api.buildPackage(pkg.pkg, version), onSuccess: refresh });
-  const approveM = useMutation({
-    mutationFn: () =>
-      api.approvePackage(pkg.pkg, {
-        version,
-        approver_name: user?.name ?? "",
-        approver_role: user?.role_label ?? "",
-        comment,
-        confirmed,
-      }),
+  const current = pkg.current_version;
+  const signed = current !== null && pkg.signed_version === current;
+  const admitted = current !== null && pkg.admitted_version === current;
+  const admitM = useMutation({
+    mutationFn: () => api.admitPackage(pkg.pkg, { version: current ?? "", confirmed }),
     onSuccess: () => {
       setOpen(false);
       setConfirmed(false);
@@ -418,16 +414,25 @@ function Approval({ pkg }: { pkg: PackageSummary }) {
   });
 
   return (
-    <Panel title="Утверждение">
+    <Panel title="Допуск и подпись">
       <p className="text-body-sm text-ink-2">
-        Утверждённую версию можно отдавать в работу. До утверждения на каждом листе стоит
-        «Черновик — не для производства».
+        Версию допускает ведущий объекта, подписывает заказчик вместе с итогом стадии. До подписи
+        на каждом листе стоит «Черновик — не для производства».
       </p>
-      {pkg.latest_signoff && (
-        <p className="text-body-sm text-ink">
-          Утвердил {pkg.latest_signoff.approver_name}: <Num>{pkg.latest_signoff.version}</Num>
-        </p>
-      )}
+      {signed ? (
+        <OriginMark kind="signed">
+          Подписан {pkg.signed_by.join(", ")} · <Num>{current}</Num>
+        </OriginMark>
+      ) : admitted ? (
+        <>
+          <OriginMark kind="admit">
+            Допустил {pkg.admitted_by} · <Num>{current}</Num>
+          </OriginMark>
+          <p className="text-body-sm text-ink-2">
+            Ждёт подписи: уйдёт проверяющим в пакете стадии, со страницы ворот.
+          </p>
+        </>
+      ) : null}
       {isGip && (
         <>
           <Field label="Версия" htmlFor="pkg-version">
@@ -437,9 +442,11 @@ function Approval({ pkg }: { pkg: PackageSummary }) {
             <Stamp aria-hidden="true" />
             Собрать черновик
           </Button>
-          <Button block disabled={!hasPdf} onClick={() => setOpen(true)}>
-            Утвердить версию {version}
-          </Button>
+          {!signed && !admitted && current && (
+            <Button block disabled={!hasPdf} onClick={() => setOpen(true)}>
+              Допустить версию {current} к подписи
+            </Button>
+          )}
         </>
       )}
       {buildM.isSuccess && (
@@ -447,35 +454,31 @@ function Approval({ pkg }: { pkg: PackageSummary }) {
           Со штампом «Черновик» и QR-кодом.
         </Notice>
       )}
-      {(buildM.error ?? approveM.error) && (
+      {(buildM.error ?? admitM.error) && (
         <Notice tone="danger" title="Не получилось">
-          {(buildM.error ?? approveM.error)?.message}
+          {(buildM.error ?? admitM.error)?.message}
         </Notice>
       )}
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
-        title={`Утвердить «${pkg.title}» ${version}?`}
-        description="С листов снимется штамп «Черновик», прежние файлы уйдут в архив, QR-код на старых распечатках покажет «Устарело»."
+        title={`Допустить «${pkg.title}» ${current ?? ""} к подписи?`}
+        description="Штамп «Черновик» останется: его снимет подпись заказчика. Допущенная версия войдёт в пакет стадии для проверяющих."
       >
         <div className="flex flex-col gap-4">
           <p className="text-body-sm text-ink-2">
-            Утверждает: <strong>{user?.name}</strong> ({user?.role_label}). Запись попадёт в журнал
-            утверждений.
+            Допускает: <strong>{user?.name}</strong> ({user?.role_label}).
           </p>
-          <Field label="Комментарий" htmlFor="pkg-comment">
-            <Input id="pkg-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
-          </Field>
           <label className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
             <Checkbox checked={confirmed} onCheckedChange={(v) => setConfirmed(v === true)} />
-            <span>Я проверил чертежи, схемы и ведомость и утверждаю версию {version}.</span>
+            <span>Я проверил чертежи, схемы и ведомость версии {current}.</span>
           </label>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setOpen(false)}>
               Вернуться и проверить
             </Button>
-            <Button disabled={!confirmed} loading={approveM.isPending} onClick={() => approveM.mutate()}>
-              Утвердить
+            <Button disabled={!confirmed} loading={admitM.isPending} onClick={() => admitM.mutate()}>
+              Допустить
             </Button>
           </div>
         </div>

@@ -35,11 +35,14 @@ def _package_items(deliverables_dir: Path) -> list[ActivityItem]:
             continue
         pkg = meta_path.parent.name
         approved = meta.get("approved_version") == version
+        admitted = meta.get("admitted_version") == version
         items.append(
             ActivityItem(
                 kind="package",
                 title=f"{PACKAGE_TITLE_MAP.get(pkg, pkg)} · {version}",
-                detail="Утверждено ГИПом" if approved else "Выпущен черновик",
+                detail="Подписан снаружи"
+                if approved
+                else ("Допущен к подписи" if admitted else "Выпущен черновик"),
                 at=updated,
                 link=f"/documents/{pkg}",
             )

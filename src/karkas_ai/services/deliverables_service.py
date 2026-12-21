@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,7 +12,6 @@ from typing import Any
 
 from karkas_ai.glossary import DOCUMENT_NAMES, PACKAGE_NAMES
 from karkas_ai.models import (
-    ApprovePackageRequest,
     BomVerifyResponse,
     MandatorySlotStatus,
     PackageFileItem,
@@ -161,9 +161,13 @@ def get_package_summary(
     draft_version = meta.get("draft_version")
     current_version = meta.get("current_version") or approved_version or draft_version
 
+    admitted = meta.get("admitted_version")
     if approved_version and current_version == approved_version:
         traffic_light = "green"
-        status_label = f"Утверждён, {approved_version}"
+        status_label = f"Подписан, {approved_version}"
+    elif admitted and admitted == current_version:
+        traffic_light = "amber"
+        status_label = f"Допущен, {admitted}"
     elif draft_version or files:
         traffic_light = "amber"
         ver_str = draft_version or current_version or "черновик"
@@ -189,6 +193,12 @@ def get_package_summary(
         files=files,
         archived_versions=archived_versions,
         latest_signoff=latest_signoff,
+        admitted_version=admitted,
+        admitted_by=meta.get("admitted_by") if admitted == current_version else None,
+        admitted_at=meta.get("admitted_at") if admitted == current_version else None,
+        signed_version=meta.get("signed_version"),
+        signed_by=list(meta.get("signed_by") or []),
+        signed_at=meta.get("signed_at"),
         qr_status_url=qr_url,
         qr_data_uri=qr_uri,
     )
@@ -242,6 +252,12 @@ def verify_package_bom(deliverables_dir: Path, pkg: str) -> BomVerifyResponse:
 
 
 _STAMPED_SUFFIX = re.compile(r"_v[0-9]+\.[0-9]+(?:\.[0-9]+)?$")
+#: Where a package keeps the unstamped source of each slot (not a deliverable itself).
+SOURCES_DIRNAME = ".sources"
+
+
+class PackageNotSignedError(ValueError):
+    """«Утверждено» is asked for a version nobody outside has signed."""
 
 
 def _is_stamped(pdf_path: Path) -> bool:
@@ -273,9 +289,18 @@ def build_package_pdfs(
     if not pkg_dir.is_dir():
         raise FileNotFoundError(f"Package directory missing: 03_DELIVERABLES/{pkg}")
 
+    existing_meta = _read_meta(deliverables_dir, pkg)
+    if approved and existing_meta.get("signed_version") != version:
+        # Decision Р14: «Утверждено» only by an outside signature, never by the firm.
+        raise PackageNotSignedError(
+            f"«Утверждено» ставится только после подписи снаружи: версия {version} не подписана."
+        )
     pdf_files = sorted(pkg_dir.glob("*.pdf"))
     if not pdf_files:
         raise FileNotFoundError(f"No PDF files found in 03_DELIVERABLES/{pkg}/ to stamp.")
+    # The unstamped source of each slot, kept so the signed release is stamped from the same
+    # content as the draft that was signed (not over the draft's watermark).
+    kept = pkg_dir / SOURCES_DIRNAME
 
     xlsx_files = sorted(pkg_dir.glob("*.xlsx"))
     status_url = build_status_url(status_base_url, pkg, version)
@@ -289,6 +314,9 @@ def build_package_pdfs(
         current = sources.get(slot)
         if current is None or (_is_stamped(current) and not _is_stamped(pdf_path)):
             sources[slot] = pdf_path
+    for slot, path in list(sources.items()):
+        if _is_stamped(path) and (kept / f"{slot}.pdf").is_file():
+            sources[slot] = kept / f"{slot}.pdf"
 
     staged_bytes: list[tuple[str, bytes]] = []
     with tempfile.TemporaryDirectory() as tmp_dir:
@@ -307,7 +335,10 @@ def build_package_pdfs(
 
         # Preserve .xlsx alongside stamped PDFs after archiving old PDFs
         preserved_xlsx = [(x.name, x.read_bytes()) for x in xlsx_files]
-        existing_meta = _read_meta(deliverables_dir, pkg)
+        kept.mkdir(exist_ok=True)
+        for slot, path in sources.items():
+            if not _is_stamped(path) and path.parent != kept:
+                shutil.copy2(path, kept / f"{slot}.pdf")
         # Unstamped sources are consumed (their stamped copies replace them); only a
         # previous stamped release is worth a batch in 99_ARCHIVE. Build scripts archive
         # the prior release themselves, so a rebuild creates exactly one archive batch.
@@ -322,6 +353,10 @@ def build_package_pdfs(
         for name, data in preserved_xlsx:
             (pkg_dir / name).write_bytes(data)
 
+    if existing_meta.get("current_version") != version:
+        # A new version is a new draft: its admission and signature are still to come.
+        for key in ("admitted_version", "admitted_by", "admitted_at"):
+            existing_meta.pop(key, None)
     existing_meta["current_version"] = version
     if approved:
         existing_meta["approved_version"] = version
@@ -342,36 +377,93 @@ def build_package_pdfs(
     )
 
 
-def approve_package(
+def admit_package(
     deliverables_dir: Path,
     archive_dir: Path,
     master_context_dir: Path,
     status_base_url: str,
     pkg: str,
-    payload: ApprovePackageRequest,
+    version: str,
+    by_name: str,
+    by_role: str,
 ) -> PackageSummary:
-    """Execute Poka-Yoke Sign-Off: stamp approved PDFs, archive prior versions, and log signoff."""
-    if not payload.confirmed:
-        raise ValueError("Explicit confirmation (confirmed=true) is required for Sign-Off.")
+    """The one who leads the object admits the current draft for signing (decision Р14).
 
+    Nothing is stamped: the sheets keep «Черновик — не для производства» until the version
+    is signed from outside with the stage result."""
+    if pkg not in PACKAGE_TITLE_MAP:
+        raise ValueError(f"Unknown package: {pkg}")
+    meta = _read_meta(deliverables_dir, pkg)
+    current = meta.get("current_version")
+    if not current:
+        raise ValueError("Пакет ещё не собран.")
+    if version != current:
+        raise ValueError(f"Допустить можно текущую версию {current}.")
+    if meta.get("signed_version") == version:
+        raise ValueError(f"Версия {version} уже подписана.")
+    pkg_dir = deliverables_dir / pkg
+    kept = pkg_dir / SOURCES_DIRNAME
+    missing = sorted(
+        {_slot_of(p.stem) for p in pkg_dir.glob("*.pdf")} - {p.stem for p in kept.glob("*.pdf")}
+    )
+    if missing:
+        # Without the unstamped sheets the signed release could only be stamped over the
+        # draft's watermark.
+        raise ValueError("Пересоберите черновик: листы этой версии собраны до нового порядка.")
+    meta["admitted_version"] = version
+    meta["admitted_by"] = by_name
+    meta["admitted_role"] = by_role
+    meta["admitted_at"] = datetime.now(UTC).isoformat()
+    _write_meta(deliverables_dir, pkg, meta)
+    return get_package_summary(
+        deliverables_dir=deliverables_dir,
+        archive_dir=archive_dir,
+        master_context_dir=master_context_dir,
+        status_base_url=status_base_url,
+        pkg=pkg,
+    )
+
+
+def record_package_signature(
+    deliverables_dir: Path,
+    archive_dir: Path,
+    master_context_dir: Path,
+    status_base_url: str,
+    pkg: str,
+    version: str,
+    signers: list[str],
+    note: str,
+) -> PackageSummary:
+    """An outside signature of the version (with the stage result): only now is the release
+    stamped «Утверждено», from the same sources as the signed draft."""
+    meta = _read_meta(deliverables_dir, pkg)
+    if meta.get("admitted_version") != version:
+        raise ValueError(f"Версия {version} не допущена к подписи.")
+    meta["signed_version"] = version
+    meta["signed_by"] = signers
+    meta["signed_at"] = datetime.now(UTC).isoformat()
+    meta["signed_note"] = note
+    _write_meta(deliverables_dir, pkg, meta)
     build_package_pdfs(
         deliverables_dir=deliverables_dir,
         archive_dir=archive_dir,
         master_context_dir=master_context_dir,
         status_base_url=status_base_url,
         pkg=pkg,
-        version=payload.version,
+        version=version,
         approved=True,
     )
-    record = SignoffRecord(
-        pkg=pkg,
-        version=payload.version,
-        approver_name=payload.approver_name.strip(),
-        approver_role=payload.approver_role.strip(),
-        comment=payload.comment.strip(),
-        approved_at=datetime.now(UTC).isoformat(),
+    _append_signoff_log(
+        master_context_dir,
+        SignoffRecord(
+            pkg=pkg,
+            version=version,
+            approver_name=", ".join(signers),
+            approver_role="подпись снаружи",
+            comment=note,
+            approved_at=meta["signed_at"],
+        ),
     )
-    _append_signoff_log(master_context_dir, record)
     return get_package_summary(
         deliverables_dir=deliverables_dir,
         archive_dir=archive_dir,
@@ -423,7 +515,11 @@ def get_qr_status(
             version=version,
             traffic_light="green",
             headline="Версия актуальна — можно работать",
-            message=f"Пакет «{PACKAGE_TITLE_MAP[pkg]}», версия {version}, утверждён и актуален.",
+            message=(
+                f"Пакет «{PACKAGE_TITLE_MAP[pkg]}», версия {version}, подписан снаружи"
+                + (f": {', '.join(meta.get('signed_by') or [])}" if meta.get("signed_by") else "")
+                + " — и актуален."
+            ),
             current_approved_version=approved_ver,
             current_draft_version=draft_ver,
             signoff=signoff,
@@ -437,7 +533,7 @@ def get_qr_status(
             version=version,
             traffic_light="red",
             headline="Стоп: чертёж устарел",
-            message=f"Версия {version} неактуальна. Выпущена утверждённая версия {approved_ver}.",
+            message=f"Версия {version} неактуальна. Выпущена подписанная версия {approved_ver}.",
             current_approved_version=approved_ver,
             current_draft_version=draft_ver,
             signoff=signoff,
@@ -451,7 +547,7 @@ def get_qr_status(
             version=version,
             traffic_light="amber",
             headline="Черновик — не для производства",
-            message=f"Версия {version} находится на согласовании и ещё не утверждена.",
+            message=f"Версия {version} — черновик: она ещё не подписана снаружи.",
             current_approved_version=approved_ver,
             current_draft_version=draft_ver,
             signoff=None,

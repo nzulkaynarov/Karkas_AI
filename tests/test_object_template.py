@@ -73,7 +73,9 @@ def test_a_stage_may_not_name_an_unknown_signer() -> None:
         _parse(data)
 
 
-def test_an_unreadable_edit_keeps_the_last_good_template(tmp_path: Path) -> None:
+def test_an_unreadable_edit_keeps_the_last_good_template(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     """Plan К2: a typo or a gate kind newer than the code never breaks a page."""
     good = tmp_path / "t.json"
     good.write_text(TEMPLATES[0].read_text(encoding="utf-8"), encoding="utf-8")
@@ -86,4 +88,7 @@ def test_an_unreadable_edit_keeps_the_last_good_template(tmp_path: Path) -> None
     assert load_template(good) is first
     good.write_text("{ not json", encoding="utf-8")
     os.utime(good, ns=(stat.st_atime_ns, stat.st_mtime_ns + 2_000_000_000))
-    assert load_template(good) is first
+    caplog.clear()
+    assert load_template(good) is first and load_template(good) is first
+    # One line in the log per edit, however many pages ask.
+    assert len([r for r in caplog.records if "last good version" in r.getMessage()]) == 1

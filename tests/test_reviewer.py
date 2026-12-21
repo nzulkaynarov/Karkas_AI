@@ -122,6 +122,10 @@ def test_the_reviewer_opens_the_package_by_its_link_and_signs_it(tmp_path: Path)
             for f in part["files"]:
                 assert client.get(f["url"]).status_code == 200  # nothing to ask outside
         assert client.get(gate["package"]["inventory_url"]).status_code == 200
+        # The sent version is what the page shows them: its kept copies open too (plan К7).
+        sent = [f for p in gate["package"]["parts"] for f in p["files"]]
+        assert sent and all("/packages/1/files/" in f["url"] for f in sent)
+        assert all(client.get(f["url"]).status_code == 200 for f in sent)
 
         # A return carries the norm, the place and the deadline into the issue.
         back = client.post(

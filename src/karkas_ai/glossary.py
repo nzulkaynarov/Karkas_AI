@@ -57,6 +57,18 @@ def sheet_name(name: str) -> str:
     return re.sub(r"^\d+_", "", name).replace("_", " ")
 
 
+_PACKAGE_CODE = re.compile(r"PKG_\d\d(?:_[A-Za-z_]+)?")
+
+
+def _package_in_text(match: re.Match[str]) -> str:
+    """A package code inside a sentence (full or short ``PKG_0N``) as the package's name."""
+    code = match.group(0)
+    for full, name in PACKAGE_NAMES.items():
+        if full == code or full.startswith(code + "_"):
+            return f"«{name}»"
+    return code
+
+
 def screen_text(text: str) -> str:
     """A workbook cell as shown on screen: its marks (RED ZONE, ASSUMPTION, …) in words.
 
@@ -65,6 +77,7 @@ def screen_text(text: str) -> str:
     shown = text
     for pattern, word in _MARKERS:
         shown = pattern.sub(word, shown)
+    shown = _PACKAGE_CODE.sub(_package_in_text, shown)
     if shown != text and text[:1].isupper() and shown[:1].islower():
         shown = shown[:1].upper() + shown[1:]
     return shown

@@ -45,6 +45,9 @@ Thumbs.db
 # Secrets & local environment
 .env
 .env.*
+# Editor swap files (one of .env would carry its secrets)
+*.swp
+*.swo
 !.env.example
 
 # Rebuild transaction lock

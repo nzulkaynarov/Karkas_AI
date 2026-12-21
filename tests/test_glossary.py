@@ -93,3 +93,41 @@ def test_workbook_marks_reach_screens_as_words() -> None:
     assert screen_text("Цены [ASSUMPTION] — уточняются по RFQ") == (
         "Цены [допущение] — уточняются по запросу цены"
     )
+    assert screen_text("Poka-Yoke: запуск в цех после «замер»; Д3 [RED]") == (
+        "Защита от ошибки: запуск в цех после «замер»; Д3 [нужна подпись инженера]"
+    )
+    assert screen_text("Примечание / Показатель Poka-Yoke") == "Примечание / защита от ошибки"
+    assert screen_text("учтены в PKG_03") == "учтены в «Изделия и мебель»"
+    assert screen_text("после замера окон (PKG_04_General_Works)") == (
+        "после замера окон («Общестрой»)"
+    )
+    assert screen_text("(eh_table.csv → замер)") == "(таблица обмеров → замер)"
+    assert screen_text("dream_home.ifc / brief.md [sketchup]") == "модель дома / задание [эскиз]"
+
+
+WORKBOOK_MARKS = re.compile(
+    r"RED ZONE|\[RED\]|ASSUMPTION|RFQ|PKG_\d|Poka-Yoke|\.csv|\.ifc|\.md\b|sketchup|\((?:SKU|Qty)\)"
+)
+
+
+def test_the_packages_of_the_object_show_no_workbook_marks() -> None:
+    """The real workbooks and the budget note, as the package page and the budget show them."""
+    import json
+
+    from karkas_ai.glossary import screen_text
+    from karkas_ai.services.revision_diff_service import get_package_bom_preview
+
+    seen: list[str] = []
+    for pkg in PACKAGE_NAMES:
+        if not (REPO / "03_DELIVERABLES" / pkg / "04_BOM_Spec.xlsx").is_file():
+            continue
+        preview = get_package_bom_preview(REPO / "03_DELIVERABLES", pkg)
+        for sheet in preview.sheets:
+            texts = [sheet.name, *sheet.headers, *(c.display for row in sheet.rows for c in row)]
+            seen += [f"{pkg}: {t}" for t in texts if WORKBOOK_MARKS.search(str(t))]
+    summary = REPO / "04_BUDGET_AND_PROCUREMENT" / "budget_summary.json"
+    if summary.is_file():
+        for item in json.loads(summary.read_text("utf-8")).get("packages", []):
+            note = screen_text(str(item.get("risk_note") or ""))
+            seen += [f"budget: {note}"] if WORKBOOK_MARKS.search(note) else []
+    assert seen == []

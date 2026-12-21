@@ -414,6 +414,15 @@ def _load_cached(path: str, mtime_ns: int) -> ObjectTemplate:
 logger = logging.getLogger(__name__)
 # The last version of each template file that read cleanly (plan К2).
 _last_good: dict[str, ObjectTemplate] = {}
+# The edit (file time; 0 for a missing file) already reported as unreadable: one log line
+# per edit, not one per request.
+_reported: dict[str, int] = {}
+
+
+def _report_once(path: Path, mtime_ns: int, why: str) -> None:
+    if _reported.get(str(path)) != mtime_ns:
+        _reported[str(path)] = mtime_ns
+        logger.error("Object template %s %s: the last good version stays in use", path, why)
 
 
 def load_template(path: Path) -> ObjectTemplate:
@@ -424,17 +433,17 @@ def load_template(path: Path) -> ObjectTemplate:
     """
     if not path.is_file():
         if str(path) in _last_good:
-            logger.error("Object template %s is gone: the last good version stays in use", path)
+            _report_once(path, 0, "is gone")
             return _last_good[str(path)]
         raise TemplateError(f"Object template not found: {path}")
+    mtime_ns = path.stat().st_mtime_ns
     try:
-        template = _load_cached(str(path), path.stat().st_mtime_ns)
+        template = _load_cached(str(path), mtime_ns)
     except (TemplateError, ValueError, KeyError, TypeError) as exc:
         if str(path) not in _last_good:
             raise
-        logger.error(
-            "Object template %s does not read (%s): the last good version stays", path, exc
-        )
+        _report_once(path, mtime_ns, f"does not read ({exc})")
         return _last_good[str(path)]
     _last_good[str(path)] = template
+    _reported.pop(str(path), None)
     return template

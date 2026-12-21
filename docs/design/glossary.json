@@ -34,10 +34,17 @@
   "markers": {
     "$comment": "Marks inside workbook cells, shown on screen in people's words (the files keep them).",
     "RED ZONE|Red Zone": "нужна подпись инженера",
+    "\\[RED\\]": "[нужна подпись инженера]",
     "ASSUMPTION": "допущение",
     "по RFQ": "по запросу цены",
     "\\bRFQ\\b": "запрос цены",
-    "\\s*\\((?:SKU|Qty|Length)\\)": ""
+    "\\s*\\((?:SKU|Qty|Length)\\)": "",
+    "Показатель Poka-Yoke": "защита от ошибки",
+    "Poka-Yoke": "защита от ошибки",
+    "eh_table\\.csv": "таблица обмеров",
+    "dream_home\\.ifc": "модель дома",
+    "brief\\.md": "задание",
+    "sketchup": "эскиз"
   },
   "never_shown": [
     "\\bPKG_0\\d",

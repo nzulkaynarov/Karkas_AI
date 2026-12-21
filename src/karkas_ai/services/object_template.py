@@ -10,6 +10,7 @@ names what it must produce, the gates to leave it, the outside parties who sign 
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -415,8 +416,30 @@ def _load_cached(path: str, mtime_ns: int) -> ObjectTemplate:
     return _parse(json.loads(Path(path).read_text(encoding="utf-8")))
 
 
+logger = logging.getLogger(__name__)
+# The last version of each template file that read cleanly (plan К2).
+_last_good: dict[str, ObjectTemplate] = {}
+
+
 def load_template(path: Path) -> ObjectTemplate:
-    """Read the template; edits to the file are picked up without a restart."""
+    """Read the template; edits to the file are picked up without a restart.
+
+    An edit this process cannot read (a typo, or a gate kind newer than its code) never breaks
+    a page: the last version that read cleanly stays in use and the error goes to the log.
+    """
     if not path.is_file():
+        if str(path) in _last_good:
+            logger.error("Object template %s is gone: the last good version stays in use", path)
+            return _last_good[str(path)]
         raise TemplateError(f"Object template not found: {path}")
-    return _load_cached(str(path), path.stat().st_mtime_ns)
+    try:
+        template = _load_cached(str(path), path.stat().st_mtime_ns)
+    except (TemplateError, ValueError, KeyError, TypeError) as exc:
+        if str(path) not in _last_good:
+            raise
+        logger.error(
+            "Object template %s does not read (%s): the last good version stays", path, exc
+        )
+        return _last_good[str(path)]
+    _last_good[str(path)] = template
+    return template

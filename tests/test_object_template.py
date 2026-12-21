@@ -7,6 +7,7 @@ handed; stage names live in the template only, never in the portal's code.
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -70,3 +71,19 @@ def test_a_stage_may_not_name_an_unknown_signer() -> None:
     data["stages"][0]["signed_by"] = ["firm"]
     with pytest.raises(TemplateError, match="unknown signers"):
         _parse(data)
+
+
+def test_an_unreadable_edit_keeps_the_last_good_template(tmp_path: Path) -> None:
+    """Plan К2: a typo or a gate kind newer than the code never breaks a page."""
+    good = tmp_path / "t.json"
+    good.write_text(TEMPLATES[0].read_text(encoding="utf-8"), encoding="utf-8")
+    first = load_template(good)
+    data = json.loads(good.read_text(encoding="utf-8"))
+    data["stages"][0]["signed_by"] = ["firm"]
+    good.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    stat = good.stat()
+    os.utime(good, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    assert load_template(good) is first
+    good.write_text("{ not json", encoding="utf-8")
+    os.utime(good, ns=(stat.st_atime_ns, stat.st_mtime_ns + 2_000_000_000))
+    assert load_template(good) is first

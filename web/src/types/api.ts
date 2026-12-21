@@ -801,6 +801,8 @@ export interface TaskDetail extends TaskSummary {
   can_decide: boolean;
   /** The assignee does not work in the portal and you enter for them. */
   can_enter_for?: boolean;
+  /** A design assignment: its result is a view of every room. */
+  views_required?: boolean;
 }
 
 export interface TaskStageInfo {
@@ -962,4 +964,59 @@ export interface InviteInfo {
   works_as: string;
   access_label: string;
   expires_at: string;
+}
+
+// --- Design and visualisation (plan package 2.9) -----------------------------------------
+
+export interface RoomViewPhoto {
+  id: string;
+  at: string;
+  image_url: string;
+}
+
+/** One view the design assignment needs: what is handed in now, and photos of the model. */
+export interface TaskViewSlot {
+  key: string;
+  label: string;
+  file: string | null;
+  version: number | null;
+  image_url: string | null;
+  photos: RoomViewPhoto[];
+}
+
+export interface RoomView {
+  key: string;
+  label: string;
+  state: "approved" | "review" | "none";
+  version: number | null;
+  image_url: string | null;
+  outdated: boolean;
+}
+
+export interface DesignViews {
+  task_id: number | null;
+  task_title: string | null;
+  made_by: string | null;
+  items: RoomView[];
+  approved: number;
+  total: number;
+  can_show: boolean;
+  can_change: boolean;
+  shown: boolean;
+  shown_at: string | null;
+  shown_by: string | null;
+}
+
+export interface FinishRow {
+  surface: "Пол" | "Стены" | "Потолок";
+  finish: string;
+  chosen: boolean;
+  rooms: string[];
+  area_m2: number;
+}
+
+export interface DesignMaterials {
+  rows: FinishRow[];
+  rooms: number;
+  rooms_without_finish: string[];
 }

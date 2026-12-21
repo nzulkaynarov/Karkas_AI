@@ -16,8 +16,10 @@ from collections.abc import Iterator
 import uvicorn
 
 from karkas_ai.config import Settings
+from karkas_ai.services import team
 from karkas_ai.services.auth import parse_tokens
 from karkas_ai.services.local_tls import detect_hosts, ensure_certificates
+from karkas_ai.services.object_template import load_template
 from karkas_ai.services.pascal_gateway import create_gateway
 
 
@@ -55,6 +57,10 @@ async def _serve(host: str, port: int, https_port: int | None, settings: Setting
                 tokens=parse_tokens(settings.auth_tokens),
                 auth_enabled=not settings.auth_disabled,
                 portal_port=https_port,
+                session=team.principal_for_session,
+                may_edit=lambda who: team.may_edit_model(
+                    who, load_template(settings.object_template_path).model_sections
+                ),
             )
             print(f"Pascal editor on port {settings.pascal_port} -> {settings.pascal_upstream}")
             servers.append(

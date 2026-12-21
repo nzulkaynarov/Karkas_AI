@@ -14,6 +14,7 @@ base models the project was built from, so the freshness check flags a stale pro
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -31,6 +32,41 @@ RECORD = PASCAL_HOUSE
 OWN_MODEL_KIND = "karkas-own-model"
 _NOT_FOR_CREATE = {"id", "object", "parentId", "children"}
 WALL_MATCH_M = 0.5
+
+
+SHELL_TYPES = ("wall", "window", "door", "slab", "roof", "roof-segment", "level")
+
+
+def shell_fingerprint(graph: dict[str, Any]) -> str:
+    """SHA-256 of the house's sizes (walls, openings, floors, roof) to the millimetre.
+
+    Furniture, light and room finishes are not in it: they may change in the editor; the
+    sizes change only through an issue and a rebuild, which records the new fingerprint.
+    """
+
+    def norm(value: Any) -> Any:
+        if isinstance(value, float):
+            return round(value, 3)
+        if isinstance(value, list):
+            return [norm(v) for v in value]
+        return value
+
+    keep = ("start", "end", "thickness", "height", "width", "position", "elevation", "polygon")
+    rows = sorted(
+        json.dumps(
+            [n.get("type"), *(norm(n.get(k)) for k in keep)], ensure_ascii=False, default=str
+        )
+        for n in graph["nodes"].values()
+        if n.get("type") in SHELL_TYPES
+    )
+    return hashlib.sha256("\n".join(rows).encode()).hexdigest()
+
+
+def recorded_shell(repo_root: Path) -> str | None:
+    path = repo_root / RECORD
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8")).get("shell")
 
 
 def is_carried(node: dict[str, Any]) -> bool:
@@ -166,11 +202,13 @@ def rebuild_house(
         pascal.call("load_scene", {"id": scene})
         raise
     status = pascal.call("get_project_status", {"id": scene})
+    after = pascal.call("get_scene", {})
     record = {
         "scene": scene,
         "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "pascal_version": status.get("version"),
         "sources": current_sources(repo_root / "01_BASE_GEOMETRY"),
+        "shell": shell_fingerprint(after),
         "carried_over": kept,
         "not_carried_over": lost,
     }

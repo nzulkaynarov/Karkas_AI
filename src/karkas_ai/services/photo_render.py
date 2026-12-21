@@ -121,6 +121,7 @@ def create_photo(
     variant: str,
     requested_by: str,
     max_scene_bytes: int,
+    view_id: str | None = None,
 ) -> dict[str, Any]:
     """Store the request (scene, camera) and return its record, status `queued`."""
     if quality not in QUALITIES:
@@ -138,6 +139,7 @@ def create_photo(
     record = {
         "id": photo_id,
         "variant": variant,
+        "view_id": view_id,
         "quality": quality,
         "requested_by": requested_by,
         "requested_at": _now(),

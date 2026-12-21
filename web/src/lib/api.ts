@@ -5,6 +5,9 @@ import type {
   TaskCreatePayload,
   AiDesk,
   TaskDetail,
+  TaskViewSlot,
+  DesignViews,
+  DesignMaterials,
   TaskSummary,
   AiApplyResponse,
   AiChatMessage,
@@ -374,6 +377,21 @@ export const api = {
     form.append("made_by", payload.madeBy);
     return apiFetch<TaskDetail>(`/api/tasks/${id}/results`, { method: "POST", body: form });
   },
+  /** The views the design assignment needs, with photos of the model for each. */
+  taskViews: (id: number) => apiFetch<TaskViewSlot[]>(`/api/tasks/${id}/views`),
+  /** Hand in room views: a new picture or a model photo per view; the rest stay as they were. */
+  submitTaskViews: (id: number, picks: Record<string, File | string>) => {
+    const form = new FormData();
+    for (const [key, pick] of Object.entries(picks)) {
+      if (typeof pick === "string") form.append(`photo:${key}`, pick);
+      else form.append(`file:${key}`, pick);
+    }
+    return apiFetch<TaskDetail>(`/api/tasks/${id}/views`, { method: "POST", body: form });
+  },
+  designViews: () => apiFetch<DesignViews>("/api/design/views"),
+  showViewsToClient: () => apiFetch<DesignViews>("/api/design/show", { method: "POST" }),
+  closeViewsShowing: () => apiFetch<DesignViews>("/api/design/show/close", { method: "POST" }),
+  designMaterials: () => apiFetch<DesignMaterials>("/api/design/materials"),
   enterFor: (
     id: number,
     payload: {

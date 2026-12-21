@@ -74,12 +74,12 @@ def test_assignment_goes_through_six_steps_and_lands_in_documents(tmp_path: Path
     # The stage's assignments come from the object template, once.
     board = client.get("/api/tasks/board", headers=GIP).json()
     project = next(s for s in board["stages"] if s["key"] == "project")
-    assert project["issued"] == 0 and len(project["not_issued"]) == project["template_tasks"] == 5
+    assert project["issued"] == 0 and len(project["not_issued"]) == project["template_tasks"] == 6
     assert client.post("/api/tasks/stages/project/issue", headers=FOREMAN).status_code == 403
     issued = client.post("/api/tasks/stages/project/issue", headers=GIP)
     assert issued.status_code == 200, issued.text
-    assert len(issued.json()) == 5
-    assert len(client.post("/api/tasks/stages/project/issue", headers=GIP).json()) == 5
+    assert len(issued.json()) == 6
+    assert len(client.post("/api/tasks/stages/project/issue", headers=GIP).json()) == 6
 
     # Internal work: the client does not see assignments; the foreman does.
     assert client.get("/api/tasks", headers=GUEST).status_code == 403

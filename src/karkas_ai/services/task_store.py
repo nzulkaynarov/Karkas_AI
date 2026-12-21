@@ -307,16 +307,44 @@ CHECKS: dict[str, tuple[str, CheckFn]] = {
     "inputs_current": ("Исходные не менялись после получения", _check_inputs),
     "pdf_readable": ("Чертежи и схемы в PDF открываются", _check_pdf),
     "bom_formulas": ("Ведомость материалов без ошибок в формулах", _check_bom),
+    # Checked from the result's views (see run_checks), not from its files alone.
+    "room_views": ("Есть вид каждой комнаты и дома с улицы", _check_files),
+    # Checked against the model now (the caller passes it in `live`, see run_checks).
+    "model_sizes": ("Размеры стен и проёмов в модели не менялись", _check_files),
 }
+
+#: Checks the caller computes from the live model; without it they do not pass.
+LIVE_CHECKS = {"model_sizes"}
+
+LiveChecks = dict[str, tuple[bool, str]]
+
+
+def _check_views(views: dict[str, Any] | None) -> tuple[bool, str]:
+    items = (views or {}).get("items") or {}
+    missing = list((views or {}).get("missing") or [])
+    if not items and not missing:
+        return False, "Виды комнат не сданы"
+    if missing:
+        return False, "Нет вида: " + ", ".join(missing)
+    return True, f"Видов: {len(items)}"
 
 
 def run_checks(
-    names: list[str], files: list[Path], inputs: list[TaskInputState]
+    names: list[str],
+    files: list[Path],
+    inputs: list[TaskInputState],
+    views: dict[str, Any] | None = None,
+    live: LiveChecks | None = None,
 ) -> list[TaskCheck]:
     out = []
     for name in names:
         label, fn = CHECKS[name]
-        ok, detail = fn(files, inputs)
+        if name in LIVE_CHECKS:
+            ok, detail = (live or {}).get(name, (False, "Модель сейчас не проверить"))
+        elif name == "room_views":
+            ok, detail = _check_views(views)
+        else:
+            ok, detail = fn(files, inputs)
         out.append(TaskCheck(key=name, label=label, ok=ok, detail=detail))
     return out
 
@@ -460,6 +488,7 @@ def _detail(
         can_submit=assignee_ok and state in {"work", "check_failed", "approval"},
         can_decide=approver_ok and state == "approval",
         can_enter_for=enter_ok,
+        views_required="room_views" in row["checks"],
     )
 
 
@@ -737,7 +766,7 @@ def confirm_inputs(
         return _detail(ctx, conn, _load(conn, task_id), principal)
 
 
-def _safe_name(name: str) -> str:
+def safe_name(name: str) -> str:
     base = Path(name).name.strip()
     clean = _SAFE_NAME.sub("_", base).strip(" .")
     if not clean:
@@ -755,13 +784,15 @@ def submit_result(
     made_by: str | None = None,
     trace_id: str | None = None,
     proxy: ProxyMark | None = None,
+    views: dict[str, Any] | None = None,
+    live: LiveChecks | None = None,
 ) -> TaskDetail:
     """Hand in a result version; calculation checks it and passes the move on."""
     if not files:
         raise TaskError("Приложите хотя бы один файл результата.")
     if sum(len(data) for _, data in files) > MAX_RESULT_BYTES:
         raise TaskError("Результат больше 200 МБ: разделите его.")
-    names = [_safe_name(n) for n, _ in files]
+    names = [safe_name(n) for n, _ in files]
     if len(set(names)) != len(names):
         raise TaskError("Имена файлов результата повторяются.")
     with transaction() as conn:
@@ -798,7 +829,9 @@ def submit_result(
                 (folder / name).write_bytes(data)
                 stored.append({"name": name, "size": len(data)})
             inputs = _inputs_now(ctx, conn, row)
-            checks = run_checks(list(row["checks"]), [folder / n for n in names], inputs)
+            checks = run_checks(
+                list(row["checks"]), [folder / n for n in names], inputs, views, live
+            )
             passed = all(c.ok for c in checks)
             conn.execute(
                 update(task_results)
@@ -820,6 +853,7 @@ def submit_result(
                     received_via=proxy.via if proxy else "",
                     received_on=proxy.on if proxy else None,
                     final_confirmed=proxy.final if proxy else None,
+                    views=views or {},
                 )
             )
             conn.execute(
@@ -866,7 +900,13 @@ def _require_approver(principal: Principal, row: RowMapping) -> None:
         raise TaskForbiddenError(f"Решение по заданию принимает {party_label(row['approver'])}.")
 
 
-def approve(ctx: TaskContext, task_id: int, principal: Principal, version: int) -> TaskDetail:
+def approve(
+    ctx: TaskContext,
+    task_id: int,
+    principal: Principal,
+    version: int,
+    live: LiveChecks | None = None,
+) -> TaskDetail:
     """The approver approves the latest version once the checks pass again now."""
     with transaction() as conn:
         row = _load(conn, task_id, lock=True)
@@ -881,6 +921,8 @@ def approve(ctx: TaskContext, task_id: int, principal: Principal, version: int) 
             list(row["checks"]),
             [folder / f["name"] for f in latest["files"]],
             _inputs_now(ctx, conn, row),
+            latest["views"],
+            live,
         )
         failed = [c.label for c in checks if not c.ok]
         if failed:

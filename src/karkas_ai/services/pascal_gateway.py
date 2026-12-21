@@ -13,13 +13,14 @@ answers on its own https port, reads the portal session cookie and forwards to P
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from urllib.parse import quote
 
 import httpx
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from starlette.routing import Route
@@ -64,29 +65,43 @@ def create_gateway(
     auth_enabled: bool,
     portal_port: int,
     transport: httpx.AsyncBaseTransport | None = None,
+    session: Callable[[str | None], Principal | None] | None = None,
+    may_edit: Callable[[Principal], bool] | None = None,
 ) -> Starlette:
-    """The gateway app. `portal_port`: the portal's https port on the same host (sign-in)."""
+    """The gateway app. `portal_port`: the portal's https port on the same host (sign-in).
+
+    `session` resolves a team member's portal session (services/team.py); `may_edit` says
+    who gets the whole editor (default: the lead engineer only), the rest the viewer.
+    """
+    editor = may_edit or (lambda who: who.role == "gip")
     client = httpx.AsyncClient(
         base_url=upstream, timeout=httpx.Timeout(60.0, read=None), transport=transport
     )
     local = Principal(name="Локальный режим (без авторизации)", role="gip")
 
-    def principal_of(request: Request) -> Principal | None:
+    async def principal_of(request: Request) -> Principal | None:
         if not auth_enabled:
             return local
-        return lookup_token(tokens, request.cookies.get(SESSION_COOKIE))
+        cookie = request.cookies.get(SESSION_COOKIE)
+        who = lookup_token(tokens, cookie)
+        if who is None and session is not None:
+            who = await run_in_threadpool(session, cookie)
+        return who
 
     async def forward(request: Request) -> Response:
         path = request.url.path
-        who = principal_of(request)
+        who = await principal_of(request)
         if who is None:
             back = f"/go/pascal{path}" + (f"?{request.url.query}" if request.url.query else "")
             portal = f"https://{request.url.hostname}:{portal_port}"
             return RedirectResponse(f"{portal}/?next={quote(back, safe='')}", status_code=302)
-        if who.role != "gip" and not viewer_may_open(request.method, path):
+        if not editor(who) and not viewer_may_open(request.method, path):
             if request.method in ("GET", "HEAD") and not path.startswith("/api/"):
                 return RedirectResponse(f"/embed/{project}", status_code=302)
-            return JSONResponse({"detail": "Править модель может только ГИП."}, status_code=403)
+            return JSONResponse(
+                {"detail": "Править модель может ведущий объекта или раздела дизайна."},
+                status_code=403,
+            )
         if path == "/" and request.method == "GET":
             return RedirectResponse(f"/project/{project}", status_code=302)
 

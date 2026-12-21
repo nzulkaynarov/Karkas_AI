@@ -1,5 +1,5 @@
 {
-  "$comment": "Object template: stages of the object and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas. Gates: conditions to leave a stage, checked by code (services/object_stage.py): passport_filled, tasks_approved, openings_measured, packages_fresh, no_open_issues, engineer_signatures, model_fresh. Sections are the object's disciplines (data, not code): the team picks from them and the lead engineer may add more on the «Команда» page; a task's assignee 'domain:<key>' must name one.",
+  "$comment": "Object template: stages of the object and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. Checks: result_files, inputs_current, pdf_readable, bom_formulas, room_views (a view of every room of the model and of the house from the street), model_sizes (walls and openings of the Pascal model as the last house build left them). Gates: conditions to leave a stage, checked by code (services/object_stage.py): passport_filled, tasks_approved, openings_measured, packages_fresh, no_open_issues, engineer_signatures, model_fresh. Sections are the object's disciplines (data, not code): the team picks from them and the lead engineer may add more on the «Команда» page; a task's assignee 'domain:<key>' must name one. A section with 'edits_model' may arrange furniture, light and finishes in the model editor.",
   "name": "Частный дом",
   "sections": [
     {
@@ -24,7 +24,8 @@
     },
     {
       "key": "design",
-      "name": "Дизайн и визуализация"
+      "name": "Дизайн и визуализация",
+      "edits_model": true
     },
     {
       "key": "structure",
@@ -267,6 +268,28 @@
       "checks": [
         "result_files",
         "inputs_current"
+      ]
+    },
+    {
+      "key": "design_views",
+      "stage": "project",
+      "title": "Дизайн и визуализация",
+      "domain": "design",
+      "assignee": "domain:design",
+      "approver": "role:gip",
+      "brief": "Расстановка мебели и света, отделка и виды всех комнат для показа заказчику.",
+      "work_hint": "Мебель, свет и отделку комнат расставляют в редакторе модели; вид комнаты — загрузить свой или взять фото с модели.",
+      "work_link": "/model?tab=views",
+      "inputs": [
+        {
+          "kind": "house_model"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current",
+        "room_views",
+        "model_sizes"
       ]
     }
   ],

@@ -68,6 +68,8 @@ class ObjectTemplate:
     gates: dict[str, list[str]] = field(default_factory=dict)
     #: The object's sections (disciplines): key and people's name.
     sections: list[tuple[str, str]] = field(default_factory=list)
+    #: Sections whose leads arrange furniture, light and finishes in the model editor.
+    model_sections: frozenset[str] = frozenset()
 
     def stage_gates(self, key: str) -> list[str]:
         return self.gates.get(key, [])
@@ -98,6 +100,9 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
             if unknown:
                 raise TemplateError(f"Stage '{stage}' has unknown gates: {', '.join(unknown)}.")
         sections = [(str(s["key"]), str(s["name"])) for s in data.get("sections", [])]
+        model_sections = frozenset(
+            str(s["key"]) for s in data.get("sections", []) if s.get("edits_model")
+        )
         tasks = []
         for raw in data.get("tasks", []):
             task = TemplateTask(
@@ -150,6 +155,7 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
         ai_instructions=instructions,
         gates=gates,
         sections=sections,
+        model_sections=model_sections,
     )
 
 

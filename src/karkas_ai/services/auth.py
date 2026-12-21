@@ -42,6 +42,8 @@ class Principal:
     # Participants without access this member enters for (`member:<id>`).
     enters_for: tuple[str, ...] = ()
     level_label: str | None = None
+    # The member's access level key (services/team.py LEVELS), None for .env tokens.
+    access: str | None = None
 
     def has_role(self, required: str) -> bool:
         return ROLE_RANK[self.role] >= ROLE_RANK[required]
@@ -121,6 +123,7 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/pascal/photos$")),
     ("POST", re.compile(r"^/api/tasks/\d+/inputs/confirm$")),
     ("POST", re.compile(r"^/api/tasks/\d+/results$")),
+    ("POST", re.compile(r"^/api/tasks/\d+/views$")),
     # The approver decides: the store lets only the assignment's approver party through.
     ("POST", re.compile(r"^/api/tasks/\d+/(approve|return)$")),
     ("POST", re.compile(r"^/api/ai/assignments(/\d+/retry)?$")),
@@ -135,6 +138,8 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/ai/desk$")),
     ("GET", re.compile(r"^/api/object/stage$")),
     ("GET", re.compile(r"^/api/team$")),
+    # Finishes and their quantities are the team's work until the client is shown them.
+    ("GET", re.compile(r"^/api/design/materials$")),
 )
 
 

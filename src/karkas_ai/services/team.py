@@ -471,6 +471,19 @@ def _principal(row: RowMapping, enters_for: tuple[str, ...] = ()) -> Principal:
         acts_for=acts_for,
         level_label=level_label(access),
         enters_for=enters_for,
+        access=access,
+    )
+
+
+def may_edit_model(principal: Principal | None, model_sections: frozenset[str]) -> bool:
+    """Who works in the model editor: the lead engineer, and the lead of a section the
+    object template lets arrange furniture, light and finishes (plan package 2.9)."""
+    if principal is None:
+        return False
+    if principal.role == "gip":
+        return True
+    return principal.access == "section" and any(
+        f"domain:{key}" in principal.acts_for for key in model_sections
     )
 
 

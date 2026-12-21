@@ -195,6 +195,8 @@ task_results = Table(
     Column("received_via", Text, nullable=False, server_default=""),
     Column("received_on", Date),
     Column("final_confirmed", Boolean),
+    # A design result: which file is the view of which room ({key: {file, label}}).
+    Column("views", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     Column("approved_by", Text),
     Column("approved_at", DateTime(timezone=True)),
     Index("ix_task_results_task_id", "task_id"),
@@ -279,4 +281,17 @@ member_tokens = Table(
     Column("created_by", Text, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
     Index("ix_member_tokens_member_id", "member_id"),
+)
+
+
+# What the client is shown, and since when (plan package 2.9: approved room views).
+client_showings = Table(
+    "client_showings",
+    metadata,
+    _id(),
+    Column("what", Text, nullable=False),
+    Column("versions", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("by_name", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=NOW),
+    Column("closed_at", DateTime(timezone=True)),
 )

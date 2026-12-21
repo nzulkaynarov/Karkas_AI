@@ -18,6 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import UploadFile as StarletteUpload
 
 from karkas_ai.config import Settings, get_settings
 from karkas_ai.models import (
@@ -38,6 +39,8 @@ from karkas_ai.models import (
     BuildPackageRequest,
     CreateProposalRequest,
     DatasheetSearchResponse,
+    DesignMaterials,
+    DesignViews,
     DomainCode,
     EhSectionResponse,
     FieldVoiceRfcRequest,
@@ -78,6 +81,7 @@ from karkas_ai.models import (
     TaskCreateRequest,
     TaskDetail,
     TaskSummary,
+    TaskViewSlot,
     TeamMember,
     TeamMemberRequest,
     TeamSectionRequest,
@@ -96,6 +100,7 @@ from karkas_ai.services import (
     pascal_scene,
     photo_render,
     proposal_summary,
+    room_views,
     task_store,
     team,
 )
@@ -137,7 +142,7 @@ from karkas_ai.services.intake_service import (
     save_intake_file,
 )
 from karkas_ai.services.job_queue import JobQueueManager
-from karkas_ai.services.object_template import load_template
+from karkas_ai.services.object_template import TemplateError, load_template
 from karkas_ai.services.pascal_mcp import PascalMcp, PascalMcpError
 from karkas_ai.services.passport_service import read_passport, update_passport
 from karkas_ai.services.proposal_service import (
@@ -784,6 +789,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Geometry file not found.")
         return _file_response(candidate)
 
+    def _model_sections() -> frozenset[str]:
+        """Sections the object template lets arrange furniture, light and finishes."""
+        try:
+            return load_template(cfg.object_template_path).model_sections
+        except TemplateError:
+            return frozenset()
+
     @app.get("/api/pascal", response_model=PascalAccess)
     def api_pascal(request: Request) -> PascalAccess:
         """Where the stock Pascal editor (ГИП) or the project's viewer (others) answers."""
@@ -793,7 +805,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             available=bool(cfg.pascal_port and cfg.https_port),
             port=cfg.pascal_port,
             project=project,
-            can_edit=principal is not None and principal.role == "gip",
+            can_edit=team.may_edit_model(principal, _model_sections()),
             editor_path=f"/project/{project}",
             viewer_path=f"/embed/{project}",
             portal_https_port=cfg.https_port,
@@ -861,6 +873,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 camera=view["camera"],
                 quality=payload.quality,
                 variant=view["label"],
+                view_id=view["id"],
                 requested_by=who,
                 max_scene_bytes=cfg.photo_max_scene_mb * 1024 * 1024,
             )
@@ -1665,9 +1678,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         task_id: int, request: Request, version: Annotated[int, Form()]
     ) -> TaskDetail:
         ctx, principal = _task_ctx(), _principal(request)
-        detail: TaskDetail = await asyncio.to_thread(
-            _task_call, lambda: task_store.approve(ctx, task_id, principal, version)
-        )
+
+        def run() -> TaskDetail:
+            names = task_store.get_task(ctx, task_id, principal).check_names
+            live = (
+                room_views.live_checks(cfg.repo_root, _master_scene())
+                if task_store.LIVE_CHECKS & set(names)
+                else None
+            )
+            return task_store.approve(ctx, task_id, principal, version, live)
+
+        detail: TaskDetail = await asyncio.to_thread(_task_call, run)
         if detail.assignee.key == task_store.AI_PARTY and detail.state == "approved":
             ai_desk.record_decision(cfg, task_id, approved=True)
         return detail
@@ -1751,6 +1772,82 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return _task_call(
             lambda: task_store.comment(_task_ctx(), task_id, _principal(request), body)
         )
+
+    # --- Design and visualisation (plan package 2.9) ---------------------------------
+
+    def _views_call(fn: Callable[[], Any]) -> Any:
+        try:
+            return _task_call(fn)
+        except room_views.ViewsError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/tasks/{task_id}/views", response_model=list[TaskViewSlot])
+    def api_task_views(task_id: int) -> list[TaskViewSlot]:
+        """The views the design assignment needs: what is handed in, and model photos."""
+        return room_views.task_slots(_task_ctx(), task_id, _master_scene())
+
+    @app.post("/api/tasks/{task_id}/views", response_model=TaskDetail)
+    async def api_submit_task_views(task_id: int, request: Request) -> TaskDetail:
+        """Hand in the room views: per view, a new picture (`file:<key>`) or a model photo
+        (`photo:<key>`); a view not sent keeps the previous version's picture."""
+        form = await request.form()
+        uploads: dict[str, tuple[str, bytes]] = {}
+        photos: dict[str, str] = {}
+        note = ""
+        for name, value in form.multi_items():
+            # request.form() gives Starlette's UploadFile, not FastAPI's subclass
+            if name.startswith("file:") and isinstance(value, StarletteUpload) and value.filename:
+                uploads[name[5:]] = (value.filename, await value.read())
+            elif name.startswith("photo:") and isinstance(value, str) and value:
+                photos[name[6:]] = value
+            elif name == "note" and isinstance(value, str):
+                note = value
+        ctx, principal = _task_ctx(), _principal(request)
+
+        def run() -> TaskDetail:
+            return room_views.submit(
+                ctx,
+                task_id,
+                principal,
+                _master_scene(),
+                repo_root=cfg.repo_root,
+                uploads=uploads,
+                photos=photos,
+                note=note,
+            )
+
+        detail: TaskDetail = await asyncio.to_thread(_views_call, run)
+        return detail
+
+    @app.get("/api/design/views", response_model=DesignViews)
+    def api_design_views(request: Request) -> DesignViews:
+        """Views of every room: the team sees all; the client only shown, approved ones."""
+        return room_views.board(_task_ctx(), _master_scene(), request.state.principal)
+
+    @app.get("/api/design/views/{key}/image")
+    def api_design_view_image(key: str, request: Request, v: int | None = None) -> FileResponse:
+        path = _views_call(
+            lambda: room_views.image(_task_ctx(), _master_scene(), request.state.principal, key, v)
+        )
+        return _file_response(path)
+
+    @app.post("/api/design/show", response_model=DesignViews)
+    def api_design_show(request: Request) -> DesignViews:
+        """Open the approved views to the client, once every room has one."""
+        return _views_call(
+            lambda: room_views.show(_task_ctx(), _master_scene(), _principal(request))
+        )
+
+    @app.post("/api/design/show/close", response_model=DesignViews)
+    def api_design_show_close(request: Request) -> DesignViews:
+        principal = _principal(request)
+        _views_call(lambda: room_views.close_showing(principal))
+        return room_views.board(_task_ctx(), _master_scene(), principal)
+
+    @app.get("/api/design/materials", response_model=DesignMaterials)
+    def api_design_materials() -> DesignMaterials:
+        """Finishes of every room of the model, with areas counted from it."""
+        return room_views.materials(_master_scene())
 
     @app.get("/api/tasks/{task_id}/results/{version}/files/{name}")
     def api_task_result_file(task_id: int, version: int, name: str) -> FileResponse:

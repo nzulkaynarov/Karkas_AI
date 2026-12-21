@@ -4,6 +4,7 @@ import * as React from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { ProxyEntrySheet } from "@/components/ProxyEntry";
+import { RoomViewsResult } from "@/components/RoomViews";
 
 import { PageHeader } from "@/components/layout";
 import { TaskStateMark } from "@/components/tasks";
@@ -275,7 +276,10 @@ function ResultPanel({ task }: { task: TaskDetail }) {
       title="Результат"
       meta={task.latest_version ? <Badge>версий: {task.results.length}</Badge> : undefined}
     >
-      {task.results.length === 0 && <p className="text-body-sm text-ink-2">Результат ещё не сдан.</p>}
+      {task.views_required && <RoomViewsResult task={task} onDone={onDone} />}
+      {task.results.length === 0 && !task.views_required && (
+        <p className="text-body-sm text-ink-2">Результат ещё не сдан.</p>
+      )}
       {task.results.map((r) => (
         <div key={r.version} className="flex flex-col gap-2 border-b border-line pb-4 last:border-b-0 last:pb-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -306,7 +310,7 @@ function ResultPanel({ task }: { task: TaskDetail }) {
         </div>
       ))}
       {isAi(task) && <AiProgress task={task} />}
-      {task.can_submit && !isAi(task) && !task.can_enter_for && (
+      {task.can_submit && !isAi(task) && !task.can_enter_for && !task.views_required && (
         <form
           className="flex flex-col gap-4 rounded-md bg-sunken p-4"
           onSubmit={(e) => {

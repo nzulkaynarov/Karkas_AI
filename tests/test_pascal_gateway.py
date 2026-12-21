@@ -95,3 +95,36 @@ def test_portal_says_where_pascal_is_and_returns_there_after_sign_in(tmp_path) -
     assert gip["available"] and gip["can_edit"] and gip["port"] == 8444
     assert not foreman["can_edit"] and foreman["viewer_path"] == "/embed/yangibazar"
     assert back.headers["location"] == "https://192.168.88.241:8444/project/yangibazar"
+
+
+def test_a_member_who_may_edit_the_model_gets_the_editor() -> None:
+    """A team member's portal session counts; who edits is the portal's decision."""
+    from karkas_ai.services import team
+    from karkas_ai.services.auth import Principal
+
+    members = {
+        "lead-session": Principal(
+            name="Камила", role="foreman", acts_for=("domain:design",), access="section"
+        ),
+        "executor-session": Principal(
+            name="Сардор", role="foreman", acts_for=("domain:design",), access="executor"
+        ),
+    }
+    SEEN.clear()
+    app = create_gateway(
+        upstream="http://pascal.test",
+        project="yangibazar",
+        tokens=parse_tokens(TOKENS),
+        auth_enabled=True,
+        portal_port=8443,
+        transport=_Pascal(),
+        session=members.get,
+        may_edit=lambda who: team.may_edit_model(who, frozenset({"design"})),
+    )
+    with TestClient(app, base_url="https://192.168.88.241:8444", follow_redirects=False) as c:
+        c.cookies.set(SESSION_COOKIE, "lead-session")
+        assert c.get("/project/yangibazar").text == "pascal GET /project/yangibazar"
+        assert c.post("/api/scenes", json={}).status_code == 200
+        c.cookies.set(SESSION_COOKIE, "executor-session")
+        assert c.get("/project/yangibazar").headers["location"] == "/embed/yangibazar"
+        assert c.post("/api/scenes", json={}).status_code == 403

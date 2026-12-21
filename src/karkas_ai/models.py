@@ -892,6 +892,8 @@ class TaskDetail(TaskSummary):
     can_decide: bool = False
     # The assignee does not work in the portal and this person enters for them (2.8).
     can_enter_for: bool = False
+    # A design assignment: its result is a view of every room (plan package 2.9).
+    views_required: bool = False
 
 
 class TaskInputSpec(BaseModel):
@@ -1142,3 +1144,62 @@ class InviteInfo(BaseModel):
 class JoinRequest(BaseModel):
     token: str = Field(..., min_length=20, max_length=200)
     name: str = Field(..., min_length=1, max_length=200)
+
+
+# --- Design and visualisation (plan package 2.9) ------------------------------------------
+
+
+class RoomViewPhoto(BaseModel):
+    id: str
+    at: str
+    image_url: str
+
+
+class TaskViewSlot(BaseModel):
+    """One required view on the design assignment: what is handed in now, and model photos."""
+
+    key: str
+    label: str
+    file: str | None = None
+    version: int | None = None
+    image_url: str | None = None
+    photos: list[RoomViewPhoto] = Field(default_factory=list)
+
+
+class RoomView(BaseModel):
+    key: str
+    label: str
+    state: Literal["approved", "review", "none"]
+    version: int | None = None
+    image_url: str | None = None
+    outdated: bool = False
+
+
+class DesignViews(BaseModel):
+    """Views of every room for the client: shown only once all are approved."""
+
+    task_id: int | None = None
+    task_title: str | None = None
+    made_by: str | None = None
+    items: list[RoomView] = Field(default_factory=list)
+    approved: int = 0
+    total: int = 0
+    can_show: bool = False
+    can_change: bool = False
+    shown: bool = False
+    shown_at: str | None = None
+    shown_by: str | None = None
+
+
+class FinishRow(BaseModel):
+    surface: Literal["Пол", "Стены", "Потолок"]
+    finish: str
+    chosen: bool
+    rooms: list[str]
+    area_m2: float
+
+
+class DesignMaterials(BaseModel):
+    rows: list[FinishRow] = Field(default_factory=list)
+    rooms: int = 0
+    rooms_without_finish: list[str] = Field(default_factory=list)

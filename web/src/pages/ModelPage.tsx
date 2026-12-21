@@ -7,6 +7,7 @@ import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialo
 import { PageHeader } from "@/components/layout";
 import { ModelPlan } from "@/components/ModelPlan";
 import { OwnModelsSection, PhotoSection, TakeoffSection } from "@/components/PascalWork";
+import { MaterialsBoard, ViewsBoard } from "@/components/RoomViews";
 import { PascalViewer, pascalUrl } from "@/components/PascalViewer";
 import {
   Badge,
@@ -26,6 +27,8 @@ const TABS = [
   ["photos", "Фото"],
   ["takeoff", "Ведомость по модели"],
   ["own", "Свои модели"],
+  ["views", "Виды"],
+  ["materials", "Материалы"],
 ] as const;
 type ModelTab = (typeof TABS)[number][0];
 
@@ -76,7 +79,9 @@ export function ModelPage() {
         title="Модель"
         sub="Дом на участке. Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение."
         actions={
-          isGip && (
+          // The editor: the lead engineer, and the lead of the design section (furniture,
+          // light, finishes); rebuilding the house stays with the lead engineer.
+          (isGip || editor) && (
             <>
               {editor && (
                 <Button asChild variant="secondary">
@@ -86,14 +91,16 @@ export function ModelPage() {
                   </a>
                 </Button>
               )}
-              <Button
-                variant="secondary"
-                loading={rebuildM.isPending}
-                onClick={() => setConfirmRebuild(true)}
-              >
-                <RefreshCw aria-hidden="true" />
-                Пересобрать модель
-              </Button>
+              {isGip && (
+                <Button
+                  variant="secondary"
+                  loading={rebuildM.isPending}
+                  onClick={() => setConfirmRebuild(true)}
+                >
+                  <RefreshCw aria-hidden="true" />
+                  Пересобрать модель
+                </Button>
+              )}
             </>
           )
         }
@@ -130,7 +137,8 @@ export function ModelPage() {
         }
       >
         <TabsList aria-label="Виды модели">
-          {TABS.map(([id, label]) => (
+          {/* Finishes are the team's work: the client sees only the approved views. */}
+          {TABS.filter(([id]) => id !== "materials" || hasRole(user, "foreman")).map(([id, label]) => (
             <TabsTrigger key={id} value={id}>
               {label}
             </TabsTrigger>
@@ -150,6 +158,12 @@ export function ModelPage() {
         </TabsContent>
         <TabsContent value="own" className="pt-6">
           <OwnModelsSection />
+        </TabsContent>
+        <TabsContent value="views" className="pt-6">
+          <ViewsBoard />
+        </TabsContent>
+        <TabsContent value="materials" className="pt-6">
+          <MaterialsBoard />
         </TabsContent>
       </Tabs>
 

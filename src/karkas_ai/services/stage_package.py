@@ -191,6 +191,63 @@ def _task_parts(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]]
     return out
 
 
+def _report_part(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]]:
+    """The ИИ-ГИП's draft of the stage report: in the package only once a person admitted
+    it, and marked as the ИИ-ГИП's draft (plan package 3.8). Never required."""
+    from karkas_ai.services.ai_desk import AI_KEY_PREFIX, STAGE_REPORT
+
+    reports = [
+        t
+        for t in task_store.list_tasks(ctx, None, stage=stage)
+        if t.template_key == f"{AI_KEY_PREFIX}{STAGE_REPORT}" and t.state in task_store.DONE_STATES
+    ]
+    if not reports:
+        return []
+    t = reports[-1]
+    with transaction() as conn:
+        result = (
+            conn.execute(
+                select(task_results)
+                .where(task_results.c.task_id == t.id, task_results.c.status == "approved")
+                .order_by(task_results.c.version.desc())
+                .limit(1)
+            )
+            .mappings()
+            .first()
+        )
+    if result is None:
+        return []
+    folder = ctx.files_root / str(t.id) / f"v{result['version']}"
+    return [
+        {
+            "key": f"report:{t.id}",
+            "kind": "task",
+            "label": "Отчёт об увязке разделов",
+            "task_id": t.id,
+            "link": f"/tasks/{t.id}",
+            "ready": True,
+            "ai_draft": True,
+            "version": result["version"],
+            "detail": (
+                f"что с чем сверено и что решено · v{result['version']}"
+                f" · допустил {result['approved_by']}"
+            ),
+            "made_by": result["made_by"],
+            "entered_by": result["entered_by_name"],
+            "approved_by": result["approved_by"],
+            "files": [
+                _file(
+                    ctx,
+                    folder / f["name"],
+                    f"/api/tasks/{t.id}/results/{result['version']}/files/{f['name']}",
+                )
+                for f in result["files"]
+                if (folder / f["name"]).is_file()
+            ],
+        }
+    ]
+
+
 def _document_parts(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]]:
     if "packages_fresh" not in ctx.template.stage_gates(stage):
         return []
@@ -264,6 +321,7 @@ def assemble(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]]:
     return [
         *_passport_part(ctx, stage),
         *_task_parts(ctx, stage),
+        *_report_part(ctx, stage),
         *_document_parts(ctx, stage),
         *_issue_part(ctx, stage),
     ]
@@ -277,6 +335,7 @@ def _part_view(part: dict[str, Any]) -> StagePackagePart:
         ready=part["ready"],
         kind=part["kind"],
         link=part.get("link"),
+        ai_draft=bool(part.get("ai_draft")),
         files=[
             StagePackageFile(
                 name=f["name"], size=f["size"], sha256=f["sha256"], url=f.get("url") or None

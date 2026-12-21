@@ -12,6 +12,7 @@ as the stage it is now.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 
 from sqlalchemy import select
@@ -46,6 +47,7 @@ PASSPORT_REQUIRED: dict[str, str] = {
 }
 VERIFIED_OPENINGS = {"замер", "решение"}
 MAX_LINKS = 5
+logger = logging.getLogger(__name__)
 
 
 def _list(items: list[str]) -> str:
@@ -287,6 +289,24 @@ def check_one(ctx: task_store.TaskContext, stage: str, kind: str) -> StageGate:
 
 
 # ---------- the stage and the move ----------
+
+
+def missing_text(ctx: task_store.TaskContext) -> str:
+    """What is missing for the gates of the object's stage, as text for the ИИ-ГИП (3.8)."""
+    try:
+        stage = current(ctx)
+        failing = [g for g in check_gates(ctx, stage) if g.state != "ok"]
+    except Exception:  # the gates unreadable: the summary still goes
+        logger.exception("Gates for the summary of the day failed")
+        return ""
+    name = ctx.template.stage_name(stage)
+    if not failing:
+        return f"## До ворот стадии «{name}»\n- все условия выполнены\n\n"
+    return (
+        f"## До ворот стадии «{name}» не хватает\n"
+        + "\n".join(f"- {g.title}" + (f": {g.detail}" if g.detail else "") for g in failing)
+        + "\n\n"
+    )
 
 
 def _history(ctx: task_store.TaskContext) -> list[ObjectStageEvent]:

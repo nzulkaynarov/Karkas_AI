@@ -1188,6 +1188,8 @@ class StagePackagePart(BaseModel):
     kind: Literal["task", "documents", "issues"]
     files: list[StagePackageFile] = Field(default_factory=list)
     link: str | None = None
+    #: Prepared by the ИИ-ГИП and admitted by a person: shown as «Черновик ИИ-ГИП» (3.8).
+    ai_draft: bool = False
 
 
 class StagePackageVersion(BaseModel):

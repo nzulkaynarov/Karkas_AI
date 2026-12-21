@@ -1443,6 +1443,7 @@ def issue_to_ai(
     inputs: list[TaskInputSpec],
     ai_class: str,
     approver: str | None = None,
+    template_key: str | None = None,
 ) -> TaskDetail:
     """An instruction to the ИИ-ГИП: an assignment like any other, approved by who gave it
     (a standing instruction names its approver from the object template)."""
@@ -1465,6 +1466,7 @@ def issue_to_ai(
             work_hint=f"Делает {AI_LABEL}: готовит ответ по исходным и сдаёт его версией.",
             ai_class=ai_class,
             signed_by=INTERNAL,  # what the ИИ-ГИП prepares is internal work
+            template_key=template_key,
         )
         return _detail(ctx, conn, _load(conn, task_id), principal)
 

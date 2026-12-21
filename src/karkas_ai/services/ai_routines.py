@@ -120,6 +120,13 @@ def set_enabled(template: ObjectTemplate, key: str, on: bool, principal: Princip
         )
 
 
+def _hold(key: str, now: datetime) -> None:
+    with transaction() as conn:
+        conn.execute(
+            update(ai_routine_settings).where(ai_routine_settings.c.key == key).values(since=now)
+        )
+
+
 # --- Runs --------------------------------------------------------------------------------
 
 
@@ -245,6 +252,8 @@ def _built_at(cfg: Settings) -> datetime | None:
 
 def day_facts(ctx: task_store.TaskContext, cfg: Settings, day_start: datetime) -> str:
     """What the summary is written from: counted by code, worded by the ИИ-ГИП."""
+    from karkas_ai.services import object_stage
+
     with transaction() as conn:
         events = conn.execute(
             select(task_events.c.kind, task_events.c.author_name, tasks.c.title)
@@ -281,8 +290,10 @@ def day_facts(ctx: task_store.TaskContext, cfg: Settings, day_start: datetime) -
         for x in issue_store.list_issues(cfg.wip_dir)
         if x.status in ACTIVE_ISSUE_STATUSES
     ]
+    gates = object_stage.missing_text(ctx)
     return (
-        "## Сегодня в заданиях\n"
+        gates
+        + "## Сегодня в заданиях\n"
         + ("\n".join(lines[:40]) or "- ничего")
         + "\n\n## Ждёт\n"
         + ("\n".join(waiting[:30]) or "- открытых заданий нет")
@@ -351,12 +362,19 @@ async def _daily(
 
 async def tick(ctx: task_store.TaskContext, hooks: Hooks, now: datetime | None = None) -> None:
     """Look for new events and start what the switched-on routines do about them."""
+    from karkas_ai.services import object_stage
+
     now = now or _now()
     template = ctx.template
     switches = await asyncio.to_thread(_settings, template)
+    stage = await asyncio.to_thread(object_stage.current, ctx)
     for routine in template.ai_routines:
         state = switches[routine.key]
         if not state["enabled"]:
+            continue
+        if not routine.works_on(stage):
+            # Not its stage: what happens meanwhile is not replayed when the stage comes.
+            await asyncio.to_thread(_hold, routine.key, now)
             continue
         since: datetime = state["since"]
         try:
@@ -526,9 +544,8 @@ def view(template: ObjectTemplate, principal: Principal) -> AiRoutinesView:
             AiRoutineView(
                 key=routine.key,
                 stage=routine.stage,
-                stage_label="Любая стадия"
-                if routine.stage == "*"
-                else stage_names.get(routine.stage, routine.stage),
+                stage_label=", ".join(stage_names.get(s, s) for s in routine.stages)
+                or "Любая стадия",
                 title=routine.title,
                 when=routine.when,
                 prepares=routine.prepares,

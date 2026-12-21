@@ -49,6 +49,10 @@ CLASS_LABELS = {
     "fast": "Быстрое",
 }
 DEFAULT_DOMAIN = "D01_Architecture_Layout"
+#: An assignment from a frequent instruction keeps its key: «ai:<key>» (plan package 3.8).
+AI_KEY_PREFIX = "ai:"
+#: The frequent instruction whose admitted result goes into the stage package.
+STAGE_REPORT = "stage_report"
 DEFAULT_INPUTS = [TaskInputSpec(kind="passport"), TaskInputSpec(kind="house_model")]
 MAX_TOKENS = {"reference": 600, "fast": 500, "work": 1500, "heavy": 2500}
 _MAX_CONTEXT = 12000
@@ -101,6 +105,7 @@ def instruct(
         stage=stage,
         inputs=[TaskInputSpec(**i) for i in item.inputs] if item else DEFAULT_INPUTS,
         ai_class=item.ai_class if item else "work",
+        template_key=f"{AI_KEY_PREFIX}{item.key}" if item else None,
     )
 
 
@@ -111,9 +116,16 @@ def _source_line(i: TaskInputState) -> str:
     return f"- {i.label}: версия {i.version}"
 
 
-def build_context(cfg: Settings, detail: TaskDetail) -> str:
-    """What the ИИ-ГИП works from: its inputs, plus the object's open issues and assignments."""
+def build_context(
+    cfg: Settings, detail: TaskDetail, ctx: task_store.TaskContext | None = None
+) -> str:
+    """What the ИИ-ГИП works from: its inputs, what the stage's gates miss, the object's open
+    issues and assignments."""
+    from karkas_ai.services import object_stage
+
     parts: list[str] = []
+    if ctx is not None and (gates := object_stage.missing_text(ctx).strip()):
+        parts.append(gates)
     for i in detail.inputs:
         if i.kind == "passport":
             raw = read_passport(cfg.master_context_dir).raw_markdown
@@ -229,7 +241,7 @@ async def run(
             except task_store.TaskError as exc:
                 await _wait(ctx, task_id, f"{exc} Поручение ждёт исходных.")
                 return
-        context = await asyncio.to_thread(build_context, cfg, detail)
+        context = await asyncio.to_thread(build_context, cfg, detail, ctx)
         prompt = await ai_prompt.system_prompt(cfg)
         ai_class = detail.ai_class or "work"
         try:

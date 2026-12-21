@@ -1017,6 +1017,7 @@ export interface StagePackagePart {
   kind: "task" | "documents" | "issues";
   files: StagePackageFile[];
   link: string | null;
+  ai_draft?: boolean;
 }
 
 export interface StagePackageVersion {

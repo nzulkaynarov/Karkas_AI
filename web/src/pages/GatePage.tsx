@@ -229,7 +229,11 @@ function PartRow({ part }: { part: StagePackagePart }) {
           </div>
         )}
       </div>
-      <Badge variant={part.ready ? "ok" : "attention"}>{part.ready ? "В пакете" : "Не готово"}</Badge>
+      {part.ai_draft ? (
+        <OriginMark kind="ai">Черновик ИИ-ГИП</OriginMark>
+      ) : (
+        <Badge variant={part.ready ? "ok" : "attention"}>{part.ready ? "В пакете" : "Не готово"}</Badge>
+      )}
     </div>
   );
 }

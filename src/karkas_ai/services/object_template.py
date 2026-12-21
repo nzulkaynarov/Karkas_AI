@@ -103,6 +103,11 @@ class AiRoutine:
     section: str = ""
     enabled: bool = True
     inputs: list[dict[str, str]] = field(default_factory=list)
+    #: The stages it works on (plan package 3.8); empty means every stage.
+    stages: tuple[str, ...] = ()
+
+    def works_on(self, stage: str) -> bool:
+        return not self.stages or stage in self.stages
 
 
 @dataclass(frozen=True)
@@ -275,9 +280,16 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
             instructions.append(item)
         routines = []
         for raw in data.get("ai_routines", []):
+            raw_stage = raw["stage"]
+            on_stages = (
+                tuple(str(s) for s in raw_stage)
+                if isinstance(raw_stage, list)
+                else (() if raw_stage == "*" else (str(raw_stage),))
+            )
             routine = AiRoutine(
                 key=str(raw["key"]),
-                stage=str(raw["stage"]),
+                stage=on_stages[0] if on_stages else "*",
+                stages=on_stages,
                 title=str(raw["title"]),
                 trigger=str(raw["trigger"]),
                 when=str(raw["when"]),
@@ -291,7 +303,7 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
                 enabled=bool(raw.get("enabled", True)),
                 inputs=[dict(i) for i in raw.get("inputs", [])],
             )
-            if routine.stage != "*" and routine.stage not in keys:
+            if any(s not in keys for s in routine.stages):
                 raise TemplateError(f"Routine '{routine.key}' names an unknown stage.")
             if routine.trigger not in ROUTINE_TRIGGERS:
                 raise TemplateError(f"Routine '{routine.key}' has an unknown trigger.")

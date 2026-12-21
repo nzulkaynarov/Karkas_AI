@@ -15,7 +15,9 @@ import pytest
 from karkas_ai.services.object_template import TemplateError, _parse, load_template
 
 REPO = Path(__file__).resolve().parents[1]
-TEMPLATES = sorted((REPO / "templates" / "objects").glob("*.json"))
+TEMPLATES = sorted(
+    p for p in (REPO / "templates" / "objects").glob("*.json") if p.name != "classes.json"
+)
 SOURCES = [
     *(REPO / "src").rglob("*.py"),
     *(

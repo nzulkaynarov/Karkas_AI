@@ -35,6 +35,7 @@ PASSPORT = "".join(
         ("Location / Region", "Ташкентская область"),
         ("Building & Engineering Standards", "ШНК 2.08.01"),
         ("Total Budget Cap", "55 000 $"),
+        ("Object Class", "private_house"),
     )
 )
 
@@ -187,6 +188,8 @@ def test_work_signed_with_the_stage_is_signed_by_the_stage_signature(tmp_path: P
         if task["key"] == "layout":
             task |= {"assignee": "role:foreman", "approver": "role:gip", "checks": ["result_files"]}
             task["inputs"] = []
+    concept = next(s for s in data["stages"] if s["key"] == "concept")
+    concept["gates"].remove("estimate_class")  # the estimate is not what this test is about
     template = tmp_path / "template.json"
     template.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
 

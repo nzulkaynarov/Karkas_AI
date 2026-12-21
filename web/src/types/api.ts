@@ -33,6 +33,10 @@ export interface PassportData {
   budget_cap: string;
   reserve_pct: string;
   target_packages: string;
+  object_class: string;
+  area_m2: string;
+  floors: string;
+  height_m: string;
   tbd_fields: string[];
   raw_markdown: string;
 }
@@ -49,6 +53,9 @@ export interface PassportUpdatePayload {
   budget_cap: string;
   reserve_pct: string;
   target_packages: string;
+  area_m2?: string;
+  floors?: string;
+  height_m?: string;
 }
 
 export interface IntakeFileItem {
@@ -690,6 +697,20 @@ export interface MasterBudgetResponse {
   pkg04_excluded_openings_usd: number;
   xlsx_file: string;
   packages: MasterBudgetPackageRow[];
+  /** The estimate accuracy class, 5 rough … 1 firm; null while there is no estimate. */
+  accuracy_class: number | null;
+  accuracy_range: string;
+  accuracy_basis: string;
+}
+
+export interface ObjectClassView {
+  confirmed: string | null;
+  confirmed_name: string;
+  proposed: string | null;
+  proposed_name: string;
+  reason: string;
+  options: { key: string; name: string; available: boolean }[];
+  can_change: boolean;
 }
 
 export type UserRole = "guest" | "foreman" | "gip";

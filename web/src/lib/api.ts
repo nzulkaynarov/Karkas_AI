@@ -36,6 +36,7 @@ import type {
   IssueDetail,
   InviteInfo,
   ObjectStage,
+  ObjectClassView,
   StageAwaiting,
   StageGateView,
   TeamMemberRequest,
@@ -499,6 +500,13 @@ export const api = {
   getStageGate: (stage: string) => apiFetch<StageGateView>(`/api/object/gates/${stage}`),
   sendStagePackage: (stage: string) =>
     apiFetch<StageGateView>(`/api/object/gates/${stage}/send`, { method: "POST" }),
+  getObjectClass: () => apiFetch<ObjectClassView>("/api/object/class"),
+  confirmObjectClass: (key: string) =>
+    apiFetch<ObjectClassView>("/api/object/class", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ object_class: key }),
+    }),
   awaitingSignature: () => apiFetch<StageAwaiting[]>("/api/object/awaiting-signature"),
   signStage: (
     stage: string,

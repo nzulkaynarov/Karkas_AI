@@ -32,6 +32,7 @@ import {
   formatUsd,
   type RuleState,
 } from "@/components/ui";
+import { AccuracyNote } from "@/components/Accuracy";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import type { IssueDetail, IssueProposal, ProposalEffect } from "@/types/api";
@@ -110,6 +111,7 @@ export function EffectPanel({ issue, proposal }: { issue: IssueDetail; proposal:
       )}
       {!effect && !effectQ.isError && <p className="text-body-sm text-ink-2">Пробный пересчёт…</p>}
       {effect && <EffectTable effect={effect} />}
+      {effect && <AccuracyNote />}
       <AiSummary issue={issue} proposal={proposal} />
     </Panel>
   );

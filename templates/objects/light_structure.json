@@ -1,0 +1,350 @@
+{
+  "$comment": "The object template for a light structure (a shed, a gazebo, a small outbuilding): the same eight stages and the same work cycle as the private house; the class sets only the depth — two sections, one or two control points, fewer assignments (docs/PROCESS.md, plan package 3.6). Norms here are data and are not verified yet: each carries «Нужно проверить по нормам» and is not counted as met until a norm reference is recorded (plan package 3.9).",
+  "name": "Лёгкое строение",
+  "object_class": {
+    "key": "light",
+    "name": "Лёгкое строение"
+  },
+  "sections": [
+    {
+      "key": "D01_Architecture_Layout",
+      "name": "Конструкция"
+    },
+    {
+      "key": "D02_Electrical_Automation",
+      "name": "Электрика"
+    }
+  ],
+  "signers": [
+    {
+      "key": "client",
+      "name": "Заказчик"
+    },
+    {
+      "key": "control",
+      "name": "Независимый контроль"
+    }
+  ],
+  "stages": [
+    {
+      "key": "intake",
+      "name": "Обращение",
+      "outcome": "Договор подписан, класс объекта определён, аванс получен.",
+      "gates": [
+        "passport_filled",
+        "outcome_signed"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "package": [
+        {
+          "label": "Предложение с объёмом работ и оценкой"
+        },
+        {
+          "label": "Паспорт объекта"
+        }
+      ]
+    },
+    {
+      "key": "brief",
+      "name": "Задание",
+      "outcome": "Задание и бюджет подписаны, площадка обмерена.",
+      "gates": [
+        "tasks_approved",
+        "estimate_class",
+        "outcome_signed"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "estimate_class": 5,
+      "package": [
+        {
+          "label": "Задание"
+        },
+        {
+          "label": "Обмер площадки"
+        },
+        {
+          "label": "Бюджет с классом точности"
+        }
+      ]
+    },
+    {
+      "key": "concept",
+      "name": "Концепция",
+      "outcome": "Эскиз строения подписан заказчиком.",
+      "gates": [
+        "tasks_approved",
+        "no_open_issues",
+        "outcome_signed"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "package": [
+        {
+          "label": "Эскиз"
+        }
+      ]
+    },
+    {
+      "key": "project",
+      "name": "Проект",
+      "outcome": "Конструкция посчитана, расчёт подписан инженером с правом подписи.",
+      "gates": [
+        "tasks_approved",
+        "no_open_issues",
+        "engineer_signatures",
+        "outcome_signed"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "package": [
+        {
+          "label": "Конструкция и расчёт"
+        }
+      ]
+    },
+    {
+      "key": "documents",
+      "name": "Документация и договор",
+      "outcome": "Чертежи и ведомость выпущены, договор подряда подписан.",
+      "gates": [
+        "tasks_approved",
+        "estimate_class",
+        "outcome_signed"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "estimate_class": 4,
+      "package": [
+        {
+          "label": "Чертежи и ведомость"
+        },
+        {
+          "label": "Смета"
+        }
+      ]
+    },
+    {
+      "key": "build",
+      "name": "Стройка",
+      "outcome": "Две точки контроля приняты: основание и готовое строение.",
+      "gates": [
+        "tasks_approved",
+        "no_open_issues",
+        "outcome_signed"
+      ],
+      "signed_by": [
+        "client",
+        "control"
+      ],
+      "package": [
+        {
+          "label": "Фото основания до закрытия"
+        },
+        {
+          "label": "Фото готового строения"
+        }
+      ]
+    },
+    {
+      "key": "handover",
+      "name": "Сдача",
+      "outcome": "Акт сдачи подписан заказчиком.",
+      "gates": [
+        "tasks_approved",
+        "outcome_signed"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "package": [
+        {
+          "label": "Акт сдачи"
+        },
+        {
+          "label": "Гарантия"
+        }
+      ]
+    },
+    {
+      "key": "warranty",
+      "name": "Гарантия",
+      "outcome": "Обращения по гарантии закрыты.",
+      "gates": [
+        "no_open_issues"
+      ],
+      "signed_by": [
+        "client"
+      ],
+      "package": [
+        {
+          "label": "Обращения с решениями"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "key": "site_survey",
+      "stage": "brief",
+      "title": "Обмер площадки",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "role:foreman",
+      "approver": "role:gip",
+      "signed_by": "stage",
+      "brief": "Обмерить место установки и подъезд, сфотографировать участок.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "sketch",
+      "stage": "concept",
+      "title": "Эскиз строения",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "role:foreman",
+      "approver": "role:gip",
+      "signed_by": "stage",
+      "brief": "Эскиз с размерами, материалом и привязкой к участку.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "structure",
+      "stage": "project",
+      "title": "Конструкция и расчёт",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "role:foreman",
+      "approver": "role:gip",
+      "signed_by": "stage",
+      "brief": "Сечения, основание и расчёт на снег и ветер. Расчёт подписывает инженер с правом подписи.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "drawings_bom",
+      "stage": "documents",
+      "title": "Чертежи и ведомость",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "role:foreman",
+      "approver": "role:gip",
+      "signed_by": "stage",
+      "brief": "Листы для изготовления и ведомость материалов с количествами.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "control_base",
+      "stage": "build",
+      "title": "Точка контроля 1: основание",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "role:foreman",
+      "approver": "role:gip",
+      "signed_by": "stage",
+      "brief": "Фото основания до закрытия, замеры отметок.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "control_done",
+      "stage": "build",
+      "title": "Точка контроля 2: готовое строение",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "role:foreman",
+      "approver": "role:gip",
+      "signed_by": "stage",
+      "brief": "Фото готового строения, замеры, перечень отклонений.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    },
+    {
+      "key": "handover_act",
+      "stage": "handover",
+      "title": "Акт сдачи",
+      "domain": "D01_Architecture_Layout",
+      "assignee": "role:foreman",
+      "approver": "role:gip",
+      "signed_by": "stage",
+      "brief": "Акт сдачи и гарантийные обязательства.",
+      "inputs": [
+        {
+          "kind": "passport"
+        }
+      ],
+      "checks": [
+        "result_files",
+        "inputs_current"
+      ]
+    }
+  ],
+  "norms": [
+    {
+      "key": "light_permit",
+      "stage": "intake",
+      "text": "Нужно ли разрешение на лёгкое строение на участке",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "light_distance",
+      "stage": "concept",
+      "text": "Отступы от границы участка и от соседних строений",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    },
+    {
+      "key": "light_loads",
+      "stage": "project",
+      "text": "Снеговая, ветровая и сейсмическая нагрузка для района",
+      "ref": null,
+      "status": "Нужно проверить по нормам"
+    }
+  ]
+}

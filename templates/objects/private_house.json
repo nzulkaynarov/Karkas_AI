@@ -1,6 +1,10 @@
 {
-  "$comment": "Object template: the stages of the reference process (docs/PROCESS.md), their gates and outside signers, and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. A task's 'approver' admits its result (step 6) and is never its assignee; 'signed_by' says who signs step 8 from outside: a key of 'signers', 'stage' (in the stage package, signed with the stage result) or 'none' (internal work, ends at step 6). Checks: result_files, inputs_current, pdf_readable, bom_formulas, room_views (a view of every room of the model and of the house from the street), model_sizes (walls and openings of the Pascal model as the last house build left them). Stages, in order, numbered 0-7 on screens: 'outcome' (what the stage must produce), 'signed_by' (keys of 'signers': the outside parties who sign the stage result; the firm never signs its own), 'package' (what the portal hands them), 'former' (keys and names the stage had before, so older records still read). Gates: conditions to leave a stage, checked by code (services/object_stage.py): passport_filled, tasks_approved, openings_measured, packages_fresh, no_open_issues, engineer_signatures, model_fresh. Sections are the object's disciplines (data, not code): the team picks from them and the lead engineer may add more on the «Команда» page; a task's assignee 'domain:<key>' must name one. A section with 'edits_model' may arrange furniture, light and finishes in the model editor. 'ai_routines': standing instructions the ИИ-ГИП does by itself on an event (issue_proposal, task_question, design_task_issued, model_changed) or daily at 'at'; 'approver' is role:gip, task_approver (who approves the assignment asked about), section (its lead) or none (it changes nothing). Each can be switched off in «ИИ-ГИП» → «Постоянные поручения».",
+  "$comment": "Object template: the stages of the reference process (docs/PROCESS.md), their gates and outside signers, and the assignments each stage issues. Read by services/object_template.py. Party keys: role:<gip|foreman|guest>, domain:<D0N_...>, ai:gip. Input kinds: passport, house_model, package:<PKG>, task:<template key>. A task's 'approver' admits its result (step 6) and is never its assignee; 'signed_by' says who signs step 8 from outside: a key of 'signers', 'stage' (in the stage package, signed with the stage result) or 'none' (internal work, ends at step 6). Checks: result_files, inputs_current, pdf_readable, bom_formulas, room_views (a view of every room of the model and of the house from the street), model_sizes (walls and openings of the Pascal model as the last house build left them). Stages, in order, numbered 0-7 on screens: 'outcome' (what the stage must produce), 'signed_by' (keys of 'signers': the outside parties who sign the stage result; the firm never signs its own), 'package' (what the portal hands them), 'former' (keys and names the stage had before, so older records still read). Gates: conditions to leave a stage, checked by code (services/object_stage.py): passport_filled, tasks_approved, openings_measured, packages_fresh, no_open_issues, engineer_signatures, model_fresh. Sections are the object's disciplines (data, not code): the team picks from them and the lead engineer may add more on the «Команда» page; a task's assignee 'domain:<key>' must name one. A section with 'edits_model' may arrange furniture, light and finishes in the model editor. 'ai_routines': standing instructions the ИИ-ГИП does by itself on an event (issue_proposal, task_question, design_task_issued, model_changed) or daily at 'at'; 'approver' is role:gip, task_approver (who approves the assignment asked about), section (its lead) or none (it changes nothing). Each can be switched off in «ИИ-ГИП» → «Постоянные поручения». Each stage may ask for an estimate accuracy class (`estimate_class`, 5 rough … 1 firm, docs/PROCESS.md): the gate `estimate_class` holds when the estimate is at least that accurate; code reads the class from the records (services/estimate_accuracy.py).",
   "name": "Частный дом",
+  "object_class": {
+    "key": "private_house",
+    "name": "Частный дом"
+  },
   "sections": [
     {
       "key": "D01_Architecture_Layout",
@@ -92,6 +96,7 @@
         "tasks_approved",
         "openings_measured",
         "model_fresh",
+        "estimate_class",
         "outcome_signed"
       ],
       "signed_by": [
@@ -116,7 +121,8 @@
           "key": "survey",
           "name": "Обмер"
         }
-      ]
+      ],
+      "estimate_class": 5
     },
     {
       "key": "concept",
@@ -125,6 +131,7 @@
       "gates": [
         "tasks_approved",
         "no_open_issues",
+        "estimate_class",
         "outcome_signed"
       ],
       "signed_by": [
@@ -146,7 +153,8 @@
         {
           "label": "Отчёт стадии"
         }
-      ]
+      ],
+      "estimate_class": 4
     },
     {
       "key": "project",
@@ -158,6 +166,7 @@
         "no_open_issues",
         "engineer_signatures",
         "model_fresh",
+        "estimate_class",
         "outcome_signed"
       ],
       "signed_by": [
@@ -180,7 +189,8 @@
         {
           "label": "Замечания стадии"
         }
-      ]
+      ],
+      "estimate_class": 3
     },
     {
       "key": "documents",
@@ -190,6 +200,7 @@
         "tasks_approved",
         "packages_fresh",
         "no_open_issues",
+        "estimate_class",
         "outcome_signed"
       ],
       "signed_by": [
@@ -218,7 +229,8 @@
           "key": "preparation",
           "name": "Подготовка"
         }
-      ]
+      ],
+      "estimate_class": 2
     },
     {
       "key": "build",

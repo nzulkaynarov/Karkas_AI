@@ -24,6 +24,7 @@ import {
   formatDay,
   formatUsd,
 } from "@/components/ui";
+import { accuracyText } from "@/components/Accuracy";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import type { PackageSummary } from "@/types/api";
@@ -120,7 +121,9 @@ export function DocumentsPage() {
                   <TH>Версия</TH>
                   <TH>Состояние</TH>
                   <TH>Комплект</TH>
-                  <TH className="text-right">Затраты</TH>
+                  <TH className="text-right">
+                    Затраты{budget?.accuracy_class ? ` · класс ${budget.accuracy_class}` : ""}
+                  </TH>
                 </TR>
               </THead>
               <TBody>
@@ -154,9 +157,10 @@ export function DocumentsPage() {
                 {budget && (
                   <TR>
                     <TD className="text-label">Итого по пакетам</TD>
-                    <TD />
-                    <TD />
-                    <TD />
+                    <TD colSpan={3} className="text-body-sm text-ink-2">
+                      {accuracyText(budget)}
+                      {budget.accuracy_basis && `, ${budget.accuracy_basis}`}
+                    </TD>
                     <TD className="text-right">
                       <Num>{formatUsd(budget.subtotal_usd)}</Num>
                     </TD>
@@ -180,6 +184,10 @@ export function DocumentsPage() {
               <p className="text-body">
                 Прямые затраты <Num>{formatUsd(budget.subtotal_usd)}</Num> + резерв {budget.contingency_pct} %{" "}
                 <Num>{formatUsd(budget.reserve_usd)}</Num> = <Num>{formatUsd(budget.grand_total_usd)}</Num>
+              </p>
+              <p className="text-body-sm text-ink-2">
+                {accuracyText(budget)}
+                {budget.accuracy_basis && `, ${budget.accuracy_basis}`}
               </p>
               {budget.pkg04_excluded_openings_usd > 0 && (
                 <p className="text-body-sm text-ink-2">

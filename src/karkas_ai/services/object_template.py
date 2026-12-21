@@ -53,6 +53,8 @@ GATE_KINDS = (
     "no_open_issues",
     "engineer_signatures",
     "model_fresh",
+    # The estimate is at least as accurate as the stage asks (`estimate_class`, 3.6).
+    "estimate_class",
     # The stage result is signed from outside on the package the portal assembles (3.3).
     "outcome_signed",
 )
@@ -110,6 +112,8 @@ class StageInfo:
     outcome: str
     signed_by: list[str]
     package: list[str]
+    #: The estimate accuracy class the stage needs to be left (5 rough … 1 firm), if any.
+    estimate_class: int | None = None
 
 
 @dataclass(frozen=True)
@@ -129,6 +133,8 @@ class ObjectTemplate:
     stage_info: dict[str, StageInfo] = field(default_factory=dict)
     #: A stage key used before the reference process -> (the stage it is now, its name then).
     former: dict[str, tuple[str, str]] = field(default_factory=dict)
+    #: The class of object this template is for (key and people's name), see classes.json.
+    object_class: tuple[str, str] = ("", "")
 
     def stage_gates(self, key: str) -> list[str]:
         return self.gates.get(key, [])
@@ -199,11 +205,17 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
                 raise TemplateError(
                     f"Stage '{key}' names unknown signers: {', '.join(unknown_signers)}."
                 )
+            estimate = raw_stage.get("estimate_class")
+            if estimate is not None and int(estimate) not in range(1, 6):
+                raise TemplateError(f"Stage '{key}' asks for an estimate class outside 1–5.")
             stage_info[key] = StageInfo(
                 outcome=str(raw_stage.get("outcome", "")),
                 signed_by=signed_by,
                 package=[str(item["label"]) for item in raw_stage.get("package", [])],
+                estimate_class=int(estimate) if estimate is not None else None,
             )
+            if "estimate_class" in raw_stage.get("gates", []) and estimate is None:
+                raise TemplateError(f"Stage '{key}' checks the estimate but names no class.")
             for old in raw_stage.get("former", []):
                 old_key = str(old["key"])
                 if old_key in keys or old_key in former:
@@ -318,6 +330,10 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
         signers=signers,
         stage_info=stage_info,
         former=former,
+        object_class=(
+            str(data.get("object_class", {}).get("key", "")),
+            str(data.get("object_class", {}).get("name", "")),
+        ),
     )
 
 

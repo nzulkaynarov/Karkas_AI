@@ -64,6 +64,8 @@ from karkas_ai.models import (
     MasterBudgetResponse,
     NotificationPrefs,
     NotificationsView,
+    ObjectClassRequest,
+    ObjectClassView,
     ObjectStage,
     PackageSummary,
     PascalAccess,
@@ -105,6 +107,7 @@ from karkas_ai.services import (
     furnish_takeoff,
     issue_store,
     notifications,
+    object_class,
     object_stage,
     pascal_models,
     pascal_scene,
@@ -459,6 +462,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/passport", response_model=PassportData)
     def api_get_passport() -> PassportData:
         return read_passport(cfg.master_context_dir)
+
+    def _first_stage() -> bool:
+        ctx = _task_ctx()
+        return object_stage.current(ctx) == ctx.template.stage_keys()[0]
+
+    @app.get("/api/object/class", response_model=ObjectClassView)
+    def api_object_class(request: Request) -> ObjectClassView:
+        principal = _principal(request)
+        return object_class.view(
+            cfg.repo_root, can_change=principal.role == "gip" and _first_stage()
+        )
+
+    @app.put("/api/object/class", response_model=ObjectClassView)
+    def api_confirm_object_class(payload: ObjectClassRequest) -> ObjectClassView:
+        """The one who leads the object confirms the class the calculation proposed."""
+        try:
+            object_class.confirm(
+                cfg.repo_root, payload.object_class.strip(), first_stage=_first_stage()
+            )
+        except object_class.ObjectClassError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return object_class.view(cfg.repo_root, can_change=_first_stage())
 
     @app.get("/api/passport/document")
     def api_passport_document() -> Response:
@@ -1214,13 +1239,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/budget", response_model=MasterBudgetResponse)
     def api_get_budget() -> MasterBudgetResponse:
         summary_path = cfg.repo_root / "04_BUDGET_AND_PROCUREMENT" / "budget_summary.json"
+        budget: MasterBudgetResponse | None = None
         if summary_path.is_file():
             try:
                 raw = json.loads(summary_path.read_text(encoding="utf-8"))
-                return MasterBudgetResponse.model_validate(raw)
+                budget = MasterBudgetResponse.model_validate(raw)
             except (OSError, ValueError):
-                pass
-        return MasterBudgetResponse.model_validate(build_master_budget(cfg.repo_root))
+                budget = None
+        if budget is None:
+            budget = MasterBudgetResponse.model_validate(build_master_budget(cfg.repo_root))
+        try:
+            acc = object_stage.estimate(_task_ctx())
+        except Exception:  # the record store or the template is unreadable
+            logger.exception("Estimate accuracy failed")
+            return budget
+        return budget.model_copy(
+            update={
+                "accuracy_class": acc.cls,
+                "accuracy_range": acc.range,
+                "accuracy_basis": acc.basis,
+            }
+        )
 
     @app.get("/api/budget/xlsx")
     def api_download_budget_xlsx() -> FileResponse:

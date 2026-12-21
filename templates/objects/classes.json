@@ -1,0 +1,26 @@
+{
+  "$comment": "Classes of object (docs/PROCESS.md: the class sets depth, never the steps). Code proposes the first class whose limits the passport's floor area, floors and height fit; the one who leads the object confirms it on the first stage, and the class picks the object template. [ASSUMPTION] The limits are working values, not a norm: «Нужно проверить по нормам» (what the law calls a light structure, an individual house and a large object differs by region). A class without a template cannot be chosen yet.",
+  "classes": [
+    {
+      "key": "light",
+      "name": "Лёгкое строение",
+      "template": "light_structure.json",
+      "max_area_m2": 60,
+      "max_floors": 1,
+      "max_height_m": 5
+    },
+    {
+      "key": "private_house",
+      "name": "Частный дом",
+      "template": "private_house.json",
+      "max_area_m2": 1500,
+      "max_floors": 3,
+      "max_height_m": 15
+    },
+    {
+      "key": "large",
+      "name": "Крупный объект",
+      "template": null
+    }
+  ]
+}

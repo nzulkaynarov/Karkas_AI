@@ -19,6 +19,11 @@ FIELD_MAP: list[tuple[str, str]] = [
     ("Total Budget Cap", "budget_cap"),
     ("Procurement / Contingency Reserve", "reserve_pct"),
     ("Target Packages in Scope", "target_packages"),
+    # The class of object and the sizes the calculation proposes it from (plan package 3.6).
+    ("Object Class", "object_class"),
+    ("Floor Area (m²)", "area_m2"),
+    ("Floors", "floors"),
+    ("Building Height (m)", "height_m"),
 ]
 
 LINE_PATTERNS: dict[str, re.Pattern[str]] = {
@@ -67,6 +72,10 @@ def read_passport(master_context_dir: Path) -> PassportData:
         budget_cap=values.get("budget_cap", ""),
         reserve_pct=values.get("reserve_pct", ""),
         target_packages=values.get("target_packages", ""),
+        object_class=values.get("object_class", ""),
+        area_m2=values.get("area_m2", ""),
+        floors=values.get("floors", ""),
+        height_m=values.get("height_m", ""),
         tbd_fields=tbd_fields,
         raw_markdown=content,
     )
@@ -111,7 +120,7 @@ def update_passport(master_context_dir: Path, payload: PassportUpdateRequest) ->
     for line in lines:
         replaced = False
         for attr, pattern in LINE_PATTERNS.items():
-            if pattern.match(line):
+            if pattern.match(line) and attr in payload_dict:
                 val = str(payload_dict.get(attr, "")).strip() or "[TBD]"
                 new_lines.append(f"- **{label_by_attr[attr]}:** {val}")
                 updated_attrs.add(attr)
@@ -120,7 +129,9 @@ def update_passport(master_context_dir: Path, payload: PassportUpdateRequest) ->
         if not replaced:
             new_lines.append(line)
 
-    missing_attrs = [attr for _, attr in FIELD_MAP if attr not in updated_attrs]
+    missing_attrs = [
+        attr for _, attr in FIELD_MAP if attr not in updated_attrs and attr in payload_dict
+    ]
     if missing_attrs:
         new_lines.append("")
         for attr in missing_attrs:
@@ -129,6 +140,21 @@ def update_passport(master_context_dir: Path, payload: PassportUpdateRequest) ->
 
     passport_path.write_text("\n".join(new_lines).rstrip() + "\n", encoding="utf-8")
     return read_passport(master_context_dir)
+
+
+def set_passport_field(master_context_dir: Path, attr: str, value: str) -> None:
+    """Write one field of the passport, keeping everything else as it is."""
+    label = {a: lbl for lbl, a in FIELD_MAP}[attr]
+    path = master_context_dir / "project_passport.md"
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    line = f"- **{label}:** {value}"
+    for i, old in enumerate(lines):
+        if LINE_PATTERNS[attr].match(old):
+            lines[i] = line
+            break
+    else:
+        lines += ["", line]
+    path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 
 
 # The passport as people read it (the same labels as «Исходные» → «Паспорт»).

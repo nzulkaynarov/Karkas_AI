@@ -48,6 +48,10 @@ class PassportData(BaseModel):
     budget_cap: str = ""
     reserve_pct: str = ""
     target_packages: str = ""
+    object_class: str = ""
+    area_m2: str = ""
+    floors: str = ""
+    height_m: str = ""
     tbd_fields: list[str] = Field(default_factory=list)
     raw_markdown: str = ""
 
@@ -64,6 +68,32 @@ class PassportUpdateRequest(BaseModel):
     budget_cap: str = Field(default="[TBD]")
     reserve_pct: str = Field(default="10-15%")
     target_packages: str = Field(default="PKG_01_Electrical, PKG_03_Fabrication")
+    area_m2: str = Field(default="[TBD]")
+    floors: str = Field(default="[TBD]")
+    height_m: str = Field(default="[TBD]")
+
+
+class ObjectClassOption(BaseModel):
+    key: str
+    name: str
+    #: A class without a template cannot be chosen yet.
+    available: bool
+
+
+class ObjectClassView(BaseModel):
+    """The class of object: proposed by calculation from the passport, confirmed by a person."""
+
+    confirmed: str | None = None
+    confirmed_name: str = ""
+    proposed: str | None = None
+    proposed_name: str = ""
+    reason: str = ""
+    options: list[ObjectClassOption] = Field(default_factory=list)
+    can_change: bool = False
+
+
+class ObjectClassRequest(BaseModel):
+    object_class: str = Field(..., min_length=1)
 
 
 class IntakeFileItem(BaseModel):
@@ -792,6 +822,10 @@ class MasterBudgetResponse(BaseModel):
     pkg04_excluded_openings_usd: float = 0.0
     xlsx_file: str = "Master_Budget_KRK001.xlsx"
     packages: list[MasterBudgetPackageRow] = Field(default_factory=list)
+    # The estimate accuracy class (plan package 3.6): it stands next to every sum.
+    accuracy_class: int | None = None
+    accuracy_range: str = ""
+    accuracy_basis: str = ""
 
 
 # --- Assignments: task → inputs → work → result → check → approval ---------------------

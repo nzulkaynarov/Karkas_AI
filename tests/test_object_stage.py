@@ -56,6 +56,7 @@ FULL_PASSPORT = "".join(
         ("Location / Region", "Ташкентская область"),
         ("Building & Engineering Standards", "ШНК 2.08.01"),
         ("Total Budget Cap", "55 000 $"),
+        ("Object Class", "private_house"),
     )
 )
 

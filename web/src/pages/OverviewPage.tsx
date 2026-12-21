@@ -20,6 +20,7 @@ import {
   YourTurn,
   formatUsd,
 } from "@/components/ui";
+import { accuracyText } from "@/components/Accuracy";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import type { AiDesk, ObjectStage } from "@/types/api";
@@ -124,7 +125,7 @@ export function OverviewPage() {
               value={budget ? formatUsd(budget.grand_total_usd) : "—"}
               hint={
                 budget
-                  ? `${budget.packages_total} пакета · с резервом ${budget.contingency_pct} %`
+                  ? `${accuracyText(budget)} · с резервом ${budget.contingency_pct} %`
                   : undefined
               }
             />

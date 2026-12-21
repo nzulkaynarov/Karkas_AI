@@ -30,6 +30,7 @@ from karkas_ai.services import issue_store, task_store
 from karkas_ai.services.auth import Principal
 from karkas_ai.services.deliverables_service import MANDATORY_SLOTS, PACKAGE_TITLE_MAP
 from karkas_ai.services.eh_table_service import list_eh_openings
+from karkas_ai.services.estimate_accuracy import Accuracy, accuracy
 from karkas_ai.services.passport_service import read_passport
 from karkas_ai.services.site_freshness import stale_packages, stale_site_artifacts
 
@@ -41,6 +42,7 @@ PASSPORT_REQUIRED: dict[str, str] = {
     "location": "адрес",
     "standards": "нормы",
     "budget_cap": "бюджет",
+    "object_class": "класс объекта",
 }
 VERIFIED_OPENINGS = {"замер", "решение"}
 MAX_LINKS = 5
@@ -222,6 +224,33 @@ def _model(ctx: task_store.TaskContext, _stage: str) -> StageGate:
     )
 
 
+def estimate(ctx: task_store.TaskContext) -> Accuracy:
+    """The estimate's accuracy class on the object's current stage."""
+    keys = ctx.template.stage_keys()
+    here = current(ctx)
+    now = keys.index(here) if here in keys else 0
+    working = any(
+        (info := ctx.template.stage_info.get(k)) is not None and info.estimate_class == 2
+        for k in keys[: now + 1]
+    )
+    return accuracy(ctx.base_geometry_dir.parent, working_documents=working)
+
+
+def _estimate(ctx: task_store.TaskContext, stage: str) -> StageGate:
+    info = ctx.template.stage_info.get(stage)
+    need = info.estimate_class if info and info.estimate_class else 5
+    acc = estimate(ctx)
+    ok = acc.cls is not None and acc.cls <= need
+    return StageGate(
+        key="estimate_class",
+        title=f"Смета не грубее класса {need}",
+        state="ok" if ok else "wait",
+        detail=(f"Смета: {acc.label}, {acc.basis}" if acc.cls else "Сметы ещё нет")
+        + ("" if ok else f"; нужен класс {need} или точнее"),
+        links=[] if ok else [StageGateLink(label="Смета", to="/documents")],
+    )
+
+
 def _outcome(ctx: task_store.TaskContext, stage: str) -> StageGate:
     from karkas_ai.services import stage_package  # the package reads the other gates
 
@@ -244,6 +273,7 @@ GATES: dict[str, Callable[[task_store.TaskContext, str], StageGate]] = {
     "no_open_issues": _issues,
     "engineer_signatures": _signatures,
     "model_fresh": _model,
+    "estimate_class": _estimate,
     "outcome_signed": _outcome,
 }
 

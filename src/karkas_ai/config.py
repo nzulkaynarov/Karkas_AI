@@ -272,9 +272,12 @@ class Settings(BaseSettings):
 
     @property
     def object_template_path(self) -> Path:
-        return (
-            self.object_template or self.repo_root / "templates" / "objects" / "private_house.json"
-        )
+        """KARKAS_OBJECT_TEMPLATE if set; else the template of the object's confirmed class."""
+        if self.object_template:
+            return self.object_template
+        from karkas_ai.services.object_class import template_path
+
+        return template_path(self.repo_root)
 
     @property
     def web_dist_dir(self) -> Path:

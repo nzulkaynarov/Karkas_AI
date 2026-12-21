@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/layout";
 import { VERIFIED_STATUSES } from "@/components/PlanView";
 import {
   Badge,
+  Card,
   Button,
   Dialog,
   FileRow,
@@ -18,6 +19,7 @@ import {
   Input,
   KeyFigure,
   Notice,
+  OriginMark,
   Num,
   Panel,
   Select,
@@ -145,6 +147,9 @@ const passportSchema = z.object({
   budget_cap: z.string(),
   reserve_pct: z.string(),
   target_packages: z.string(),
+  area_m2: z.string(),
+  floors: z.string(),
+  height_m: z.string(),
 });
 type PassportValues = z.infer<typeof passportSchema>;
 
@@ -159,6 +164,9 @@ const PASSPORT_FIELDS: [keyof PassportValues, string, boolean?][] = [
   ["budget_cap", "Бюджет"],
   ["reserve_pct", "Резерв"],
   ["target_packages", "Пакеты исполнителям"],
+  ["area_m2", "Площадь, м²"],
+  ["floors", "Этажей"],
+  ["height_m", "Высота, м"],
 ];
 
 function PassportTab() {
@@ -214,6 +222,7 @@ function PassportTab() {
               <Textarea id="passport-structural_constraints" {...form.register("structural_constraints")} />
             </Field>
           </fieldset>
+          <ObjectClassCard />
           {saveM.isError && (
             <Notice tone="danger" title="Паспорт не сохранён">
               {saveM.error.message}
@@ -244,6 +253,79 @@ function PassportTab() {
         </Button>
       </Panel>
     </div>
+  );
+}
+
+/** The class of object: proposed by calculation from the sizes, confirmed by who leads it. */
+function ObjectClassCard() {
+  const qc = useQueryClient();
+  const classQ = useQuery({ queryKey: ["object-class"], queryFn: api.getObjectClass });
+  const [choosing, setChoosing] = React.useState(false);
+  const [other, setOther] = React.useState("");
+  const confirmM = useMutation({
+    mutationFn: (key: string) => api.confirmObjectClass(key),
+    onSuccess: (view) => {
+      qc.setQueryData(["object-class"], view);
+      setChoosing(false);
+      void qc.invalidateQueries({ queryKey: ["object-stage"] });
+    },
+  });
+  const view = classQ.data;
+  if (!view) return null;
+  const shown = view.confirmed_name || view.proposed_name;
+  return (
+    <Card className="flex flex-col gap-2 p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-label text-ink">Класс объекта</span>
+        <span className="flex-1" />
+        {view.confirmed ? (
+          <Badge variant="ok">Подтверждён</Badge>
+        ) : view.proposed ? (
+          <OriginMark kind="code">Предложил расчёт</OriginMark>
+        ) : null}
+      </div>
+      <p className="text-body text-ink">{shown ? `${shown}: ${view.reason}` : view.reason}</p>
+      <p className="text-body-sm text-ink-2">
+        Класс задаёт шаблон: разделы, задания стадий, точки контроля. Выбирают один раз, на первой стадии.
+      </p>
+      {view.can_change && !choosing && (
+        <div className="flex flex-wrap gap-3">
+          {view.proposed && view.proposed !== view.confirmed && (
+            <Button size="sm" loading={confirmM.isPending} onClick={() => confirmM.mutate(view.proposed!)}>
+              Подтвердить класс
+            </Button>
+          )}
+          <Button size="sm" variant="quiet" onClick={() => setChoosing(true)}>
+            Выбрать другой
+          </Button>
+        </div>
+      )}
+      {choosing && (
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Класс" htmlFor="object-class" className="min-w-48 flex-1">
+            <Select id="object-class" value={other} onChange={(e) => setOther(e.target.value)}>
+              <option value="">Выберите</option>
+              {view.options.map((o) => (
+                <option key={o.key} value={o.key} disabled={!o.available}>
+                  {o.available ? o.name : `${o.name} — шаблона пока нет`}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Button size="sm" disabled={!other} loading={confirmM.isPending} onClick={() => confirmM.mutate(other)}>
+            Подтвердить
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setChoosing(false)}>
+            Отмена
+          </Button>
+        </div>
+      )}
+      {confirmM.isError && (
+        <Notice tone="danger" title="Класс не записан">
+          {confirmM.error.message}
+        </Notice>
+      )}
+    </Card>
   );
 }
 

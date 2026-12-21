@@ -29,6 +29,7 @@ import {
   formatBytes,
   formatUsd,
 } from "@/components/ui";
+import { AccuracyNote } from "@/components/Accuracy";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import { PackageState } from "@/pages/DocumentsPage";
@@ -512,6 +513,7 @@ function Facts({ pkg }: { pkg: PackageSummary }) {
         <dt className="text-ink-2">Комплект</dt>
         <dd className="text-right">{pkg.completeness_pct} %</dd>
       </dl>
+      {row && <AccuracyNote />}
       {row?.risk_note && <p className="text-body-sm text-ink-2">{row.risk_note}</p>}
       {pkg.qr_data_uri && pkg.current_version && (
         <div className="flex items-center gap-4">

@@ -87,10 +87,14 @@ async def test_passport_intake_packages_signoff_qr_and_rfc_flow(tmp_path: Path) 
                 "budget_cap": "50000 USD",
                 "reserve_pct": "15%",
                 "target_packages": "PKG_01_Electrical, PKG_03_Fabrication",
+                "area_m2": "120",
+                "floors": "1",
+                "height_m": "5,5",
             },
         )
         assert passport_put.status_code == 200
-        assert passport_put.json()["tbd_fields"] == []
+        # The class is not typed into the form: the lead confirms what the calculation proposes.
+        assert passport_put.json()["tbd_fields"] == ["object_class"]
         assert "Каркасный дом Пилот-1" in (
             tmp_path / "00_MASTER_CONTEXT" / "project_passport.md"
         ).read_text(encoding="utf-8")

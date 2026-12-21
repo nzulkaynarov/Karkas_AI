@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Эталонный процесс дома под ключ</title>
+<meta name="claude:search" content="Диаграмма эталонного бизнес-процесса проектирования и строительства частного дома под ключ: карта восьми стадий с воротами, схемы с дорожками ролей и передачей хода по каждой стадии, схемы состояний сквозных записей. Отметки показывают, что из процесса уже есть в портале. Светлая страница в синих тонах, блок-схемы, swimlane, BPMN.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Design code "Каркас": light theme only. Layout: one column, wide diagrams scroll inside their own frame. */
+  --ground: #f6f5f2; --surface: #ffffff; --sunken: #eeece7;
+  --line: #e2dfd9; --line-strong: #8a847b;
+  --ink: #1b1a17; --ink-2: #55514a; --ink-3: #66615a;
+  --brand: #1d4f7c; --brand-deep: #12304a; --brand-tint: #e6eef5; --on-brand: #ffffff;
+  --attention: #e8a317; --attention-ink: #6f4500; --attention-tint: #fbf0d4;
+  --ok: #1f7a4d; --ok-tint: #e3f2e9; --danger: #b3261e; --danger-tint: #fbe9e7;
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 16px/24px var(--sans); }
+main { max-width: 1400px; margin: 0 auto; padding: 32px 24px 64px; display: flex; flex-direction: column; gap: 40px; }
+h1 { font-size: 32px; line-height: 40px; font-weight: 600; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+h2 { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+h3 { font-size: 18px; line-height: 26px; font-weight: 600; margin: 0; text-wrap: balance; }
+p { margin: 0; max-width: 72ch; color: var(--ink-2); }
+header { display: flex; flex-direction: column; gap: 16px; }
+section { display: flex; flex-direction: column; gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.scroll { overflow-x: auto; }
+.scroll:focus-visible, button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Legend */
+.legend { padding: 16px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; font-size: 14px; line-height: 20px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.legend svg { flex: none; }
+.legend .sep { flex-basis: 100%; height: 1px; background: var(--line); }
+.legend b { color: var(--ink); font-weight: 600; }
+button.toggle { font: 500 14px/20px var(--sans); color: var(--brand); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px 12px; cursor: pointer; }
+button.toggle:hover { background: var(--brand-tint); }
+body.no-portal .pm, body.no-portal .portal-only { display: none; }
+
+/* Stage map */
+.map { display: grid; grid-template-columns: 124px repeat(29, minmax(0, 1fr)); min-width: 1280px; }
+.map > div { padding: 8px; font-size: 13px; line-height: 18px; border-top: 1px solid var(--line); }
+.map .rl { font-weight: 600; color: var(--ink-2); background: var(--sunken); border-right: 1px solid var(--line); }
+.map .st { border-top: 0; padding: 0 2px 0 0; background: var(--surface); }
+.map .st i { display: flex; flex-direction: column; justify-content: center; font-style: normal; height: 64px; padding: 4px 18px 4px 22px; background: var(--brand-deep); color: var(--on-brand); font-size: 12.5px; font-weight: 600; line-height: 16px;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%, 14px 50%); }
+.map .st.first i { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%); padding-left: 12px; }
+.map .st small { font-size: 12px; font-weight: 500; color: #b9c8d6; }
+.map .rl.first { border-top: 0; display: flex; align-items: center; }
+.map .gate { position: relative; }
+.map .gate b { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 4px; }
+.map .gate b::before { content: ""; width: 9px; height: 9px; background: var(--attention); transform: rotate(45deg); flex: none; }
+.map .cell + .cell, .map .gate + .gate { border-left: 1px solid var(--line); }
+.map .pbar { padding: 8px 2px; }
+.map .pbar i { display: block; font-style: normal; text-align: center; font-weight: 500; background: var(--brand-tint); color: var(--brand); border-radius: 4px; padding: 4px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Diagrams */
+figure { margin: 0; }
+figure .scroll { padding: 8px; }
+figcaption { border-top: 1px solid var(--line); padding: 12px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px 24px; font-size: 14px; line-height: 20px; color: var(--ink-2); }
+figcaption b { color: var(--ink); font-weight: 600; }
+svg text { font-family: var(--sans); }
+.lane-a { fill: var(--surface); } .lane-b { fill: #faf9f7; }
+.lane-line { stroke: var(--line); stroke-width: 1; }
+.lane-name { font-size: 12.5px; font-weight: 600; fill: var(--ink); }
+.lane-sub { font-size: 11px; fill: var(--ink-3); }
+.box { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
+.box.s { fill: var(--brand-tint); stroke: var(--brand); stroke-width: 1.75; }
+.box.d { stroke-dasharray: 5 3; }
+.box-t { font-size: 11.5px; font-weight: 500; fill: var(--ink); }
+.num { fill: var(--sunken); stroke: var(--line-strong); stroke-width: 1; }
+.num-t { font-size: 10px; font-weight: 600; fill: var(--ink-2); }
+.flow { fill: none; stroke: var(--ink-2); stroke-width: 1.4; stroke-linejoin: round; }
+.flow.back { stroke-dasharray: 5 4; }
+.head { fill: var(--ink-2); }
+.note { font-size: 11px; font-weight: 500; fill: var(--ink-2); }
+.gate-d { fill: var(--attention); stroke: var(--attention-ink); stroke-width: 1; }
+.gate-t { font-size: 11px; font-weight: 600; fill: var(--ink); }
+.pill { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
+.pill.end { fill: var(--sunken); }
+.pill-t { font-size: 12px; font-weight: 600; fill: var(--ink); }
+.who { font-size: 11px; fill: var(--ink-3); }
+.pm-ring { stroke: var(--surface); stroke-width: 2; }
+.pm-has { fill: var(--ok); } .pm-part { fill: var(--attention); } .pm-plan { fill: var(--surface); stroke: var(--brand); stroke-width: 2; } .pm-none { fill: var(--danger); }
+.pm-mark { fill: none; stroke: var(--on-brand); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Records */
+.rec { display: flex; flex-direction: column; }
+.rec-h { padding: 12px 16px 0; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.rec-n { padding: 0 16px 12px; font-size: 14px; line-height: 20px; }
+.tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 18px; font-weight: 500; border-radius: 999px; padding: 2px 10px 2px 6px; background: var(--sunken); color: var(--ink-2); }
+.stage-h { display: flex; flex-direction: column; gap: 4px; }
+footer { font-size: 14px; line-height: 20px; color: var(--ink-3); }
+footer p { color: inherit; }
+@media (max-width: 640px) { main { padding: 24px 16px 48px; gap: 32px; } h1 { font-size: 24px; line-height: 32px; } h2 { font-size: 20px; line-height: 28px; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Эталонный процесс: частный дом под ключ</h1>
+  <p>Процесс собран из шести источников: стадии RIBA и AIA, движение документов ISO 19650, схема «одна фирма проектирует и строит» DBIA, недельный ритм Last Planner, записи из Procore, Autodesk и Buildertrend, обязательные нормы Узбекистана. Стадий восемь. Из каждой ведут ворота: пока условие не выполнено и итог не подписан, следующая стадия не начинается.</p>
+  <div class="card legend" id="legend"></div>
+</header>
+
+<section>
+  <h2>Карта процесса: восемь стадий и восемь ворот</h2>
+  <div class="card scroll" tabindex="0"><div class="map" id="map"></div></div>
+  <p>Привязка классов точности сметы и узбекских шагов к стадиям — вывод исследования, в нормах её нет. Удержание применяется, если оно записано в договоре.</p>
+</section>
+
+<section id="stages">
+  <h2>Кто делает ход на каждой стадии</h2>
+  <p>Строка — участник, столбец — шаг. Стрелка показывает, к кому переходит ход. Синяя рамка означает решение с подписью: без него стрелка дальше не идёт.</p>
+</section>
+
+<section id="records">
+  <h2>Записи, которые идут сквозь стадии</h2>
+  <p>Каждая запись — небольшой автомат состояний. В любой момент у неё один держатель хода и один срок, и закрывает её не тот, кто выполнял работу.</p>
+</section>
+
+<footer>
+  <p>Источники, оговорки о надёжности и вопросы по нормам Узбекистана — в отчёте «Эталон процесса дом под ключ» и в сравнении эталона с порталом (папка docs/audits репозитория). Отметки о портале сверены по коду и шаблону объекта на 21.12.2026.</p>
+</footer>
+</main>
+
+<script>
+/* ---------- Data ---------- */
+const LANES = [
+  { id: 'client', name: 'Заказчик', sub: 'и его представитель' },
+  { id: 'gip', name: 'Руководитель проекта', sub: 'ГИП' },
+  { id: 'design', name: 'Проектная группа', sub: 'архитектор, конструктор, инженеры, дизайнер' },
+  { id: 'cost', name: 'Смета, закупка, деньги', sub: 'сметчик, снабженец, бухгалтер' },
+  { id: 'site', name: 'Прораб', sub: 'площадка' },
+  { id: 'subs', name: 'Исполнители', sub: 'субподрядчики, поставщики, цеха' },
+  { id: 'control', name: 'Контроль и государство', sub: 'строительный контроль, органы' },
+  { id: 'ai', name: 'ИИ-помощник', sub: 'только черновики' },
+];
+const PORTAL = { has: 'Есть в портале', part: 'Есть частично', plan: 'В плане работ', none: 'Нет нигде' };
+
+// Map: stage, start grid line, span (units), exit, signers, estimate.
+const STAGES = [
+  { n: 0, name: 'Обращение', at: 2, span: 3, exit: 'Договор на проектирование подписан, аванс получен, решение о строительном контроле записано.', sign: 'Заказчик, руководитель фирмы', est: 'Класс 5: −30…+50 %. Порядок стоимости' },
+  { n: 1, name: 'Исходные и задание', at: 5, span: 3, exit: 'Задание и бюджет подписаны, исходные полны и с версиями, порог категории проверен.', sign: 'Заказчик', est: 'Класс 5. Бюджет в задании' },
+  { n: 2, name: 'Концепция', at: 8, span: 3, exit: 'Отчёт стадии подписан, вопросов по планировке не осталось, задание заморожено.', sign: 'Заказчик', est: 'Класс 4: −20…+30 %. Бюджетный коридор' },
+  { n: 3, name: 'Согласо\u00ADванный проект', at: 11, span: 3, exit: 'Отчёт подписан, архитектурная часть согласована, конструкции подписаны, бюджет и срок подтверждены.', sign: 'Заказчик, конструктор, государственный орган', est: 'Класс 3: −15…+20 %. Бюджет для контроля' },
+  { n: 4, name: 'Рабочая документация, цена, договор', at: 14, span: 8, exit: 'Документы выпущены для строительства, смета не ниже класса 2, договоры подряда и контроля подписаны, изделия с длинным сроком заказаны.', sign: 'Заказчик, ГИП', est: 'Класс 2: −10…+15 %. После цен исполнителей класс 1: −5…+10 %, твёрдая цена' },
+  { n: 5, name: 'Строи\u00ADтельство', at: 22, span: 3, exit: 'Все этапы приняты, предписания сняты, пусконаладка выполнена, внутренний осмотр проведён.', sign: 'Заказчик, строительный контроль', est: 'Цена договора и подписанные изменения' },
+  { n: 6, name: 'Сдача и ввод', at: 25, span: 3, exit: 'Приёмка подписана, недоделки закрыты, комплект передан, заключение положительное, разрешение получено.', sign: 'Заказчик, контроль, государственный орган', est: 'Окончательный расчёт' },
+  { n: 7, name: 'Гарантия', at: 28, span: 3, exit: 'Срок ответственности истёк, обращения закрыты, удержание выплачено, уроки записаны.', sign: 'Заказчик, руководитель фирмы', est: 'Выплата удержания' },
+];
+const PORTAL_STAGES = [['Идея', 2, 4], ['Обмер', 6, 2], ['Проект', 8, 8], ['Согласование', 16, 3], ['Подготовка', 19, 3], ['Стройка', 22, 3], ['Сдача', 25, 3], ['Гарантия', 28, 3]];
+
+// Step: [lane, kind (t task, s signed decision, d draft), portal status, text]
+const FLOWS = [
+  { title: 'Стадия 0. Обращение и квалификация', goal: 'Понять, как лучше выполнить требования заказчика, и решить, берёт ли фирма объект.',
+    steps: [
+      ['client', 't', 'none', 'Обращается: участок, строения, ожидания по бюджету и сроку'],
+      ['gip', 't', 'part', 'Записывает обращение, проводит встречу и осмотр'],
+      ['gip', 't', 'none', 'Проверяет порог: 2 этажа, 12 м, 500 м²'],
+      ['cost', 't', 'none', 'Даёт порядок стоимости, класс 5'],
+      ['gip', 't', 'none', 'Выпускает предложение на проект, можно в вариантах'],
+      ['client', 's', 'none', 'Подписывает одно предложение, решает о контроле, вносит аванс'],
+    ], gate: 0,
+    cap: ['<b>Ворота 0.</b> Договор на проектирование подписан, решение о частном строительном контроле записано, аванс получен, представитель заказчика назван.', '<b>Типовой сбой.</b> Твёрдая цена обещана по цене за метр; объём работ в предложении расплывчат.'] },
+  { title: 'Стадия 1. Исходные данные и задание', goal: 'Задание утверждено заказчиком, и подтверждено, что объект помещается на участке.',
+    steps: [
+      ['client', 't', 'has', 'Передаёт требования и документы на участок'],
+      ['subs', 't', 'none', 'Изыскатели: топосъёмка и геология'],
+      ['design', 't', 'has', 'Обмеры и модель существующего дома'],
+      ['gip', 't', 'part', 'Задание, график проекта, кто за что отвечает'],
+      ['cost', 't', 'part', 'Бюджет с указанием класса точности'],
+      ['gip', 't', 'part', 'Проверяет полноту исходных данных'],
+      ['client', 's', 'none', 'Утверждает задание и бюджет'],
+    ], gate: 1,
+    cap: ['<b>Ворота 1.</b> Задание и бюджет подписаны, исходные данные полны и имеют версии, порог первой категории риска проверен.', '<b>Типовой сбой.</b> Ошибка обмера переходит во все чертежи; о нехватке исходных не сообщили до начала работы.'] },
+  { title: 'Стадия 2. Концепция', goal: 'Планировка и облик дома утверждены заказчиком и соответствуют заданию.',
+    steps: [
+      ['design', 't', 'has', 'Варианты планировки, эскизный проект, планировка интерьера'],
+      ['design', 't', 'part', 'Принципиальные решения по конструкциям и системам'],
+      ['cost', 't', 'part', 'Смета класса 4'],
+      ['ai', 'd', 'part', 'Сверяет с заданием, готовит черновик отчёта стадии'],
+      ['gip', 's', 'part', 'Проверяет увязку с заданием и бюджетом'],
+      ['client', 's', 'none', 'Подписывает отчёт стадии; задание заморожено'],
+    ], gate: 2,
+    cap: ['<b>Ворота 2.</b> Отчёт стадии подписан: что решено, почему, кем, какие варианты отвергнуты. Нерешённых вопросов по помещениям нет.', '<b>Типовой сбой.</b> Картинку приняли за документацию; нерешённая планировка возвращается переделками.'] },
+  { title: 'Стадия 3. Согласованный проект', goal: 'Разделы увязаны между собой, архитектурная часть согласована государством.',
+    steps: [
+      ['design', 't', 'has', 'Архитектура, инженерные разделы, визуализация интерьеров'],
+      ['design', 's', 'part', 'Конструктор: расчёт и подпись своего раздела'],
+      ['cost', 't', 'part', 'Смета класса 3'],
+      ['ai', 'd', 'has', 'Считает, что изменение в одном разделе меняет в других'],
+      ['gip', 's', 'has', 'Увязывает разделы, подтверждает бюджет и срок'],
+      ['client', 's', 'none', 'Подписывает отчёт стадии'],
+      ['gip', 't', 'none', 'Подаёт архитектурную часть на согласование'],
+      ['control', 's', 'none', 'Орган согласует архитектурную часть'],
+    ], gate: 3,
+    cap: ['<b>Ворота 3.</b> Отчёт подписан, архитектурная часть согласована, конструкции подписаны лицензированным проектировщиком. С этого места любое изменение помещений идёт как изменение, а не как развитие проекта.', '<b>Типовой сбой.</b> Правка в одном листе не дошла до другого; согласованную часть меняют без повторного согласования.'] },
+  { title: 'Стадия 4а. Рабочая документация и изделия', goal: 'Готово всё, что нужно для изготовления и строительства.',
+    steps: [
+      ['design', 't', 'has', 'Рабочие чертежи, спецификации, ведомость объёмов'],
+      ['site', 't', 'part', 'Проверяет выполнимость и порядок работ'],
+      ['client', 's', 'none', 'Выбирает отделку и оборудование в пределах лимитов'],
+      ['subs', 't', 'part', 'Цеха дают чертежи изделий'],
+      ['design', 's', 'part', 'Автор раздела отвечает: утверждено, с замечаниями или переделать', { to: 3, label: 'переделать: новая версия, проверка заново' }],
+      ['gip', 's', 'has', 'Выпускает документы для строительства'],
+    ], next: 'к цене и договору',
+    cap: ['<b>Правило.</b> Строить и закупать можно только по выпущенным листам. Срок согласования изделия считают назад от даты монтажа: один круг проверки занимает 10–15 рабочих дней.', '<b>Типовой сбой.</b> Стройка начата по невыпущенным листам; розетки не привязаны к мебели.'] },
+  { title: 'Стадия 4б. Цена и договор', goal: 'Цена договора зафиксирована на смете не ниже класса 2.',
+    steps: [
+      ['cost', 't', 'part', 'Запрос цен по строкам ведомости'],
+      ['subs', 't', 'plan', 'Дают цены по одной форме'],
+      ['cost', 't', 'plan', 'Сравнивает предложения построчно; смета класса 1'],
+      ['gip', 't', 'plan', 'График вех и график платежей'],
+      ['client', 's', 'plan', 'Утверждает цену и платежи, подписывает договор подряда'],
+      ['control', 't', 'none', 'Заключает с заказчиком договор на строительный контроль'],
+      ['cost', 't', 'plan', 'Заказывает изделия с длинным сроком'],
+    ], gate: 4,
+    cap: ['<b>Ворота 4.</b> Документы выпущены, смета не ниже класса 2, договор подряда подписан, договор с контролёром заключён, изделия с длинным сроком заказаны.', '<b>Типовой сбой.</b> Работа на границе двух видов работ не вошла ни в одно предложение; в смете несколько операций слиты в одну строку.'] },
+  { title: 'Стадия 5а. Неделя на площадке', goal: 'Повторяется каждую неделю, пока идёт стройка.',
+    steps: [
+      ['site', 't', 'plan', 'Недельный план из обеспеченных задач; разбор срывов прошлой недели'],
+      ['subs', 't', 'plan', 'Подтверждают даты и выполняют работы'],
+      ['site', 't', 'plan', 'Принимает поставку по согласованному листу изделия'],
+      ['site', 't', 'part', 'Ежедневная запись, фото, вопросы с площадки'],
+      ['design', 't', 'has', 'Автор раздела отвечает на вопрос'],
+      ['ai', 'd', 'part', 'Собирает черновик сводки за неделю'],
+      ['gip', 's', 'none', 'Публикует сводку заказчику: сделано и что нужно от него'],
+    ], loop: { from: 6, to: 0, label: 'следующая неделя' },
+    cap: ['<b>Правило.</b> В недельный план попадает только то, что определено, обеспечено материалом и людьми и стоит в верном порядке. Обещание либо сделано, либо нет, и у каждого срыва записана причина.', '<b>Типовой сбой.</b> Заказчик опоздал с выбором; изделие с длинным сроком не приехало; материал заменён без проверки.'] },
+  { title: 'Стадия 5б. Приёмка этапа, точка контроля, оплата', goal: 'Повторяется для каждого этапа. В Узбекистане обязательных точек шесть: котлован, фундамент, каркас, стены, кровля, инженерные работы с фасадами.',
+    steps: [
+      ['subs', 't', 'plan', 'Отмечают: готово к проверке'],
+      ['site', 't', 'plan', 'Внутренний осмотр, фото скрытых работ до закрытия'],
+      ['client', 't', 'none', 'Уведомляет контролёра за 2 дня до конца этапа'],
+      ['control', 's', 'none', 'Осматривает точку контроля: отпускает или выдаёт предписание', { to: 0, label: 'предписание: устранить за 30 дней и осмотреть заново' }],
+      ['client', 's', 'plan', 'Принимает этап'],
+      ['cost', 't', 'plan', 'Бухгалтер выставляет счёт по принятому этапу'],
+      ['client', 't', 'plan', 'Оплачивает этап'],
+    ], loop: { from: 6, to: 0, label: 'следующий этап' }, gate: 5,
+    cap: ['<b>Ворота 5.</b> Все этапы приняты, предписания сняты, пусконаладка выполнена, внутренний предсдаточный осмотр проведён.', '<b>Правило.</b> Скрытые работы принимают до закрытия. Оплата этапа не открывается, пока точка контроля не отпущена.'] },
+  { title: 'Стадия 6. Сдача и ввод в эксплуатацию', goal: 'Дом передан заказчику и получено разрешение на эксплуатацию. Это два разных события.',
+    steps: [
+      ['site', 't', 'plan', 'Осмотр дома с заказчиком, перечень недоделок'],
+      ['subs', 't', 'plan', 'Устраняют недоделки'],
+      ['gip', 't', 'plan', 'Комплект передачи и руководство владельца'],
+      ['control', 's', 'none', 'Контролёр выдаёт заключение за 5 рабочих дней'],
+      ['client', 's', 'plan', 'Подписывает приёмку'],
+      ['control', 's', 'none', 'Кадастровый паспорт, разрешение на эксплуатацию, регистрация права'],
+      ['cost', 't', 'plan', 'Окончательный расчёт'],
+    ], gate: 6,
+    cap: ['<b>Ворота 6.</b> Приёмка подписана, недоделки закрыты или согласованы со сроками, комплект передан, заключение контролёра положительное, разрешение получено.', '<b>Типовой сбой.</b> Приёмку заказчиком приняли за официальный ввод; в заключении отказано из-за неоплаченного договора контроля.'] },
+  { title: 'Стадия 7. Гарантия и обратная связь', goal: 'Дефекты устранены, договор закрыт, уроки записаны.',
+    steps: [
+      ['client', 't', 'plan', 'Подаёт гарантийное обращение'],
+      ['site', 't', 'plan', 'Определяет, покрывает ли гарантия, назначает выезд'],
+      ['subs', 't', 'plan', 'Устраняют; за прибор отвечает поставщик'],
+      ['client', 's', 'plan', 'Оценивает выезд и закрывает обращение'],
+      ['gip', 't', 'plan', 'Опрос заказчика, разбор проекта командой'],
+      ['cost', 't', 'none', 'Выплата удержания'],
+    ], loop: { from: 3, to: 0, label: 'следующее обращение, пока идёт срок' }, gate: 7,
+    cap: ['<b>Ворота 7.</b> Договорный срок ответственности истёк, обращения закрыты, удержание выплачено, уроки записаны.', '<b>Типовой сбой.</b> Спор о том, покрывает ли гарантия; срок гарантии не записан в договоре.'] },
+];
+
+// Record: states [name, who holds the move], via labels between states, back arrows.
+const RECORDS = [
+  { name: 'Документ и версия', portal: 'part',
+    states: [['В работе', 'ход у автора'], ['Передано', 'ход у ГИПа'], ['Опубликовано', 'можно строить и закупать'], ['Архив', 'журнал всех шагов']],
+    via: ['одобрила команда автора', 'подписал ГИП, принял заказчик', 'вышла новая версия'],
+    back: [{ from: 1, to: 0, label: 'отказ с причиной; правит только автор' }],
+    note: 'Три подписи не сливаются: автор отвечает за правильность, ГИП за увязку с остальным, заказчик принимает как основу следующей стадии. В портале пока нет третьей.' },
+  { name: 'Вопрос с площадки', portal: 'part',
+    states: [['Черновик', 'ход у автора вопроса'], ['Открыт', 'ход у отвечающего, есть срок'], ['Отвечен', 'управляющий выбирает официальный ответ'], ['Закрыт', '']],
+    via: [], back: [],
+    note: 'У вопроса есть признаки «влияет на цену» и «влияет на срок». Деньги при этом живут в изменении, а не в вопросе. В портале вопрос идёт как замечание, срока и признаков у него нет.' },
+  { name: 'Замечание', portal: 'part',
+    states: [['Открыто', 'ход у исполнителя'], ['В работе', 'ход у исполнителя'], ['Устранено', 'проверяет автор замечания'], ['Закрыто', 'закрыл автор, не исполнитель']],
+    via: [], back: [{ from: 2, to: 1, label: 'работа не принята' }],
+    note: 'В портале есть место на плане, фото, голос, ход и отметка «мешает работе». Нет состояния «устранено, ждёт проверки», и закрыть может исполнитель.' },
+  { name: 'Согласование изделия перед изготовлением', portal: 'part',
+    states: [['Черновик', 'ход у цеха или поставщика'], ['На проверке', 'автор раздела, 10–15 рабочих дней'], ['Ответ', 'ход у управляющего'], ['Закрыто', 'можно изготавливать']],
+    via: [], back: [{ from: 2, to: 0, label: 'переделать или отклонено: новая версия, круг заново' }],
+    note: 'Ответов четыре: утверждено, утверждено с замечаниями, переделать, отклонено. В портале материал цеха вносится «за участника», но четырёх ответов и срока от даты монтажа нет.' },
+  { name: 'Выбор заказчика: отделка и оборудование', portal: 'none',
+    states: [['Черновик', 'фирма готовит варианты и лимит'], ['Ожидает', 'ход у заказчика, срок от графика'], ['Утверждён', 'подпись заказчика'], ['Заказ поставщику', 'ход у снабженца']],
+    via: [], back: [{ from: 1, to: 0, label: 'отклонён: другие варианты' }],
+    note: 'Превышение лимита молча не проходит: оно становится изменением. В портале и в плане работ такой записи нет.' },
+  { name: 'Изменение', portal: 'plan',
+    states: [['Событие', 'поднимает любой участник'], ['Оценка', 'сметчик: цена и срок'], ['Ожидает', 'ход у заказчика; работа идёт или стоит'], ['Утверждено, отклонено или без оплаты', 'подпись заказчика']],
+    via: ['есть ли изменение', 'сколько стоит', 'кто платит'], back: [],
+    note: 'Три вопроса решают раздельно. Исполнитель видит изменение без цен и только после утверждения. В портале есть «было → станет» с решением ГИПа; цена, срок и подпись заказчика стоят в плане.' },
+  { name: 'Закупка и поставка', portal: 'plan',
+    states: [['Запрос цен', 'снабженец'], ['Предложения', 'поставщики'], ['Заказ', 'снабженец, в пределах бюджета'], ['Согласование изделия', 'автор раздела'], ['Поставка', 'поставщик'], ['Входной контроль', 'прораб'], ['Оплата', 'бухгалтер']],
+    via: [], back: [],
+    note: 'На приёмке поставку сверяют с согласованным листом изделия. По несоответствию решений три: заменить, доработать, применить с согласия заказчика и автора раздела.' },
+  { name: 'Гарантийное обращение', portal: 'plan',
+    states: [['Подано', 'заказчик'], ['Классифицировано', 'координатор: покрывает ли гарантия'], ['Выезд назначен', 'ход у исполнителя'], ['Выполнено', 'заказчик оценивает'], ['Закрыто', 'отзыв заказчика']],
+    via: [], back: [],
+    note: 'От замечания отличается тремя вещами: решением о покрытии, согласованием времени выезда и отзывом заказчика после него.' },
+];
+
+/* ---------- Drawing ---------- */
+const NS = 'http://www.w3.org/2000/svg';
+let uid = 0;
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const ctx = document.createElement('canvas').getContext('2d');
+function wrap(text, maxW, font) {
+  ctx.font = font;
+  const lines = []; let cur = '';
+  for (const w of text.split(' ')) {
+    const t = cur ? cur + ' ' + w : w;
+    if (cur && ctx.measureText(t).width > maxW) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function lines(parent, arr, x, y, lh, cls, anchor) {
+  const t = el('text', { x, y, class: cls, 'text-anchor': anchor || 'middle' }, parent);
+  arr.forEach((s, i) => el('tspan', { x, dy: i ? lh : 0 }, t, s));
+  return t;
+}
+function mark(parent, kind, cx, cy, r) {
+  const g = el('g', { class: 'pm' }, parent);
+  el('title', {}, g, PORTAL[kind]);
+  el('circle', { cx, cy, r: r + 1.5, fill: '#fff' }, g);
+  el('circle', { cx, cy, r, class: 'pm-' + kind }, g);
+  const k = r / 7;
+  if (kind === 'has') el('path', { d: `M${cx - 3 * k} ${cy}l${2.2 * k} ${2.4 * k}l${4 * k} ${-4.6 * k}`, class: 'pm-mark' }, g);
+  if (kind === 'part') el('path', { d: `M${cx} ${cy - r}a${r} ${r} 0 0 1 0 ${2 * r}z`, fill: '#fff', stroke: 'var(--attention)', 'stroke-width': 1 }, g);
+  if (kind === 'none') el('path', { d: `M${cx - 2.6 * k} ${cy - 2.6 * k}l${5.2 * k} ${5.2 * k}M${cx + 2.6 * k} ${cy - 2.6 * k}l${-5.2 * k} ${5.2 * k}`, class: 'pm-mark' }, g);
+  return g;
+}
+function arrowDefs(svg) {
+  const id = 'ah' + (++uid);
+  const m = el('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, el('defs', {}, svg));
+  el('path', { d: 'M0 0L10 5L0 10z', class: 'head' }, m);
+  return `url(#${id})`;
+}
+
+function swim(host, d) {
+  const used = LANES.filter(l => d.steps.some(s => s[0] === l.id));
+  const LW = 136, P = 139, BW = 123, LH = 96, n = d.steps.length;
+  const hasBack = d.steps.some(s => s[4]);
+  const TOP = d.loop ? 40 : 14, BOT = hasBack ? 36 : 14, END = d.gate != null || d.next ? 86 : 24;
+  const W = LW + n * P + END, H = TOP + used.length * LH + BOT;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': d.title + '. ' + d.steps.map((s, i) => `${i + 1}. ${LANES.find(l => l.id === s[0]).name}: ${s[3]}`).join('. ') }, host);
+  const head = arrowDefs(svg);
+  used.forEach((l, i) => {
+    const y = TOP + i * LH;
+    el('rect', { x: 0, y, width: W, height: LH, class: i % 2 ? 'lane-b' : 'lane-a' }, svg);
+    el('line', { x1: 0, y1: y, x2: W, y2: y, class: 'lane-line' }, svg);
+    const nm = wrap(l.name, LW - 20, '600 12.5px Inter, sans-serif'), sb = wrap(l.sub, LW - 20, '11px Inter, sans-serif');
+    const th = nm.length * 16 + sb.length * 14, y0 = y + (LH - th) / 2 + 12;
+    lines(svg, nm, 10, y0, 16, 'lane-name', 'start');
+    lines(svg, sb, 10, y0 + nm.length * 16, 14, 'lane-sub', 'start');
+  });
+  el('line', { x1: 0, y1: TOP + used.length * LH, x2: W, y2: TOP + used.length * LH, class: 'lane-line' }, svg);
+  el('line', { x1: LW, y1: TOP, x2: LW, y2: TOP + used.length * LH, class: 'lane-line' }, svg);
+  const pos = d.steps.map((s, i) => {
+    const li = used.findIndex(l => l.id === s[0]);
+    const tx = wrap(s[3], BW - 14, '500 11.5px Inter, sans-serif');
+    const bh = Math.max(44, tx.length * 14.5 + 16);
+    const x = LW + i * P + (P - BW) / 2, cy = TOP + li * LH + LH / 2;
+    return { x, y: cy - bh / 2, bh, cx: x + BW / 2, cy, tx };
+  });
+  const flows = el('g', {}, svg);
+  for (let i = 0; i < n - 1; i++) {
+    const a = pos[i], b = pos[i + 1], mx = a.x + BW + (P - BW) / 2;
+    const pts = a.cy === b.cy ? `${a.x + BW},${a.cy} ${b.x - 1},${b.cy}` : `${a.x + BW},${a.cy} ${mx},${a.cy} ${mx},${b.cy} ${b.x - 1},${b.cy}`;
+    el('polyline', { points: pts, class: 'flow', 'marker-end': head }, flows);
+  }
+  if (d.loop) {
+    const a = pos[d.loop.from], b = pos[d.loop.to], y = 22;
+    el('polyline', { points: `${a.cx},${a.y} ${a.cx},${y} ${b.cx},${y} ${b.cx},${b.y - 10}`, class: 'flow back', 'marker-end': head }, flows);
+    lines(svg, [d.loop.label], (a.cx + b.cx) / 2, y - 6, 0, 'note');
+  }
+  d.steps.forEach((s, i) => {
+    if (!s[4]) return;
+    const a = pos[i], b = pos[s[4].to], y = TOP + used.length * LH + 22;
+    el('polyline', { points: `${a.cx},${a.y + a.bh} ${a.cx},${y} ${b.cx},${y} ${b.cx},${b.y + b.bh + 1}`, class: 'flow back', 'marker-end': head }, flows);
+    const lx = (a.cx + b.cx) / 2, lw = (ctx.font = '500 11px Inter, sans-serif', ctx.measureText(s[4].label).width);
+    lines(svg, [s[4].label], Math.max(lw / 2 + 6, lx), y - 6, 0, 'note');
+  });
+  const last = pos[n - 1];
+  if (d.gate != null) {
+    const gx = LW + n * P + 34, gy = last.cy, r = 15;
+    el('line', { x1: last.x + BW, y1: gy, x2: gx - r - 1, y2: gy, class: 'flow', 'marker-end': head }, flows);
+    el('path', { d: `M${gx - r} ${gy}L${gx} ${gy - r}L${gx + r} ${gy}L${gx} ${gy + r}z`, class: 'gate-d' }, svg);
+    lines(svg, ['Ворота ' + d.gate], gx, gy + r + 16, 0, 'gate-t');
+  } else if (d.next) {
+    const gx = LW + n * P + 34;
+    el('line', { x1: last.x + BW, y1: last.cy, x2: gx, y2: last.cy, class: 'flow', 'marker-end': head }, flows);
+    lines(svg, wrap(d.next, 84, '500 11px Inter, sans-serif'), gx - 6, last.cy + 18, 13, 'note');
+  }
+  d.steps.forEach((s, i) => {
+    const p = pos[i];
+    el('rect', { x: p.x, y: p.y, width: BW, height: p.bh, rx: 6, class: 'box ' + s[1] }, svg);
+    lines(svg, p.tx, p.cx, p.cy - (p.tx.length - 1) * 7.25 + 4, 14.5, 'box-t');
+    el('circle', { cx: p.x + 13, cy: p.y, r: 8, class: 'num' }, svg);
+    lines(svg, [String(i + 1)], p.x + 13, p.y + 3.5, 0, 'num-t');
+    mark(svg, s[2], p.x + BW - 13, p.y, 7);
+  });
+}
+
+function chain(host, d) {
+  const PW = 152, GAP = 38, P = PW + GAP, X0 = 14, n = d.states.length;
+  const TOP = d.via.length ? 26 : 8;
+  const nm = d.states.map(s => wrap(s[0], PW - 18, '600 12px Inter, sans-serif'));
+  const who = d.states.map(s => s[1] ? wrap(s[1], PW - 18, '11px Inter, sans-serif') : []);
+  const hOf = i => nm[i].length * 15 + who[i].length * 13.5;
+  const PH = Math.max(...d.states.map((s, i) => hOf(i))) + 20;
+  const BOT = d.back.length ? 38 : 8;
+  const W = X0 * 2 + n * P - GAP, H = TOP + PH + BOT;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': d.name + ': ' + d.states.map(s => s[0] + (s[1] ? ' (' + s[1] + ')' : '')).join(' → ') }, host);
+  const head = arrowDefs(svg);
+  const cy = TOP + PH / 2;
+  d.states.forEach((s, i) => {
+    const x = X0 + i * P, y0 = TOP + (PH - hOf(i)) / 2 + 11;
+    el('rect', { x, y: TOP, width: PW, height: PH, rx: 10, class: 'pill' + (i === n - 1 ? ' end' : '') }, svg);
+    lines(svg, nm[i], x + PW / 2, y0, 15, 'pill-t');
+    if (who[i].length) lines(svg, who[i], x + PW / 2, y0 + nm[i].length * 15, 13.5, 'who');
+    if (i < n - 1) {
+      el('line', { x1: x + PW, y1: cy, x2: x + P - 1, y2: cy, class: 'flow', 'marker-end': head }, svg);
+      if (d.via[i]) lines(svg, [d.via[i]], x + PW + GAP / 2, 14, 0, 'note');
+    }
+  });
+  d.back.forEach(b => {
+    const ax = X0 + b.from * P + PW / 2, bx = X0 + b.to * P + PW / 2, y = TOP + PH + 14;
+    el('path', { d: `M${ax - 24} ${TOP + PH}L${ax - 24} ${y}L${bx + 24} ${y}L${bx + 24} ${TOP + PH + 1}`, class: 'flow back', 'marker-end': head }, svg);
+    lines(svg, [b.label], (ax + bx) / 2, y + 15, 0, 'note');
+  });
+}
+
+/* ---------- Page ---------- */
+function h(tag, cls, html, parent) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function icon(draw, w) {
+  const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('width', w || 22); s.setAttribute('height', 22); s.setAttribute('viewBox', `0 0 ${w || 22} 22`); s.setAttribute('aria-hidden', 'true');
+  draw(s); return s;
+}
+function legend() {
+  const L = document.getElementById('legend'); L.innerHTML = '';
+  const add = (ic, text, cls) => { const s = h('span', cls || '', null, L); s.appendChild(ic); s.appendChild(document.createTextNode(text)); };
+  add(icon(s => el('rect', { x: 1, y: 4, width: 30, height: 14, rx: 4, class: 'box' }, s), 32), 'Работа');
+  add(icon(s => el('rect', { x: 1, y: 4, width: 30, height: 14, rx: 4, class: 'box s' }, s), 32), 'Решение с подписью');
+  add(icon(s => el('rect', { x: 1, y: 4, width: 30, height: 14, rx: 4, class: 'box d' }, s), 32), 'Черновик ИИ-помощника: утверждает человек');
+  add(icon(s => el('path', { d: 'M2 11L11 2L20 11L11 20z', class: 'gate-d' }, s)), 'Ворота стадии');
+  add(icon(s => { const m = arrowDefs(s); el('line', { x1: 1, y1: 11, x2: 30, y2: 11, class: 'flow', 'marker-end': m }, s); }, 32), 'Ход переходит дальше');
+  add(icon(s => { const m = arrowDefs(s); el('line', { x1: 31, y1: 11, x2: 2, y2: 11, class: 'flow back', 'marker-end': m }, s); }, 32), 'Возврат или повтор');
+  h('span', 'sep portal-only', '', L);
+  h('span', 'portal-only', '<b>Что из этого есть в портале:</b>', L);
+  for (const k in PORTAL) add(icon(s => mark(s, k, 11, 11, 7)), PORTAL[k].toLowerCase(), 'portal-only');
+  const b = h('button', 'toggle', null, L); b.type = 'button'; b.id = 'portal-toggle';
+  const sync = () => { const off = document.body.classList.contains('no-portal'); b.textContent = off ? 'Показать отметки портала' : 'Показать только эталон'; b.setAttribute('aria-pressed', String(off)); };
+  b.addEventListener('click', () => { document.body.classList.toggle('no-portal'); sync(); }); sync();
+}
+function map() {
+  const M = document.getElementById('map'); M.innerHTML = '';
+  const row = (label, cls, fn, first) => {
+    const r = h('div', 'rl' + (first ? ' first' : ''), label, M); r.style.gridColumn = '1';
+    STAGES.forEach((s, i) => { const c = h('div', cls + (i === 0 ? ' first' : ''), fn(s), M); c.style.gridColumn = `${s.at} / span ${s.span}`; });
+  };
+  row('Стадия', 'st', s => `<i><small>Стадия ${s.n}</small>${s.name}</i>`, true);
+  row('Ворота: что должно быть на выходе', 'gate', s => `<b>Ворота ${s.n}</b>${s.exit}`);
+  row('Кто подписывает выход', 'cell', s => s.sign);
+  row('Точность сметы', 'cell', s => s.est);
+  const r = h('div', 'rl portal-only', 'Стадия в портале', M); r.style.gridColumn = '1';
+  PORTAL_STAGES.forEach(p => { const c = h('div', 'pbar portal-only', `<i>${p[0]}</i>`, M); c.style.gridColumn = `${p[1]} / span ${p[2]}`; });
+}
+function render() {
+  uid = 0; legend(); map();
+  const S = document.getElementById('stages'); S.querySelectorAll('.stage').forEach(e => e.remove());
+  FLOWS.forEach(d => {
+    const w = h('div', 'stage', null, S); w.style.cssText = 'display:flex;flex-direction:column;gap:8px';
+    h('div', 'stage-h', `<h3>${d.title}</h3><p>${d.goal}</p>`, w);
+    const f = h('figure', 'card', null, w), sc = h('div', 'scroll', null, f); sc.tabIndex = 0;
+    swim(sc, d);
+    h('figcaption', '', d.cap.map(c => `<div>${c}</div>`).join(''), f);
+  });
+  const R = document.getElementById('records'); R.querySelectorAll('.rec').forEach(e => e.remove());
+  RECORDS.forEach(d => {
+    const c = h('div', 'card rec', null, R), hd = h('div', 'rec-h', `<h3>${d.name}</h3>`, c);
+    const t = h('span', 'tag portal-only', null, hd); t.appendChild(icon(s => mark(s, d.portal, 9, 9, 6), 18)).setAttribute('height', 18); t.appendChild(document.createTextNode(PORTAL[d.portal]));
+    const sc = h('div', 'scroll', null, c); sc.tabIndex = 0; sc.style.padding = '4px 8px';
+    chain(sc, d);
+    h('p', 'rec-n', d.note, c).style.maxWidth = '110ch';
+  });
+}
+render();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { const off = document.body.classList.contains('no-portal'); render(); document.body.classList.toggle('no-portal', off); });
+</script>
+</body>
+</html>

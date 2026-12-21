@@ -701,6 +701,22 @@ export interface AuthMe {
   auth_enabled: boolean;
   /** A team member signed in by a personal link: member:<id>. */
   party?: string | null;
+  /** Their access level (lead, section, reviewer, executor); null for shared tokens. */
+  access?: string | null;
+}
+
+/** A stage package that waits for this person's signature, or one they enter. */
+export interface StageAwaiting {
+  stage: string;
+  stage_name: string;
+  number: number;
+  version: number;
+  signer: string;
+  signer_label: string;
+  member_name: string;
+  own: boolean;
+  sent_at: string;
+  link: string;
 }
 
 export interface ActivityItem {

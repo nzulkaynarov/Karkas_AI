@@ -36,6 +36,7 @@ import type {
   IssueDetail,
   InviteInfo,
   ObjectStage,
+  StageAwaiting,
   StageGateView,
   TeamMemberRequest,
   TeamView,
@@ -498,6 +499,7 @@ export const api = {
   getStageGate: (stage: string) => apiFetch<StageGateView>(`/api/object/gates/${stage}`),
   sendStagePackage: (stage: string) =>
     apiFetch<StageGateView>(`/api/object/gates/${stage}/send`, { method: "POST" }),
+  awaitingSignature: () => apiFetch<StageAwaiting[]>("/api/object/awaiting-signature"),
   signStage: (
     stage: string,
     payload: {
@@ -507,6 +509,9 @@ export const api = {
       via?: string;
       on?: string;
       files?: File[];
+      norm?: string;
+      place?: string;
+      due?: string;
     },
   ) => {
     const form = new FormData();
@@ -515,6 +520,9 @@ export const api = {
     form.append("note", payload.note);
     if (payload.via) form.append("via", payload.via);
     if (payload.on) form.append("on", payload.on);
+    if (payload.norm) form.append("norm", payload.norm);
+    if (payload.place) form.append("place", payload.place);
+    if (payload.due) form.append("due", payload.due);
     (payload.files ?? []).forEach((f) => form.append("files", f));
     return apiFetch<StageGateView>(`/api/object/gates/${stage}/sign`, { method: "POST", body: form });
   },

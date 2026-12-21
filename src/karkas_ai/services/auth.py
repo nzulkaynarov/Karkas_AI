@@ -145,12 +145,37 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/ai/desk$")),
     ("GET", re.compile(r"^/api/ai/routines$")),
     ("GET", re.compile(r"^/api/notifications$")),
-    ("GET", re.compile(r"^/api/object/stage$")),
+    ("GET", re.compile(r"^/api/object/(stage|awaiting-signature)$")),
     ("GET", re.compile(r"^/api/object/gates/[a-z_]+(/packages/\d+/inventory)?$")),
     ("GET", re.compile(r"^/api/team$")),
     # Finishes and their quantities are the team's work until the client is shown them.
     ("GET", re.compile(r"^/api/design/materials$")),
 )
+
+
+# The reviewer (independent control, expertise, a state body) reads the whole object but
+# writes only what checking needs: issues, confirming inputs, and their own decision.
+_REVIEWER_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("POST", re.compile(r"^/api/auth/(login|logout|join)$")),
+    ("POST", re.compile(r"^/api/issues$")),
+    ("POST", re.compile(r"^/api/issues/\d+/comments$")),
+    ("PATCH", re.compile(r"^/api/issues/\d+$")),
+    ("POST", re.compile(r"^/api/tasks/\d+/inputs/confirm$")),
+    ("POST", re.compile(r"^/api/tasks/\d+/sign$")),
+    ("POST", re.compile(r"^/api/object/gates/[a-z_]+/sign$")),
+    ("POST", re.compile(r"^/api/notifications/(read|telegram/link|telegram/unlink)$")),
+    ("PUT", re.compile(r"^/api/notifications/prefs$")),
+)
+
+
+def access_allows(principal: Principal, method: str, path: str) -> bool:
+    """What the member's access level narrows beyond their portal role."""
+    method = "GET" if method == "HEAD" else method.upper()
+    if principal.access != "reviewer" or method in ("GET", "OPTIONS"):
+        return True
+    if not path.startswith("/api/"):
+        return True
+    return _matches(_REVIEWER_WRITE_RULES, method, path)
 
 
 def _matches(rules: tuple[tuple[str, re.Pattern[str]], ...], method: str, path: str) -> bool:

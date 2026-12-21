@@ -81,6 +81,7 @@ from karkas_ai.models import (
     RfcItem,
     RoomPlanApplyRequest,
     RoomPlanPuzzleReport,
+    StageAwaiting,
     StageGateView,
     TaskBoard,
     TaskCreateRequest,
@@ -122,6 +123,7 @@ from karkas_ai.services.auth import (
     SESSION_COOKIE,
     AuthConfigError,
     Principal,
+    access_allows,
     lookup_token,
     parse_tokens,
     required_role,
@@ -155,7 +157,7 @@ from karkas_ai.services.intake_service import (
 from karkas_ai.services.job_queue import JobQueueManager
 from karkas_ai.services.object_template import ObjectTemplate, TemplateError, load_template
 from karkas_ai.services.pascal_mcp import PascalMcp, PascalMcpError
-from karkas_ai.services.passport_service import read_passport, update_passport
+from karkas_ai.services.passport_service import passport_pdf, read_passport, update_passport
 from karkas_ai.services.proposal_service import (
     ProposalDraftError,
     apply_opening_proposal,
@@ -336,6 +338,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             role_label=principal.level_label or ROLE_LABELS[principal.role],
             auth_enabled=auth_enabled,
             party=f"member:{principal.member_id}" if principal.member_id is not None else None,
+            access=principal.access,
         )
 
     @app.middleware("http")
@@ -352,6 +355,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return JSONResponse(
                     status_code=403,
                     content={"detail": f"Недостаточно прав: нужна роль «{ROLE_LABELS[needed]}»."},
+                )
+            if not access_allows(principal, request.method, request.url.path):
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "detail": "Проверяющий читает объект, пишет замечания и подписывает; "
+                        "остальное делает команда."
+                    },
                 )
         return await call_next(request)
 
@@ -448,6 +459,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/passport", response_model=PassportData)
     def api_get_passport() -> PassportData:
         return read_passport(cfg.master_context_dir)
+
+    @app.get("/api/passport/document")
+    def api_passport_document() -> Response:
+        """The passport as one readable sheet (a part of the stage package)."""
+        data = passport_pdf(cfg.master_context_dir)
+        return Response(
+            content=data,
+            media_type="application/pdf",
+            headers={"Content-Disposition": "inline; filename*=UTF-8''passport.pdf"},
+        )
 
     @app.put("/api/passport", response_model=PassportData)
     def api_update_passport(payload: PassportUpdateRequest) -> PassportData:
@@ -1682,6 +1703,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         note: Annotated[str, Form()] = "",
         via: Annotated[str, Form()] = "",
         on: Annotated[str, Form()] = "",
+        norm: Annotated[str, Form()] = "",
+        place: Annotated[str, Form()] = "",
+        due: Annotated[str, Form()] = "",
         files: Annotated[list[UploadFile] | None, File()] = None,
     ) -> StageGateView:
         proof = [(name, data) for name, _type, data in await _read_uploads(files)]
@@ -1700,8 +1724,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 via=via,
                 on=received,
                 proof=proof,
+                norm=norm,
+                place=place,
+                due=date.fromisoformat(due) if due else None,
             ),
         )
+
+    @app.get("/api/object/awaiting-signature", response_model=list[StageAwaiting])
+    def api_awaiting_signature(request: Request) -> list[StageAwaiting]:
+        """Stage packages that wait for this person's signature, or one they enter."""
+        return stage_package.awaiting(_task_ctx(), _principal(request))
 
     @app.get("/api/object/gates/{stage}/packages/{version}/inventory")
     def api_stage_inventory(stage: str, version: int) -> FileResponse:

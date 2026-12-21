@@ -16,7 +16,7 @@ import { api } from "@/lib/api";
 import { useAsk } from "@/lib/ask";
 import { hasRole, useAuth } from "@/lib/auth";
 import { useIsPhone } from "@/lib/useIsPhone";
-import type { IssueSummary, RoomPlanPuzzleReport, TaskSummary } from "@/types/api";
+import type { IssueSummary, RoomPlanPuzzleReport, StageAwaiting, TaskSummary } from "@/types/api";
 
 /** iPhone LiDAR accuracy stated on every scan report (±20 mm); larger deltas are real. */
 const SCAN_TOLERANCE_MM = 20;
@@ -31,7 +31,7 @@ interface TodayItem {
   meta: string;
   action: string;
   to: string;
-  tone: "proposal" | "issue" | "scan" | "survey" | "task";
+  tone: "proposal" | "issue" | "scan" | "survey" | "task" | "sign";
 }
 
 function taskItem(task: TaskSummary): TodayItem {
@@ -43,6 +43,18 @@ function taskItem(task: TaskSummary): TodayItem {
     action: "Открыть",
     to: `/tasks/${task.id}`,
     tone: "task",
+  };
+}
+
+function signItem(item: StageAwaiting): TodayItem {
+  return {
+    key: `sign-${item.stage}-${item.version}-${item.signer}`,
+    label: item.own ? "Ждёт вашей подписи" : `Внести решение: ${item.signer_label.toLowerCase()}`,
+    title: `Итог стадии «${item.stage_name}», пакет v${item.version}`,
+    meta: item.own ? `Ворота ${item.number}` : `${item.member_name} не работает в портале`,
+    action: "Открыть пакет",
+    to: item.link,
+    tone: "sign",
   };
 }
 
@@ -90,6 +102,7 @@ const TONE_LABEL: Record<TodayItem["tone"], string> = {
   scan: "text-ok-ink",
   survey: "text-ink-2",
   task: "text-brand",
+  sign: "text-attention-ink",
 };
 
 export function TodayPage() {
@@ -98,6 +111,8 @@ export function TodayPage() {
   const [creating, setCreating] = useState(false);
   const canWrite = hasRole(user, "foreman");
   const isGip = hasRole(user, "gip");
+  // An outside reviewer: reads the object, signs, writes issues; not the team's routine.
+  const reviewer = user?.access === "reviewer";
   const phone = useIsPhone();
 
   const passportQ = useQuery({ queryKey: ["passport"], queryFn: api.getPassport });
@@ -107,7 +122,8 @@ export function TodayPage() {
   const activityQ = useQuery({ queryKey: ["activity"], queryFn: api.listActivity });
   // Assignments and the ИИ-ГИП are the team's: the client sees neither.
   const tasksQ = useQuery({ queryKey: ["tasks"], queryFn: () => api.listTasks(), enabled: canWrite });
-  const routinesQ = useQuery({ queryKey: ["ai-routines"], queryFn: api.aiRoutines, enabled: canWrite });
+  const routinesQ = useQuery({ queryKey: ["ai-routines"], queryFn: api.aiRoutines, enabled: canWrite && !reviewer });
+  const signQ = useQuery({ queryKey: ["awaiting-signature"], queryFn: api.awaitingSignature, enabled: canWrite });
   const ask = useAsk();
 
   const active = (issuesQ.data ?? []).filter(isActiveIssue);
@@ -117,11 +133,12 @@ export function TodayPage() {
     .map((rec) => rec.mark);
 
   const mine: TodayItem[] = [
+    ...(signQ.data ?? []).map(signItem),
     ...(tasksQ.data ?? []).filter((t) => t.my_turn).map(taskItem),
     ...active.filter((i) => i.ball_is_mine).map(issueItem),
   ];
   if (isGip) mine.push(...pendingScans.map(scanItem));
-  if (canWrite && unmeasured.length > 0) {
+  if (canWrite && !reviewer && unmeasured.length > 0) {
     const shown = unmeasured.slice(0, 8).join(", ");
     const rest = unmeasured.length > 8 ? ` и ещё ${unmeasured.length - 8}` : "";
     mine.push({
@@ -177,7 +194,7 @@ export function TodayPage() {
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="min-w-0 grow-999 shrink basis-140 space-y-6">
-          {canWrite && (
+          {canWrite && !reviewer && (
             <Card className="flex flex-col gap-3 p-4">
               <div>
                 <OriginMark kind="ai">Сводка ИИ-ГИП</OriginMark>

@@ -334,6 +334,41 @@ def _balls(everyone: list[Principal], prefs: dict[str, dict[str, Any]], since: d
         )
 
 
+def _signatures(cfg: Settings, everyone: list[Principal], prefs: dict[str, dict[str, Any]]) -> None:
+    """A stage package went for signing: to the reviewer who signs it, or to whoever enters
+    the signature for a party without access (the client's proxy, the ГИП)."""
+    from karkas_ai.services import stage_package, task_store
+    from karkas_ai.services.object_template import load_template
+
+    ctx = task_store.TaskContext(
+        wip_dir=cfg.wip_dir,
+        master_context_dir=cfg.master_context_dir,
+        base_geometry_dir=cfg.base_geometry_dir,
+        deliverables_dir=cfg.deliverables_dir,
+        template=load_template(cfg.object_template_path),
+    )
+    for person in everyone:
+        key = person_key(person)
+        if not _wants(prefs, key, "ball"):
+            continue
+        for item in stage_package.awaiting(ctx, person):
+            title = (
+                f"Пакет ждёт вашей подписи: итог стадии «{item.stage_name}»"
+                if item.own
+                else f"Внесите решение: {item.signer_label.lower()}, «{item.stage_name}»"
+            )
+            _notify(
+                [key],
+                _Event(
+                    key=f"sign:stage:{item.stage}:v{item.version}:{item.signer}",
+                    kind="ball",
+                    title=title,
+                    body=f"Ворота {item.number}, пакет v{item.version} · {item.member_name}",
+                    link=item.link,
+                ),
+            )
+
+
 def _decisions(everyone: list[Principal], prefs: dict[str, dict[str, Any]]) -> None:
     """A decision on an issue goes to who raised it."""
     with transaction() as conn:
@@ -547,6 +582,10 @@ async def tick(cfg: Settings, client: httpx.AsyncClient | None = None) -> None:
         prefs = _all_prefs()
         _balls(everyone, prefs, since)
         _decisions(everyone, prefs)
+        try:
+            _signatures(cfg, everyone, prefs)
+        except Exception:  # the template or packages unreadable: the rest still goes
+            logger.exception("Packages waiting for signature failed")
         try:
             _documents(cfg, everyone, prefs)
         except Exception:  # packages unreadable: the rest still goes

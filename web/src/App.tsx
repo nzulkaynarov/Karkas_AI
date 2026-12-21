@@ -201,6 +201,8 @@ function ShellLayout() {
   const outbox = useOutbox();
   // Assignments are the team's internal work: the client does not see them.
   const team = hasRole(user, "foreman");
+  // An outside reviewer reads the object and signs: overview, model, documents, issues, team.
+  const reviewer = user?.access === "reviewer";
   const tasksQ = useQuery({ queryKey: ["tasks"], queryFn: () => api.listTasks(), enabled: team });
   const myTasks = (tasksQ.data ?? []).filter((t) => t.my_turn).length;
   const deskQ = useQuery({ queryKey: ["ai-desk"], queryFn: api.getAiDesk, enabled: team });
@@ -213,13 +215,13 @@ function ShellLayout() {
   // Order of the design code: Обзор, Задания, Модель, Документы, Замечания, …, Исходные.
   const sections: NavItem[] = [
     { to: "/overview", label: "Обзор", icon: LayoutDashboard },
-    ...(team ? [{ to: "/tasks", label: "Задания", icon: ListChecks, count: myTasks }] : []),
+    ...(team && !reviewer ? [{ to: "/tasks", label: "Задания", icon: ListChecks, count: myTasks }] : []),
     model,
     documents,
     issues,
     ...(team ? [{ to: "/team", label: "Команда", icon: Users }] : []),
     // Sources are written by the foreman (scans, photos) and the ГИП (passport, model).
-    ...(team ? [{ to: "/source", label: "Исходные", icon: FolderOpen }] : []),
+    ...(team && !reviewer ? [{ to: "/source", label: "Исходные", icon: FolderOpen }] : []),
   ];
   const phoneMain: NavItem[] = [{ ...myWork, label: "Сегодня", icon: Sun }, model, issues, documents];
   const tools = [
@@ -236,10 +238,10 @@ function ShellLayout() {
       object={passport ? { code: passport.project_code, name: passport.object_name } : undefined}
       top={[myWork]}
       sections={sections}
-      ai={team ? { to: "/ai", waiting: aiWaiting } : undefined}
+      ai={team && !reviewer ? { to: "/ai", waiting: aiWaiting } : undefined}
       phoneMain={phoneMain}
       user={user ? { name: user.name, role: user.role_label } : undefined}
-      onAsk={() => setAsking(true)}
+      onAsk={reviewer ? undefined : () => setAsking(true)}
       banner={<OutboxBanner outbox={outbox} />}
       actions={
         <>

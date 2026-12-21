@@ -685,6 +685,8 @@ class AuthMeResponse(BaseModel):
     auth_enabled: bool = True
     # A team member signed in by a personal link: their party (member:<id>).
     party: str | None = None
+    # Their access level key (lead, section, reviewer, executor), None for .env tokens.
+    access: str | None = None
 
 
 class BomCell(BaseModel):
@@ -1149,6 +1151,22 @@ class StageSigner(BaseModel):
     can_sign: bool = False
     can_enter: bool = False
     signature: TaskSignature | None = None
+
+
+class StageAwaiting(BaseModel):
+    """A stage package that waits for this person's signature, or for one they enter."""
+
+    stage: str
+    stage_name: str
+    number: int
+    version: int
+    signer: str
+    signer_label: str
+    member_name: str
+    #: True: the person signs themselves; False: they enter it for someone without access.
+    own: bool
+    sent_at: str = ""
+    link: str
 
 
 class StageGateView(BaseModel):

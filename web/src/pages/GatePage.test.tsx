@@ -117,4 +117,48 @@ describe("GatePage", () => {
     expect(body.get("decision")).toBe("signed");
     expect(body.getAll("files")).toHaveLength(1);
   });
+
+  it("lets a reviewer return the package with the norm, the place and the deadline", async () => {
+    const reviewerGate: StageGateView = {
+      ...GATE,
+      package: { ...GATE.package!, stale: false, status_label: "На подписи", stale_reasons: [] },
+      signers: [
+        {
+          ...GATE.signers[0],
+          key: "control",
+          label: "Независимый контроль",
+          member_name: "Олег Ли",
+          how: "подписывает сам в портале",
+          can_sign: true,
+          can_enter: false,
+        },
+      ],
+      can_send: false,
+      can_change: false,
+    };
+    const calls: { url: string; init?: RequestInit }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      calls.push({ url, init });
+      return Promise.resolve(new Response(JSON.stringify(reviewerGate), { status: 200 }));
+    });
+    renderGate();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Подписать итог стадии" }));
+    const sheet = await screen.findByRole("dialog");
+    expect(within(sheet).queryByLabelText("Подтверждение")).not.toBeInTheDocument();
+    fireEvent.change(within(sheet).getByLabelText("Решение"), { target: { value: "returned" } });
+    fireEvent.change(within(sheet).getByLabelText("Замечания"), { target: { value: "Нет класса ответственности" } });
+    fireEvent.change(within(sheet).getByLabelText("Норма"), { target: { value: "ШНК 1.03.01" } });
+    fireEvent.change(within(sheet).getByLabelText("Место"), { target: { value: "Паспорт" } });
+    fireEvent.change(within(sheet).getByLabelText("Срок устранения"), { target: { value: "2026-12-28" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/object/gates/s2/sign")).toBe(true));
+    const body = calls.find((c) => c.url === "/api/object/gates/s2/sign")!.init!.body as FormData;
+    expect(body.get("decision")).toBe("returned");
+    expect(body.get("norm")).toBe("ШНК 1.03.01");
+    expect(body.get("place")).toBe("Паспорт");
+    expect(body.get("due")).toBe("2026-12-28");
+    expect(body.get("via")).toBeNull();
+  });
 });

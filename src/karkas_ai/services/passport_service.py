@@ -129,3 +129,47 @@ def update_passport(master_context_dir: Path, payload: PassportUpdateRequest) ->
 
     passport_path.write_text("\n".join(new_lines).rstrip() + "\n", encoding="utf-8")
     return read_passport(master_context_dir)
+
+
+# The passport as people read it (the same labels as «Исходные» → «Паспорт»).
+SHEET_FIELDS: list[tuple[str, str]] = [
+    ("object_name", "Название"),
+    ("project_code", "Код"),
+    ("location", "Адрес"),
+    ("owner_name", "Ведёт объект"),
+    ("site_manager", "Прораб"),
+    ("standards", "Нормы"),
+    ("structural_constraints", "Ограничения конструкции"),
+    ("utility_limits", "Сети: мощность, давление"),
+    ("budget_cap", "Бюджет"),
+    ("reserve_pct", "Резерв"),
+    ("target_packages", "Пакеты исполнителям"),
+]
+
+
+def passport_pdf(master_context_dir: Path) -> bytes:
+    """One A4 sheet of the passport, for whoever checks it outside the firm."""
+    import html
+
+    from weasyprint import HTML
+
+    data = read_passport(master_context_dir)
+    rows = "".join(
+        f"<tr><th>{html.escape(label)}</th><td>"
+        + (
+            html.escape(value)
+            if (value := str(getattr(data, attr) or "")) and "[TBD]" not in value
+            else "<span class='no'>не заполнено</span>"
+        )
+        + "</td></tr>"
+        for attr, label in SHEET_FIELDS
+    )
+    page = f"""<html><head><meta charset="utf-8"><style>
+@page {{ size: A4; margin: 18mm }}
+body {{ font-family: sans-serif; font-size: 10.5pt; color: #111 }}
+h1 {{ font-size: 16pt; margin: 0 0 6mm }} table {{ width: 100%; border-collapse: collapse }}
+th, td {{ border-bottom: 0.5pt solid #bbb; padding: 2.5mm 2mm; text-align: left;
+  vertical-align: top }}
+th {{ width: 38%; font-weight: 600 }} .no {{ color: #a15c00 }}
+</style></head><body><h1>Паспорт объекта</h1><table>{rows}</table></body></html>"""
+    return HTML(string=page).write_pdf()

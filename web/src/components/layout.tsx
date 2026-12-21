@@ -147,6 +147,7 @@ export function WorkspaceLayout({
         <header className="sticky top-0 z-30 border-b border-line bg-surface">
           <div className="flex items-center gap-3 px-4 py-2 md:px-8">
             {phone && <Mark />}
+            {onAsk ? (
             <button
               type="button"
               onClick={onAsk}
@@ -155,6 +156,9 @@ export function WorkspaceLayout({
               <Sparkles className="size-5 shrink-0 text-brand" aria-hidden="true" />
               <span className="truncate">Поручить {AI_NAME} или спросить</span>
             </button>
+            ) : (
+              <div className="flex-1" />
+            )}
             <div className="flex shrink-0 items-center gap-2">{actions}</div>
           </div>
           {banner}

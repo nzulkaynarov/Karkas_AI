@@ -282,13 +282,22 @@ function SignSheet({
   const entering = !signer.can_sign;
   const [decision, setDecision] = React.useState<"signed" | "returned">("signed");
   const [note, setNote] = React.useState("");
+  const [norm, setNorm] = React.useState("");
+  const [place, setPlace] = React.useState("");
+  const [due, setDue] = React.useState("");
   const [via, setVia] = React.useState("paper");
   const [on, setOn] = React.useState(() => new Date().toISOString().slice(0, 10));
   const [proof, setProof] = React.useState<File[]>([]);
   const [sure, setSure] = React.useState(false);
   const signM = useMutation({
     mutationFn: () =>
-      api.signStage(gate.stage, entering ? { signer: signer.key, decision, note, via, on, files: proof } : { signer: signer.key, decision, note }),
+      api.signStage(gate.stage, {
+        signer: signer.key,
+        decision,
+        note,
+        ...(decision === "returned" ? { norm, place, due } : {}),
+        ...(entering ? { via, on, files: proof } : {}),
+      }),
     onSuccess: (next) => {
       onDone(next);
       onClose();
@@ -343,11 +352,24 @@ function SignSheet({
         )}
         <Field
           label={decision === "returned" ? "Замечания" : "Комментарий"}
-          hint={decision === "returned" ? "Замечания станут замечанием к воротам; исправленный пакет уйдёт новой версией." : undefined}
+          hint={decision === "returned" ? "Станет замечанием; исправленный пакет придёт новой версией." : undefined}
           htmlFor="gate-note"
         >
           <Textarea id="gate-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
+        {decision === "returned" && (
+          <div className="flex flex-wrap gap-3">
+            <Field label="Норма" htmlFor="gate-norm" className="min-w-48 flex-1">
+              <Input id="gate-norm" value={norm} onChange={(e) => setNorm(e.target.value)} />
+            </Field>
+            <Field label="Место" htmlFor="gate-place" className="min-w-48 flex-1">
+              <Input id="gate-place" value={place} onChange={(e) => setPlace(e.target.value)} />
+            </Field>
+            <Field label="Срок устранения" htmlFor="gate-due" className="min-w-40">
+              <Input id="gate-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+            </Field>
+          </div>
+        )}
         {decision === "signed" && (
           <label className="flex cursor-pointer items-start gap-3 text-body-sm text-ink">
             <Checkbox checked={sure} onCheckedChange={(v) => setSure(v === true)} />

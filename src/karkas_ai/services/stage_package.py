@@ -35,6 +35,7 @@ from karkas_ai.db.schema import (
 )
 from karkas_ai.glossary import package_name
 from karkas_ai.models import (
+    StageAwaiting,
     StageGateView,
     StagePackageFile,
     StagePackagePart,
@@ -87,9 +88,9 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _file(ctx: task_store.TaskContext, path: Path, url: str) -> dict[str, Any]:
+def _file(ctx: task_store.TaskContext, path: Path, url: str, name: str = "") -> dict[str, Any]:
     return {
-        "name": path.name,
+        "name": name or path.name,
         "path": path.relative_to(_root(ctx)).as_posix(),
         "size": path.stat().st_size,
         "sha256": _sha256(path),
@@ -112,7 +113,9 @@ def _passport_part(ctx: task_store.TaskContext, stage: str) -> list[dict[str, An
             "ready": path.is_file(),
             "detail": "название, адрес, нормы, бюджет",
             "link": "/source?tab=passport",
-            "files": [_file(ctx, path, "")] if path.is_file() else [],
+            "files": [_file(ctx, path, "/api/passport/document", "Паспорт объекта.pdf")]
+            if path.is_file()
+            else [],
         }
     ]
 
@@ -358,6 +361,47 @@ def _signatures_on(conn: Connection, stage: str, version: int) -> dict[str, RowM
 def _signer_keys(ctx: task_store.TaskContext, stage: str) -> list[str]:
     info = ctx.template.stage_info.get(stage)
     return list(info.signed_by) if info else []
+
+
+def awaiting(ctx: task_store.TaskContext, principal: Principal) -> list[StageAwaiting]:
+    """Stage packages on signing that wait for this person: their own signature (a
+    reviewer), or one they enter for a party without access (the client, decision Р15)."""
+    out: list[StageAwaiting] = []
+    labels = dict(ctx.template.signers)
+    keys = ctx.template.stage_keys()
+    with transaction() as conn:
+        sent = list(
+            conn.execute(select(stage_packages).where(stage_packages.c.status == "sent")).mappings()
+        )
+        for row in sent:
+            stage = ctx.template.resolve_stage(row["stage"])
+            if stage not in keys or _stale_reasons(ctx, conn, row["manifest"]):
+                continue
+            signed = _signatures_on(conn, row["stage"], row["version"])
+            for key in _signer_keys(ctx, stage):
+                if key in signed:
+                    continue
+                member = team.signer_member(key)
+                if member is None:
+                    continue
+                own, enters = team.sign_rights(member, principal)
+                if not (own or enters):
+                    continue
+                out.append(
+                    StageAwaiting(
+                        stage=stage,
+                        stage_name=ctx.template.stage_name(stage),
+                        number=ctx.template.stage_number(stage),
+                        version=row["version"],
+                        signer=key,
+                        signer_label=labels.get(key, key),
+                        member_name=member["name"],
+                        own=own,
+                        sent_at=row["created_at"].isoformat(),
+                        link=f"/gates/{stage}",
+                    )
+                )
+    return out
 
 
 def outcome_status(ctx: task_store.TaskContext, stage: str) -> tuple[bool, str]:
@@ -630,6 +674,9 @@ def sign(
     via: str = "",
     on: date | None = None,
     proof: list[tuple[str, bytes]] | None = None,
+    norm: str = "",
+    place: str = "",
+    due: date | None = None,
 ) -> StageGateView:
     """An outside party signs the stage package, or returns it with notes."""
     if decision not in {"signed", "returned"}:
@@ -728,7 +775,17 @@ def sign(
             principal,
             title=f"Ворота {number}: замечания — {label.lower()}",
             description=(
-                f"{note.strip()}\n\nПакет итога стадии «{ctx.template.stage_name(stage)}», "
+                note.strip()
+                + "".join(
+                    f"\n{k}: {v}"
+                    for k, v in (
+                        ("Норма", norm.strip()),
+                        ("Место", place.strip()),
+                        ("Срок устранения", due.strftime("%d.%m.%Y") if due else ""),
+                    )
+                    if v
+                )
+                + f"\n\nПакет итога стадии «{ctx.template.stage_name(stage)}», "
                 f"версия {version}. Вернул: {member['name']}"
                 + (f", внёс {principal.name}." if entering else ".")
             ),

@@ -148,6 +148,12 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("PUT", re.compile(r"^/api/notifications/prefs$")),
 )
 
+# What only the one who leads the object reads.
+_GIP_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    # An edit of the object template the portal refused (plan К2).
+    ("GET", re.compile(r"^/api/object/template$")),
+)
+
 # Internal work of the team: not shown to the client (guest).
 _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/tasks(/.*)?$")),
@@ -203,6 +209,8 @@ def required_role(method: str, path: str) -> str | None:
     if _matches(_PUBLIC_RULES, method, path):
         return None
     if method == "GET":
+        if _matches(_GIP_READ_RULES, method, path):
+            return "gip"
         return "foreman" if _matches(_FOREMAN_READ_RULES, method, path) else "guest"
     if _matches(_FOREMAN_WRITE_RULES, method, path):
         return "foreman"

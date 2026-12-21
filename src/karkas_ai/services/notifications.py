@@ -426,6 +426,32 @@ def _overdue(everyone: list[Principal]) -> None:
         )
 
 
+def _template(cfg: Settings, everyone: list[Principal]) -> None:
+    """Plan К2: an edit of the object template the portal refused, once per edit, to the ГИП."""
+    from karkas_ai.services.object_template import refusal
+
+    found = refusal(cfg.object_template_path)
+    if found is None:
+        return
+    still = (
+        "Портал работает по прежней версии шаблона."
+        if found.good_since
+        else "Прежней исправной версии нет: страницы объекта не открываются."
+    )
+    _notify(
+        [person_key(p) for p in everyone if p.role == "gip"],
+        _Event(
+            key=f"template:{found.path.name}:{found.changed_at.isoformat()}",
+            kind="ball",
+            title="Файл шаблона объекта не найден"
+            if found.missing
+            else "Правка шаблона объекта не принята",
+            body=f"{found.reason} {still}",
+            link="/overview",
+        ),
+    )
+
+
 def _decisions(everyone: list[Principal], prefs: dict[str, dict[str, Any]]) -> None:
     """A decision on an issue goes to who raised it."""
     with transaction() as conn:
@@ -640,6 +666,10 @@ async def tick(cfg: Settings, client: httpx.AsyncClient | None = None) -> None:
         _balls(everyone, prefs, since)
         _decisions(everyone, prefs)
         _overdue(everyone)
+        try:
+            _template(cfg, everyone)
+        except Exception:  # the passport unreadable (it picks the template): the rest still goes
+            logger.exception("Object template check for notifications failed")
         try:
             _signatures(cfg, everyone, prefs)
         except Exception:  # the template or packages unreadable: the rest still goes

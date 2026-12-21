@@ -1290,6 +1290,24 @@ export interface RestartAnnouncement {
   at: string | null;
 }
 
+/** An edit of the object template the portal could not read (plan К2). */
+export interface TemplateRefusal {
+  /** The file is gone (deleted or renamed), not unreadable. */
+  missing: boolean;
+  /** Why, in words. */
+  reason: string;
+  /** The file, from the root of the object's folder. */
+  file: string;
+  /** The refused edit (the file's time), or when the file was found gone. */
+  changed_at: string;
+  /** The time of the file version the portal works by; null when it has none. */
+  good_since: string | null;
+}
+
+export interface TemplateStatus {
+  refused: TemplateRefusal | null;
+}
+
 /** The master Pascal project taken for editing in a local editor (plan К11). */
 export interface ModelCheckoutView {
   project_version: number | null;

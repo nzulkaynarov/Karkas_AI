@@ -14,6 +14,8 @@ from karkas_ai.models import (
     ObjectStage,
     StageAwaiting,
     StageGateView,
+    TemplateRefusal,
+    TemplateStatus,
 )
 from karkas_ai.routes.deps import (
     Deps,
@@ -23,6 +25,7 @@ from karkas_ai.routes.deps import (
 )
 from karkas_ai.services import (
     object_stage,
+    object_template,
     stage_package,
     task_store,
 )
@@ -37,6 +40,26 @@ def register(app: FastAPI, d: Deps) -> None:
     def api_object_stage(request: Request) -> ObjectStage:
         """The object's stage, the gates to leave it (checked by code) and who may move it."""
         return object_stage.state(_task_ctx(), _principal(request))
+
+    @app.get("/api/object/template", response_model=TemplateStatus)
+    def api_object_template() -> TemplateStatus:
+        """For the ГИП: an edit of the object template the portal refused, and why (plan К2)."""
+        found = object_template.refusal(cfg.object_template_path)
+        if found is None:
+            return TemplateStatus()
+        try:
+            file = found.path.resolve().relative_to(cfg.repo_root.resolve()).as_posix()
+        except ValueError:
+            file = str(found.path)
+        return TemplateStatus(
+            refused=TemplateRefusal(
+                missing=found.missing,
+                reason=found.reason,
+                file=file,
+                changed_at=found.changed_at,
+                good_since=found.good_since,
+            )
+        )
 
     # --- The stage gate: the package for the outside parties and their signatures (3.3) ---
 

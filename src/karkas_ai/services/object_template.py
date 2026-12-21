@@ -9,17 +9,27 @@ names what it must produce, the gates to leave it, the outside parties who sign 
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 
 class TemplateError(ValueError):
-    """The template file is missing or malformed."""
+    """The template file is missing or malformed.
+
+    ``ru`` is the reason in words for the one who leads the object (plan К2): it is shown on
+    the portal when an edit of the file is refused; the message itself goes to the log.
+    """
+
+    def __init__(self, message: str, ru: str = "") -> None:
+        super().__init__(message)
+        self.ru = ru
 
 
 @dataclass(frozen=True)
@@ -235,6 +245,7 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
     try:
         stages = [(str(s["key"]), str(s["name"])) for s in data["stages"]]
         keys = {k for k, _ in stages}
+        named = dict(stages)
         signers = [(str(p["key"]), str(p["name"])) for p in data.get("signers", [])]
         stage_info: dict[str, StageInfo] = {}
         former: dict[str, tuple[str, str]] = {}
@@ -244,11 +255,16 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
             unknown_signers = [k for k in signed_by if k not in dict(signers)]
             if unknown_signers:
                 raise TemplateError(
-                    f"Stage '{key}' names unknown signers: {', '.join(unknown_signers)}."
+                    f"Stage '{key}' names unknown signers: {', '.join(unknown_signers)}.",
+                    f"Стадия «{named[key]}» называет подписантов, которых нет среди сторон "
+                    f"шаблона: {_quoted(unknown_signers)}.",
                 )
             estimate = raw_stage.get("estimate_class")
             if estimate is not None and int(estimate) not in range(1, 6):
-                raise TemplateError(f"Stage '{key}' asks for an estimate class outside 1–5.")
+                raise TemplateError(
+                    f"Stage '{key}' asks for an estimate class outside 1–5.",
+                    f"Стадия «{named[key]}» требует класс точности сметы вне 1–5.",
+                )
             stage_info[key] = StageInfo(
                 outcome=str(raw_stage.get("outcome", "")),
                 signed_by=signed_by,
@@ -256,17 +272,32 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
                 estimate_class=int(estimate) if estimate is not None else None,
             )
             if "estimate_class" in raw_stage.get("gates", []) and estimate is None:
-                raise TemplateError(f"Stage '{key}' checks the estimate but names no class.")
+                raise TemplateError(
+                    f"Stage '{key}' checks the estimate but names no class.",
+                    f"Стадия «{named[key]}» проверяет смету, но не называет нужный класс точности.",
+                )
             for old in raw_stage.get("former", []):
                 old_key = str(old["key"])
                 if old_key in keys or old_key in former:
-                    raise TemplateError(f"Former stage key '{old_key}' is used twice.")
+                    raise TemplateError(
+                        f"Former stage key '{old_key}' is used twice.",
+                        f"Прежний ключ стадии «{old_key}» указан дважды.",
+                    )
                 former[old_key] = (key, str(old["name"]))
         gates = {str(s["key"]): [str(g) for g in s.get("gates", [])] for s in data["stages"]}
         for stage, kinds in gates.items():
             unknown = [g for g in kinds if g not in GATE_KINDS]
             if unknown:
-                raise TemplateError(f"Stage '{stage}' has unknown gates: {', '.join(unknown)}.")
+                which = (
+                    f"условие ворот {_quoted(unknown)}, которого"
+                    if len(unknown) == 1
+                    else f"условия ворот {_quoted(unknown)}, которых"
+                )
+                raise TemplateError(
+                    f"Stage '{stage}' has unknown gates: {', '.join(unknown)}.",
+                    f"Стадия «{named[stage]}» называет {which} портал не знает. Если условие "
+                    "новое, портал нужно обновить.",
+                )
         sections = [(str(s["key"]), str(s["name"])) for s in data.get("sections", [])]
         model_sections = frozenset(
             str(s["key"]) for s in data.get("sections", []) if s.get("edits_model")
@@ -289,15 +320,31 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
                 norm=str(raw.get("norm") or ""),
             )
             if task.signed_by not in {SIGNED_WITH_STAGE, INTERNAL} | set(dict(signers)):
-                raise TemplateError(f"Task '{task.key}' names an unknown signer.")
+                raise TemplateError(
+                    f"Task '{task.key}' names an unknown signer.",
+                    f"Задание «{task.title}» называет подписанта «{task.signed_by}», которого "
+                    "нет среди сторон шаблона.",
+                )
             if task.assignee == task.approver:
                 # The reference process: the author never admits their own result.
-                raise TemplateError(f"Task '{task.key}' is admitted by its own assignee.")
+                raise TemplateError(
+                    f"Task '{task.key}' is admitted by its own assignee.",
+                    f"Задание «{task.title}» допускает тот же, кто его выполняет: свой "
+                    "результат не допускают.",
+                )
             if task.stage not in keys:
-                raise TemplateError(f"Task '{task.key}' names an unknown stage '{task.stage}'.")
+                raise TemplateError(
+                    f"Task '{task.key}' names an unknown stage '{task.stage}'.",
+                    f"Задание «{task.title}» относится к стадии «{task.stage}», которой нет "
+                    "в шаблоне.",
+                )
             section = task.assignee.removeprefix("domain:")
             if sections and task.assignee.startswith("domain:") and section not in dict(sections):
-                raise TemplateError(f"Task '{task.key}' names an unknown section '{section}'.")
+                raise TemplateError(
+                    f"Task '{task.key}' names an unknown section '{section}'.",
+                    f"Задание «{task.title}» назначено разделу «{section}», которого нет "
+                    "в шаблоне.",
+                )
             tasks.append(task)
         instructions = []
         for raw in data.get("ai_instructions", []):
@@ -311,15 +358,27 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
                 inputs=[dict(i) for i in raw.get("inputs", [])],
             )
             if item.stage != "*" and item.stage not in keys:
-                raise TemplateError(f"Instruction '{item.key}' names an unknown stage.")
+                raise TemplateError(
+                    f"Instruction '{item.key}' names an unknown stage.",
+                    f"Поручение ИИ-ГИП «{item.title}» относится к стадии «{item.stage}», "
+                    "которой нет в шаблоне.",
+                )
             if item.ai_class not in AI_CLASSES:
-                raise TemplateError(f"Instruction '{item.key}' has an unknown class.")
+                raise TemplateError(
+                    f"Instruction '{item.key}' has an unknown class.",
+                    f"Поручение ИИ-ГИП «{item.title}» называет неизвестный вид работы "
+                    f"«{item.ai_class}».",
+                )
             instructions.append(item)
         routines = []
         for raw in data.get("ai_routines", []):
             if "stage" in raw or not isinstance(raw.get("stages", []), list):
                 # One form only (plan К9): a list of stages, or none for every stage.
-                raise TemplateError(f"Routine '{raw.get('key')}' names its stages as a list.")
+                raise TemplateError(
+                    f"Routine '{raw.get('key')}' names its stages as a list.",
+                    f"Постоянное поручение «{raw.get('title') or raw.get('key')}»: стадии "
+                    "записываются списком.",
+                )
             routine = AiRoutine(
                 key=str(raw["key"]),
                 stages=tuple(str(s) for s in raw.get("stages", [])),
@@ -336,55 +395,88 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
                 enabled=bool(raw.get("enabled", True)),
                 inputs=[dict(i) for i in raw.get("inputs", [])],
             )
+            said = f"Постоянное поручение «{routine.title}»"
             if any(s not in keys for s in routine.stages):
-                raise TemplateError(f"Routine '{routine.key}' names an unknown stage.")
+                raise TemplateError(
+                    f"Routine '{routine.key}' names an unknown stage.",
+                    f"{said} относится к стадии, которой нет в шаблоне.",
+                )
             if routine.trigger not in ROUTINE_TRIGGERS:
-                raise TemplateError(f"Routine '{routine.key}' has an unknown trigger.")
+                raise TemplateError(
+                    f"Routine '{routine.key}' has an unknown trigger.",
+                    f"{said} называет неизвестный повод запуска «{routine.trigger}».",
+                )
             if routine.approver not in ROUTINE_APPROVERS:
-                raise TemplateError(f"Routine '{routine.key}' has an unknown approver.")
+                raise TemplateError(
+                    f"Routine '{routine.key}' has an unknown approver.",
+                    f"{said} называет неизвестного допускающего «{routine.approver}».",
+                )
             if routine.ai_class not in AI_CLASSES:
-                raise TemplateError(f"Routine '{routine.key}' has an unknown class.")
+                raise TemplateError(
+                    f"Routine '{routine.key}' has an unknown class.",
+                    f"{said} называет неизвестный вид работы «{routine.ai_class}».",
+                )
             if routine.trigger == "daily" and not re.fullmatch(r"\d{2}:\d{2}", routine.at):
-                raise TemplateError(f"Routine '{routine.key}' needs 'at' as HH:MM.")
+                raise TemplateError(
+                    f"Routine '{routine.key}' needs 'at' as HH:MM.",
+                    f"{said} запускается каждый день, но время записано не как ЧЧ:ММ.",
+                )
             if routine.approver == "section" and routine.section not in dict(sections):
-                raise TemplateError(f"Routine '{routine.key}' names an unknown section.")
+                raise TemplateError(
+                    f"Routine '{routine.key}' names an unknown section.",
+                    f"{said} называет раздел «{routine.section}», которого нет в шаблоне.",
+                )
             routines.append(routine)
     except (KeyError, TypeError) as exc:
-        raise TemplateError(f"Malformed object template: {exc}") from exc
-    if len({t.key for t in tasks}) != len(tasks):
-        raise TemplateError("Task keys in the object template must be unique.")
-    if len({a.key for a in instructions}) != len(instructions):
-        raise TemplateError("Instruction keys in the object template must be unique.")
-    if len({r.key for r in routines}) != len(routines):
-        raise TemplateError("Routine keys in the object template must be unique.")
-    if len(dict(sections)) != len(sections):
-        raise TemplateError("Section keys in the object template must be unique.")
-    if len(keys) != len(stages):
-        raise TemplateError("Stage keys in the object template must be unique.")
-    if len(dict(signers)) != len(signers):
-        raise TemplateError("Signer keys in the object template must be unique.")
-    norms = [
-        Norm(
-            key=str(n["key"]),
-            stage=str(n["stage"]),
-            text=str(n["text"]),
-            ref=str(n.get("ref") or ""),
-            status=str(n.get("status") or NORM_UNVERIFIED),
-        )
-        for n in data.get("norms", [])
-    ]
+        raise TemplateError(f"Malformed object template: {exc}", describe(exc)) from exc
+    for what, said, items in (
+        ("Task", "задания", [t.key for t in tasks]),
+        ("Instruction", "поручения ИИ-ГИП", [a.key for a in instructions]),
+        ("Routine", "постоянного поручения", [r.key for r in routines]),
+        ("Section", "раздела", [k for k, _ in sections]),
+        ("Stage", "стадии", [k for k, _ in stages]),
+        ("Signer", "стороны", [k for k, _ in signers]),
+    ):
+        twice = _twice(items)
+        if twice:
+            raise TemplateError(
+                f"{what} keys in the object template must be unique.",
+                f"Ключ {said} {_quoted(twice)} встречается в шаблоне дважды.",
+            )
+    try:
+        norms = _norms(data)
+    except (KeyError, TypeError) as exc:
+        raise TemplateError(f"Malformed object template: {exc}", describe(exc)) from exc
     for n in norms:
+        said = f"Норма «{_short(n.text)}»"
         if n.stage not in keys:
-            raise TemplateError(f"Norm '{n.key}' names an unknown stage.")
+            raise TemplateError(
+                f"Norm '{n.key}' names an unknown stage.",
+                f"{said} относится к стадии «{n.stage}», которой нет в шаблоне.",
+            )
         if n.status not in {NORM_UNVERIFIED, NORM_VERIFIED}:
-            raise TemplateError(f"Norm '{n.key}' has an unknown status.")
+            raise TemplateError(
+                f"Norm '{n.key}' has an unknown status.",
+                f"{said} отмечена неизвестной отметкой «{n.status}».",
+            )
         if n.status == NORM_VERIFIED and not n.ref:
-            raise TemplateError(f"Norm '{n.key}' is marked checked without a reference.")
-    if len({n.key for n in norms}) != len(norms):
-        raise TemplateError("Norm keys in the object template must be unique.")
-    unknown_norms = [t.key for t in tasks if t.norm and t.norm not in {n.key for n in norms}]
+            raise TemplateError(
+                f"Norm '{n.key}' is marked checked without a reference.",
+                f"{said} отмечена «{NORM_VERIFIED}» без ссылки на документ.",
+            )
+    twice = _twice([n.key for n in norms])
+    if twice:
+        raise TemplateError(
+            "Norm keys in the object template must be unique.",
+            f"Ключ нормы {_quoted(twice)} встречается в шаблоне дважды.",
+        )
+    unknown_norms = [t for t in tasks if t.norm and t.norm not in {n.key for n in norms}]
     if unknown_norms:
-        raise TemplateError(f"Tasks name unknown norms: {', '.join(unknown_norms)}.")
+        raise TemplateError(
+            f"Tasks name unknown norms: {', '.join(t.key for t in unknown_norms)}.",
+            "Задания ссылаются на нормы, которых нет в шаблоне: "
+            f"{_quoted([t.title for t in unknown_norms])}.",
+        )
     return ObjectTemplate(
         name=str(data.get("name", "")),
         norms=norms,
@@ -405,6 +497,63 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
     )
 
 
+def _norms(data: dict[str, Any]) -> list[Norm]:
+    return [
+        Norm(
+            key=str(n["key"]),
+            stage=str(n["stage"]),
+            text=str(n["text"]),
+            ref=str(n.get("ref") or ""),
+            status=str(n.get("status") or NORM_UNVERIFIED),
+        )
+        for n in data.get("norms", [])
+    ]
+
+
+def _quoted(items: list[str]) -> str:
+    return ", ".join(f"«{i}»" for i in items)
+
+
+def _twice(items: list[str]) -> list[str]:
+    return sorted({i for i in items if items.count(i) > 1})
+
+
+def _short(text: str, limit: int = 80) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+# What the JSON reader's message means, in words (the reader names the place it stopped at).
+_JSON_SAYS = (
+    ("Expecting ',' delimiter", "пропущена запятая"),
+    ("Expecting ':' delimiter", "пропущено двоеточие после названия поля"),
+    ("Expecting property name", "лишняя запятая перед скобкой или название поля без кавычек"),
+    ("Expecting value", "пропущено значение или стоит лишняя запятая"),
+    ("Unterminated string", "не закрыта кавычка"),
+    ("Invalid control character", "перенос строки внутри текста в кавычках"),
+    ("Invalid \\escape", "неверная обратная косая черта в тексте"),
+    ("Extra data", "лишний текст после конца шаблона"),
+)
+
+
+def describe(exc: BaseException) -> str:
+    """Why the template does not read, in words for the one who leads the object."""
+    if isinstance(exc, TemplateError) and exc.ru:
+        return exc.ru
+    if isinstance(exc, json.JSONDecodeError):
+        what = next(
+            (said for start, said in _JSON_SAYS if exc.msg.startswith(start)),
+            "нарушена запись: проверьте запятые, кавычки и скобки",
+        )
+        return f"В файле ошибка около строки {exc.lineno}: {what}."
+    if isinstance(exc, KeyError) and exc.args:
+        return f"В шаблоне не хватает обязательного поля «{exc.args[0]}»."
+    if isinstance(exc, UnicodeDecodeError):
+        return "Файл сохранён не в кодировке UTF-8."
+    if isinstance(exc, TypeError | ValueError | KeyError):
+        return "Значение в шаблоне записано не в том виде: например, текст вместо списка."
+    return "Шаблон не прошёл проверку: подробности в журнале портала."
+
+
 @lru_cache(maxsize=4)
 def _load_cached(path: str, mtime_ns: int) -> ObjectTemplate:
     del mtime_ns
@@ -412,38 +561,84 @@ def _load_cached(path: str, mtime_ns: int) -> ObjectTemplate:
 
 
 logger = logging.getLogger(__name__)
-# The last version of each template file that read cleanly (plan К2).
-_last_good: dict[str, ObjectTemplate] = {}
-# The edit (file time; 0 for a missing file) already reported as unreadable: one log line
-# per edit, not one per request.
-_reported: dict[str, int] = {}
 
 
-def _report_once(path: Path, mtime_ns: int, why: str) -> None:
-    if _reported.get(str(path)) != mtime_ns:
-        _reported[str(path)] = mtime_ns
+@dataclass(frozen=True)
+class Refusal:
+    """An edit of the template file the portal could not read (plan К2)."""
+
+    path: Path
+    #: the file is gone (deleted or renamed), not unreadable
+    missing: bool
+    #: why, in words, for the one who leads the object
+    reason: str
+    #: the refused edit: the file's time, or when the file was found gone
+    changed_at: datetime
+    #: the time of the file version still in use; None when the process has none to use
+    good_since: datetime | None
+
+
+# The last version of each template file that read cleanly, with that file's time.
+_last_good: dict[str, tuple[ObjectTemplate, int]] = {}
+# The refused edit of each file (one log line per edit, not one per request).
+_refused: dict[str, tuple[int, Refusal]] = {}
+
+
+def _file_time(mtime_ns: int) -> datetime:
+    return datetime.fromtimestamp(mtime_ns / 1e9, UTC)
+
+
+def _refuse(path: Path, mtime_ns: int, exc: BaseException | None) -> None:
+    """Record the refused edit once; the time of a missing file is when it was found gone."""
+    known = _refused.get(str(path))
+    if known is not None and known[0] == mtime_ns:
+        return
+    good = _last_good.get(str(path))
+    refusal = Refusal(
+        path=path,
+        missing=exc is None,
+        reason="Файл удалён или переименован." if exc is None else describe(exc),
+        changed_at=datetime.now(UTC) if exc is None else _file_time(mtime_ns),
+        good_since=_file_time(good[1]) if good else None,
+    )
+    _refused[str(path)] = (mtime_ns, refusal)
+    why = "is gone" if exc is None else f"does not read ({exc})"
+    if good:
         logger.error("Object template %s %s: the last good version stays in use", path, why)
+    else:
+        logger.error("Object template %s %s: there is no good version to use", path, why)
 
 
 def load_template(path: Path) -> ObjectTemplate:
     """Read the template; edits to the file are picked up without a restart.
 
     An edit this process cannot read (a typo, or a gate kind newer than its code) never breaks
-    a page: the last version that read cleanly stays in use and the error goes to the log.
+    a page: the last version that read cleanly stays in use, the error goes to the log and the
+    one who leads the object sees why (``refusal``).
     """
+    good = _last_good.get(str(path))
     if not path.is_file():
-        if str(path) in _last_good:
-            _report_once(path, 0, "is gone")
-            return _last_good[str(path)]
-        raise TemplateError(f"Object template not found: {path}")
+        _refuse(path, 0, None)
+        if good:
+            return good[0]
+        raise TemplateError(f"Object template not found: {path}", "Файл удалён или переименован.")
     mtime_ns = path.stat().st_mtime_ns
     try:
         template = _load_cached(str(path), mtime_ns)
     except (TemplateError, ValueError, KeyError, TypeError) as exc:
-        if str(path) not in _last_good:
+        _refuse(path, mtime_ns, exc)
+        if good is None:
             raise
-        _report_once(path, mtime_ns, f"does not read ({exc})")
-        return _last_good[str(path)]
-    _last_good[str(path)] = template
-    _reported.pop(str(path), None)
+        return good[0]
+    _last_good[str(path)] = (template, mtime_ns)
+    _refused.pop(str(path), None)
     return template
+
+
+def refusal(path: Path) -> Refusal | None:
+    """The edit of this template file the portal refused, while the file does not read."""
+    # No good version either: the refusal says so (good_since is None).
+    with contextlib.suppress(TemplateError, ValueError, KeyError, TypeError):
+        load_template(path)
+    known = _refused.get(str(path))
+    return known[1] if known else None

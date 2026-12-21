@@ -10,7 +10,9 @@
   heavy job runs, and restarts ``karkas-desk.service`` once, at the announced time at the
   latest, and waits for it to answer. A heavy job still running then is never cut off: the
   announcement is withdrawn and the script stops, unless ``--force``. A process older than
-  the announcement stops instead of restarting while people work, as before.
+  the announcement stops instead of restarting while people work, as before. Nothing is
+  restarted while the object template does not read: a fresh process would have no earlier
+  version of it to work by.
 
     uv run python scripts/deploy_desk.py                 # interface only
     uv run python scripts/deploy_desk.py --restart       # backend too
@@ -163,6 +165,32 @@ def restart() -> None:
     sys.exit("the portal did not answer within 3 minutes: see journalctl --user -u karkas-desk")
 
 
+# Read in a fresh process, as the restarted portal will read it.
+_TEMPLATE_CHECK = """
+from karkas_ai.config import get_settings
+from karkas_ai.services.object_template import describe, load_template
+path = get_settings().object_template_path
+try:
+    load_template(path)
+except Exception as exc:
+    print(f"{path}: {describe(exc)}")
+"""
+
+
+def template_problem() -> str | None:
+    """Why a restarted portal would not read the object template, or None (plan К2).
+
+    A running process keeps the last good version of the file and works by it; a restarted
+    one has none, so a restart with a template it cannot read would break the object's pages.
+    """
+    out = subprocess.run(
+        [sys.executable, "-c", _TEMPLATE_CHECK], cwd=ROOT, capture_output=True, text=True
+    )
+    if out.returncode != 0:
+        return f"the check itself failed: {out.stderr.strip()[-500:]}"
+    return out.stdout.strip() or None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--restart", action="store_true", help="backend changed: restart")
@@ -171,6 +199,10 @@ def main() -> int:
     parser.add_argument("--force", action="store_true", help="restart even if people work")
     parser.add_argument("--skip-build", action="store_true")
     args = parser.parse_args()
+    problem = template_problem() if args.restart else None
+    if problem:
+        print(f"not restarted: the object template does not read — {problem}", file=sys.stderr)
+        return 3
     if not args.skip_build:
         build_spa()
     if not args.restart:

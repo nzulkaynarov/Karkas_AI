@@ -18,6 +18,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import { AssistantSheet } from "@/components/AssistantSheet";
 import { type NavItem, WorkspaceLayout } from "@/components/layout";
 import { RestartNotice } from "@/components/RestartNotice";
+import { TemplateNotice } from "@/components/TemplateNotice";
 import { Badge, Button } from "@/components/ui";
 import { ApiError, api, UNAUTHORIZED_EVENT } from "@/lib/api";
 import { shortObjectName } from "@/lib/glossary";
@@ -274,6 +275,7 @@ function ShellLayout() {
     >
       <AskContext.Provider value={openAsk}>
       <RestartNotice />
+      {isGip && <TemplateNotice />}
       <Routes>
         <Route path="/" element={<TodayPage />} />
         <Route path="/overview" element={<OverviewPage />} />

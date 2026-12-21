@@ -3,6 +3,7 @@ import type {
   ModelReturnPreview,
   ModelReturnResult,
   RestartAnnouncement,
+  TemplateStatus,
   ActivityItem,
   ApprovedResult,
   TaskBoard,
@@ -107,6 +108,7 @@ export const api = {
   logout: () => apiFetch<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
   health: () => apiFetch<HealthResponse>("/api/health"),
   getRestart: () => apiFetch<RestartAnnouncement>("/api/ops/restart"),
+  getTemplateStatus: () => apiFetch<TemplateStatus>("/api/object/template"),
   getPassport: () => apiFetch<PassportData>("/api/passport"),
   updatePassport: (payload: PassportUpdatePayload) =>
     apiFetch<PassportData>("/api/passport", {

@@ -206,6 +206,10 @@ def start(home: Path, memory: str) -> None:
         "DELIVERABLE_STATUS_BASE_URL": f"http://127.0.0.1:{HTTP_PORT}/status",
         "PATH": path,
     }
+    # The templates are linked to the working portal's: to try an edit of one, point the check
+    # instance at a copy (KARKAS_OBJECT_TEMPLATE=<copy> dev_desk.py start), never edit the original.
+    if os.environ.get("KARKAS_OBJECT_TEMPLATE"):
+        env["KARKAS_OBJECT_TEMPLATE"] = os.environ["KARKAS_OBJECT_TEMPLATE"]
     _run(["uv", "run", "alembic", "upgrade", "head"], cwd=ROOT, env={**os.environ, **env})
     _run(
         [

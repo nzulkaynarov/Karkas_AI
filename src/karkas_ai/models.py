@@ -1517,6 +1517,27 @@ class TelegramLink(BaseModel):
     link: str
 
 
+class TemplateRefusal(BaseModel):
+    """An edit of the object template the portal could not read (plan К2)."""
+
+    #: the file is gone (deleted or renamed), not unreadable
+    missing: bool
+    #: why, in words
+    reason: str
+    #: the file, from the root of the object's folder
+    file: str
+    #: the refused edit (the file's time), or when the file was found gone
+    changed_at: datetime
+    #: the time of the file version the portal works by; None when it has none
+    good_since: datetime | None = None
+
+
+class TemplateStatus(BaseModel):
+    """For the ГИП: whether the portal works by the object template as it is on disk."""
+
+    refused: TemplateRefusal | None = None
+
+
 class RestartAnnouncement(BaseModel):
     """A restart of the portal announced by the deploy script: by `at` at the latest."""
 

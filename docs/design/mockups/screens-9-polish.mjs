@@ -1,7 +1,7 @@
 // Polish after Cycle 3 (docs/audits/2026-12-21_cycle3_review.md): irreversible steps only at a computer (Ш3),
 // one page for the explanations taken off working screens (Ш2), the warning before the portal restarts (К10),
 // and work on the model on one's own computer (К11).
-import { C, badge, board, btn, card, col, field, fileRow, house, kv, listRow, mono, notice, origin, phone, plainPage, row, sheet, shell, spacer, tbl, tx } from "./lib.mjs";
+import { C, TS, badge, board, btn, card, col, field, fileRow, house, kv, listRow, mono, notice, origin, phone, plainPage, row, sheet, shell, spacer, tbl, tx } from "./lib.mjs";
 
 const P = (file, title, html) => board(file, title, "phone", 390, html, { fixed: true });
 
@@ -147,13 +147,27 @@ board("ModelReturn", "Модель: что войдёт после возвра�
     field("Файл проекта", "scene_2026-12-21.json · 0,9 МБ"),
     tx("bodySm", "Сравнено с версией 22, которую вы брали.", C.ink2),
     card([
-      listRow(tx("label", "Мебель, свет, отделка") + tx("bodySm", "6 изменений: диван и кресла в гостиной, свет в спальне", C.ink2), badge("Войдут новой версией", "ok")),
-      listRow(tx("label", "Стены и проёмы") + tx("bodySm", "2 изменения: окно в спальне — ширина 1200 → 1400 мм; стена кухни — сдвинута на 200 мм", C.ink2), badge("Станут замечаниями", "attention"), { last: true }),
+      listRow(tx("label", "Мебель, свет, отделка") + tx("bodySm", "6 изменений: Предмет «Диван» в помещении «Гостиная» — передвинуто или изменено; Предмет «Кресло» в помещении «Гостиная» — добавлено; Стена в помещении «Спальня» — отделка или название; Потолок в помещении «Гостиная» — отделка или название, и ещё 2", C.ink2), badge("Войдут новой версией", "ok")),
+      listRow(tx("label", "Стены и проёмы") + tx("bodySm", "2 изменения: Окно в помещении «Спальня» — ширина 1200 → 1400 мм; Стена в помещении «Кухня» — сдвинута на 200 мм", C.ink2), badge("Станут замечаниями", "attention"), { last: true }),
     ], { pad: 16, gap: 0 }),
     notice("attention", "Размеры в модель не войдут", "По каждому изменению стен и проёмов откроется замечание «было → станет». Решает ГИП."),
     // the stock editor does not put colours made at home into its file
-    notice("attention", "Свой цвет не войдёт", "Потолок в помещении «Спальня»: такой цвет редактор в файл не кладёт, останется отделка из портала."),
+    notice("attention", "Свой цвет не войдёт", "Потолок в помещении «Спальня»: цвет создан у вас, а редактор не кладёт такие цвета в файл. Здесь останется отделка из портала. Чтобы вошла, покрасьте цветом из библиотеки редактора."),
+    tx("bodySm", "После возврата портал заново посчитает ведомость по модели и переснимет черновые фото комнат.", C.ink2),
   ], [btn("Отмена", "secondary"), btn("Вернуть", "primary", { icon: "upload" })], "Портал сверит файл с выданной версией"),
+}));
+
+// what the same sheet says once the return is written: what entered, what became issues, what did not enter
+board("ModelReturnDone", "Модель: правка вернулась", "project", 1360, shell({
+  role: "Дизайнер", active: "model", title: "Модель", sub: "Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение.",
+  body: modelBody(card([kv([["Версия проекта", mono("23")], ["На правке", "Никто"]])], { title: "Правка у себя" })),
+  overlay: sheet("Вернуть с правкой", [
+    notice("ok", "Правка вернулась", "Новая версия проекта: 23. Вошло: 6 изменений. Открыто замечаний о стенах и проёмах: 2, решает ГИП. Черновые фото комнат переснимаются."),
+    notice("attention", "Не нашлось места", "Предмет «Полка» в помещении «Кухня»: стены или предмета, на котором это стоит, в проекте портала нет."),
+    notice("attention", "Свой цвет не вошёл", "Потолок в помещении «Спальня»: здесь осталась отделка из портала."),
+    `<a style="${TS.bodySm}; color: ${C.brand}; text-decoration: underline">Открыть замечания</a>`,
+    row(8, [spacer(), btn("Готово", "primary")]),
+  ], [], "Портал сверит файл с выданной версией"),
 }));
 
 board("ModelReturnConflict", "Модель: проект менялся, пока был у вас", "project", 1360, shell({
@@ -167,7 +181,6 @@ board("ModelReturnConflict", "Модель: проект менялся, пок�
       listRow(tx("label", "Предмет «Кресло» в помещении «Гостиная»") + tx("bodySm", "У вас: передвинуто или изменено. В портале: убрано.", C.ink2), row(8, [btn("Ваше", "secondary", { sm: true }), btn("Из портала", "quiet", { sm: true })])),
       listRow(tx("label", "Ещё 5 изменений") + tx("bodySm", "Не пересекаются с версией 23", C.ink2), badge("Войдут новой версией", "ok"), { last: true }),
     ], { pad: 16, gap: 0 }),
-    tx("bodySm", "Файл не от этого проекта или от другой правки портал не примет и скажет об этом.", C.ink2),
   ], [btn("Отмена", "secondary"), btn("Вернуть", "primary", { icon: "upload" })], "Портал сверит файл с выданной версией"),
 }));
 

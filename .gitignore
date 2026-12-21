@@ -58,3 +58,7 @@ Thumbs.db
 .cache/
 # The plot around the EH for the Pascal project (scripts/build_pascal_context.py): derived, live
 02_WORK_IN_PROGRESS/D01_Architecture_Layout/pascal/
+
+# Research working folders (the final report lives in docs/audits/)
+research_notes/
+reports/

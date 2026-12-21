@@ -96,7 +96,7 @@ P("PhoneClient", "Заказчик на телефоне: КП", phone({
 P("PhoneExec", "Исполнитель: сдать результат", phone({
   plain: true, who: "ООО «ЭлектроМонтаж»",
   body: [
-    `<div>${tx("caption", "KRK-004 · Дом на Садовой", C.ink2)}${tx("h2", "Электрика: скрытые работы", C.ink, "margin-top: 2px", "h1")}${tx("bodySm", "Шаг 4 из 6 · Результат · срок 22 марта", C.ink2, "margin-top: 2px")}</div>`,
+    `<div>${tx("caption", "KRK-004 · Дом на Садовой", C.ink2)}${tx("h2", "Электрика: скрытые работы", C.ink, "margin-top: 2px", "h1")}${tx("bodySm", "Шаг 4 из 8 · Результат · срок 22 марта", C.ink2, "margin-top: 2px")}</div>`,
     card([row(8, [badge("Исходные v1.5 получены", "ok")], "flex-wrap: wrap"), btn("Открыть чертежи", "secondary", { block: true, sm: true })], { pad: 16, gap: 12 }),
     card([check("Кабель проложен по трассам", true), check("Подрозетники на высотах из схемы", true), check("Протокол замера изоляции приложен", false, "Без него приёмка не пройдёт")], { title: "Чек-лист", pad: 16, gap: 12 }),
     card([grid(3, 8, [slot("Кухня", "1 / 1"), slot("Гостиная", "1 / 1"), slot("Щит", "1 / 1")]), btn("Снять фото", "secondary", { block: true, icon: "camera", sm: true }), btn("Приложить протокол", "secondary", { block: true, icon: "paperclip", sm: true })], { title: "Фото и файлы", pad: 16, gap: 12 }),

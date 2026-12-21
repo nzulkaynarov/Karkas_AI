@@ -136,15 +136,19 @@ export const tabs = (items, active = 0) =>
     .map((t, i) => `<button type="button" role="tab" aria-selected="${i === active}" style="height: 44px; padding: 0 16px; background: transparent; border: 0; border-bottom: 2px solid ${i === active ? C.brand : "transparent"}; margin-bottom: -1px; color: ${i === active ? C.brand : C.ink2}; ${TS.label}; font-family: inherit; cursor: pointer; white-space: nowrap">${t}</button>`)
     .join("")}</div>`;
 
-export const STAGES = ["Идея", "Обмер", "Проект", "Согласование", "Подготовка", "Стройка", "Сдача", "Гарантия"];
+// The eight stages of the reference process (docs/PROCESS.md), numbered 0-7 as there.
+export const STAGES = ["Обращение", "Задание", "Концепция", "Проект", "Документация и договор", "Стройка", "Сдача", "Гарантия"];
 // The one path of any piece of work, whoever does it: a specialist, an invited company or the AI.
-export const STEPS = ["Задание", "Исходные", "Работа", "Результат", "Проверка", "Утверждение"];
+export const STEPS = ["Задание", "Исходные", "Работа", "Результат", "Расчёт", "Проверка", "Пакет", "Подпись"];
+// Work that changes nothing in the object (a reference, an AI draft) ends at the internal check.
+export const STEPS_IN = STEPS.slice(0, 6);
 export function stagebar(current, names = STAGES) {
+  const base = names === STAGES ? 0 : 1;
   return `<ol style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(${names.length}, minmax(0, 1fr)); gap: 4px">${names.map((s, i) => {
     const done = i < current, now = i === current;
     const dot = done
       ? `<span style="display: inline-flex; width: 24px; height: 24px; border-radius: ${R.full}; background: ${C.ok}; color: ${C.onBrand}; align-items: center; justify-content: center">${ico("check", 14)}</span>`
-      : `<span style="display: inline-flex; width: 24px; height: 24px; border-radius: ${R.full}; background: ${now ? C.brand : C.surface}; border: 1px solid ${now ? C.brand : C.lineStrong}; color: ${now ? C.onBrand : C.ink2}; align-items: center; justify-content: center; ${TS.caption}; box-sizing: border-box">${i + 1}</span>`;
+      : `<span style="display: inline-flex; width: 24px; height: 24px; border-radius: ${R.full}; background: ${now ? C.brand : C.surface}; border: 1px solid ${now ? C.brand : C.lineStrong}; color: ${now ? C.onBrand : C.ink2}; align-items: center; justify-content: center; ${TS.caption}; box-sizing: border-box">${i + base}</span>`;
     return `<li style="display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 3px solid ${done ? C.ok : now ? C.brand : C.line}; min-width: 0">${dot}<span style="${TS.label}; color: ${now ? C.brand : done ? C.ink : C.ink2}; overflow-wrap: anywhere">${s}</span></li>`;
   }).join("")}</ol>`;
 }
@@ -178,6 +182,8 @@ const ORIGIN = {
   ai: ["info", "sparkles", "Предложение ИИ-ГИП"],
   human: ["ok", "user-check", "Утверждено"],
   proxy: ["neutral", "user-pen", "Внесено за участника"],
+  admit: ["info", "user-check", "Допущено"],
+  signed: ["ok", "pen-line", "Подписано"],
 };
 export const origin = (kind, text) => badge(text ?? ORIGIN[kind][2], ORIGIN[kind][0], ORIGIN[kind][1]);
 // The rule of the product in one row: code decides, the AI proposes, a person approves.
@@ -250,10 +256,10 @@ export const ROLE_NAV = {
   "Снабжение": ["overview", "tasks", "supply", "docs", "issues", "team"],
   "Надзор": ["overview", "build", "model", "docs", "issues", "team"],
 };
-export const OBJ = { code: "KRK-004", name: "Дом на Садовой", stage: 2 };
+export const OBJ = { code: "KRK-004", name: "Дом на Садовой", stage: 3 };
 export const ME = { "ГИП": "Рустам Каримов", "Специалист": "Дильшод Юсупов", "Дизайнер": "Камила Ахмедова", "Прораб": "Бахтиёр Назаров", "Снабжение": "Нодира Саидова", "Надзор": "Олег Ли" };
 // What the participant is on this object (free text) and the access level (one of five fixed in code).
-const ME_LABEL = { "ГИП": "ГИП · ведёт объект", "Специалист": "Электрика · ведёт раздел", "Дизайнер": "Дизайн · ведёт раздел", "Прораб": "Прораб · ведёт раздел", "Снабжение": "Снабжение · ведёт раздел", "Надзор": "Технадзор · проверяет" };
+const ME_LABEL = { "ГИП": "ГИП · ведёт объект", "Специалист": "Электрика · ведёт раздел", "Дизайнер": "Дизайн · ведёт раздел", "Прораб": "Прораб · ведёт раздел", "Снабжение": "Снабжение · ведёт раздел", "Надзор": "Независимый контроль · проверяет" };
 
 function navItem([id, label, icon, file], active, count) {
   const on = id === active;

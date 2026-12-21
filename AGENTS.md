@@ -22,6 +22,11 @@ To prevent hallucination and context rot, this repository uses a **3-layer truth
    - Defines approved external open-source modules (`Pascal`, `pdf2takeoff`, `WireViz`, `Paperless-ngx`, `DocuSeal`, `n8n + Faster-Whisper`), Boundary Contract, and phased rollout.
 5. **`docs/PROJECT_MEMORY.md` — OPERATIONAL MEMORY & ARCHITECTURE LEDGER.**
    - Records verified milestones, host CAD/AI runtime paths, package/budget snapshots, and standing owner rules across all agents.
+6. **`docs/PROCESS.md` — REFERENCE PROCESS (owner's rule `2026-12-21`).**
+   - The one process for an object of any scale: eight stages `0–7` with gates (Обращение → Задание → Концепция → Проект → Документация и договор → Стройка → Сдача → Гарантия), one work cycle of eight steps (Задание → Исходные → Работа → Результат → Расчёт → Проверка → Пакет → Подпись), and the rule that the firm never approves itself: inside the firm a result is admitted, the stage result and a control point are signed from outside (client, independent control, expertise, state body) on the package the portal assembles.
+   - **On process questions** (stages, gates, steps, who admits and who signs) it overrides `docs/MANIFESTO.md`, `docs/design/DESIGN_CODE.md` and `docs/WORK_PLAN.md`. Scope and timing stay with `docs/CURRENT_CYCLE.md`.
+   - The step-by-step way there is `docs/WORK_PLAN.md` (third edition, awaiting the owner's approval). Until its Cycle 3 is approved and built, the portal code still runs the earlier names (six-step assignments, the former stage names, approval by the ГИП) described in section 2b: do not treat that as the target, and do not add new features on the old model.
+   - Superseded documents live in `docs/archive/` and are not to be worked from.
 
 **Conflict Rule:** If a capability from `docs/MANIFESTO.md` falls under **Anti-Goals** or **Deferred** in `docs/CURRENT_CYCLE.md`, **implementation is forbidden**. Stop immediately and report the scope conflict to the user.
 
@@ -139,6 +144,7 @@ Generate working Python code:
 - **Base Geometry Lock:** Never edit `01_BASE_GEOMETRY/*` from downstream domains (`D02`–`D05`); reference as external link only.
 - **Cross-Discipline First:** Before editing any shared point (outlets, plumbing, openings), compute and report impacts across `D01`–`D05` (autonomously under Owner Pre-Approval for drafts, always preserving `Base Geometry Lock` and `Red Zone` flags).
 - **Red Zone (Human Sign-Off Mandatory):** Never certify structural/seismic calculations, gas systems, or final electrical safety (short-circuit/earthing). Flag them for licensed engineers.
+- **Reference Process (owner's rule `2026-12-21`):** Any new work, screen or record follows `docs/PROCESS.md`: the same stages and steps for a light structure and a large building (the object class sets depth, never the steps), no separate process per participant, and no path by which a member of the firm signs a stage result or a control point.
 - **Design First (owner's rule `2026-12-21`):** Before changing what people see in the portal (screens, layout, navigation, wording, colours, components), show the owner the design and start only after approval. All interface work follows the one approved design code in `docs/design/`; no per-screen ad-hoc layouts.
 
 ---

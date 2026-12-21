@@ -77,13 +77,13 @@ const offerBody = [
   card([row(12, [btn("Согласен, строим", "primary", { href: "ClientApprove.dc.html" }), btn("Прошу изменить", "secondary", { href: "ClientComment.dc.html" }), btn("Скачать PDF", "quiet", { icon: "download" })], "flex-wrap: wrap"), tx("bodySm", "Согласие записывается на ваше имя, дату и версию проекта. После него мы готовим договор.", C.ink2)], { border: C.attention }),
 ];
 board("ClientOffer", "Кабинет заказчика: КП", "client", 1360, cabinet({ who: WHO, tabs: CT, tab: 1, body: offerBody }), { interactive: true });
-board("ClientApprove", "Одобрение на строительство (диалог)", "client", 1360, cabinet({
+board("ClientApprove", "Подпись итога стадии: цена и договор (диалог)", "client", 1360, cabinet({
   who: WHO, tabs: CT, tab: 1, body: offerBody,
-  overlay: dialog("Одобрить строительство?", [
+  overlay: dialog("Подписать итог стадии «Документация и договор»?", [
     kv([["Проект", `Версия ${mono("3")} от 21 декабря`], ["Цена", mono("50 099 $")], ["Срок", "5 месяцев с даты аванса"]], 3),
     check("Я посмотрел проект и согласен с ценой и этапами оплаты", true),
     tx("bodySm", "Запишем: Азиз Рахимов, 22 декабря 2026, версия проекта 3, КП № 1. Дальше мы пришлём договор на подпись.", C.ink2),
-  ], [btn("Вернуться", "secondary", { href: "ClientOffer.dc.html" }), btn("Да, одобряю", "primary", { href: "ClientProgress.dc.html" })]),
+  ], [btn("Вернуться", "secondary", { href: "ClientOffer.dc.html" }), btn("Да, подписываю", "primary", { href: "ClientProgress.dc.html" })]),
 }), { interactive: true });
 
 board("Money", "Деньги: смета, договор, оплаты, допсоглашения", "client", 1360, shell({

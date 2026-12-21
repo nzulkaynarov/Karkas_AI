@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import shutil
-import time
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
+from karkas_ai.services import proposal_summary
 from karkas_ai.services.auth import required_role
 from karkas_ai.services.eh_table_service import list_eh_openings
 from karkas_ai.services.llm_gateway import LlmGateway, LlmResult, LlmUnavailable, Route
@@ -100,12 +100,13 @@ def _issue_with_proposal(client: TestClient, width_mm: float) -> dict[str, Any]:
 
 
 def _wait_summary(client: TestClient, issue_id: int) -> dict[str, Any]:
-    for _ in range(100):
-        issue = client.get(f"/api/issues/{issue_id}").json()
-        if not issue["proposals"][0]["ai_summary_working"]:
-            return issue
-        time.sleep(0.05)
-    raise AssertionError("the ИИ-ГИП did not finish the summary")
+    """Wait for the summary run to end (the service signals it), then read the issue once."""
+    proposal_id = client.get(f"/api/issues/{issue_id}").json()["proposals"][0]["id"]
+    done = proposal_summary.wait_until_done(proposal_id, timeout_s=30)
+    assert done, "the ИИ-ГИП did not finish the summary"
+    issue: dict[str, Any] = client.get(f"/api/issues/{issue_id}").json()
+    assert not issue["proposals"][0]["ai_summary_working"]
+    return issue
 
 
 def test_what_changes_is_a_trial_recalculation_and_nothing_is_written(

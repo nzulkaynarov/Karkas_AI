@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import time
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +17,7 @@ from fastapi.testclient import TestClient
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
 from karkas_ai.models import PassportData
-from karkas_ai.services import ai_prompt
+from karkas_ai.services import ai_desk, ai_prompt
 from karkas_ai.services.auth import required_role
 from karkas_ai.services.llm_gateway import LlmGateway, LlmResult, LlmUnavailable, Route
 
@@ -96,12 +95,11 @@ def _object_state(root: Path) -> dict[str, str]:
 
 
 def _wait_done(client: TestClient, task_id: int, headers: dict[str, str]) -> dict[str, Any]:
-    for _ in range(100):
-        task = client.get(f"/api/tasks/{task_id}", headers=headers).json()
-        if not task["ai_working"]:
-            return task
-        time.sleep(0.05)
-    raise AssertionError("the ИИ-ГИП did not finish")
+    """Wait for the run to end (the service signals it), then read the assignment once."""
+    assert ai_desk.wait_until_done(task_id, timeout_s=30), "the ИИ-ГИП did not finish"
+    task: dict[str, Any] = client.get(f"/api/tasks/{task_id}", headers=headers).json()
+    assert not task["ai_working"]
+    return task
 
 
 def test_instruction_is_an_assignment_and_changes_nothing_until_approved(

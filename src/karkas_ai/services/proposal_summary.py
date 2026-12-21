@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 
 from karkas_ai.config import Settings
 from karkas_ai.models import IssueDetail, IssueProposal, ProposalEffect
@@ -30,6 +31,21 @@ INSTRUCTION = (
 
 _working: set[int] = set()
 _jobs: set[asyncio.Task[None]] = set()
+# Notified whenever a run ends: anyone may wait for a proposal without polling.
+_ended = threading.Condition()
+
+
+def _finished(proposal_id: int) -> None:
+    with _ended:
+        _working.discard(proposal_id)
+        _ended.notify_all()
+
+
+def wait_until_done(proposal_id: int, timeout_s: float) -> bool:
+    """Block (in a thread other than the server's loop) until the run for this proposal
+    ends; False if it still runs after `timeout_s`."""
+    with _ended:
+        return _ended.wait_for(lambda: proposal_id not in _working, timeout_s)
 
 
 def is_working(proposal_id: int) -> bool:
@@ -155,7 +171,7 @@ async def run(cfg: Settings, gateway: LlmGateway, issue_id: int, proposal_id: in
     except Exception:
         logger.exception("Proposal summary %s crashed", proposal_id)
     finally:
-        _working.discard(proposal_id)
+        _finished(proposal_id)
 
 
 def start(cfg: Settings, gateway: LlmGateway, issue_id: int, proposal_id: int) -> None:

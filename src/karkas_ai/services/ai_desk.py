@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -60,6 +61,21 @@ _MAX_CONTEXT = 12000
 # Assignments the ИИ-ГИП is preparing right now (in this process) and the running jobs.
 _working: set[int] = set()
 _jobs: set[asyncio.Task[None]] = set()
+# Notified whenever a run ends: anyone may wait for a assignment without polling.
+_ended = threading.Condition()
+
+
+def _finished(task_id: int) -> None:
+    with _ended:
+        _working.discard(task_id)
+        _ended.notify_all()
+
+
+def wait_until_done(task_id: int, timeout_s: float) -> bool:
+    """Block (in a thread other than the server's loop) until the run for this assignment
+    ends; False if it still runs after `timeout_s`."""
+    with _ended:
+        return _ended.wait_for(lambda: task_id not in _working, timeout_s)
 
 
 def is_working(task_id: int) -> bool:
@@ -287,7 +303,7 @@ async def run(
         logger.exception("AI assignment %s crashed", task_id)
         await _wait(ctx, task_id, "Поручение не выполнено из-за ошибки портала. Повторите.")
     finally:
-        _working.discard(task_id)
+        _finished(task_id)
 
 
 def start(ctx: task_store.TaskContext, cfg: Settings, gateway: LlmGateway, task_id: int) -> None:

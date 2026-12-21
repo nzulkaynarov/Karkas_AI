@@ -25,6 +25,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+from karkas_ai.services import activity
 from karkas_ai.services.auth import SESSION_COOKIE, Principal, lookup_token
 
 # What Pascal's viewer page loads besides itself: Next's bundles and the files of its public/
@@ -95,6 +96,7 @@ def create_gateway(
             back = f"/go/pascal{path}" + (f"?{request.url.query}" if request.url.query else "")
             portal = f"https://{request.url.hostname}:{portal_port}"
             return RedirectResponse(f"{portal}/?next={quote(back, safe='')}", status_code=302)
+        activity.touch(who)
         if not editor(who) and not viewer_may_open(request.method, path):
             if request.method in ("GET", "HEAD") and not path.startswith("/api/"):
                 return RedirectResponse(f"/embed/{project}", status_code=302)

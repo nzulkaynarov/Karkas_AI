@@ -97,6 +97,8 @@ def lookup_token(tokens: dict[str, Principal], candidate: str | None) -> Princip
 
 _PUBLIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/health$")),
+    # Who is at work, for the deploy script: the handler answers loopback only.
+    ("GET", re.compile(r"^/api/ops/activity$")),
     ("GET", re.compile(r"^/api/status/[^/]+/[^/]+$")),
     ("POST", re.compile(r"^/api/auth/(login|logout)$")),
     ("GET", re.compile(r"^/api/auth/me$")),

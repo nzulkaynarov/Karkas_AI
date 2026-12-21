@@ -8,12 +8,14 @@ Used by the build scripts and by the portal (own models placed into the master p
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
 import httpx
 
-RUN_DIR = Path.home() / ".pascal" / "run"
+# A second Pascal (the check instance, scripts/dev_desk.py) runs under its own home.
+RUN_DIR = Path(os.environ.get("KARKAS_PASCAL_RUN_DIR") or Path.home() / ".pascal" / "run")
 
 
 class PascalMcpError(RuntimeError):

@@ -103,6 +103,7 @@ from karkas_ai.models import (
     WireVizDiagramItem,
 )
 from karkas_ai.services import (
+    activity,
     ai_desk,
     ai_routines,
     furnish_takeoff,
@@ -349,6 +350,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def auth_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
         principal = await _resolve_principal(request)
         request.state.principal = principal
+        if principal is not None and request.url.path.startswith("/api/"):
+            activity.touch(principal)
         needed = required_role(request.method, request.url.path)
         if needed is not None:
             if principal is None:
@@ -459,6 +462,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ai_provider=ai_service.get_status().provider,
             active_jobs=job_queue.active_count(),
         )
+
+    @app.get("/api/ops/activity")
+    def api_ops_activity(request: Request, within_s: float = 600.0) -> dict[str, object]:
+        """Who made a request lately: for the deploy script on this host only."""
+        if request.client is None or request.client.host not in {"127.0.0.1", "::1"}:
+            raise HTTPException(status_code=404, detail="API endpoint not found.")
+        return {"people": activity.recent(within_s), "active_jobs": job_queue.active_count()}
 
     @app.get("/api/passport", response_model=PassportData)
     def api_get_passport() -> PassportData:

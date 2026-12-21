@@ -284,6 +284,8 @@ export interface IssueSummary {
   origin_domain: DomainCode;
   affected_domains: DomainCode[];
   red_zone: boolean;
+  /** Raised from the site as «it stops the work». */
+  blocks_work: boolean;
   proposal_id: string | null;
   resolved_versions: string[];
   comment_count: number;

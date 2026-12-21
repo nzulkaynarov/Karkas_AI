@@ -259,7 +259,7 @@ def _balls(everyone: list[Principal], prefs: dict[str, dict[str, Any]], since: d
                 "issue",
                 str(r.id),
                 f"{r.ball_party or ''}#{i_count.get(r.id, 0)}" if r.status in OPEN_ISSUE else "",
-                r.title,
+                f"{r.title}\nМешает продолжать работу" if r.blocks_work else r.title,
                 r.created_at,
             )
             for r in conn.execute(
@@ -269,6 +269,7 @@ def _balls(everyone: list[Principal], prefs: dict[str, dict[str, Any]], since: d
                     issues.c.title,
                     issues.c.created_at,
                     issues.c.status,
+                    issues.c.blocks_work,
                 )
             )
         ]

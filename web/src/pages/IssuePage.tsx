@@ -143,6 +143,7 @@ function IssueCard({ issue, proposal }: { issue: IssueDetail; proposal?: IssuePr
         <Badge variant={proposal ? "info" : "neutral"}>{proposal ? "Предложение изменить" : "Замечание"}</Badge>
         <Badge>{domainName(issue.origin_domain)}</Badge>
         {issue.red_zone && <Badge variant="attention">Нужна подпись инженера</Badge>}
+        {issue.blocks_work && isActiveIssue(issue) && <Badge variant="danger">Мешает продолжать работу</Badge>}
         <span className="flex-1" />
         <span className="text-caption text-ink-3">
           {issue.number} · открыто {formatWhen(issue.created_at)}

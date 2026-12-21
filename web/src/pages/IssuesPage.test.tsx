@@ -32,6 +32,7 @@ function summary(overrides: Partial<IssueSummary>): IssueSummary {
     origin_domain: "D01_Architecture_Layout",
     affected_domains: [],
     red_zone: false,
+    blocks_work: false,
     proposal_id: null,
     resolved_versions: [],
     comment_count: 0,

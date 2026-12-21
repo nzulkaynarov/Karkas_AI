@@ -87,6 +87,7 @@ function issue(proposals: IssueProposal[]): IssueDetail {
     origin_domain: "D01_Architecture_Layout",
     affected_domains: [],
     red_zone: false,
+    blocks_work: false,
     proposal_id: "7",
     resolved_versions: [],
     comment_count: 0,

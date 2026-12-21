@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, Mic, X } from "lucide-react";
 import { type FormEvent, useCallback, useId, useRef, useState } from "react";
 
-import { Badge, Button, Input, Sheet, Textarea, cn, type Tone } from "@/components/ui";
+import { Badge, Button, Checkbox, Input, Sheet, Textarea, cn, type Tone } from "@/components/ui";
 import { api } from "@/lib/api";
 import { isNetworkError, newClientId, outboxAvailable, queueIssue } from "@/lib/outbox";
 import { useRoomLabel } from "@/lib/rooms";
@@ -213,6 +213,7 @@ export function NewIssueSheet({
   const [description, setDescription] = useState("");
   const [ball, setBall] = useState("role:gip");
   const [files, setFiles] = useState<File[]>([]);
+  const [blocksWork, setBlocksWork] = useState(false);
   const titleId = useId();
   const descId = useId();
 
@@ -235,6 +236,7 @@ export function NewIssueSheet({
         ball,
         location,
         files,
+        blocksWork,
         clientId,
       };
       try {
@@ -249,6 +251,7 @@ export function NewIssueSheet({
       setTitle("");
       setDescription("");
       setFiles([]);
+      setBlocksWork(false);
       setClientId(newClientId());
       if (issue) {
         void qc.invalidateQueries({ queryKey: ["issues"] });
@@ -313,6 +316,13 @@ export function NewIssueSheet({
         </div>
         <AttachmentPicker files={files} onChange={setFiles} />
         {partiesQ.data && <PartyPicker value={ball} onChange={setBall} parties={partiesQ.data} />}
+        <label className="flex cursor-pointer items-start gap-3">
+          <Checkbox checked={blocksWork} onCheckedChange={(v) => setBlocksWork(v === true)} />
+          <span className="flex flex-col gap-1">
+            <span className="text-body-sm font-semibold text-ink">Это мешает продолжать работу</span>
+            <span className="text-body-sm text-ink-2">Ответственный получит уведомление с этой пометкой</span>
+          </span>
+        </label>
         {createMut.isError && (
           <p role="alert" className="rounded-md bg-danger-tint p-3 text-body-sm text-danger-ink">
             Не удалось отправить: {createMut.error.message}

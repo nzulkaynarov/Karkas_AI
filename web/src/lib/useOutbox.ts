@@ -19,6 +19,7 @@ export function sendQueuedIssue(item: OutboxIssue) {
     ball: item.ball,
     location: item.location,
     files: item.files,
+    blocksWork: item.blocksWork,
     clientId: item.clientId,
   });
 }

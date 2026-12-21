@@ -12,6 +12,7 @@ import {
 } from "@/components/issues";
 import { PageHeader } from "@/components/layout";
 import {
+  Badge,
   Button,
   Field,
   Input,
@@ -201,7 +202,10 @@ function IssueTable({ issues, roomLabel }: { issues: IssueSummary[]; roomLabel: 
                 {!isActiveIssue(issue) ? "—" : issue.ball_is_mine ? <YourTurn /> : (issue.ball?.label ?? "—")}
               </TD>
               <TD>
-                <IssueStatusMark issue={issue} />
+                <div className="flex flex-wrap gap-1">
+                  <IssueStatusMark issue={issue} />
+                  {issue.blocks_work && isActiveIssue(issue) && <Badge variant="danger">Мешает работе</Badge>}
+                </div>
               </TD>
             </TR>
           ))}

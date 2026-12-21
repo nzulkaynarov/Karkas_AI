@@ -14,6 +14,7 @@ export interface OutboxIssue {
   ball?: string;
   location?: Partial<IssueLocation>;
   files: File[];
+  blocksWork?: boolean;
   createdAt: string;
   /** Set when the server rejected the item (it stays visible, it is not retried). */
   error?: string;

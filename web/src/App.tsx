@@ -19,6 +19,7 @@ import { AssistantSheet } from "@/components/AssistantSheet";
 import { type NavItem, WorkspaceLayout } from "@/components/layout";
 import { Badge, Button } from "@/components/ui";
 import { ApiError, api, UNAUTHORIZED_EVENT } from "@/lib/api";
+import { AskContext } from "@/lib/ask";
 import { AuthContext, type AuthState, hasRole, useAuth } from "@/lib/auth";
 import { discardIssue } from "@/lib/outbox";
 import { useOutbox } from "@/lib/useOutbox";
@@ -165,6 +166,7 @@ function ShellLayout() {
   const { user, logout } = useAuth();
   const isGip = hasRole(user, "gip");
   const [asking, setAsking] = useState(false);
+  const openAsk = useCallback(() => setAsking(true), []);
   const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: isGip });
   const passportQ = useQuery({ queryKey: ["passport"], queryFn: api.getPassport });
   const jobsQ = useQuery({
@@ -264,6 +266,7 @@ function ShellLayout() {
         </>
       }
     >
+      <AskContext.Provider value={openAsk}>
       <Routes>
         <Route path="/" element={<TodayPage />} />
         <Route path="/overview" element={<OverviewPage />} />
@@ -288,6 +291,7 @@ function ShellLayout() {
         {/* Unknown or old addresses (e.g. /login after signing in) lead home, not to a blank page. */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </AskContext.Provider>
       <AssistantSheet
         open={asking}
         onClose={() => setAsking(false)}

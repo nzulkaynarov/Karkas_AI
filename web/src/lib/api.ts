@@ -177,6 +177,8 @@ export const api = {
     originDomain?: DomainCode;
     affectedDomains?: DomainCode[];
     redZone?: boolean;
+    /** Raised from the site as «it stops the work». */
+    blocksWork?: boolean;
     files?: File[];
     /** Device-generated id: a retried submission returns the issue created first time. */
     clientId?: string;
@@ -189,6 +191,7 @@ export const api = {
     if (payload.originDomain) form.append("origin_domain", payload.originDomain);
     form.append("affected_domains", JSON.stringify(payload.affectedDomains ?? []));
     form.append("red_zone", String(Boolean(payload.redZone)));
+    form.append("blocks_work", String(Boolean(payload.blocksWork)));
     form.append("location", JSON.stringify(payload.location ?? {}));
     for (const file of payload.files ?? []) form.append("files", file);
     return apiFetch<IssueDetail>("/api/issues", { method: "POST", body: form });

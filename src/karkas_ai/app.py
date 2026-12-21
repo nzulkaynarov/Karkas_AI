@@ -1323,6 +1323,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         red_zone: Annotated[bool, Form()] = False,
         location: Annotated[str, Form()] = "{}",
         client_id: Annotated[str | None, Form()] = None,
+        blocks_work: Annotated[bool, Form()] = False,
         files: Annotated[list[UploadFile] | None, File()] = None,
     ) -> IssueDetail:
         try:
@@ -1340,6 +1341,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 red_zone=red_zone,
                 attachments=await _read_uploads(files),
                 client_id=client_id,
+                blocks_work=blocks_work,
             )
         except (ValueError, issue_store.IssueValidationError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

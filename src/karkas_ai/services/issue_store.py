@@ -181,6 +181,7 @@ def _summary(row: RowMapping, principal: Principal | None) -> IssueSummary:
         origin_domain=row["origin_domain"],
         affected_domains=list(row["affected_domains"]),
         red_zone=bool(row["red_zone"]),
+        blocks_work=bool(row["blocks_work"]),
         proposal_id=row["proposal_id"],
         resolved_versions=list(row["resolved_versions"]),
         comment_count=row["comment_count"],
@@ -336,6 +337,7 @@ def create_issue(
     red_zone: bool = False,
     attachments: list[tuple[str, str, bytes]] | None = None,
     client_id: str | None = None,
+    blocks_work: bool = False,
 ) -> IssueDetail:
     """Open a new issue; its ball goes to `ball`, else to the ГИП.
 
@@ -373,6 +375,7 @@ def create_issue(
                     origin_domain=origin,
                     affected_domains=affected,
                     red_zone=red_zone,
+                    blocks_work=blocks_work,
                     room_num=loc.room_num,
                     element_mark=(loc.element_mark or "").strip() or None,
                     plan_x_mm=loc.plan_x_mm,

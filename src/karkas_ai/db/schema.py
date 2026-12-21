@@ -50,6 +50,8 @@ issues = Table(
     Column("origin_domain", Text, nullable=False),
     Column("affected_domains", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     Column("red_zone", Boolean, nullable=False, server_default=text("false")),
+    # Raised from the site as «it stops the work»: the move is urgent.
+    Column("blocks_work", Boolean, nullable=False, server_default=text("false")),
     Column("room_num", Integer),
     Column("element_mark", Text),
     Column("plan_x_mm", Float),

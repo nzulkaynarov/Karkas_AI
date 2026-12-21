@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Box, Plus } from "lucide-react";
+import { Box, Camera, Mic, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -11,11 +11,12 @@ import {
   isActiveIssue,
 } from "@/components/issues";
 import { ActivityFeed } from "@/components/ActivityFeed";
-import { Button, Card, cn } from "@/components/ui";
+import { Button, Card, OriginMark, cn } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useAsk } from "@/lib/ask";
 import { hasRole, useAuth } from "@/lib/auth";
 import { useIsPhone } from "@/lib/useIsPhone";
-import type { IssueSummary, RoomPlanPuzzleReport } from "@/types/api";
+import type { IssueSummary, RoomPlanPuzzleReport, TaskSummary } from "@/types/api";
 
 /** iPhone LiDAR accuracy stated on every scan report (±20 mm); larger deltas are real. */
 const SCAN_TOLERANCE_MM = 20;
@@ -30,7 +31,19 @@ interface TodayItem {
   meta: string;
   action: string;
   to: string;
-  tone: "proposal" | "issue" | "scan" | "survey";
+  tone: "proposal" | "issue" | "scan" | "survey" | "task";
+}
+
+function taskItem(task: TaskSummary): TodayItem {
+  return {
+    key: `task-${task.id}`,
+    label: `Задание · ${task.state_label}`,
+    title: task.title,
+    meta: [task.domain_label, task.due_date && `срок ${formatWhen(task.due_date)}`].filter(Boolean).join(" · "),
+    action: "Открыть",
+    to: `/tasks/${task.id}`,
+    tone: "task",
+  };
 }
 
 function scanMismatches(scan: RoomPlanPuzzleReport): number {
@@ -76,6 +89,7 @@ const TONE_LABEL: Record<TodayItem["tone"], string> = {
   issue: "text-attention-ink",
   scan: "text-ok-ink",
   survey: "text-ink-2",
+  task: "text-brand",
 };
 
 export function TodayPage() {
@@ -91,6 +105,10 @@ export function TodayPage() {
   const scansQ = useQuery({ queryKey: ["lidar-scans"], queryFn: api.listLidarScans, enabled: canWrite });
   const sectionQ = useQuery({ queryKey: ["eh-section"], queryFn: api.getEhSection, enabled: canWrite });
   const activityQ = useQuery({ queryKey: ["activity"], queryFn: api.listActivity });
+  // Assignments and the ИИ-ГИП are the team's: the client sees neither.
+  const tasksQ = useQuery({ queryKey: ["tasks"], queryFn: () => api.listTasks(), enabled: canWrite });
+  const routinesQ = useQuery({ queryKey: ["ai-routines"], queryFn: api.aiRoutines, enabled: canWrite });
+  const ask = useAsk();
 
   const active = (issuesQ.data ?? []).filter(isActiveIssue);
   const pendingScans = (scansQ.data ?? []).filter((scan) => !scan.demo && !scan.applied_at && !scan.dismissed_at);
@@ -98,7 +116,10 @@ export function TodayPage() {
     .filter((rec) => !VERIFIED_STATUSES.has(rec.status))
     .map((rec) => rec.mark);
 
-  const mine: TodayItem[] = active.filter((i) => i.ball_is_mine).map(issueItem);
+  const mine: TodayItem[] = [
+    ...(tasksQ.data ?? []).filter((t) => t.my_turn).map(taskItem),
+    ...active.filter((i) => i.ball_is_mine).map(issueItem),
+  ];
   if (isGip) mine.push(...pendingScans.map(scanItem));
   if (canWrite && unmeasured.length > 0) {
     const shown = unmeasured.slice(0, 8).join(", ");
@@ -120,7 +141,8 @@ export function TodayPage() {
   const waitingScans = isGip || !canWrite ? [] : pendingScans;
   const waitingCount = waitingIssues.length + waitingScans.length;
 
-  const loading = issuesQ.isPending;
+  const loading = issuesQ.isPending || (canWrite && tasksQ.isPending);
+  const digest = routinesQ.data?.digest;
   const project = passportQ.data
     ? [passportQ.data.object_name, passportQ.data.project_code].filter(Boolean).join(" · ")
     : "";
@@ -139,7 +161,7 @@ export function TodayPage() {
           >
             <Box className="size-4" /> {phone ? "Открыть план" : "Открыть модель"}
           </Link>
-          {canWrite && (
+          {canWrite && !phone && (
             <Button className="min-h-control" onClick={() => setCreating(true)}>
               <Plus className="size-4" /> Новое замечание
             </Button>
@@ -155,6 +177,19 @@ export function TodayPage() {
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="min-w-0 grow-999 shrink basis-140 space-y-6">
+          {canWrite && (
+            <Card className="flex flex-col gap-3 p-4">
+              <div>
+                <OriginMark kind="ai">Сводка ИИ-ГИП</OriginMark>
+              </div>
+              <p className="text-body-sm whitespace-pre-line text-ink">
+                {digest?.text || "Сводка дня появится вечером: ИИ-ГИП пишет её по событиям объекта."}
+              </p>
+              <Button variant="secondary" className="w-full min-h-control md:w-auto md:self-start" onClick={ask}>
+                <Mic className="size-4" /> Сказать или написать ИИ-ГИП
+              </Button>
+            </Card>
+          )}
           <Section title="Ждёт вас" count={loading ? null : mine.length}>
             {!loading && mine.length === 0 ? (
               <EmptyNote>Сейчас ничего не ждёт вашего хода.</EmptyNote>
@@ -206,6 +241,18 @@ export function TodayPage() {
           </Section>
         </aside>
       </div>
+
+      {canWrite && phone && (
+        <>
+          {/* Room for the pinned button above the bottom bar. */}
+          <div className="h-20" aria-hidden="true" />
+          <div className="fixed inset-x-0 bottom-14 z-20 border-t border-line bg-surface px-4 py-3">
+            <Button className="w-full min-h-12" onClick={() => setCreating(true)}>
+              <Camera className="size-4" /> Новое замечание с объекта
+            </Button>
+          </div>
+        </>
+      )}
 
       <NewIssueSheet
         open={creating}

@@ -121,12 +121,19 @@ def test_a_decision_on_my_issue_comes_to_me(tmp_path: Path) -> None:
         _tick(cfg)
         issue = client.post(
             "/api/issues",
-            data={"title": "Розетка у мойки ближе 600 мм", "description": "Сдвинуть"},
+            data={
+                "title": "Розетка у мойки ближе 600 мм",
+                "description": "Сдвинуть",
+                "blocks_work": "true",
+            },
             headers=FOREMAN,
         ).json()
         _tick(cfg)
         # The new issue is the lead engineer's move.
-        assert [n["kind"] for n in _mine(client, GIP)["items"]] == ["ball"]
+        assert issue["blocks_work"] is True
+        came = _mine(client, GIP)["items"]
+        assert [n["kind"] for n in came] == ["ball"]
+        assert came[0]["body"].endswith("Мешает продолжать работу")
         decided = client.patch(
             f"/api/issues/{issue['id']}",
             json={"status": "rejected", "note": "Так по норме"},

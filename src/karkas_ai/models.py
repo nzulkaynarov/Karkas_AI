@@ -266,6 +266,7 @@ class IssueSummary(BaseModel):
     origin_domain: DomainCode
     affected_domains: list[DomainCode] = Field(default_factory=list)
     red_zone: bool = False
+    blocks_work: bool = False
     proposal_id: str | None = None
     resolved_versions: list[str] = Field(default_factory=list)
     comment_count: int = 0

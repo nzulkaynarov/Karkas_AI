@@ -22,6 +22,7 @@ import {
 } from "@/components/ui";
 import { accuracyText } from "@/components/Accuracy";
 import { api } from "@/lib/api";
+import { shortObjectName } from "@/lib/glossary";
 import { hasRole, useAuth } from "@/lib/auth";
 import type { AiDesk, ObjectStage } from "@/types/api";
 
@@ -55,7 +56,7 @@ export function OverviewPage() {
   return (
     <>
       <PageHeader
-        title={passport?.object_name || "Объект"}
+        title={(passport && shortObjectName(passport.object_name)) || "Объект"}
         sub={[passport?.project_code, passport?.location].filter(Boolean).join(" · ")}
         actions={stage?.can_change && stage.next ? <SendButton stage={stage} /> : undefined}
       />
@@ -232,7 +233,7 @@ function GatesPanel({ stage }: { stage: ObjectStage }) {
       >
         Условия задаёт шаблон объекта и проверяет расчёт.
         {now && now.signers.length > 0 && (
-          <> Итог стадии подписывают: {now.signers.join(", ").toLowerCase()}. Фирма сама себя не утверждает.</>
+          <> Итог стадии подписывают: {now.signers.join(", ").toLowerCase()}.</>
         )}
       </Notice>
     </Panel>
@@ -309,7 +310,7 @@ function AiPrepared({ desk }: { desk: AiDesk | undefined }) {
                   ? summary.excerpt
                   : pending
                     ? `${AI_NAME} готовит сводку…`
-                    : "Сводки ещё нет. Поручите её — ответ придёт заданием на утверждение."}
+                    : "Сводки ещё нет. Поручите её — ответ придёт заданием."}
               </p>
             </div>
             {summary ? (
@@ -328,7 +329,7 @@ function AiPrepared({ desk }: { desk: AiDesk | undefined }) {
         </ul>
       )}
       {waiting.length === 0 && desk && desk.waiting.length === 0 && (
-        <p className="text-body-sm text-ink-2">Результатов на утверждение нет.</p>
+        <p className="text-body-sm text-ink-2">Результатов на допуск нет.</p>
       )}
       {askM.isError && (
         <Notice tone="danger" title="Поручение не отправлено">

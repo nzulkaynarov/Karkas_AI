@@ -49,8 +49,8 @@ logger = logging.getLogger(__name__)
 DAILY_RETRY = timedelta(minutes=15)
 APPROVER_LABELS = {
     "role:gip": "Ведущий объекта",
-    "task_approver": "Кто утверждает задание",
-    "none": "Без утверждения: ничего не меняет",
+    "task_approver": "Кто допускает задание",
+    "none": "Без допуска: ничего не меняет",
 }
 
 

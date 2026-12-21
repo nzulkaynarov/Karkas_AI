@@ -754,7 +754,7 @@ export interface ActivityItem {
   link: string | null;
 }
 
-// --- Assignments: Задание → Исходные → Работа → Результат → Проверка → Утверждение ---
+// --- Assignments: the eight steps of the reference process (docs/PROCESS.md) ---
 
 export type TaskState =
   | "inputs"

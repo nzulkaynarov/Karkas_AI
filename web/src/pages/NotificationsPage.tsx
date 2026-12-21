@@ -52,7 +52,7 @@ export function NotificationsPage() {
 
   return (
     <>
-      <PageHeader title="Уведомления" sub="Каждое событие приходит один раз: сюда и в выбранный мессенджер." />
+      <PageHeader title="Уведомления" sub="События, которые касаются вас." />
       {q.isError && (
         <Notice tone="danger" title="Страница не открылась">
           {q.error.message}

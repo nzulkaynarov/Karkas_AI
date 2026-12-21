@@ -13,7 +13,7 @@ const routine = (over: Partial<AiRoutine>): AiRoutine => ({
   title: "Ответ на вопрос по документам",
   when: "Исполнитель задал вопрос в задании",
   prepares: "Черновик ответа со ссылкой на документ и его версию",
-  approver_label: "Кто утверждает задание",
+  approver_label: "Кто допускает задание",
   auto: false,
   enabled: true,
   runs: 4,
@@ -40,7 +40,7 @@ const view = (over: Partial<AiRoutines>): AiRoutines => ({
     }),
   ],
   can_edit: true,
-  digest: { day: "2026-12-21", at: "2026-12-21T13:05:00Z", text: "Сдана электрика, ждёт утверждения.", wait: "" },
+  digest: { day: "2026-12-21", at: "2026-12-21T13:05:00Z", text: "Сдана электрика, ждёт допуска.", wait: "" },
   ...over,
 });
 
@@ -69,8 +69,8 @@ describe("AiRoutinesPage", () => {
     const table = within(await screen.findByRole("table"));
     expect(table.getByText("Ответ на вопрос по документам")).toBeInTheDocument();
     expect(table.getByText("25% (1 из 4)")).toBeInTheDocument();
-    expect(table.getByText("Сам, без утверждения")).toBeInTheDocument();
-    expect(screen.getByText("Сдана электрика, ждёт утверждения.")).toBeInTheDocument();
+    expect(table.getByText("Сам, без допуска")).toBeInTheDocument();
+    expect(screen.getByText("Сдана электрика, ждёт допуска.")).toBeInTheDocument();
 
     fireEvent.click(table.getByRole("button", { name: "Выключить: Ответ на вопрос по документам" }));
     await waitFor(() => expect(table.getByText("Выключено")).toBeInTheDocument());

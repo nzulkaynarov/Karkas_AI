@@ -40,7 +40,7 @@ function view(canEdit: boolean): TeamView {
       { key: "own-1", name: "Ландшафт", origin: "added", members: 0 },
     ],
     members: [
-      { ...base, party: "ai:gip", source: "ai", name: "ИИ-ГИП", access: "reviewer", access_label: "Предлагает, не утверждает" },
+      { ...base, party: "ai:gip", source: "ai", name: "ИИ-ГИП", access: "reviewer", access_label: "Предлагает, не допускает" },
       {
         ...base,
         id: 3,

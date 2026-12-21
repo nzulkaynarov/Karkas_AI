@@ -57,7 +57,7 @@ export function AiRoutinesPage() {
       </nav>
       <PageHeader
         title="Постоянные поручения"
-        sub="Что ИИ-ГИП делает сам по событию или по расписанию. Список приходит из шаблона объекта; поручение можно выключить."
+        sub="Что ИИ-ГИП делает сам по событию или по расписанию. Любое можно выключить."
       />
       {routinesQ.isError && (
         <Notice tone="danger" title="Страница не открылась">
@@ -90,13 +90,13 @@ export function AiRoutinesPage() {
           <div className="grid items-start gap-6 lg:grid-cols-2">
             <DigestPanel data={data} />
             <div className="flex min-w-0 flex-col gap-6">
-              <Panel title="Что идёт без утверждения">
+              <Panel title="Что идёт без допуска">
                 <div>
                   <OriginMark kind="ai">{AI_NAME}</OriginMark>
                 </div>
                 <p className="text-body-sm text-ink">
                   Сводки и черновые фото ИИ-ГИП готовит сам: они ничего не меняют. Всё остальное ждёт человека из
-                  столбца «Кто утверждает».
+                  столбца «Кто допускает».
                 </p>
               </Panel>
               <Panel title="Что поручить нельзя">
@@ -146,7 +146,7 @@ function RoutinesTable({
     </div>
   );
   const approver = (r: AiRoutine) =>
-    r.auto ? <OriginMark kind="ai">Сам, без утверждения</OriginMark> : r.approver_label;
+    r.auto ? <OriginMark kind="ai">Сам, без допуска</OriginMark> : r.approver_label;
   return (
     <>
       {/* A phone gets cards: the table would widen the page. */}
@@ -167,7 +167,7 @@ function RoutinesTable({
                 <dd className="text-ink">{r.prepares}</dd>
               </div>
               <div>
-                <dt className="text-ink-2">Кто утверждает</dt>
+                <dt className="text-ink-2">Кто допускает</dt>
                 <dd className="text-ink">{approver(r)}</dd>
               </div>
             </dl>
@@ -186,7 +186,7 @@ function RoutinesTable({
               <TH>Поручение</TH>
               <TH>Когда запускается</TH>
               <TH>Что готовит</TH>
-              <TH>Кто утверждает</TH>
+              <TH>Кто допускает</TH>
               <TH>Как идёт</TH>
               <TH>
                 <span className="sr-only">Включено</span>

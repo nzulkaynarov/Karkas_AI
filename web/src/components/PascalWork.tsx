@@ -394,7 +394,7 @@ export function OwnModelsSection() {
         open={removing !== null}
         onClose={() => setRemoving(null)}
         title={`Удалить «${removing?.name ?? ""}»?`}
-        description="Модель уберётся из 3D-модели проекта, её файл удалится с сервера."
+        description="Нельзя отменить: модель уберётся из проекта, её файл удалится."
       >
         {remove.isError && <p className="mb-2 text-body-sm text-danger-ink">{(remove.error as Error).message}</p>}
         <div className="flex justify-end gap-2">

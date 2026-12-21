@@ -76,7 +76,7 @@ export function SourcePage() {
     <>
       <PageHeader
         title="Исходные"
-        sub="Всё, из чего строится проект: паспорт объекта, обмеры и модель дома, фото участка, паспорта оборудования."
+        sub="Паспорт объекта, обмеры и модель дома, фото участка, паспорта оборудования."
       />
       <Tabs
         value={tab}
@@ -380,7 +380,7 @@ function ScanPanel({ scanId }: { scanId: string | null }) {
     >
       <p className="text-body-sm text-ink-2">
         Загрузите файл скана с телефона (.json, .usdz или .zip). Скан сравнится с моделью; размеры
-        изменятся только после утверждения ГИП.
+        меняет ГИП, когда примет расхождение.
       </p>
       {canScan && (
         <div className="flex flex-wrap items-end gap-3">

@@ -72,7 +72,7 @@ export function TasksPage() {
     <>
       <PageHeader
         title="Задания"
-        sub="Вся работа по объекту. Задания стадии приходят из шаблона объекта; своё ГИП выдаёт любому участнику."
+        sub="Вся работа по объекту: задания стадий и выданные ГИП."
         actions={
           isGip && (
             <Button onClick={() => setIssuing(true)} disabled={!boardQ.data}>

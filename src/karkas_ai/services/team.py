@@ -35,7 +35,7 @@ from karkas_ai.services.object_template import ObjectTemplate, load_template
 
 # key -> (people's name, portal role it gives, what it opens)
 LEVELS: dict[str, tuple[str, str | None, str]] = {
-    "lead": ("Ведёт объект", "gip", "Всё по объекту: стадии, задания, утверждение"),
+    "lead": ("Ведёт объект", "gip", "Всё по объекту: стадии, задания, допуск"),
     "section": ("Ведёт раздел", "foreman", "Задания и замечания своих разделов, рабочее место"),
     "reviewer": ("Проверяет", "foreman", "Видит работу и проверяет её, рабочее место"),
     "executor": ("Исполнитель", "foreman", "Свои задания и исходные к ним"),

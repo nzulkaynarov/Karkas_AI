@@ -14,7 +14,7 @@ export type OriginKind = "code" | "ai" | "human" | "proxy" | "admit" | "signed";
 const ORIGIN: Record<OriginKind, { tone: Tone; icon: LucideIcon; text: string }> = {
   code: { tone: "neutral", icon: Calculator, text: "Расчёт" },
   ai: { tone: "info", icon: Sparkles, text: `Предложение ${AI_NAME}` },
-  human: { tone: "ok", icon: UserCheck, text: "Утверждено" },
+  human: { tone: "ok", icon: UserCheck, text: "Решение человека" },
   proxy: { tone: "neutral", icon: UserPen, text: "Внесено за участника" },
   admit: { tone: "info", icon: UserCheck, text: "Допущено" },
   signed: { tone: "ok", icon: PenLine, text: "Подписано" },
@@ -57,7 +57,7 @@ export function RuleRow({ code, ai, human }: { code: RuleCell; ai: RuleCell; hum
   return (
     <div
       role="group"
-      aria-label={`Расчёт, предложение ${AI_NAME}, утверждение человеком`}
+      aria-label={`Расчёт, предложение ${AI_NAME}, решение человека`}
       className="flex flex-wrap gap-1"
     >
       {cells.map(([[state, text], Icon, label]) => (
@@ -112,12 +112,14 @@ export function StageBar({
   start?: number;
 }) {
   const frame = React.useRef<HTMLDivElement>(null);
-  // Keep the current stage in sight when the bar is wider than the screen.
+  // Keep the current stage in sight when the bar is wider than the screen: start at the stage
+  // before it, so no name is cut at the edge (centring left half a word on a phone, plan Ш4).
   React.useEffect(() => {
     const el = frame.current;
     const now = el?.querySelector<HTMLElement>('[aria-current="step"]');
     if (el && now && el.scrollWidth > el.clientWidth) {
-      el.scrollLeft = now.offsetLeft - (el.clientWidth - now.offsetWidth) / 2;
+      const from = (now.previousElementSibling as HTMLElement | null) ?? now;
+      el.scrollLeft = from.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft - 4;
     }
   }, [current]);
   return (

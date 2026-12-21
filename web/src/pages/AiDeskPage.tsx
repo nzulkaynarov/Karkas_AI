@@ -43,7 +43,7 @@ export function AiDeskPage() {
     <>
       <PageHeader
         title={AI_NAME}
-        sub="Рутину ведёт ИИ-ГИП: готовит, сверяет, напоминает. Расчёт проверяет, вы утверждаете. Без вашего утверждения ничего не меняется."
+        sub="Что поручено ИИ-ГИП и что ждёт вашего решения."
         actions={
           <Button asChild variant="secondary">
             <Link to="/ai/routines">
@@ -64,7 +64,7 @@ export function AiDeskPage() {
           <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
             <Card className="p-5">
               <KeyFigure
-                label="Ждут вашего утверждения"
+                label="Ждут вашего решения"
                 value={desk.waiting.filter((w) => w.my_turn).length}
                 hint={desk.waiting_oldest_at ? `самое старое: ${formatDay(desk.waiting_oldest_at, true)}` : "ничего не ждёт"}
               />
@@ -77,7 +77,7 @@ export function AiDeskPage() {
               />
             </Card>
             <Card className="p-5">
-              <KeyFigure label="Сделано за неделю" value={desk.done_week} hint="утверждённых поручений по объекту" />
+              <KeyFigure label="Сделано за неделю" value={desk.done_week} hint="допущенных поручений по объекту" />
             </Card>
             <Card className="p-5">
               <KeyFigure
@@ -90,11 +90,11 @@ export function AiDeskPage() {
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*96)]">
             <div className="flex min-w-0 flex-col gap-6">
               <Panel
-                title="Ждёт утверждения"
+                title="Ждёт решения"
                 meta={desk.waiting.length > 0 && <Badge variant="attention" icon={false}>{desk.waiting.length}</Badge>}
               >
                 {desk.waiting.length === 0 ? (
-                  <p className="text-body-sm text-ink-2">Предложений на утверждение нет.</p>
+                  <p className="text-body-sm text-ink-2">Результатов на допуск нет.</p>
                 ) : (
                   <ul className="flex flex-col">
                     {desk.waiting.map((w) => (
@@ -131,8 +131,8 @@ export function AiDeskPage() {
                   human={["wait", "Решаете вы"]}
                 />
                 <p className="text-body-sm text-ink-2">
-                  Поручение ИИ-ГИП идёт тем же путём, что и задание человеку: исходные, работа, результат,
-                  проверка, утверждение. Утверждает тот, кто поручил.
+                  Поручение ИИ-ГИП идёт тем же путём, что и задание человеку. Результат допускает тот, кто
+                  поручил.
                 </p>
               </Panel>
               <Panel title="Доля возвращённых">
@@ -150,9 +150,9 @@ export function AiDeskPage() {
               <Panel title="Чего ИИ-ГИП не делает">
                 <ul className="flex flex-col gap-3 text-body-sm">
                   {[
-                    ["Не меняет модель, документы и деньги", "Только после вашего утверждения"],
+                    ["Не меняет модель, документы и деньги", "Меняет человек, после допуска"],
                     ["Не подписывает за инженера", "Конструкции, газ, электробезопасность"],
-                    ["Не пишет от вашего имени", "Наружу уходит только утверждённое"],
+                    ["Не пишет от вашего имени", "Наружу уходит только допущенное"],
                     ["Не видит больше поручившего", "Работает в правах человека, который поручил"],
                   ].map(([title, sub]) => (
                     <li key={title}>
@@ -299,7 +299,7 @@ function DoneTable({ items }: { items: AiDeskItem[] }) {
             <TH>Поручение</TH>
             <TH>Кто поручил</TH>
             <TH>Что получилось</TH>
-            <TH>Утверждение</TH>
+            <TH>Решение</TH>
           </TR>
         </THead>
         <TBody>
@@ -316,7 +316,7 @@ function DoneTable({ items }: { items: AiDeskItem[] }) {
               </TD>
               <TD>
                 {d.state === "approved" ? (
-                  <OriginMark kind="human">{d.decided_by ?? "Утверждено"}</OriginMark>
+                  <OriginMark kind="admit">{d.decided_by ?? "Допущено"}</OriginMark>
                 ) : (
                   <Badge variant="attention">Возвращено</Badge>
                 )}

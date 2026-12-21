@@ -13,6 +13,7 @@ import {
 import { ActivityFeed } from "@/components/ActivityFeed";
 import { Button, Card, OriginMark, cn } from "@/components/ui";
 import { api } from "@/lib/api";
+import { shortObjectName } from "@/lib/glossary";
 import { useAsk } from "@/lib/ask";
 import { hasRole, useAuth } from "@/lib/auth";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -167,7 +168,7 @@ export function TodayPage() {
   const loading = issuesQ.isPending || (canWrite && tasksQ.isPending);
   const digest = routinesQ.data?.digest;
   const project = passportQ.data
-    ? [passportQ.data.object_name, passportQ.data.project_code].filter(Boolean).join(" · ")
+    ? [shortObjectName(passportQ.data.object_name), passportQ.data.project_code].filter(Boolean).join(" · ")
     : "";
 
   return (

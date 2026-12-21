@@ -37,11 +37,8 @@ export function BaseGeometryConfirmDialog({
         <div className="flex gap-3 rounded-md border border-attention-tint bg-attention-tint p-3 text-caption text-attention-ink">
           <ShieldAlert className="mt-1 size-4 shrink-0" />
           <ul className="list-disc space-y-1 pl-4">
-            <li>
-              Пересоберётся модель дома по обмерам — от неё считаются все разделы.
-            </li>
-            <li>Перевыпустятся черновики всех пакетов и сводная смета.</li>
-            <li>При сбое пересборки производные файлы автоматически откатятся.</li>
+            <li>Нельзя отменить: пересоберётся модель дома, от неё считаются все разделы.</li>
+            <li>Выйдут новые черновики всех пакетов и сводная смета.</li>
           </ul>
         </div>
         <label className="flex cursor-pointer items-start gap-3 rounded-md border border-line p-3 text-caption text-ink">

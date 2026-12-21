@@ -79,7 +79,7 @@ export function ModelPage() {
     <>
       <PageHeader
         title="Модель"
-        sub="Дом на участке. Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение."
+        sub="Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение."
         actions={
           // The editor: the lead engineer, and the lead of the design section (furniture,
           // light, finishes); rebuilding the house stays with the lead engineer.

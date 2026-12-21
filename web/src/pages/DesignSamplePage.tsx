@@ -95,11 +95,11 @@ export function DesignSamplePage() {
           <StageBar current={3} names={STEPS} label="Шаги задания" />
         </Panel>
 
-        <Panel title="Правило: расчёт решает, ИИ-ГИП предлагает, человек утверждает">
+        <Panel title="Правило: расчёт проверяет, ИИ-ГИП предлагает, человек решает">
           <div className="flex flex-wrap gap-2">
             <OriginMark kind="code" />
             <OriginMark kind="ai" />
-            <OriginMark kind="human">Утверждено: Алишер Ю.</OriginMark>
+            <OriginMark kind="admit">Допустил: Алишер Ю.</OriginMark>
             <OriginMark kind="proxy" />
           </div>
           <RuleRow
@@ -112,7 +112,7 @@ export function DesignSamplePage() {
 
         <Panel title="Кнопки и состояния">
           <div className="flex flex-wrap gap-3">
-            <Button onClick={() => setDialog(true)}>Утвердить</Button>
+            <Button onClick={() => setDialog(true)}>Отправить на подпись</Button>
             <Button variant="secondary">Обычная</Button>
             <Button variant="quiet">Тихая</Button>
             <Button variant="danger" onClick={() => setDialog(true)}>
@@ -126,7 +126,7 @@ export function DesignSamplePage() {
           <div className="flex flex-wrap gap-2">
             <Badge variant="attention">Черновик</Badge>
             <Badge variant="attention">Устарел</Badge>
-            <Badge variant="ok">Утверждён</Badge>
+            <Badge variant="ok">Подписан</Badge>
             <Badge variant="danger">Просрочено</Badge>
             <Badge variant="info">В работе</Badge>
             <Badge>Не начат</Badge>
@@ -135,7 +135,7 @@ export function DesignSamplePage() {
             Модель изменилась после выпуска. Пересоберите пакет перед отправкой.
           </Notice>
           <Notice tone="danger" title="Нужна подпись инженера">
-            Узел заземления нельзя утвердить без инженера.
+            Узел заземления нельзя допустить без подписи инженера.
           </Notice>
         </Panel>
 
@@ -245,12 +245,12 @@ export function DesignSamplePage() {
           <Button onClick={() => setSheet(false)}>Поручить</Button>
         </div>
       </Sheet>
-      <Dialog open={dialog} onClose={() => setDialog(false)} title="Утвердить пакет?" description="После утверждения пакет уходит исполнителям; черновик архивируется.">
+      <Dialog open={dialog} onClose={() => setDialog(false)} title="Отправить пакет на подпись?" description="Нельзя отменить: версия пакета замораживается.">
         <div className="flex flex-wrap justify-end gap-3">
           <Button variant="secondary" onClick={() => setDialog(false)}>
             Отмена
           </Button>
-          <Button onClick={() => setDialog(false)}>Утвердить</Button>
+          <Button onClick={() => setDialog(false)}>Отправить на подпись</Button>
         </div>
       </Dialog>
     </WorkspaceLayout>

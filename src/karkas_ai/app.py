@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import UploadFile as StarletteUpload
 
 from karkas_ai.config import Settings, get_settings
+from karkas_ai.glossary import screen_text
 from karkas_ai.models import (
     ActivityItem,
     AdmitPackageRequest,
@@ -212,7 +213,7 @@ def _render_qr_fallback_html(status: QrStatusResponse) -> str:
     signoff_block = ""
     if status.signoff:
         signoff_block = (
-            f"<p><strong>Утвердил:</strong> {html.escape(status.signoff.approver_name)} "
+            f"<p><strong>Подписал:</strong> {html.escape(status.signoff.approver_name)} "
             f"({html.escape(status.signoff.approver_role)})<br>"
             f"<strong>Дата:</strong> {html.escape(status.signoff.approved_at)}</p>"
         )
@@ -1259,6 +1260,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 budget = None
         if budget is None:
             budget = MasterBudgetResponse.model_validate(build_master_budget(cfg.repo_root))
+        # The workbook keeps its marks (RED ZONE, ASSUMPTION); screens show them as words.
+        budget = budget.model_copy(
+            update={
+                "packages": [
+                    row.model_copy(update={"risk_note": screen_text(row.risk_note)})
+                    for row in budget.packages
+                ]
+            }
+        )
         try:
             acc = object_stage.estimate(_task_ctx())
         except Exception:  # the record store or the template is unreadable
@@ -1710,7 +1720,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             works_as="Готовит и предлагает по поручениям",
             section_names=["Все"],
             access="reviewer",
-            access_label="Предлагает, не утверждает",
+            access_label="Предлагает, не допускает",
             signed_in=True,
             open_tasks=task_store.open_task_count(task_store.AI_PARTY),
         )
@@ -1880,9 +1890,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/tasks/{task_id}", response_model=TaskDetail)
     def api_get_task(task_id: int, request: Request) -> TaskDetail:
-        return ai_desk.with_working(
-            _task_call(lambda: task_store.get_task(_task_ctx(), task_id, _principal(request)))
-        )
+        # «Working» is read first: a run that ends while the record is read is still reported
+        # as working, so a reader that sees «not working» always sees what the run left.
+        working = ai_desk.is_working(task_id)
+        detail = _task_call(lambda: task_store.get_task(_task_ctx(), task_id, _principal(request)))
+        return detail.model_copy(update={"ai_working": working})
 
     @app.post("/api/tasks/{task_id}/inputs/confirm", response_model=TaskDetail)
     def api_confirm_task_inputs(task_id: int, request: Request) -> TaskDetail:

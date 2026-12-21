@@ -37,6 +37,8 @@ const SIGNER_TONE: Record<StageSigner["state"], "ok" | "attention" | "neutral" |
 };
 
 /** «Ворота»: the conditions, the package for the outside parties and who signs it (3.3). */
+const CLOSED_BEFORE_RULE = "Стадия закрыта до введения правила: пакета и подписи нет.";
+
 export function GatePage() {
   const { stage = "" } = useParams();
   const qc = useQueryClient();
@@ -67,6 +69,8 @@ export function GatePage() {
   const gate = gateQ.data;
   if (!gate) return <p className="text-body-sm text-ink-2">Загрузка…</p>;
   const pkg = gate.package;
+  // The pilot's stages before the rule were closed by a record, without a package (decision Р16).
+  const closedBeforeRule = gate.state === "done" && !pkg;
   const parts = gate.state === "current" && (!pkg || pkg.stale || pkg.status !== "sent") ? gate.parts : (pkg?.parts ?? gate.parts);
 
   return (
@@ -79,7 +83,7 @@ export function GatePage() {
       </nav>
       <PageHeader
         title={`Ворота ${gate.number}: итог стадии «${gate.stage_name}»`}
-        sub="Стадия закрыта, когда условия выполнены и итог подписан снаружи. Пакет для проверяющих портал собирает сам."
+        sub="Стадия закрывается, когда условия выполнены и итог подписан снаружи."
         actions={
           gate.can_change &&
           gate.state === "current" && (
@@ -113,13 +117,11 @@ export function GatePage() {
                 <Badge variant={pkg.stale ? "attention" : pkg.status === "signed" ? "ok" : "neutral"} icon={Package}>
                   v{pkg.version} · {pkg.status_label}
                 </Badge>
-              ) : (
-                <Badge icon={Package}>Собирается сам</Badge>
-              )
+              ) : undefined
             }
           >
             {parts.length === 0 ? (
-              <p className="text-body-sm text-ink-2">Пакет соберётся, когда стадия станет текущей.</p>
+              <p className="text-body-sm text-ink-2">{closedBeforeRule ? CLOSED_BEFORE_RULE : "Пакета ещё нет: стадия впереди."}</p>
             ) : (
               <div>
                 {parts.map((p) => (
@@ -136,19 +138,20 @@ export function GatePage() {
                   </a>
                 </Button>
                 <span className="text-body-sm text-ink-2">
-                  Отправил {pkg.sent_by} {formatDay(pkg.sent_at, true)}. Опись с QR-кодом: у каждого файла записан его отпечаток.
+                  Отправил {pkg.sent_by} {formatDay(pkg.sent_at, true)}
                 </span>
               </div>
             )}
-            <p className="text-body-sm text-ink-2">
-              Проверяющий получает всё одной ссылкой: результаты в допущенных версиях, документы, замечания, кто что делал.
-              После отправки версия замораживается; изменился документ — пакет помечается «Устарел».
-            </p>
+            {gate.state !== "done" && (
+              <p className="text-body-sm text-ink-2">Изменится документ после отправки — пакет станет «Устарел».</p>
+            )}
           </Panel>
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <Panel title="Кто подписывает снаружи" className="border-attention">
-            {gate.signers.length === 0 ? (
+            {closedBeforeRule ? (
+              <p className="text-body-sm text-ink-2">{CLOSED_BEFORE_RULE}</p>
+            ) : gate.signers.length === 0 ? (
               <p className="text-body-sm text-ink-2">Итог этой стадии снаружи не подписывается.</p>
             ) : (
               <div>
@@ -157,9 +160,9 @@ export function GatePage() {
                 ))}
               </div>
             )}
-            <p className="text-body-sm text-ink-2">
-              Кто подписывает, задаёт шаблон объекта. Когда решили все стороны, стадию закрывает расчёт. За сторону без человека решает ГИП, с записью в истории.
-            </p>
+            {gate.state !== "done" && gate.signers.length > 0 && (
+              <p className="text-body-sm text-ink-2">Когда решат все стороны, объект перейдёт на следующую стадию.</p>
+            )}
           </Panel>
           <Panel title="Факты">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-body-sm">
@@ -183,7 +186,7 @@ export function GatePage() {
         open={confirm}
         onClose={() => setConfirm(false)}
         title={`Отправить пакет итога стадии «${gate.stage_name}» на подпись?`}
-        description="Версия пакета заморозится: список файлов и их отпечатки запишутся, сложится опись с QR-кодом. Подпись будет относиться к этой версии."
+        description="Нельзя отменить: версия пакета заморозится, и подпись будет относиться к ней."
       >
         <div className="flex flex-col gap-4">
           <p className="text-body-sm text-ink-2">

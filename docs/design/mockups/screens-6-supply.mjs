@@ -21,7 +21,7 @@ board("ExecHome", "Кабинет исполнителя: мои задания"
     `<div>${tx("caption", "KRK-004 · Дом на Садовой", C.ink2)}${tx("display", "Электрика", C.ink, "margin-top: 4px", "h1")}${tx("body", "Вы исполнитель по этому разделу. Здесь исходные, вопросы, сдача работ и оплаты.", C.ink2, "margin-top: 4px")}</div>`,
     card([row(8, [turn("Ждёт вас"), tx("label", "Вышла новая версия исходных: v1.5")], "flex-wrap: wrap"), tx("bodySm", "Кабель над окном О8 смещён после расширения проёма. Подтвердите, что работаете по новой версии.", C.ink2), btn("Открыть задание", "primary", { href: "ExecTask.dc.html" })], { border: C.attention }),
     card([
-      listRow(tx("label", "Запрос цены: электрика") + tx("bodySm", "Цена подана 21 декабря · выбраны вы", C.ink2), origin("human", "Утверждено")),
+      listRow(tx("label", "Запрос цены: электрика") + tx("bodySm", "Цена подана 21 декабря · выбраны вы", C.ink2), origin("admit", "Допущено")),
       listRow(`<a href="ExecTask.dc.html" style="font-weight: 500">Электрика: скрытые работы</a>` + tx("bodySm", "Шаг 3 из 8 · Работа · срок 22 марта", C.ink2), badge("В работе", "info")),
       listRow(tx("label", "Электрика: чистовой монтаж") + tx("bodySm", "Начнётся после приёмки скрытых работ", C.ink2), badge("Не начато", "neutral", false), { last: true }),
     ], { title: "Мои задания", gap: 0 }),

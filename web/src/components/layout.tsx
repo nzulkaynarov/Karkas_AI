@@ -111,7 +111,7 @@ export function WorkspaceLayout({
           <span className="min-w-0 flex-1">
             <span className="block text-label text-on-brand">{AI_NAME}</span>
             <span className="block text-caption text-on-deep-2">
-              {ai.waiting ? `Ждут утверждения: ${ai.waiting}` : "Поручения и предложения"}
+              {ai.waiting ? `Ждут решения: ${ai.waiting}` : "Поручения и предложения"}
             </span>
           </span>
         </NavLink>

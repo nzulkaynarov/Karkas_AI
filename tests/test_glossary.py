@@ -77,3 +77,19 @@ def test_glossary_matches_the_design_code() -> None:
         "04_BOM_Spec",
     }
     assert all(not NEVER.search(word) for word in [*PACKAGE_NAMES.values(), *DOMAIN_NAMES.values()])
+
+
+def test_workbook_marks_reach_screens_as_words() -> None:
+    from karkas_ai.glossary import screen_text, sheet_name
+
+    assert sheet_name("02_Loads_Schedule") == "Нагрузки"
+    assert sheet_name("05_New_Sheet") == "New Sheet"
+    assert screen_text("Ориент. цена, USD [ASSUMPTION]") == "Ориент. цена, USD [допущение]"
+    assert screen_text("пом. 6 [RED ZONE: пуск газовой службой]") == (
+        "пом. 6 [нужна подпись инженера: пуск газовой службой]"
+    )
+    assert screen_text("Red Zone / Примечание") == "Нужна подпись инженера / Примечание"
+    assert screen_text("Количество (Qty)") == "Количество"
+    assert screen_text("Цены [ASSUMPTION] — уточняются по RFQ") == (
+        "Цены [допущение] — уточняются по запросу цены"
+    )

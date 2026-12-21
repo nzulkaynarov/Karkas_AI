@@ -213,7 +213,7 @@ def _answer_file(detail: TaskDetail, text: str, prompt_version: int | None) -> b
         "",
         f"Подготовил {task_store.AI_LABEL}"
         + (f" (подсказка версии {prompt_version})" if prompt_version else "")
-        + ". Без утверждения в данных объекта ничего не меняется.",
+        + ". Данные объекта меняет человек.",
     ]
     return "\n".join(lines).encode("utf-8")
 
@@ -320,7 +320,7 @@ def record_decision(cfg: Settings, task_id: int, approved: bool, note: str = "")
             trace_id=trace_id,
             name="approved",
             value=1.0 if approved else 0.0,
-            comment=note or ("утверждено" if approved else "возвращено"),
+            comment=note or ("допущено" if approved else "возвращено"),
         )
     logger.info(
         "AI assignment %s (%s) %s", task_id, ai_class, "approved" if approved else "returned"

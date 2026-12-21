@@ -24,7 +24,7 @@ from typing import Literal
 
 Role = Literal["guest", "foreman", "gip"]
 ROLE_RANK: dict[str, int] = {"guest": 0, "foreman": 1, "gip": 2}
-ROLE_LABELS: dict[str, str] = {"guest": "Гость", "foreman": "Прораб / мастер", "gip": "ГИП"}
+ROLE_LABELS: dict[str, str] = {"guest": "Заказчик", "foreman": "Прораб / мастер", "gip": "ГИП"}
 SESSION_COOKIE = "karkas_session"
 MIN_TOKEN_LENGTH = 24
 

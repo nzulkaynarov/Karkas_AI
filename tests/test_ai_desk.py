@@ -182,7 +182,12 @@ def test_kind_of_instruction_comes_from_the_template_and_returns_are_counted(
         assert back.status_code == 200
         task = _wait_done(client, task["id"], FOREMAN)
         # The ИИ-ГИП took the remark and handed in v2 by itself.
-        assert task["latest_version"] == 2 and task["state"] == "approval"
+        assert task["latest_version"] == 2 and task["state"] == "approval", (
+            task["state"],
+            task["latest_version"],
+            task.get("waiting_reason"),
+            [c["class"] for c in model.calls],
+        )
         assert "Добавь стык кухни и розеток" in model.calls[1]["messages"][1]["content"]
 
         desk = client.get("/api/ai/desk", headers=FOREMAN).json()

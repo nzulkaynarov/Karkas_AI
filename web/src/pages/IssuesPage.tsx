@@ -93,7 +93,7 @@ export function IssuesPage() {
     <>
       <PageHeader
         title="Замечания"
-        sub="Вопросы, правки и предложения по объекту. У каждого есть место на модели и тот, чей сейчас ход."
+        sub="Вопросы и правки по объекту: у каждого место на модели и тот, чей ход."
         actions={
           <Button onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" />

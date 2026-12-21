@@ -19,6 +19,26 @@
     "03_Schematics_Bindings": "Схемы и привязки",
     "04_BOM_Spec": "Ведомость материалов"
   },
+  "sheets": {
+    "01_BOM_Spec": "Ведомость материалов",
+    "02_Loads_Schedule": "Нагрузки",
+    "03_Feeders": "Питающие линии",
+    "02_Heating_UFH_Schedule": "Отопление и тёплый пол",
+    "03_Water_Sewer_Points": "Точки воды и канализации",
+    "BOM_PKG03": "Ведомость материалов",
+    "Окна_и_Двери_EH": "Окна и двери",
+    "Кухня_и_Цех_D04": "Кухня и цех",
+    "01_EH_Volumes_BOM": "Объёмы работ",
+    "02_Survey_176_Rows": "Обмеры"
+  },
+  "markers": {
+    "$comment": "Marks inside workbook cells, shown on screen in people's words (the files keep them).",
+    "RED ZONE|Red Zone": "нужна подпись инженера",
+    "ASSUMPTION": "допущение",
+    "по RFQ": "по запросу цены",
+    "\\bRFQ\\b": "запрос цены",
+    "\\s*\\((?:SKU|Qty|Length)\\)": ""
+  },
   "never_shown": [
     "\\bPKG_0\\d",
     "\\bD0[1-5]\\b",
@@ -38,5 +58,12 @@
     "Closed-Loop",
     "WireViz",
     "RoomPlan"
-  ]
+  ],
+  "inside_firm": {
+    "$comment": "Words the portal's own screens never use (plan Ш1): inside the firm a result is admitted («допустить / допущено»); «утверждено» comes only with an outside signature, from the server's records. The client is «Заказчик», never «Гость».",
+    "patterns": [
+      "[Уу]твер[дж]",
+      "Гость"
+    ]
+  }
 }

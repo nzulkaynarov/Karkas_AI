@@ -359,8 +359,8 @@ export function DecisionPanel({ issue, proposal }: { issue: IssueDetail; proposa
         <div className="flex flex-col gap-4">
           <p className="text-body text-ink">
             {sizes[0]?.toUpperCase()}
-            {sizes.slice(1)}. Это меняет обмеры дома: модель, проект Pascal, чертежи, ведомости и
-            смета пересоберутся, выйдут новые версии.
+            {sizes.slice(1)}. Нельзя отменить: изменятся обмеры дома, пересоберутся модель, чертежи,
+            ведомости и смета.
             {effectQ.data?.budget_delta_usd ? ` Смета: ${signedUsd(effectQ.data.budget_delta_usd)}.` : ""}
           </p>
           {needsSignature && (

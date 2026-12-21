@@ -5,7 +5,7 @@ const COUNTS = { issues: 2 };
 
 board("Issues", "Замечания: список", "collab", 1360, shell({
   active: "issues", counts: COUNTS, title: "Замечания",
-  sub: "Вопросы, правки и предложения по объекту. У каждого есть место на модели и тот, чей сейчас ход.",
+  sub: "Вопросы и правки по объекту: у каждого место на модели и тот, чей ход.",
   actions: [btn("Новое замечание", "primary", { icon: "plus" })],
   body: [
     tabs(["Ждут меня · 2", "Я жду других · 3", "Все открытые · 7", "Закрытые · 18"], 0),
@@ -78,7 +78,7 @@ board("Decision", "Подтверждение решения (диалог)", "c
 ], [btn("Отмена", "secondary", { href: "Issue.dc.html" }), btn("Да, принять изменение", "primary", { href: "Issue.dc.html" })])));
 
 board("Notifications", "Уведомления и их настройка", "collab", 1360, shell({
-  object: null, active: "mywork", title: "Уведомления", sub: "Каждое событие приходит один раз: сюда и в выбранный мессенджер.",
+  object: null, active: "mywork", title: "Уведомления", sub: "События, которые касаются вас.",
   body: split([
     card([
       listRow(row(8, [turn(), tx("label", "Замечание № 12: решение за вами")]) + tx("bodySm", "KRK-004 · Окно О8 на кухне расширить до 1400 мм · 10:15", C.ink2), btn("Открыть", "secondary", { sm: true, href: "Issue.dc.html" })),

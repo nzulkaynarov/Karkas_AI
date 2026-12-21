@@ -19,6 +19,7 @@ import { AssistantSheet } from "@/components/AssistantSheet";
 import { type NavItem, WorkspaceLayout } from "@/components/layout";
 import { Badge, Button } from "@/components/ui";
 import { ApiError, api, UNAUTHORIZED_EVENT } from "@/lib/api";
+import { shortObjectName } from "@/lib/glossary";
 import { AskContext } from "@/lib/ask";
 import { AuthContext, type AuthState, hasRole, useAuth } from "@/lib/auth";
 import { discardIssue } from "@/lib/outbox";
@@ -235,13 +236,13 @@ function ShellLayout() {
 
   return (
     <WorkspaceLayout
-      object={passport ? { code: passport.project_code, name: passport.object_name } : undefined}
+      object={passport ? { code: passport.project_code, name: shortObjectName(passport.object_name) } : undefined}
       top={[myWork]}
       sections={sections}
       ai={team && !reviewer ? { to: "/ai", waiting: aiWaiting } : undefined}
       phoneMain={phoneMain}
       user={user ? { name: user.name, role: user.role_label } : undefined}
-      onAsk={reviewer ? undefined : () => setAsking(true)}
+      onAsk={reviewer || !hasRole(user, "foreman") ? undefined : () => setAsking(true)}
       banner={<OutboxBanner outbox={outbox} />}
       actions={
         <>
@@ -251,7 +252,7 @@ function ShellLayout() {
               {activeJob.progress_pct}% · {activeJob.step_message}
             </Badge>
           )}
-          {healthQ.data && (
+          {healthQ.data && hasRole(user, "gip") && (
             <Badge
               variant={toolsReady === tools.length ? "ok" : "attention"}
               className="hidden xl:inline-flex"

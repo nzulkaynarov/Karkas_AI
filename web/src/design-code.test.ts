@@ -96,4 +96,18 @@ describe("design code", () => {
     }
     expect(hits).toEqual([]);
   });
+
+  it("screens say «допустить» inside the firm and «Заказчик», never «утвердить» or «Гость» (plan Ш1)", () => {
+    const never = new RegExp(glossary.inside_firm.patterns.join("|"));
+    const hits: string[] = [];
+    for (const file of files) {
+      readFileSync(file, "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          const m = never.exec(line.replace(/\/\/.*$/, ""));
+          if (m) hits.push(`${relative(SRC, file)}:${i + 1}: ${m[0]}`);
+        });
+    }
+    expect(hits).toEqual([]);
+  });
 });

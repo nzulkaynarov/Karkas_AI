@@ -10,6 +10,8 @@ from typing import Any
 import openpyxl
 from pypdf import PdfReader
 
+from karkas_ai.glossary import screen_text
+from karkas_ai.glossary import sheet_name as people_sheet_name
 from karkas_ai.models import (
     BomCell,
     BomPreviewResponse,
@@ -128,7 +130,7 @@ def get_package_bom_preview(deliverables_dir: Path, pkg: str) -> BomPreviewRespo
             pkg=pkg,
             file="04_BOM_Spec.xlsx",
             sheets=[],
-            error=f"Файл 04_BOM_Spec.xlsx отсутствует в {pkg}.",
+            error="Ведомости материалов пока нет.",
         )
 
     target = xlsx_files[-1]
@@ -144,7 +146,7 @@ def get_package_bom_preview(deliverables_dir: Path, pkg: str) -> BomPreviewRespo
             cached_grid = [list(r) for r in ws_v.iter_rows(values_only=True)]
             if not raw_grid:
                 continue
-            headers = [str(h or "") for h in raw_grid[0]]
+            headers = [screen_text(str(h or "")) for h in raw_grid[0]]
             memo: dict[tuple[int, int], float] = {}
             preview_rows: list[list[BomCell]] = []
             max_rows = min(len(raw_grid), 220)
@@ -174,7 +176,7 @@ def get_package_bom_preview(deliverables_dir: Path, pkg: str) -> BomPreviewRespo
                         cells.append(
                             BomCell(
                                 value=raw_val,
-                                display=_format_display(raw_val),
+                                display=screen_text(_format_display(raw_val)),
                                 has_formula=False,
                             )
                         )
@@ -182,7 +184,7 @@ def get_package_bom_preview(deliverables_dir: Path, pkg: str) -> BomPreviewRespo
 
             sheets.append(
                 BomSheetPreview(
-                    name=sheet_name,
+                    name=people_sheet_name(sheet_name),
                     headers=headers,
                     rows=preview_rows,
                     row_count=max(0, len(raw_grid) - 1),

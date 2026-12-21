@@ -417,8 +417,7 @@ function Approval({ pkg }: { pkg: PackageSummary }) {
   return (
     <Panel title="Допуск и подпись">
       <p className="text-body-sm text-ink-2">
-        Версию допускает ведущий объекта, подписывает заказчик вместе с итогом стадии. До подписи
-        на каждом листе стоит «Черновик — не для производства».
+        До подписи снаружи на каждом листе стоит «Черновик — не для производства».
       </p>
       {signed ? (
         <OriginMark kind="signed">
@@ -464,7 +463,7 @@ function Approval({ pkg }: { pkg: PackageSummary }) {
         open={open}
         onClose={() => setOpen(false)}
         title={`Допустить «${pkg.title}» ${current ?? ""} к подписи?`}
-        description="Штамп «Черновик» останется: его снимет подпись заказчика. Допущенная версия войдёт в пакет стадии для проверяющих."
+        description="Нельзя отменить: версия войдёт в пакет стадии. Штамп «Черновик» снимет только подпись снаружи."
       >
         <div className="flex flex-col gap-4">
           <p className="text-body-sm text-ink-2">

@@ -36,6 +36,19 @@ PRESETS = {
 SKY_STRENGTH = 0.12
 SUN_ENERGY = 4.0
 EXPOSURE = 0.0
+# What the sky casts on things. A clear sky alone is deep blue; outdoors the sun and the light
+# bounced off the ground balance it, and a camera sets its white to the rest. The renderer has
+# little of that bounce, so the light the sky casts is taken nearly neutral, or white walls
+# come out blue. The sky seen in the picture keeps its colour.
+SKY_LIGHT_SATURATION = 0.12
+# Inside a room (a ceiling over the camera): the lamps are on, neutral white.
+CEILING_WITHIN_M = 6.0
+LAMP_POWER_W = 70.0
+LAMP_COLOR = (1.0, 0.87, 0.72)
+INTERIOR_EXPOSURE = 0.6
+INTERIOR_WHITE_K = 5600.0
+PROBE_MARGIN_M = 0.6
+PROBE_STEP_M = 0.6
 # Ground beyond the plot to the horizon (the scene's own ground ends at the site outline).
 GROUND_COLOR = (0.32, 0.34, 0.28, 1.0)
 GROUND_SIZE_M = 4000.0
@@ -77,8 +90,19 @@ def setup_world(scene: bpy.types.Scene, elevation: float, azimuth: float) -> Non
         sky.sun_disc = False  # the sun lamp below lights the scene; a disc would light it twice
     sky.sun_elevation = math.radians(elevation)
     sky.sun_rotation = math.radians(azimuth)
-    tree.links.new(sky.outputs[0], background.inputs[0])
     background.inputs[1].default_value = SKY_STRENGTH
+    # The camera sees the sky as it is; everything else is lit by its nearly neutral copy.
+    neutral = tree.nodes.new("ShaderNodeHueSaturation")
+    neutral.inputs["Saturation"].default_value = SKY_LIGHT_SATURATION
+    tree.links.new(sky.outputs[0], neutral.inputs["Color"])
+    rays = tree.nodes.new("ShaderNodeLightPath")
+    mix = tree.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    colors = [i for i in mix.inputs if i.type == "RGBA"]
+    tree.links.new(rays.outputs["Is Camera Ray"], mix.inputs[0])
+    tree.links.new(neutral.outputs[0], colors[0])
+    tree.links.new(sky.outputs[0], colors[1])
+    tree.links.new(next(o for o in mix.outputs if o.type == "RGBA"), background.inputs[0])
     scene.world = world
 
     sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
@@ -121,6 +145,92 @@ def setup_camera(scene: bpy.types.Scene, data: dict) -> None:
     scene.render.resolution_percentage = 100
 
 
+def ceiling_over(scene: bpy.types.Scene) -> bool:
+    """Whether the camera stands in a room: something is overhead, within a storey or two."""
+    bpy.context.view_layer.update()
+    eye = scene.camera.matrix_world.translation
+    hit, *_ = scene.ray_cast(
+        bpy.context.evaluated_depsgraph_get(),
+        eye,
+        Vector((0.0, 0.0, 1.0)),
+        distance=CEILING_WITHIN_M,
+    )
+    return bool(hit)
+
+
+def _glows(obj: bpy.types.Object) -> bool:
+    for slot in obj.material_slots:
+        if slot.material is None or slot.material.node_tree is None:
+            continue
+        for node in slot.material.node_tree.nodes:
+            if (
+                node.type == "BSDF_PRINCIPLED"
+                and node.inputs["Emission Strength"].default_value
+                and any(c > 0.01 for c in node.inputs["Emission Color"].default_value[:3])
+            ):
+                return True
+    return False
+
+
+def light_lamps(scene: bpy.types.Scene) -> int:
+    """Give every glowing lens a lamp under it: the editor's export carries no lights."""
+    count = 0
+    for obj in list(scene.objects):
+        if obj.type != "MESH" or obj.hide_render or not _glows(obj):
+            continue
+        corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+        low = min(c.z for c in corners)
+        centre = sum(corners, Vector()) / 8
+        # A dome lamp shines all round, up the walls and along the ceiling too.
+        data = bpy.data.lights.new(f"Lamp {obj.name}", "POINT")
+        width = max(c.x for c in corners) - min(c.x for c in corners)
+        data.shadow_soft_size = max(0.05, min(0.2, width / 2))
+        data.energy = LAMP_POWER_W
+        data.color = LAMP_COLOR
+        lamp = bpy.data.objects.new(data.name, data)
+        lamp.location = (centre.x, centre.y, low - data.shadow_soft_size - 0.02)
+        scene.collection.objects.link(lamp)
+        count += 1
+    return count
+
+
+def balance_interior(scene: bpy.types.Scene) -> None:
+    """Expose for the room and set the white to its light, as a camera indoors does."""
+    view = scene.view_settings
+    view.exposure = INTERIOR_EXPOSURE
+    if hasattr(view, "use_white_balance"):
+        view.use_white_balance = True
+        view.white_balance_temperature = INTERIOR_WHITE_K
+
+
+def bake_room_light(scene: bpy.types.Scene) -> bool:
+    """EEVEE lights a closed room with the open sky unless the house has its own light probes:
+    bake a grid of them over the storey the camera stands in."""
+    eye = scene.camera.matrix_world.translation
+    boxes = [
+        obj.matrix_world @ Vector(corner)
+        for obj in scene.objects
+        if obj.get("kind") in {"wall", "ceiling"} and obj.type == "MESH"
+        for corner in obj.bound_box
+    ]
+    if not boxes:
+        return False
+    low = Vector([min(b[i] for b in boxes) - PROBE_MARGIN_M for i in range(3)])
+    high = Vector([max(b[i] for b in boxes) + PROBE_MARGIN_M for i in range(3)])
+    if not all(low[i] <= eye[i] <= high[i] for i in range(3)):
+        return False
+    size = high - low
+    bpy.ops.object.lightprobe_add(type="VOLUME", location=(low + high) / 2)
+    probe = bpy.context.active_object
+    probe.scale = size / 2
+    data = probe.data
+    data.resolution_x, data.resolution_y, data.resolution_z = (
+        max(4, min(64, round(side / PROBE_STEP_M))) for side in size
+    )
+    bpy.context.view_layer.update()
+    return "FINISHED" in bpy.ops.object.lightprobe_cache_bake(subset="ACTIVE")
+
+
 def setup_engine(scene: bpy.types.Scene, engine: str, samples: int) -> None:
     scene.render.engine = engine
     scene.view_settings.view_transform = "AgX"
@@ -139,6 +249,8 @@ def setup_engine(scene: bpy.types.Scene, engine: str, samples: int) -> None:
         for flag in ("use_raytracing", "use_shadows"):
             if hasattr(eevee, flag):
                 setattr(eevee, flag, True)
+        if hasattr(eevee, "shadow_pool_size"):
+            eevee.shadow_pool_size = "1024"  # the plot's planting overflows the default pool
         if hasattr(eevee, "ray_tracing_method"):
             eevee.ray_tracing_method = "SCREEN"
         if hasattr(eevee, "use_fast_gi"):
@@ -210,6 +322,13 @@ def main() -> None:
     add_ground(scene)
     setup_camera(scene, camera)
     setup_engine(scene, preset["engine"], args.samples or preset["samples"])
+    interior = ceiling_over(scene)
+    lamps = 0
+    if interior:
+        lamps = light_lamps(scene)
+        balance_interior(scene)
+        if preset["engine"] != "CYCLES":
+            bake_room_light(scene)
     scene.render.filepath = args.out
     loaded = time.time()
     bpy.ops.render.render(write_still=True)
@@ -223,6 +342,8 @@ def main() -> None:
                 "render_seconds": round(time.time() - loaded, 1),
                 "objects": len(scene.objects),
                 "hidden_nodes": hidden,
+                "interior": interior,
+                "lamps": lamps,
             }
         )
     )

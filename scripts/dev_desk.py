@@ -121,6 +121,11 @@ def refresh_model(home: Path) -> None:
         sqlite3.connect(target) as copy,
     ):
         source.backup(copy)
+    # Objects authored in the project (lamps, basins) keep their models beside the store.
+    artifacts = Path.home() / ".pascal" / "data" / "pascal.db.artifacts"
+    shutil.rmtree(pascal / "data" / "pascal.db.artifacts", ignore_errors=True)
+    if artifacts.is_dir():
+        shutil.copytree(artifacts, pascal / "data" / "pascal.db.artifacts")
     # Which projects are open by a link (the viewer on «Модель» → «3D») is kept beside the store.
     shares = Path.home() / ".pascal" / "data" / "shares"
     shutil.rmtree(pascal / "data" / "shares", ignore_errors=True)
@@ -183,6 +188,7 @@ def start(home: Path, memory: str) -> None:
             f"--setenv=HOME={pascal_home}",
             f"--setenv=PATH={path}",
             "--setenv=PASCAL_AUTH=proxy",
+            "--setenv=PASCAL_SERVER_SCRIPT_COMPILE=1",
             str(ROOT / "web" / "node_modules" / ".bin" / "pascal"),
             "start",
             "--foreground",

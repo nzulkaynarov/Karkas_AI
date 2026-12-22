@@ -47,7 +47,7 @@ from karkas_ai.db import transaction
 from karkas_ai.db.schema import model_checkouts
 from karkas_ai.services.auth import Principal
 from karkas_ai.services.furnish_takeoff import CATALOG_DIR
-from karkas_ai.services.pascal_house import is_carried
+from karkas_ai.services.pascal_house import inside, is_carried
 
 MARKER = "karkasCheckout"
 MAX_FILE_BYTES = 10 * 1024 * 1024  # the stock editor's own import limit
@@ -337,15 +337,6 @@ def _point(node: dict[str, Any], graph: dict[str, Any]) -> tuple[float, float] |
     return None
 
 
-def _inside(p: tuple[float, float], polygon: list[list[float]]) -> bool:
-    x, z = p
-    hit = False
-    for (x0, z0), (x1, z1) in zip(polygon, polygon[1:] + polygon[:1], strict=True):
-        if (z0 > z) != (z1 > z) and x < x0 + (z - z0) * (x1 - x0) / (z1 - z0):
-            hit = not hit
-    return hit
-
-
 def zone_of(node: dict[str, Any], graph: dict[str, Any]) -> dict[str, Any] | None:
     """The room a node stands in (or, for a wall or an opening, one beside it)."""
     own = graph["nodes"].get(node.get("zoneId") or "")
@@ -360,7 +351,7 @@ def zone_of(node: dict[str, Any], graph: dict[str, Any]) -> dict[str, Any] | Non
         polygon = zone.get("polygon") or []
         # a wall or an opening lies on the boundary: look a little to each side of it
         for dx, dz in ((0.0, 0.0), (0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)):
-            if len(polygon) >= 3 and _inside((p[0] + dx, p[1] + dz), polygon):
+            if len(polygon) >= 3 and inside((p[0] + dx, p[1] + dz), polygon):
                 return dict(zone)
     return None
 

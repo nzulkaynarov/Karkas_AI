@@ -56,6 +56,11 @@ def build(scene: str) -> None:
     levels = pascal.call("list_levels", {})["levels"]
     level = next(item["id"] for item in levels if item["role"] == "occupied")
     nodes = pascal.call("get_scene", {})["nodes"]
+    # Pascal puts a lamp point of its own under every ceiling when it may compile objects. The
+    # measurement table has no furniture: what people placed is carried over after the build.
+    own = [i for i, n in nodes.items() if n["type"] == "item"]
+    if own:
+        pascal.call("apply_patch", {"patches": [{"op": "delete", "id": i} for i in own]})
     plate = next(
         n
         for n in nodes.values()

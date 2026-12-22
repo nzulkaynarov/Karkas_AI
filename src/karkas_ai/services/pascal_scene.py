@@ -22,6 +22,11 @@ import httpx
 #: Picture size of a photo (16:9 Full HD), and a person's eye height for street and room views.
 PHOTO_RESOLUTION = {"w": 1920, "h": 1080}
 EYE_HEIGHT_M = 1.6
+#: Where a person can stand with a camera: clear of the wall face, and of a piece taller than
+#: their chest (a shower, a wardrobe), which would fill the picture.
+WALL_CLEAR_M = 0.15
+TALL_PIECE_M = 1.2
+PIECE_CLEAR_M = 0.6
 
 
 class PascalSceneError(RuntimeError):
@@ -163,6 +168,58 @@ def _bounds(points: list[list[float]]) -> tuple[float, float, float, float]:
     return min(xs), min(zs), max(xs), max(zs)
 
 
+def _to_segment(p: tuple[float, float], a: list[float], b: list[float]) -> float:
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    length = dx * dx + dz * dz
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / length)) if length else 0.0
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz)
+
+
+def _in_wall(p: tuple[float, float], walls: list[dict[str, Any]]) -> bool:
+    return any(
+        _to_segment(p, w["start"], w["end"]) < float(w.get("thickness") or 0.1) / 2 + WALL_CLEAR_M
+        for w in walls
+    )
+
+
+def _near_tall(p: tuple[float, float], items: list[dict[str, Any]]) -> bool:
+    """Whether a tall piece standing on the floor is right by this point."""
+    for item in items:
+        size, pos = (item.get("asset") or {}).get("dimensions"), item.get("position")
+        if not size or not pos or float(size[1]) < TALL_PIECE_M:
+            continue
+        turn = float((item.get("rotation") or [0, 0, 0])[1])
+        dx, dz = p[0] - pos[0], p[1] - pos[2]
+        along = abs(dx * math.cos(turn) - dz * math.sin(turn)) - size[0] / 2
+        across = abs(dx * math.sin(turn) + dz * math.cos(turn)) - size[2] / 2
+        if math.hypot(max(0.0, along), max(0.0, across)) < PIECE_CLEAR_M:
+            return True
+    return False
+
+
+def _standpoint(
+    polygon: list[list[float]], walls: list[dict[str, Any]], items: list[dict[str, Any]]
+) -> tuple[float, float]:
+    """Where to photograph a room from: a step in from the corner with the longest view, out of
+    the walls (the outline runs along their axes) and not up against a tall piece."""
+    cx = sum(p[0] for p in polygon) / len(polygon)
+    cz = sum(p[1] for p in polygon) / len(polygon)
+    spots: list[tuple[bool, float, tuple[float, float]]] = []
+    for x, z in polygon:
+        for step in range(6, 25):  # 0.3 to 1.2 m along each wall of the corner
+            move = step * 0.05
+            spot = (
+                x + math.copysign(min(move, abs(cx - x)), cx - x),
+                z + math.copysign(min(move, abs(cz - z)), cz - z),
+            )
+            if not _in_wall(spot, walls):
+                spots.append(
+                    (_near_tall(spot, items), -math.hypot(spot[0] - cx, spot[1] - cz), spot)
+                )
+                break
+    return min(spots)[2] if spots else (cx, cz)
+
+
 def photo_views(graph: dict[str, Any]) -> list[dict[str, Any]]:
     """Cameras for photos of the scene: the plot from the air, the house from the street,
     and each room from inside. Pascal frame: metres, x east, z south, y up."""
@@ -208,16 +265,16 @@ def photo_views(graph: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         cx = sum(p[0] for p in polygon) / len(polygon)
         cz = sum(p[1] for p in polygon) / len(polygon)
-        # stand a step in from the corner farthest from the centre, look across the room
-        corner = max(polygon, key=lambda p: math.hypot(p[0] - cx, p[1] - cz))
-        reach = math.hypot(corner[0] - cx, corner[1] - cz) or 1.0
-        step = min(0.5, 0.25 * reach) / reach
-        base = floor.get(zone.get("parentId"), 0.0)
-        eye = [
-            corner[0] + (cx - corner[0]) * step,
-            base + EYE_HEIGHT_M,
-            corner[1] + (cz - corner[1]) * step,
+        level = zone.get("parentId")
+        pieces = [
+            n for n in nodes.values() if n.get("type") == "item" and n.get("parentId") == level
         ]
+        x, z = _standpoint(polygon, walls, pieces)
+        base = floor.get(level, 0.0)
+        eye = [x, base + EYE_HEIGHT_M, z]
+        if math.hypot(x - cx, z - cz) < 0.1:  # a room too tight for a corner: along its length
+            x0, z0, x1, z1 = _bounds(polygon)
+            cx, cz = (x1, z) if x1 - x0 > z1 - z0 else (x, z1)
         target = [2 * cx - eye[0], base + 1.2, 2 * cz - eye[2]]
         views.append(
             {

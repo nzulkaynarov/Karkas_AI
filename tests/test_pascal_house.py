@@ -67,11 +67,20 @@ class FakePascal:
             }
         if name == "apply_patch":
             patch = args["patches"][0]
+            if patch["op"] == "update":
+                self.nodes[patch["id"]].update(patch["data"])
+                return {}
             node = patch["node"]
             created = self.add(
                 node["type"], patch["parentId"], **{k: v for k, v in node.items() if k != "type"}
             )
             return {"createdIds": [created]}
+        if name == "set_zone_intent":
+            zone = self.nodes[args["zoneId"]]
+            for key, value in args["patch"].items():
+                merged = isinstance(value, dict) and isinstance(zone.get(key), dict)
+                zone[key] = {**zone[key], **value} if merged else value
+            return {"changes": 1}
         if name == "get_project_status":
             return {"version": self.version}
         if name == "save_scene":
@@ -143,3 +152,72 @@ def test_a_failed_rebuild_puts_the_project_back(tmp_path: Path) -> None:
         rebuild_house(repo, "yangibazar", broken, pascal=pascal)  # type: ignore[arg-type]
     assert pascal.nodes == before
     assert not (repo / RECORD).exists()
+
+
+KITCHEN = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
+HALL = [[4.0, 0.0], [6.0, 0.0], [6.0, 3.0], [4.0, 3.0]]
+
+
+def _rooms(pascal: FakePascal, level: str, names: tuple[str, str] = ("Кухня", "Холл")) -> None:
+    for name, polygon in zip(names, (KITCHEN, HALL), strict=True):
+        pascal.add("zone", level, name=name, polygon=polygon, floor={"elevation": 0.0})
+        pascal.add("ceiling", level, name=f"{name} Ceiling", polygon=polygon)
+
+
+def _of(pascal: FakePascal, type_: str, name: str | None = None) -> dict[str, Any]:
+    return next(
+        n
+        for n in pascal.nodes.values()
+        if n["type"] == type_ and (name is None or n.get("name") == name)
+    )
+
+
+def test_ceiling_lamps_and_finishes_survive_the_rebuild(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    pascal = FakePascal()
+    _rooms(pascal, "lvl1")
+    for x in (2.0, 5.0):
+        ceiling = "Кухня Ceiling" if x < 4 else "Холл Ceiling"
+        pascal.add(
+            "item", _of(pascal, "ceiling", ceiling)["id"], name=f"Лампа {x}", position=[x, 0, 1.5]
+        )
+    # A raised floor is a size: only its finish is a person's.
+    _of(pascal, "zone", "Кухня")["floor"] = {"finish": "library:tile", "elevation": 0.15}
+    _of(pascal, "wall")["slots"] = {"a": "library:brick"}
+
+    def build(scene: str) -> None:
+        pascal.build(scene)
+        _rooms(pascal, "lvl2")
+
+    record = rebuild_house(repo, "yangibazar", build, pascal=pascal)  # type: ignore[arg-type]
+
+    assert record["not_carried_over"] == []
+    assert {"Лампа 2.0", "Лампа 5.0", "отделка: Кухня", "отделка: wall"} <= set(
+        record["carried_over"]
+    )
+    for x, ceiling in ((2.0, "Кухня Ceiling"), (5.0, "Холл Ceiling")):
+        lamp = _of(pascal, "item", f"Лампа {x}")
+        assert pascal.nodes[lamp["parentId"]]["name"] == ceiling
+    assert _of(pascal, "zone", "Кухня")["floor"] == {"finish": "library:tile", "elevation": 0.0}
+    assert _of(pascal, "zone", "Холл")["floor"] == {"elevation": 0.0}
+    assert _of(pascal, "wall")["slots"] == {"a": "library:brick"}
+
+
+def test_a_lamp_or_a_finish_without_its_room_is_reported(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    pascal = FakePascal()
+    _rooms(pascal, "lvl1")
+    pascal.add(
+        "item", _of(pascal, "ceiling", "Холл Ceiling")["id"], name="Лампа", position=[5.0, 0, 1.5]
+    )
+    _of(pascal, "zone", "Холл")["floor"] = {"finish": "library:tile"}
+    # A colour made in the project does not outlive the clearing of its materials.
+    _of(pascal, "zone", "Кухня")["wallMaterial"] = "scene:own"
+
+    def build(scene: str) -> None:
+        pascal.build(scene)
+        pascal.add("zone", "lvl2", name="Кухня", polygon=KITCHEN)
+        pascal.add("ceiling", "lvl2", name="Кухня Ceiling", polygon=KITCHEN)
+
+    record = rebuild_house(repo, "yangibazar", build, pascal=pascal)  # type: ignore[arg-type]
+    assert sorted(record["not_carried_over"]) == ["Лампа", "отделка: Кухня", "отделка: Холл"]

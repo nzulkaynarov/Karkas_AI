@@ -224,3 +224,32 @@ board("TeamNarrow", "Команда на экране 13″ (1280 × 720)", "pro
     row(8, [spacer(), btn("Как это устроено", "quiet", { sm: true, icon: "book-open" })]),
   ],
 }));
+
+// A result the ГИП entered and admitted for a section nobody answers for: the record says so,
+// in the assignment and in «Документы». With a person in the section nothing changes.
+const resultLine = (v, mark, line, admitted, extra = "", last = false) => col(8, [
+  row(8, [mono(v), mark, tx("bodySm", line, C.ink2)], "flex-wrap: wrap"),
+  ...(extra ? [row(8, [extra], "flex-wrap: wrap")] : []),
+  tx("bodySm", admitted, C.ink2),
+], last ? "" : `padding-bottom: 16px; border-bottom: 1px solid ${C.line}`);
+
+board("AdmittedAlone", "Запись о допуске: в разделе нет человека", "project", 1360, shell({
+  active: "tasks", title: "Электрика", sub: "Задание стадии «Проект»",
+  body: [
+    card([
+      resultLine("v1", origin("admit", "Допущен"), "сдан 22 дек, 08:12",
+        "допустил Рустам Каримов 22 дек, 08:14", origin("proxy", "Внёс и допустил ГИП: в разделе «Электрика» нет человека"), true),
+    ], { title: "Результат: в разделе нет человека", gap: 16 }),
+    card([
+      resultLine("v1", origin("admit", "Допущен"), "сдан 22 дек, 08:12 · сделал Дильшод Юсупов",
+        "допустил Рустам Каримов 22 дек, 08:14", "", true),
+    ], { title: "Результат: в разделе есть человек (как сейчас)", gap: 16 }),
+    card([
+      listRow(tx("label", "Рустам Каримов") + tx("bodySm", "Допустил результат, который сам внёс за раздел «Электрика»: человека в разделе нет.", C.ink2), tx("bodySm", "22 дек, 08:14", C.ink2), { last: true }),
+    ], { title: "История", gap: 0 }),
+    tbl([{ h: "Документы → Результаты заданий", w: 30 }, { h: "Сделал", w: 20 }, { h: "Допустил", w: 50 }], [
+      [tx("label", "Электрика ") + mono("v1"), "Нет человека", origin("proxy", "Внёс и допустил ГИП Рустам Каримов")],
+      [tx("label", "Отопление и вода ") + mono("v1"), "Дильшод Юсупов", origin("admit", "Допустил Рустам Каримов")],
+    ]),
+  ],
+}));

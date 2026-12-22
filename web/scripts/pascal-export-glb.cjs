@@ -69,7 +69,8 @@ const ATTEMPTS = 4;
     }
     if (missing.length > 0) {
       fs.rmSync(out, { force: true });
-      throw new Error(`walls not built in the export: ${missing.join(", ")}`);
+      // Shown to the person who asked for the photo, after «3D-модель не выгрузилась:».
+      throw new Error(`редактор не достроил стены (${missing.length}) за ${ATTEMPTS} попытки. Повторите снимок.`);
     }
   } finally {
     await browser.close();

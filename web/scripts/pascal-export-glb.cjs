@@ -50,12 +50,16 @@ async function projectParts(origin, project) {
     .map((n) => [n.id, n.type]);
 }
 
+/** The file's own description of itself (the JSON chunk of a GLB). */
+function readGltf(file) {
+  const glb = fs.readFileSync(file);
+  return JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8"));
+}
+
 /** The project's parts the file lacks: not there, or there without geometry (not built yet
  * when the export ran). A wall needs its own body: its openings alone do not count. */
-function missingParts(file, parts) {
-  const glb = fs.readFileSync(file);
-  const length = glb.readUInt32LE(12);
-  const nodes = JSON.parse(glb.subarray(20, 20 + length).toString("utf8")).nodes || [];
+function missingParts(gltf, parts) {
+  const nodes = gltf.nodes || [];
   const byId = new Map(nodes.map((n) => [n.extras && n.extras.pascalId, n]));
   const solid = (n) => n.mesh !== undefined || (n.children || []).some((i) => solid(nodes[i]));
   return parts.filter(([id, type]) => {
@@ -89,7 +93,7 @@ function watchLoading(page) {
 }
 
 /** Seconds before each try: a busy server builds the scene slower. */
-const WAITS_S = [5, 10, 20, 30];
+const WAITS_S = [5, 5, 10, 20, 20, 30];
 
 (async () => {
   const [origin, project, out] = process.argv.slice(2);
@@ -109,9 +113,13 @@ const WAITS_S = [5, 10, 20, 30];
     await button.waitFor({ timeout: 120_000 });
     // The export waits for the scene's models itself, but the editor builds the house over the
     // first frames: on a busy server it exports before some walls, or anything, is there. Check
-    // the file against the project and export again until every part is in.
+    // the file against the project and export again until every part is in. Textures unpacked
+    // from the furniture's models come in later and unannounced: a file is ready when the next
+    // export has no more of them, or a piece is exported plain white.
     const parts = await projectParts(origin, project);
     let missing = parts;
+    let pictures = -1;
+    let ready = false;
     for (const wait of WAITS_S) {
       await page.waitForTimeout(wait * 1_000);
       // a finish whose texture is still loading is exported as plain white
@@ -122,13 +130,17 @@ const WAITS_S = [5, 10, 20, 30];
         button.click({ timeout: 120_000 }),
       ]);
       await download.saveAs(out);
-      missing = missingParts(out, parts);
-      if (missing.length === 0) break;
+      const gltf = readGltf(out);
+      const before = pictures;
+      pictures = (gltf.images || []).length;
+      missing = missingParts(gltf, parts);
+      ready = missing.length === 0 && pictures === before;
+      if (ready) break;
     }
-    if (missing.length > 0) {
+    if (!ready) {
       fs.rmSync(out, { force: true });
       // Shown to the person who asked for the photo, after «3D-модель не выгрузилась:».
-      const what = [...new Set(missing.map(([, type]) => PARTS[type]))].join(", ");
+      const what = [...new Set(missing.map(([, type]) => PARTS[type]))].join(", ") || "отделка";
       throw new Error(`редактор не достроил сцену (${what}). Повторите снимок.`);
     }
   } finally {

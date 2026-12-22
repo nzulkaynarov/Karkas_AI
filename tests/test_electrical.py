@@ -131,6 +131,46 @@ def test_moving_a_socket_in_the_model_changes_the_sheets_by_itself() -> None:
     assert {"Розетка, мест 2", "Светильник потолочный"} <= names
 
 
+def test_the_sheets_name_what_a_person_should_look_at() -> None:
+    scene = _scene()
+    assert "Мастер-спальня: у света нет выключателя." in electrical.remarks(scene)
+    new, _ = electrical.draft(scene)
+    electrical.place(FakePascal(scene), "x", new)  # type: ignore[arg-type]
+    notes = electrical.remarks(scene)
+    # 16.4 m of walls ask for five places by the usual rule; the draft put one by the bedside
+    assert notes == [
+        "Мастер-спальня: мест с розетками 1, по правилу «одна на каждые 4 м периметра» нужно 5."
+    ]
+    text = electrical_sheets.sheets_html(scene, "Дом", 7)
+    assert "Что проверить" in text and notes[0] in text and "Ввод: три фазы" in text
+    # a door to the street with the switch far from it is named too
+    scene["nodes"]["door2"] = {
+        "id": "door2",
+        "type": "door",
+        "parentId": "n",
+        "position": [4.0, 1.05, 0],
+        "width": 0.9,
+        "height": 2.1,
+    }
+    assert "Мастер-спальня: у двери с улицы нет выключателя." in electrical.remarks(scene)
+
+
+def test_one_protective_device_per_phase_and_a_box_for_every_flush_device(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scene = _scene()
+    new, _ = electrical.draft(scene)
+    electrical.place(FakePascal(scene), "x", new)  # type: ignore[arg-type]
+    bought = {name: n for name, _, n in electrical.materials(scene)}
+    lines = electrical.groups(scene)
+    assert {g.phase for g in lines} == {"L1", "L2"}  # light and sockets on different phases
+    assert bought["УЗО 2P 40А 30мА"] == 2 and bought["Подрозетник Ø68"] == 3
+    one = {**electrical.rules(), "input": {"phases": 1}}
+    monkeypatch.setattr(electrical, "rules", lambda: one)
+    assert {g.phase for g in electrical.groups(scene)} == {"L1"}
+    assert dict((n, q) for n, _, q in electrical.materials(scene))["УЗО 2P 40А 30мА"] == 1
+
+
 def test_a_copied_device_without_the_portals_mark_is_still_counted() -> None:
     """The editor's «duplicate» may drop our metadata: the device is known by its name."""
     scene = _scene()
@@ -167,3 +207,7 @@ def test_every_library_entry_and_rule_names_what_exists() -> None:
     assert {x["key"] for x in used} <= set(items) and set(r["by_piece"]) <= set(items)
     assert {x["group"] for x in used if "group" in x} <= set(r["groups"])
     assert set(r["room_group"].values()) <= set(r["groups"])
+    rooms = set(r["room_group"])
+    checks = r["checks"]
+    assert set(checks["perimeter_rooms"]) | set(checks["kitchens"]) <= rooms
+    assert {x["room"] for x in checks["expected"]} <= rooms

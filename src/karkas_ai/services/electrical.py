@@ -113,6 +113,35 @@ class House:
             if n.get("parentId") == wall_id and n.get("type") in {"door", "window"}
         ]
 
+    def doors(self, room: str) -> list[tuple[float, float, float, bool, str | None]]:
+        """The doors of the room: width, middle (x, z), whether its wall runs north-south,
+        and the room behind it (none: the street)."""
+        out = []
+        for w in self.walls:
+            (x0, z0), (x1, z1) = w["start"], w["end"]
+            length = math.dist((x0, z0), (x1, z1)) or 1.0
+            for o in self.openings(w["id"]):
+                if o["type"] != "door":
+                    continue
+                t = o["position"][0] / length
+                x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
+                nx, nz = -(z1 - z0) / length, (x1 - x0) / length
+                reach = float(w.get("thickness") or 0) / 2 + 0.15
+                sides = [
+                    next(
+                        (n for n, zn in self.zones.items() if inside((px, pz), zn["polygon"])),
+                        None,
+                    )
+                    for px, pz in (
+                        (x + nx * reach, z + nz * reach),
+                        (x - nx * reach, z - nz * reach),
+                    )
+                ]
+                if room in sides:
+                    other = sides[1] if sides[0] == room else sides[0]
+                    out.append((float(o["width"]), x, z, abs(nx) > 0.5, other))
+        return out
+
     def free(self, room: str, side: str, along: float, height: float, half: float) -> float:
         """The nearest place along the wall where the point does not sit in an opening."""
         west, east, north, south = self.rect(room)
@@ -203,30 +232,7 @@ def _switches(house: House, r: dict[str, Any]) -> list[Point]:
     out = []
     for room, count in lamps.items():
         polygon = house.zones[room]["polygon"]
-        doors = []
-        for w in house.walls:
-            (x0, z0), (x1, z1) = w["start"], w["end"]
-            length = math.dist((x0, z0), (x1, z1)) or 1.0
-            for o in house.openings(w["id"]):
-                if o["type"] != "door":
-                    continue
-                t = o["position"][0] / length
-                x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
-                nx, nz = -(z1 - z0) / length, (x1 - x0) / length
-                reach = float(w.get("thickness") or 0) / 2 + 0.15
-                sides = [
-                    next(
-                        (n for n, zn in house.zones.items() if inside((px, pz), zn["polygon"])),
-                        None,
-                    )
-                    for px, pz in (
-                        (x + nx * reach, z + nz * reach),
-                        (x - nx * reach, z - nz * reach),
-                    )
-                ]
-                if room in sides:
-                    other = sides[1] if sides[0] == room else sides[0]
-                    doors.append((o["width"], x, z, abs(nx) > 0.5, other))
+        doors = house.doors(room)
         if not doors or not polygon:
             continue
         # The way in: a door from another room before one to the street or to a wet room.
@@ -370,7 +376,7 @@ def groups(scene: dict[str, Any]) -> list[Group]:
     all_points = points(scene)
     panel = next((p for p in all_points if p.kind == "panel"), None)
     out: list[Group] = []
-    load = {"L1": 0, "L2": 0, "L3": 0}
+    load = {f"L{k}": 0 for k in range(1, int(r.get("input", {}).get("phases", 3)) + 1)}
     rows = []
     for key, spec in r["groups"].items():
         mine = [p for p in all_points if p.group == key and p.kind != "panel"]
@@ -425,15 +431,59 @@ def materials(scene: dict[str, Any]) -> list[tuple[str, str, float]]:
             continue
         item = items[p.key]
         add(item["name"], "шт", 1)
-        if p.kind in {"socket", "switch"}:
+        if p.kind in {"socket", "socket_wet", "switch"}:
             add("Подрозетник Ø68", "шт", int(item["params"].get("gangs", 1)))
-    for g in groups(scene):
+    lines = groups(scene)
+    for g in lines:
         add(f"Кабель {g.cable}", "м", g.cable_m)
         if g.rcd.startswith("Дифавтомат"):
             add(g.rcd, "шт", 1)
         elif g.breaker != "—":
             add(f"Автомат {g.breaker} 1P", "шт", 1)
-    # One residual-current device feeds several lines of the same kind.
-    for rcd in {g.rcd for g in groups(scene) if g.rcd.startswith("УЗО")}:
+    # One two-pole residual-current device feeds the lines of its kind on one phase.
+    for rcd, _phase in {(g.rcd, g.phase) for g in lines if g.rcd.startswith("УЗО")}:
         add(rcd, "шт", 1)
     return [(name, unit, n) for (name, unit), n in sorted(count.items())]
+
+
+def remarks(scene: dict[str, Any]) -> list[str]:
+    """What a person should look at in the points before the fitters start: rooms short of
+    sockets by the usual rule, light without a switch, a street door without one beside it,
+    consumers of the earlier design that have no point yet."""
+    house, r = House(scene), rules()
+    c = r.get("checks") or {}
+    found = points(scene)
+    out: list[str] = []
+    for room in house.zones:
+        mine = [p for p in found if p.room == room]
+        places = sum(p.kind in {"socket", "socket_wet"} for p in mine)
+        west, east, north, south = house.rect(room)
+        need = 0
+        if room in c.get("perimeter_rooms", []):
+            step = float(c["socket_per_perimeter_m"])
+            need = math.ceil(2 * ((east - west) + (south - north)) / step - 1e-9)
+            rule = f"одна на каждые {step:g} м периметра"
+        elif room in c.get("kitchens", []):
+            need, rule = int(c["kitchen_min"]), "на кухне не меньше"
+        if places < need:
+            out.append(f"{room}: мест с розетками {places}, по правилу «{rule}» нужно {need}.")
+        lit = any(p.kind == "light" for p in mine)
+        switches = [p for p in found if p.kind == "switch"]
+        if not lit:
+            out.append(f"{room}: нет светильника.")
+        elif not any(
+            p.note == f"Свет: {room}" or (p.room == room and not p.note) for p in switches
+        ):
+            out.append(f"{room}: у света нет выключателя.")
+        reach = float(c.get("street_switch_within_m", 0))
+        for _width, x, z, _along_z, other in house.doors(room) if lit and reach else []:
+            near = any(p.room == room and math.dist((p.x, p.z), (x, z)) <= reach for p in switches)
+            if other is None and not near:
+                out.append(f"{room}: у двери с улицы нет выключателя.")
+    for want in c.get("expected", []):
+        text = str(want["note"]).lower()
+        if want["room"] in house.zones and not any(
+            p.room == want["room"] and text in p.note.lower() for p in found
+        ):
+            out.append(f"{want['room']}: нет точки «{want['note']}».")
+    return out

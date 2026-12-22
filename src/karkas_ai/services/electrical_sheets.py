@@ -34,6 +34,8 @@ th { background: #f0eee9 }
   padding: 1mm 3mm; font-weight: bold }
 .warn { color: #9a5b00 }
 .legend { margin-top: 2mm }
+ul { margin: 0 0 3mm; padding-left: 5mm }
+table + h1, p + h1, ul + h1 { margin-top: 4mm }
 .legend svg { vertical-align: middle; margin: 0 1mm 0 4mm }
 """
 
@@ -59,6 +61,7 @@ def _symbol(kind: str, count: int, colour: str = INK) -> str:
     return out
 
 
+_PHASES = {1: "одна фаза", 3: "три фазы"}
 _TURN = {"север": 0, "восток": 90, "юг": 180, "запад": 270, "потолок": 0}
 
 
@@ -112,26 +115,11 @@ def _plan(house: House, shown: list[Point], links: list[tuple[Point, Point]]) ->
                     f'<line x1="{ax:.2f}" y1="{ay:.2f}" x2="{bx:.2f}" y2="{by:.2f}" '
                     f'stroke="{GLASS}" stroke-width=".5"/>'
                 )
-    for name in house.zones:
-        west, east, north, south = house.rects[name]
-        cx, cy = at((west + east) / 2, (north + south) / 2)
-        size = f"{round((east - west) * 1000)}×{round((south - north) * 1000)}"
-        out.append(
-            f'<text x="{cx:.1f}" y="{cy + 7:.1f}" font-size="3.2" text-anchor="middle" '
-            f'fill="#55524b">{_e(name)}</text><text x="{cx:.1f}" y="{cy + 10.6:.1f}" '
-            f'font-size="2.5" text-anchor="middle" fill="#77736a">{size}</text>'
-        )
-    for a_point, b_point in links:
-        (ax, ay), (bx, by) = at(a_point.x, a_point.z), at(b_point.x, b_point.z)
-        out.append(
-            f'<path d="M{ax:.1f} {ay:.1f}Q{(ax + bx) / 2 + 4:.1f} {(ay + by) / 2 - 4:.1f} '
-            f'{bx:.1f} {by:.1f}" stroke="#9aa4ae" stroke-width=".25" stroke-dasharray="1.2 .9" '
-            f'fill="none"/>'
-        )
     taken: list[tuple[float, float]] = []
+    marks: list[str] = []
     for p in shown:
         px, py = at(p.x, p.z)
-        out.append(
+        marks.append(
             f'<g transform="translate({px:.2f} {py:.2f}) rotate({_TURN[p.side]})">'
             f"{_symbol(p.kind, _count(p))}</g>"
         )
@@ -152,8 +140,36 @@ def _plan(house: House, shown: list[Point], links: list[tuple[Point, Point]]) ->
         taken.append((lx, ly))
         small = [f"×{_count(p)}"] if p.kind in {"socket", "socket_wet"} and _count(p) > 1 else []
         small += [f"h{p.height}"] if p.kind != "light" else []
-        out.append(_label(lx, ly, str(p.number), 2.9, "#0f4c81", bold=True))
-        out.append(_label(lx, ly + 2.6, " ".join(small), 2.1, "#3f3d38"))
+        marks.append(_label(lx, ly, str(p.number), 2.9, "#0f4c81", bold=True))
+        marks.append(_label(lx, ly + 2.6, " ".join(small), 2.1, "#3f3d38"))
+    for name in house.zones:
+        west, east, north, south = house.rects[name]
+        cx, cy = at((west + east) / 2, (north + south) / 2)
+        size = f"{round((east - west) * 1000)}×{round((south - north) * 1000)}"
+        half, room = max(len(name) * 1.0, len(size) * 0.8), (south - north) * SCALE / 2
+
+        def clash(dy: float, cx: float = cx, cy: float = cy, half: float = half) -> int:
+            return sum(
+                abs(cx - a) < half + 6 and -6 < cy + dy + 8 - b < 9
+                for a, b in taken + [at(p.x, p.z) for p in shown]
+            )
+
+        # The name keeps to the middle of the room unless a point's number is there.
+        steps = [d for d in (0, -12, 12, -24, 24, -36, 36, -48, 48) if -room - 3 < d < room - 12]
+        dy = min(steps or [0], key=lambda d: (clash(d), abs(d)))
+        out.append(
+            f'<text x="{cx:.1f}" y="{cy + dy + 7:.1f}" font-size="3.2" text-anchor="middle" '
+            f'fill="#55524b">{_e(name)}</text><text x="{cx:.1f}" y="{cy + dy + 10.6:.1f}" '
+            f'font-size="2.5" text-anchor="middle" fill="#77736a">{size}</text>'
+        )
+    for a_point, b_point in links:
+        (ax, ay), (bx, by) = at(a_point.x, a_point.z), at(b_point.x, b_point.z)
+        out.append(
+            f'<path d="M{ax:.1f} {ay:.1f}Q{(ax + bx) / 2 + 4:.1f} {(ay + by) / 2 - 4:.1f} '
+            f'{bx:.1f} {by:.1f}" stroke="#9aa4ae" stroke-width=".25" stroke-dasharray="1.2 .9" '
+            f'fill="none"/>'
+        )
+    out += marks
     out.append("</svg>")
     return "".join(out)
 
@@ -225,6 +241,24 @@ def sheets_html(scene: dict[str, Any], title: str, version: int | None) -> str:
         f'<tr><td>{_e(name)}</td><td>{unit}</td><td class="n">{n:g}</td></tr>'
         for name, unit, n in electrical.materials(scene)
     )
+    r = electrical.rules()
+    feed, checks = "", r.get("checks") or {}
+    if inp := r.get("input"):
+        feed = (
+            f"<p>Ввод: {_PHASES.get(inp['phases'], inp['phases'])}, автомат {_e(inp['breaker'])}, "
+            f"кабель {_e(inp['cable'])} — "
+            f"{_e(inp['note'])}; в ведомость не входит."
+            + (f" В щите оставить: {_e('; '.join(inp['reserve']))}." if inp.get("reserve") else "")
+            + "</p>"
+        )
+    notes = electrical.remarks(scene) + [
+        f"Нет в модели: {x}." for x in checks.get("not_in_model", [])
+    ]
+    look = (
+        "<h1>Что проверить</h1><ul>" + "".join(f"<li>{_e(x)}</li>" for x in notes) + "</ul>"
+        if notes
+        else ""
+    )
     body = [
         sheet(
             1,
@@ -259,16 +293,20 @@ def sheets_html(scene: dict[str, Any], title: str, version: int | None) -> str:
         ),
         sheet(
             4,
-            "Щит и ведомость материалов",
+            "Щит",
             "<table><tr><th>Группа</th><th>Что питает</th><th>Точек</th><th>Мощность, Вт</th>"
             "<th>Фаза</th><th>Автомат</th><th>Защита</th><th>Кабель</th><th>Кабель, м</th></tr>"
             f"{panel}</table><p>По фазам, Вт: "
             + ", ".join(f"{k} {v}" for k, v in phases.items())
             + ". Кабель — по потолку и вниз к точкам, запас 15 %.</p>"
-            '<p class="warn">Мощности, сечения и защита типовые. Перед монтажом их, заземление '
-            "и щит проверяет инженер-электрик.</p>"
-            f"<h1>Ведомость</h1><table><tr><th>Материал</th><th>Ед.</th><th>Кол-во</th></tr>{buy}"
-            "</table>",
+            + feed
+            + '<p class="warn">Мощности, сечения и защита типовые. Перед монтажом их, заземление '
+            "и щит проверяет инженер-электрик.</p>" + look,
+        ),
+        sheet(
+            5,
+            "Ведомость материалов",
+            f"<table><tr><th>Материал</th><th>Ед.</th><th>Кол-во</th></tr>{buy}</table>",
         ),
     ]
     return f'<!doctype html><meta charset="utf-8"><style>{CSS}</style>{"".join(body)}'

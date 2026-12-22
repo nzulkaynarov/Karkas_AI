@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 from starlette.applications import Starlette
@@ -56,6 +56,11 @@ def viewer_may_open(method: str, path: str) -> bool:
     return method in ("GET", "HEAD") and bool(
         _VIEWER_PAGE.match(path) or _VIEWER_FILES.match(path) or _VIEWER_ARTIFACT.match(path)
     )
+
+
+def _own_page(origin: str, host: str) -> bool:
+    page = urlsplit(origin)
+    return page.scheme == "https" and bool(host) and page.netloc.lower() == host.lower()
 
 
 def create_gateway(
@@ -111,6 +116,12 @@ def create_gateway(
         headers.pop("cookie", None)  # the portal session stays with the portal
         headers["x-forwarded-proto"] = "https"
         headers["x-forwarded-host"] = request.headers.get("host", "")
+        # Pascal writes only for a page of its own address, and it knows itself by the loopback
+        # one. The check is made here, against the address people use: a page of this gateway
+        # passes as Pascal's own, any other site's keeps its origin and is refused by Pascal.
+        origin = headers.get("origin")
+        if origin is not None and _own_page(origin, request.headers.get("host", "")):
+            headers["origin"] = upstream
         upstream_request = client.build_request(
             request.method,
             path,

@@ -70,6 +70,26 @@ def test_gip_edits_and_the_portal_session_stays_with_the_portal() -> None:
     assert sent.headers["x-forwarded-proto"] == "https"
 
 
+def test_a_save_from_the_editors_own_page_is_pascals_own_and_another_sites_is_not() -> None:
+    """Pascal refuses a write whose Origin is not its own address («Save failed (403)»)."""
+    with _client() as client:
+        client.cookies.set(SESSION_COOKIE, GIP_TOKEN)
+
+        def seen_origin(origin: str) -> str:
+            client.put("/api/scenes/yangibazar", json={}, headers={"Origin": origin})
+            return SEEN[-1].headers["origin"]
+
+        assert seen_origin("https://192.168.88.241:8444") == "http://pascal.test"
+        for foreign in (
+            "https://evil.example",
+            "https://192.168.88.241:8443",
+            "http://192.168.88.241:8444",
+            "https://192.168.88.241:8444.evil.example",
+            "null",
+        ):
+            assert seen_origin(foreign) == foreign
+
+
 def test_viewer_rule() -> None:
     assert viewer_may_open("GET", "/embed/yangibazar")
     assert viewer_may_open("GET", "/icons/scene.webp")

@@ -36,7 +36,6 @@ export function ModelCheckoutPanel() {
     onSuccess: (view) => {
       qc.setQueryData(["model-checkout"], view);
       setImportUrl(view.import_url);
-      if (view.import_url) window.open(view.import_url, "_blank", "noopener");
     },
   });
   // After a reload, or when the editor was not running: a fresh link to the same project.
@@ -74,8 +73,8 @@ export function ModelCheckoutPanel() {
         {!view.taken && (
           <>
             <p className="text-body-sm text-ink-2">
-              Портал откроет редактор на вашем компьютере и передаст в него проект этой версии. В редакторе
-              подтвердите, что берёте его.
+              Портал отметит, что проект у вас, и даст его файлом. Файл открывается в редакторе Pascal на
+              вашем компьютере.
             </p>
             <Button block disabled={takeM.isPending} onClick={() => takeM.mutate()}>
               <Download aria-hidden="true" />
@@ -91,6 +90,15 @@ export function ModelCheckoutPanel() {
             <Notice tone="info" title="Пока проект у вас, его могут менять и в портале">
               При возврате портал сверит обе правки и покажет, где они совпали.
             </Notice>
+            <Button asChild block>
+              <a href="/api/pascal/checkout/download" download>
+                <Download aria-hidden="true" />
+                Скачать файл проекта
+              </a>
+            </Button>
+            <p className="text-body-sm text-ink-2">
+              В редакторе у себя: Settings → Load build → этот файл. Закончив: Settings → Save build.
+            </p>
             {importUrl ? (
               <a
                 className="inline-flex items-center gap-2 text-body-sm text-brand underline"
@@ -99,15 +107,15 @@ export function ModelCheckoutPanel() {
                 rel="noreferrer"
               >
                 <ExternalLink className="size-4" aria-hidden="true" />
-                Открыть проект в редакторе ещё раз
+                Открыть сразу в редакторе на этом компьютере
               </a>
             ) : (
               <Button block variant="quiet" disabled={linkM.isPending} onClick={() => linkM.mutate()}>
                 <ExternalLink aria-hidden="true" />
-                Открыть проект в редакторе ещё раз
+                Открыть сразу в редакторе на этом компьютере
               </Button>
             )}
-            <Button block onClick={() => setReturning(true)}>
+            <Button block variant="secondary" onClick={() => setReturning(true)}>
               <Upload aria-hidden="true" />
               Вернуть с правкой
             </Button>
@@ -136,7 +144,8 @@ export function ModelCheckoutPanel() {
           </Link>
         </Button>
         <p className="text-body-sm text-ink-2">
-          Вернуть: выгрузите проект из редактора файлом и нажмите «Вернуть с правкой».
+          «Открыть сразу» работает, если редактор запущен на порту 3311 и компьютер доверяет сертификату
+          портала. Файлом — всегда.
         </p>
       </Panel>
       {/* Stays open after the return, when the project is no longer on editing: it shows the result. */}

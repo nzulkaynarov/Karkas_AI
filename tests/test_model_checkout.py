@@ -287,6 +287,10 @@ def test_take_fetch_compare_return_through_the_api(
             "http://pascal.localhost:3311/import?src=https%3A%2F%2F"
         )
         assert client.post("/api/pascal/checkout", headers=gip).status_code == 409
+        # The same file from the portal itself, for the one who has it: no editor address needed.
+        plain = client.get("/api/pascal/checkout/download", headers=gip)
+        assert plain.status_code == 200 and "attachment" in plain.headers["content-disposition"]
+        assert client.get("/api/pascal/checkout/download", headers=foreman).status_code == 403
 
         token = taken["import_url"].split("file%2F", 1)[1].split("&", 1)[0]
         served = client.get(f"/api/pascal/checkout/file/{token}")  # the local editor: no sign-in
@@ -294,6 +298,7 @@ def test_take_fetch_compare_return_through_the_api(
         assert served.headers["access-control-allow-origin"] == "*"
         assert client.get("/api/pascal/checkout/file/wrong-token").status_code == 404
 
+        assert plain.json() == served.json()
         mine = served.json()
         mine["nodes"]["sofa"]["position"] = [2.0, 0.0, 2.0]
         mine["nodes"]["win"]["width"] = 1.4

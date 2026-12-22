@@ -63,7 +63,7 @@ describe("ModelCheckoutPanel (plan К11)", () => {
     expect(screen.queryByText("Правка у себя")).toBeNull();
   });
 
-  it("takes the project and opens the local editor with it", async () => {
+  it("takes the project and gives it as a file from the portal itself", async () => {
     vi.spyOn(api, "modelCheckout").mockResolvedValue(FREE);
     const take = vi
       .spyOn(api, "takeModel")
@@ -74,24 +74,29 @@ describe("ModelCheckoutPanel (plan К11)", () => {
     expect(screen.getByText(/той же версии, что на сервере \(1\.1\.6\)/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Взять на правку" }));
     await vi.waitFor(() => expect(take).toHaveBeenCalled());
-    expect(open).toHaveBeenCalledWith("http://pascal.localhost:3311/import?src=x", "_blank", "noopener");
     expect(await screen.findByText("Вы · с 14:20")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Открыть проект в редакторе/ })).toBeInTheDocument();
+    // The file works from any network; the editor is not opened by itself (it may not be there).
+    expect(screen.getByRole("link", { name: "Скачать файл проекта" })).toHaveAttribute(
+      "href",
+      "/api/pascal/checkout/download",
+    );
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: /Открыть сразу в редакторе/ })).toHaveAttribute(
+      "href",
+      "http://pascal.localhost:3311/import?src=x",
+    );
   });
 
-  it("opens the project in the editor again after a reload, by a fresh link", async () => {
+  it("opens the project in the editor on this computer by a fresh link", async () => {
     vi.spyOn(api, "modelCheckout").mockResolvedValue(MINE);
     const link = vi
       .spyOn(api, "relinkModel")
       .mockResolvedValue({ ...MINE, import_url: "http://pascal.localhost:3311/import?src=y" });
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Открыть проект в редакторе ещё раз" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Открыть сразу в редакторе на этом компьютере" }));
     await vi.waitFor(() => expect(link).toHaveBeenCalled());
     expect(open).toHaveBeenCalledWith("http://pascal.localhost:3311/import?src=y", "_blank", "noopener");
-    expect(
-      await screen.findByRole("link", { name: "Открыть проект в редакторе ещё раз" }),
-    ).toBeInTheDocument();
   });
 
   it("compares the returned file and lets choose on a piece changed on both sides", async () => {

@@ -168,6 +168,7 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/design/materials$")),
     # The model as a file is working material of the team.
     ("GET", re.compile(r"^/api/pascal/export(/model\.glb)?$")),
+    ("GET", re.compile(r"^/api/pascal/checkout/download$")),
 )
 
 

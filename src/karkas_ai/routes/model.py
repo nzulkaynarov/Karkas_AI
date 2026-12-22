@@ -224,6 +224,27 @@ def register(app: FastAPI, d: Deps) -> None:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return _checkout_view(request, import_url=_import_url(request, record, token))
 
+    @app.get("/api/pascal/checkout/download")
+    def api_model_checkout_download(request: Request) -> FileResponse:
+        """The project given out, as a plain file from the portal itself: it comes through any
+        network the portal does, and loads into the editor on any port («Load build»)."""
+        principal = _principal(request)
+        record = model_checkout.current(cfg.pascal_project)
+        if record is None:
+            raise HTTPException(status_code=409, detail="Проект не на правке.")
+        if principal.role != "gip" and record["taken_by_party"] != issue_store.principal_party(
+            principal
+        ):
+            raise HTTPException(
+                status_code=403, detail=f"Проект на правке у {record['taken_by_name']}."
+            )
+        return FileResponse(
+            model_checkout.checkout_dir(cfg.wip_dir, int(record["id"])) / "base.json",
+            media_type="application/json",
+            filename=f"{cfg.pascal_project}_v{record['base_version']}_na_pravke.json",
+            headers={"Cache-Control": "no-store"},
+        )
+
     @app.get("/api/pascal/checkout/file/{token}")
     def api_model_checkout_file(token: str) -> FileResponse:
         """The project given out, for the local editor's import (a cross-origin fetch)."""

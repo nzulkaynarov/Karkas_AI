@@ -214,7 +214,8 @@ function RoomPanel({
         </ul>
       )}
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      {/* The card is as wide as its place (beside the plan or a sheet), not as the screen. */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] gap-2">
         {canWrite && (
           <Button className="min-h-12" onClick={onNewIssue}>
             Замечание здесь
@@ -239,7 +240,7 @@ function RoomPanel({
       </div>
 
       {showOpenings && (
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] gap-2">
           {openings.map((op) => (
             <li key={op.record_id}>
               <button

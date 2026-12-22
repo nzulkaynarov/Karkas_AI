@@ -14,13 +14,11 @@ export function HelpPage() {
     queryFn: api.getObjectStage,
   });
   const stages = stageQ.data?.stages ?? [];
-  const checkoutQ = useQuery({ queryKey: ["model-checkout"], queryFn: api.modelCheckout });
-  const version = checkoutQ.data?.editor_version || "1.1.6";
   const { hash } = useLocation();
-  // «Как установить» from the model opens this page at its card.
+  // A link with a card's id opens this page at that card.
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
-  }, [hash, checkoutQ.isSuccess]);
+  }, [hash]);
   // Stage names come from the object template, never from code.
   const span =
     stages.length > 1
@@ -91,27 +89,14 @@ export function HelpPage() {
               внёс и как получено.
             </p>
           </Help>
-          <Help title="Редактор у себя" id="model-at-home">
+          <Help title="В чём работать" id="model-at-home">
             <p>
-              Модель можно править без связи с сервером в редакторе Pascal на своём компьютере. Нужен Node.js
-              и редактор той же версии, что на сервере: в терминале{" "}
-              <code className="font-mono text-data">npx @pascal-app/cli@{version} editor --port 3311</code>.
-              Чтобы портал сам открывал проект в редакторе, запустите редактор на порту 3311 и один раз
-              установите{" "}
-              <a className="underline" href="/karkas-ca.crt">
-                сертификат портала
-              </a>
-              . Без этого проект передаётся файлом.
+              Каждый работает в своей программе. Портал принимает файлы, хранит версии, показывает разницу и
+              собирает листы и альбом.
             </p>
             <p>
-              На «Модели» нажмите «Взять на правку», затем «Скачать файл проекта». В редакторе у себя:
-              Settings → Load build → этот файл. Закончив: Settings → Save build. Затем в портале «Вернуть с
-              правкой» и выберите сохранённый файл. Так работает из любой сети, где открывается портал.
-            </p>
-            <p>
-              Мебель, свет и отделка войдут новой версией. Изменения стен и проёмов станут замечаниями «было →
-              станет», решает ГИП. Красьте цветами из библиотеки редактора: цвет, созданный у себя, редактор в
-              файл не кладёт, и такая покраска не войдёт.
+              Редактор Pascal остался на сервере отдельным инструментом: тот же адрес, что у портала, порт
+              8444, вход тот же. Портал из него ничего не берёт.
             </p>
           </Help>
           <Help title="Чей ход">

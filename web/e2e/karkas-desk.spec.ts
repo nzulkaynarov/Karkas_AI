@@ -193,57 +193,16 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(assistant.getByRole("cell", { name: "3800" })).toBeVisible();
   });
 
-  test("Model: photos and the takeoff come from the Pascal model; the old furnish address leads there", async ({
-    page,
-  }) => {
-    test.setTimeout(240_000);
+  test("Model: the plan, the views and the finishes; nothing leads into the 3D editor", async ({ page }) => {
+    // The 3D editor left the portal on 2026-12-23: its former addresses open the plan.
     await page.goto("/furnish");
     await expect(page).toHaveURL(/\/model$/);
-
-    // Own models: everyone sees and downloads them; only the ГИП uploads.
-    await page.getByRole("tab", { name: "Свои модели" }).click();
-    const own = page.getByRole("region", { name: "Свои модели" });
-    await expect(own).toBeVisible();
-    await expect(own.getByRole("button", { name: "Загрузить" })).toHaveCount(0);
-
-    await page.getByRole("tab", { name: "Ведомость по модели" }).click();
-    const takeoff = page.getByRole("region", { name: "Ведомость по модели" });
-    await expect(takeoff.getByRole("link", { name: /Скачать ведомость/ })).toBeVisible({ timeout: 30_000 });
-
-    // The foreman photographs a room: the server exports the model and Blender renders it.
-    await page.getByRole("tab", { name: "Фото" }).click();
-    const photos = page.getByRole("region", { name: "Фото модели" });
-    const view = photos.getByLabel("Вид");
-    await expect(view.locator("option", { hasText: "Внутри: Кухня" })).toHaveCount(1, { timeout: 30_000 });
-    await view.selectOption({ label: "Внутри: Кухня" });
-    await photos.getByRole("button", { name: "Сделать фото" }).click();
-    await expect(photos.getByRole("status")).toHaveText("Фото готово.", { timeout: 180_000 });
-    const shot = photos.getByRole("img", { name: /Внутри: Кухня/ }).first();
-    await expect(shot).toBeVisible();
-    expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1920);
-  });
-
-  test("Model shows the stock Pascal viewer; the foreman cannot reach the editor", async ({ page }) => {
-    // The gateway shares the sign-in with the https portal only: run with PLAYWRIGHT_BASE_URL=https://…
-    test.skip(!(test.info().project.use.baseURL ?? "").startsWith("https:"), "needs the https portal");
-    const access = (await (await page.request.get("/api/pascal")).json()) as {
-      available: boolean;
-      port: number;
-      editor_path: string;
-      viewer_path: string;
-    };
-    test.skip(!access.available, "the Pascal gateway is not configured");
-    await page.goto("/model");
-    const viewer = page.frameLocator('iframe[title^="3D-модель"]');
-    // Pascal's own viewer lists the rooms of the house with their areas.
-    await expect(viewer.getByText("Котельная 28 кВт").first()).toBeVisible({ timeout: 90_000 });
+    await page.goto("/model?tab=photos");
+    const tabs = page.getByRole("tablist", { name: "Виды модели" });
+    await expect(tabs.getByRole("tab")).toHaveText(["План", "Виды", "Материалы"]);
+    await expect(tabs.getByRole("tab", { name: "План" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("link", { name: "Открыть редактор" })).toHaveCount(0);
-    // The editor's address leads a foreman back to the viewer; writing is refused.
-    const host = new URL(page.url()).hostname;
-    await page.goto(`https://${host}:${access.port}${access.editor_path}`);
-    await expect(page).toHaveURL(new RegExp(`${access.viewer_path}$`));
-    const write = await page.request.post(`https://${host}:${access.port}/api/scenes`, { data: {} });
-    expect(write.status()).toBe(403);
+    await expect(page.locator("iframe")).toHaveCount(0);
   });
 
   test("Foreman role cannot trigger ГИП-only actions via the API", async ({ page }) => {

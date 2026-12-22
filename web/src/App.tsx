@@ -232,7 +232,6 @@ function ShellLayout() {
     ["FreeCAD", healthQ.data?.freecad_available],
     ["Blender", healthQ.data?.blender_available],
     ["WireViz", healthQ.data?.wireviz_available],
-    ["Pascal", healthQ.data?.pascal_cli_available],
   ] as const;
   const toolsReady = tools.filter(([, ok]) => ok).length;
   const passport = passportQ.data;

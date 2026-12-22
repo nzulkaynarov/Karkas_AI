@@ -1,16 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Box, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 
 import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
 import { PageHeader } from "@/components/layout";
-import { ModelCheckoutPanel } from "@/components/ModelCheckout";
-import { ModelFilePanel } from "@/components/ModelFile";
 import { ModelPlan } from "@/components/ModelPlan";
-import { OwnModelsSection, PhotoSection, TakeoffSection } from "@/components/PascalWork";
 import { MaterialsBoard, ViewsBoard } from "@/components/RoomViews";
-import { PascalViewer, pascalUrl } from "@/components/PascalViewer";
 import {
   Badge,
   Button,
@@ -22,14 +18,9 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
-import { useIsPhone } from "@/lib/useIsPhone";
 
 const TABS = [
-  ["3d", "3D"],
   ["plan", "План"],
-  ["photos", "Фото"],
-  ["takeoff", "Ведомость по модели"],
-  ["own", "Свои модели"],
   ["views", "Виды"],
   ["materials", "Материалы"],
 ] as const;
@@ -40,29 +31,23 @@ function isTab(value: string | null): value is ModelTab {
 }
 
 /**
- * «Модель»: the house on its plot in one place — the Pascal 3D model, the plan with issues and
- * element cards, photos and the takeoff from the model, own models. `?tab=` picks the view;
- * `?issue=` and `?element=` open the plan on that issue or opening.
+ * «Модель»: the house in one place — the plan with issues and element cards, the room views and
+ * the finishes. `?tab=` picks the view; `?issue=` and `?element=` open the plan on that issue or
+ * opening. The 3D editor left the portal on 2026-12-23 (work plan, step 0): its former tabs
+ * (`3d`, `photos`, `takeoff`, `own`) open the plan.
  */
 export function ModelPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const isGip = hasRole(user, "gip");
-  const phone = useIsPhone();
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab");
   // `?step=2` is the former wizard's scene step, which held the plan.
   // «Материалы» is the team's: the client's link to it opens the model itself.
   const allowed = isTab(requested) && (requested !== "materials" || hasRole(user, "foreman"));
-  const tab: ModelTab = allowed
-    ? requested
-    : params.get("issue") || params.get("element") || params.get("step") === "2"
-      ? "plan"
-      : "3d";
+  const tab: ModelTab = allowed ? requested : "plan";
 
-  const pascalQ = useQuery({ queryKey: ["pascal"], queryFn: () => api.pascal() });
   const geometryQ = useQuery({ queryKey: ["geometry"], queryFn: api.getGeometry });
-  const editor = pascalQ.data?.can_edit ? pascalUrl(pascalQ.data, "editor") : null;
   const stale = geometryQ.data?.stale_artifacts ?? [];
 
   const [confirmRebuild, setConfirmRebuild] = useState(false);
@@ -85,29 +70,11 @@ export function ModelPage() {
         title="Модель"
         sub="Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение."
         actions={
-          // The editor: the lead engineer, and the lead of the design section (furniture,
-          // light, finishes); rebuilding the house stays with the lead engineer.
-          (isGip || editor) && (
-            <>
-              {editor && (
-                <Button asChild variant="secondary">
-                  <a href={editor}>
-                    <Box aria-hidden="true" />
-                    Открыть редактор
-                  </a>
-                </Button>
-              )}
-              {isGip && (
-                <Button
-                  variant="secondary"
-                  loading={rebuildM.isPending}
-                  onClick={() => setConfirmRebuild(true)}
-                >
-                  <RefreshCw aria-hidden="true" />
-                  Пересобрать модель
-                </Button>
-              )}
-            </>
+          isGip && (
+            <Button variant="secondary" loading={rebuildM.isPending} onClick={() => setConfirmRebuild(true)}>
+              <RefreshCw aria-hidden="true" />
+              Пересобрать модель
+            </Button>
           )
         }
       />
@@ -150,32 +117,8 @@ export function ModelPage() {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="3d" className="pt-6">
-          {/* Beside the model, at a computer: the project in one's own editor (plan К11), the file for
-              Blender. The client has neither, and the model takes the whole width. */}
-          <div className="flex flex-col items-start gap-6 lg:flex-row">
-            <div className="w-full min-w-0 flex-1">
-              <PascalViewer access={pascalQ.data ?? null} />
-            </div>
-            {!phone && hasRole(user, "foreman") && (
-              <div className="flex w-full min-w-0 flex-col gap-6 lg:w-95 lg:shrink-0">
-                <ModelCheckoutPanel />
-                <ModelFilePanel />
-              </div>
-            )}
-          </div>
-        </TabsContent>
         <TabsContent value="plan" className="pt-6">
           <ModelPlan />
-        </TabsContent>
-        <TabsContent value="photos" className="pt-6">
-          <PhotoSection />
-        </TabsContent>
-        <TabsContent value="takeoff" className="pt-6">
-          <TakeoffSection />
-        </TabsContent>
-        <TabsContent value="own" className="pt-6">
-          <OwnModelsSection />
         </TabsContent>
         <TabsContent value="views" className="pt-6">
           <ViewsBoard />

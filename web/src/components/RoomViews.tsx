@@ -5,7 +5,7 @@
  * counted from the model.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, Eye, EyeOff, Lock, RefreshCw, Upload } from "lucide-react";
+import { Eye, EyeOff, Lock, RefreshCw, Upload } from "lucide-react";
 import * as React from "react";
 import { Link } from "react-router-dom";
 
@@ -187,8 +187,7 @@ export function RoomViewsResult({ task, onDone }: { task: TaskDetail; onDone: (t
       {canSubmit && (
         <div className="flex flex-col gap-3 rounded-md bg-sunken p-4">
           <p className="text-body-sm text-ink-2">
-            Свой вид — картинкой, или фото с модели: его снимают в «Модель» → «Фото». Вид, который не меняете, перейдёт
-            в новую версию как есть.
+            Свой вид загружается картинкой. Вид, который не меняете, перейдёт в новую версию как есть.
           </p>
           {submitM.isError && (
             <Notice tone="danger" title="Виды не сданы">
@@ -196,12 +195,6 @@ export function RoomViewsResult({ task, onDone }: { task: TaskDetail; onDone: (t
             </Notice>
           )}
           <div className="flex flex-wrap gap-3">
-            <Button asChild variant="secondary" size="sm">
-              <Link to="/model?tab=photos">
-                <Camera aria-hidden="true" />
-                Снять вид с модели
-              </Link>
-            </Button>
             <span className="flex-1" />
             <Button
               disabled={Object.keys(picks).length === 0}

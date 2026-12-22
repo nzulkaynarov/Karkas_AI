@@ -337,7 +337,7 @@ export function DecisionPanel({ issue, proposal }: { issue: IssueDetail; proposa
         ))}
       {proposal.status === "applying" && (
         <Notice tone="info" title="Принято: идёт пересборка">
-          Модель, проект Pascal и документы пересобираются — это несколько минут.
+          Модель и документы пересобираются — это несколько минут.
         </Notice>
       )}
       {proposal.status === "applied" && (

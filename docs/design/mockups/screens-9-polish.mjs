@@ -253,3 +253,28 @@ board("AdmittedAlone", "Запись о допуске: в разделе нет
     ]),
   ],
 }));
+
+// Files of the model for a person's own programs. Pascal keeps its own way there and back
+// («Правка у себя»); from Blender and FreeCAD only pictures and sheets come back.
+const fileLine = (name, text, action, last = false) =>
+  listRow(tx("label", name) + tx("bodySm", text, C.ink2), action, { last });
+const modelFiles = (blender) => card([
+  blender,
+  fileLine("Дом для FreeCAD (IFC)", "Старый дом по обмерам, 0,5 МБ", btn("Скачать", "secondary", { sm: true, icon: "download" })),
+  fileLine("Участок для FreeCAD (IFC)", "Новый дом, сауна и участок, концепция, 1,9 МБ", btn("Скачать", "secondary", { sm: true, icon: "download" }), true),
+  tx("bodySm", "Рендер верните в «Виды», чертёж или файл — результатом своего задания. Размеры дома меняются только через замечание.", C.ink2),
+], { title: "Файлы для своих программ", gap: 8 });
+
+for (const [file, title, blender] of [
+  ["ModelFiles", "Модель: файлы для Blender и FreeCAD", fileLine("Модель для Blender (GLB)", "Дом с мебелью и светом. Портал соберёт файл за 2–5 минут", btn("Собрать", "secondary", { sm: true }))],
+  ["ModelFilesWork", "Модель: файл для Blender собирается", fileLine("Модель для Blender (GLB)", "Собирается из версии 22. Страницу можно закрыть", badge("В работе", "info"))],
+  ["ModelFilesReady", "Модель: файл для Blender готов", fileLine("Модель для Blender (GLB)", "Версия 22, собран сегодня в 14:20, 6 МБ", btn("Скачать", "secondary", { sm: true, icon: "download" }))],
+  ["ModelFilesFailed", "Модель: файл для Blender не собрался", fileLine("Модель для Blender (GLB)", "Не собрался: сервер занят. Попробуйте позже", btn("Собрать", "secondary", { sm: true }))],
+  ["ModelFilesOld", "Модель: проект изменился после сборки файла", fileLine("Модель для Blender (GLB)", "Собран из версии 22, а сейчас 23", btn("Собрать заново", "secondary", { sm: true }))],
+]) board(file, title, "project", 1360, shell({
+  role: "Дизайнер", active: "model", title: "Модель", sub: "Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение.",
+  body: modelBody(card([
+    kv([["Версия проекта", mono(file === "ModelFilesOld" ? "23" : "22")], ["На правке", "Никто"]]),
+    btn("Взять на правку", "primary", { block: true, icon: "download" }),
+  ], { title: "Правка у себя", gap: 12 }) + modelFiles(blender)),
+}));

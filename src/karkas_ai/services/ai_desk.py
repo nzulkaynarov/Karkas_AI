@@ -63,9 +63,11 @@ AI_KEY_PREFIX = "ai:"
 #: The frequent instruction whose admitted result goes into the stage package.
 STAGE_REPORT = "stage_report"
 DEFAULT_INPUTS = [TaskInputSpec(kind="passport"), TaskInputSpec(kind="house_model")]
-# The limit covers the model's own reasoning too: with 1500 a check of eight rooms ran out of it
-# before the first word of the answer.
-MAX_TOKENS = {"reference": 600, "fast": 500, "work": 6000, "heavy": 8000}
+# The limit covers the model's own reasoning too: a check of eight rooms spent over 5000 on it
+# before the first word of the answer. A person waits for the document, not for a line of chat,
+# so the call may also take longer.
+MAX_TOKENS = {"reference": 600, "fast": 500, "work": 20000, "heavy": 24000}
+TIMEOUT_S = 420
 _MAX_CONTEXT = 12000
 
 # Assignments the ИИ-ГИП is preparing right now (in this process) and the running jobs.
@@ -291,6 +293,7 @@ async def run(
                 user=detail.issued_by,
                 session_id=f"task-{task_id}",
                 max_tokens=MAX_TOKENS.get(ai_class, 1500),
+                timeout_s=TIMEOUT_S,
                 metadata={
                     "task_id": task_id,
                     "instructed_by": detail.issued_by,
@@ -312,6 +315,15 @@ async def run(
             return
         if not result.text.strip():
             await _wait(ctx, task_id, "Модель вернула пустой ответ. Поручение ждёт: повторите.")
+            return
+        if result.cut_off:
+            # Half a document is not a result: a person could admit it without noticing.
+            await _wait(
+                ctx,
+                task_id,
+                "Ответ не поместился и оборван, поэтому не сдан. "
+                "Разделите поручение на части или повторите.",
+            )
             return
         await asyncio.to_thread(
             task_store.submit_result,

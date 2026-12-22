@@ -36,6 +36,7 @@ class FakeModel:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
         self.fail = False
+        self.cut_off = False
 
     async def complete(
         self, gateway: LlmGateway, model_class: str, messages: list[dict[str, str]], **kw: Any
@@ -49,6 +50,7 @@ class FakeModel:
             route=route,
             latency_ms=5,
             trace_id=f"trace-{len(self.calls)}",
+            cut_off=self.cut_off,
         )
 
 
@@ -236,3 +238,17 @@ def test_access_and_prompt_rules() -> None:
     )
     assert "«Дом у реки» (KRK-009)" in text and "Нормы объекта: не указано в паспорте" in text
     assert "{{" not in text
+
+
+def test_an_answer_cut_off_by_the_limit_is_not_handed_in(tmp_path: Path, model: FakeModel) -> None:
+    model.cut_off = True
+    with TestClient(create_app(_object(tmp_path))) as client:
+        given = client.post("/api/ai/assignments", headers=GIP, json={"text": "Сверь комнаты"})
+        assert given.status_code == 200, given.text
+        task = _wait_done(client, given.json()["id"], GIP)
+        assert task["results"] == [] and "оборван" in task["events"][-1]["body"]
+
+        model.cut_off = False
+        client.post(f"/api/ai/assignments/{task['id']}/retry", headers=GIP)
+        task = _wait_done(client, task["id"], GIP)
+        assert task["state"] == "approval" and len(task["results"]) == 1

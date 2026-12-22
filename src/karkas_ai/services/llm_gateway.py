@@ -55,6 +55,8 @@ class LlmResult:
     latency_ms: int
     usage: dict[str, int] = field(default_factory=dict)
     trace_id: str = ""
+    #: The model ran into the token limit: the text stops halfway.
+    cut_off: bool = False
 
 
 def gateway_model(cfg: Settings, model_class: ModelClass) -> str:
@@ -136,6 +138,7 @@ class LlmGateway:
         user: str | None = None,
         session_id: str | None = None,
         max_tokens: int = 600,
+        timeout_s: int | None = None,
         temperature: float = 0.2,
         metadata: dict[str, Any] | None = None,
     ) -> LlmResult:
@@ -151,7 +154,7 @@ class LlmGateway:
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
-            "timeout": self._cfg.llm_timeout_s,
+            "timeout": timeout_s or self._cfg.llm_timeout_s,
             "num_retries": 0,
             "api_base": route.api_base,
         }
@@ -181,10 +184,12 @@ class LlmGateway:
             started = time.time()
             error: str | None = None
             text = ""
+            cut_off = False
             usage: dict[str, int] = {}
             try:
                 resp = await litellm.acompletion(**kwargs)
                 text = _THINK.sub("", resp.choices[0].message.content or "").strip()
+                cut_off = getattr(resp.choices[0], "finish_reason", None) == "length"
                 u = getattr(resp, "usage", None)
                 if u is not None:
                     usage = {
@@ -224,6 +229,7 @@ class LlmGateway:
             latency_ms=int((ended - started) * 1000),
             usage=usage,
             trace_id=trace_id,
+            cut_off=cut_off,
         )
 
 

@@ -60,6 +60,9 @@ os.environ["KARKAS_AI_ROUTINES_INTERVAL_S"] = "0"
 os.environ["KARKAS_NOTIFICATIONS_INTERVAL_S"] = "0"
 # Never a real Telegram bot from a test.
 os.environ["KARKAS_TELEGRAM_BOT_TOKEN"] = ""
+# The live 3D editor of this host: a test that needs a scene brings its own, as on CI.
+os.environ["KARKAS_PASCAL_UPSTREAM"] = "http://127.0.0.1:9"
+os.environ["KARKAS_PASCAL_RUN_DIR"] = "/nonexistent/pascal-run"
 
 
 @pytest.fixture(scope="session")

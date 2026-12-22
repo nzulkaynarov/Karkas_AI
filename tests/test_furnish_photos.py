@@ -165,6 +165,9 @@ def test_api_photo_of_the_master_project(tmp_path: Path, monkeypatch: pytest.Mon
         host_min_free_vram_mb=0,
     )
     monkeypatch.setattr(pascal_scene, "fetch_scene", lambda upstream, project: MASTER)
+    monkeypatch.setattr(
+        pascal_scene, "fetch_record", lambda upstream, project: {"version": 1, "graph": MASTER}
+    )
     monkeypatch.setattr(pascal_scene, "export_glb", lambda *a, **k: GLB)
     foreman = {"Authorization": f"Bearer {FOREMAN_TOKEN}"}
     guest = {"Authorization": f"Bearer {GUEST_TOKEN}"}

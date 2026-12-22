@@ -38,7 +38,7 @@
 - **Target Packages in Scope:** `PKG_04_General_Works`, `PKG_01_Electrical`, `PKG_03_Fabrication`, `PKG_02_MEP_HVAC`
 
 ## 5. Budget Cap & Timeline
-- **Total Budget Cap:** $42,456.96 — расчёт по сводной смете `04_BUDGET_AND_PROCUREMENT/Master_Budget_KRK001.xlsx` (20.12.2026): прямые затраты Оч.1 EH `$33,736.10` + Оч.2 `$3,183.00` = `$36,919.10`, резерв 15 % `$5,537.86`; класс точности 4 (−20…+30 %, по ведомостям черновиков из модели); только материалы и изделия — без работ, доставки и НДС; проёмы OP-* учтены в PKG_03, не в PKG_04
+- **Total Budget Cap:** $42,456.96 — расчёт по сводной смете `04_BUDGET_AND_PROCUREMENT/Master_Budget_KRK001.xlsx` (20.12.2026): прямые затраты Оч.1 EH `$33,736.10` + Оч.2 `$3,183.00` = `$36,919.10`, резерв 15 % `$5,537.86`; класс точности 3 (−15…+20 %, по ведомостям допущенных пакетов, 22.12.2026); только материалы и изделия — без работ, доставки и НДС; проёмы OP-* учтены в PKG_03, не в PKG_04
 - **Procurement / Contingency Reserve:** 15%
 - **Target Milestone Dates:**
   - Intake Complete: `2026-12-18`

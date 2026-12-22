@@ -21,6 +21,9 @@ if [ -d "$HOME/.nvm/versions/node" ]; then
 fi
 
 export PASCAL_AUTH=proxy
+# Objects the catalog lacks (a ceiling light, a 60 cm basin) are authored through the MCP
+# (add_object); Pascal compiles their modules in its own sandbox only with this on.
+export PASCAL_SERVER_SCRIPT_COMPILE=1
 UPSTREAM="${KARKAS_PASCAL_UPSTREAM:-http://127.0.0.1:3211}"
 PORT="${UPSTREAM##*:}"
 PORT="${PORT%%/*}"

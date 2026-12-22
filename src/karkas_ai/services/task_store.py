@@ -212,6 +212,24 @@ def _admits_alone(ctx: TaskContext, principal: Principal | None, party: str) -> 
     )
 
 
+def absent_section_of(
+    ctx: TaskContext, principal: Principal, assignee: str, latest: RowMapping
+) -> str | None:
+    """The section's name when nobody answers for it and the ГИП entered its result."""
+    if (
+        not assignee.startswith("domain:")
+        or latest["entered_by_name"] != principal.name
+        or latest["made_by"] != party_label(assignee)  # a named maker is a person
+        or not _stands_in(ctx, principal, assignee)
+    ):
+        return None
+    return party_label(assignee)
+
+
+def absent_section_note(section: str) -> str:
+    return f"Допустил результат, который сам внёс за раздел «{section}»: человека в разделе нет."
+
+
 def stand_in_name(principal: Principal) -> str:
     """How the records name the one who decided for a party without a person."""
     return f"{principal.name} (за сторону: человека нет)"
@@ -486,7 +504,25 @@ def _signature(row: RowMapping, template: ObjectTemplate | None = None) -> TaskS
     )
 
 
-def _result(row: RowMapping, task_id: int, signature: TaskSignature | None = None) -> TaskResult:
+def _absent_sections(conn: Connection, task_id: int | None = None) -> dict[tuple[int, int], str]:
+    """(assignment, version) -> the section without a person whose result the ГИП entered and
+    admitted, as recorded at the admission: people who join later do not change it."""
+    query = select(task_events.c.task_id, task_events.c.data).where(
+        task_events.c.kind == "approved", task_events.c.data.has_key("absent_section")
+    )
+    if task_id is not None:
+        query = query.where(task_events.c.task_id == task_id)
+    return {
+        (r.task_id, r.data["version"]): str(r.data["absent_section"]) for r in conn.execute(query)
+    }
+
+
+def _result(
+    row: RowMapping,
+    task_id: int,
+    signature: TaskSignature | None = None,
+    absent_section: str | None = None,
+) -> TaskResult:
     entered = row["entered_by_name"]
     if row["entered_by_role"] == AI_PARTY:
         how = f"Подготовил {AI_LABEL}"
@@ -516,6 +552,7 @@ def _result(row: RowMapping, task_id: int, signature: TaskSignature | None = Non
         submitted_at=row["submitted_at"].isoformat(),
         approved_by=row["approved_by"],
         approved_at=_iso(row["approved_at"]),
+        absent_section=absent_section if row["status"] == "approved" else None,
         signature=signature,
     )
 
@@ -571,8 +608,9 @@ def _detail(
     ctx: TaskContext, conn: Connection, row: RowMapping, principal: Principal | None
 ) -> TaskDetail:
     signed = _signatures_of(conn, row["id"], ctx.template)
+    absent = _absent_sections(conn, row["id"])
     results = [
-        _result(r, row["id"], signed.get(r["version"]))
+        _result(r, row["id"], signed.get(r["version"]), absent.get((row["id"], r["version"])))
         for r in conn.execute(
             select(task_results)
             .where(task_results.c.task_id == row["id"])
@@ -810,10 +848,12 @@ def approved_results(ctx: TaskContext) -> list[ApprovedResult]:
             signed[(int(sig["subject"].split(":", 1)[1]), sig["version"])] = _signature(
                 sig, ctx.template
             )
+        absent = _absent_sections(conn)
         out = []
         for r in rows:
             done_sig = signed.get((r["task_id"], r["version"]))
-            result = _result(r, r["task_id"], done_sig)
+            section = absent.get((r["task_id"], r["version"]))
+            result = _result(r, r["task_id"], done_sig, section)
             out.append(
                 ApprovedResult(
                     task_id=r["task_id"],
@@ -825,6 +865,7 @@ def approved_results(ctx: TaskContext) -> list[ApprovedResult]:
                     how=result.how,
                     approved_by=result.approved_by or "",
                     approved_at=result.approved_at or "",
+                    absent_section=result.absent_section,
                     files=result.files,
                     signed_by_name=done_sig.signer_name if done_sig else None,
                     signed_by_label=done_sig.signer_label if done_sig else None,
@@ -1222,14 +1263,16 @@ def approve(
             .where(tasks.c.id == task_id)
             .values(state=nxt, ball_party=ball, updated_at=_now())
         )
+        section = None if stand_in else absent_section_of(ctx, principal, row["assignee"], latest)
         _event(
             conn,
             task_id,
             principal,
             "approved",
-            stand_in,
+            absent_section_note(section) if section else stand_in,
             version=version,
             **({"stand_in": True} if stand_in else {}),
+            **({"absent_section": section} if section else {}),
         )
         return _detail(ctx, conn, _load(conn, task_id), principal)
 

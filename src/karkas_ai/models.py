@@ -917,6 +917,8 @@ class TaskResult(BaseModel):
     submitted_at: str
     approved_by: str | None = None
     approved_at: str | None = None
+    # The section nobody answered for, when the ГИП both entered and admitted its result.
+    absent_section: str | None = None
     signature: TaskSignature | None = None
 
 
@@ -1062,6 +1064,7 @@ class ApprovedResult(BaseModel):
     how: str
     approved_by: str
     approved_at: str
+    absent_section: str | None = None
     files: list[TaskResultFile] = Field(default_factory=list)
     signed_by_name: str | None = None
     signed_by_label: str | None = None

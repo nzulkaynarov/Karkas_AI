@@ -241,7 +241,7 @@ export function DocumentsPage() {
                         </Link>
                         <div className="text-caption text-ink-3">{r.domain_label}</div>
                       </TD>
-                      <TD className="text-body-sm">{r.made_by}</TD>
+                      <TD className="text-body-sm">{r.absent_section ? "Нет человека" : r.made_by}</TD>
                       <TD>
                         {r.made_by === r.entered_by ? (
                           <span className="text-body-sm">{r.how}</span>
@@ -251,7 +251,13 @@ export function DocumentsPage() {
                       </TD>
                       <TD>
                         <div className="flex flex-col items-start gap-1">
-                          <OriginMark kind="admit">Допустил {r.approved_by}</OriginMark>
+                          {r.absent_section ? (
+                            <OriginMark kind="proxy" className="whitespace-normal">
+                              Внёс и допустил {r.approved_by}
+                            </OriginMark>
+                          ) : (
+                            <OriginMark kind="admit">Допустил {r.approved_by}</OriginMark>
+                          )}
                           {r.signed_by_name && (
                             <OriginMark kind="signed" className="whitespace-normal">
                               Подписал {r.signed_by_name}

@@ -822,6 +822,8 @@ export interface TaskResult {
   submitted_at: string;
   approved_by: string | null;
   approved_at: string | null;
+  /** The section nobody answered for: the ГИП both entered and admitted its result. */
+  absent_section?: string | null;
   signature?: TaskSignature | null;
 }
 
@@ -937,6 +939,7 @@ export interface ApprovedResult {
   how: string;
   approved_by: string;
   approved_at: string;
+  absent_section?: string | null;
   files: TaskResultFile[];
   signed_by_name?: string | null;
   signed_by_label?: string | null;

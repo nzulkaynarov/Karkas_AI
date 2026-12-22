@@ -11,9 +11,15 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
+from karkas_ai.db import transaction
+from karkas_ai.db.schema import task_events
+from karkas_ai.services import task_store
+from karkas_ai.services.object_template import load_template
+from scripts.mark_absent_section_admissions import mark
 
 REPO = Path(__file__).resolve().parents[1]
 TEMPLATE = REPO / "templates" / "objects" / "private_house.json"
@@ -183,3 +189,78 @@ def test_the_gip_returns_the_stage_result_for_a_party_without_a_person(tmp_path:
         (listed,) = client.get("/api/issues", headers=GIP).json()
         issue = client.get(f"/api/issues/{listed['id']}", headers=GIP).json()
         assert "Вернул: Алишер Юсупов" in issue["description"]
+
+
+SECTION = "D02_Electrical_Automation"
+
+
+def _enter_and_admit(client: TestClient) -> dict:
+    task = _task(client, domain=SECTION, assignee=f"domain:{SECTION}")
+    label = task["assignee"]["label"]
+    handed = client.post(
+        f"/api/tasks/{task['id']}/results", headers=GIP, files=PNG, data={"made_by": label}
+    )
+    assert handed.status_code == 200, handed.text
+    done = client.post(f"/api/tasks/{task['id']}/approve", headers=GIP, data={"version": 1})
+    assert done.status_code == 200, done.text
+    return done.json()
+
+
+def test_the_record_says_the_gip_entered_and_admitted_for_a_section_without_a_person(
+    tmp_path: Path,
+) -> None:
+    with TestClient(create_app(_object(tmp_path))) as client:
+        detail = _enter_and_admit(client)
+        assert detail["results"][0]["absent_section"] == "Электрика"
+        event = next(e for e in detail["events"] if e["kind"] == "approved")
+        assert "в разделе нет" in event["body"] and "«Электрика»" in event["body"]
+
+        # A person who joins the section later does not change what was recorded.
+        joined = client.post(
+            "/api/team/members",
+            headers=GIP,
+            json={
+                "name": "Дильшод Юсупов",
+                "works_as": "Электрик",
+                "access": "section",
+                "sections": [SECTION],
+            },
+        )
+        assert joined.status_code == 200, joined.text
+        old = client.get(f"/api/tasks/{detail['id']}", headers=GIP).json()
+        assert old["results"][0]["absent_section"] == "Электрика"
+
+        # With a person in the section a new admission carries no such mark.
+        new = _enter_and_admit(client)
+        assert new["results"][0]["absent_section"] is None
+        done = client.get("/api/tasks/results", headers=GIP).json()
+        assert {r["task_id"]: r["absent_section"] for r in done} == {
+            detail["id"]: "Электрика",
+            new["id"]: None,
+        }
+
+
+def test_admissions_made_before_the_mark_are_marked_once(tmp_path: Path) -> None:
+    cfg = _object(tmp_path)
+    with TestClient(create_app(cfg)) as client:
+        task_id = _enter_and_admit(client)["id"]
+        with transaction() as conn:  # as it was written before the rule
+            conn.execute(
+                update(task_events)
+                .where(task_events.c.task_id == task_id, task_events.c.kind == "approved")
+                .values(body="", data={"version": 1})
+            )
+        ctx = task_store.TaskContext(
+            wip_dir=cfg.wip_dir,
+            master_context_dir=cfg.master_context_dir,
+            base_geometry_dir=cfg.base_geometry_dir,
+            deliverables_dir=cfg.deliverables_dir,
+            template=load_template(TEMPLATE),
+        )
+        assert mark(ctx, apply=False) == [f"№{task_id} v1: Электрика"]
+        before = client.get(f"/api/tasks/{task_id}", headers=GIP).json()
+        assert before["results"][0]["absent_section"] is None
+        mark(ctx, apply=True)
+        after = client.get(f"/api/tasks/{task_id}", headers=GIP).json()
+        assert after["results"][0]["absent_section"] == "Электрика"
+        assert mark(ctx, apply=True) == []

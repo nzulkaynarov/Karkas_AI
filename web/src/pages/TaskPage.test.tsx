@@ -138,6 +138,31 @@ describe("TaskPage", () => {
     expect(screen.getByText("Проверки запустятся, когда результат сдадут.")).toBeInTheDocument();
   });
 
+  it("says the ГИП entered and admitted a result for a section without a person", async () => {
+    const task: TaskDetail = {
+      ...TASK,
+      state: "approved",
+      can_decide: false,
+      results: [
+        {
+          ...TASK.results[0],
+          made_by: "Электрика",
+          status: "approved",
+          approved_by: "Алишер Юсупов",
+          approved_at: "2026-12-21T09:00:00Z",
+          absent_section: "Электрика",
+        },
+      ],
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify(task), { status: 200 })),
+    );
+    renderTask();
+
+    expect(await screen.findByText("Внёс и допустил ГИП: в разделе «Электрика» нет человека")).toBeInTheDocument();
+    expect(screen.queryByText(/сделал Электрика/)).not.toBeInTheDocument();
+  });
+
   it("enters the client's signature for them only with how it came and a proof", async () => {
     const calls: { url: string; body: FormData | null }[] = [];
     const signing: TaskDetail = {

@@ -290,8 +290,9 @@ function ResultPanel({ task }: { task: TaskDetail }) {
             <Num className="text-label">v{r.version}</Num>
             {RESULT_STATUS[r.status]}
             <span className="text-body-sm text-ink-2">
-              сдан {formatDay(r.submitted_at, true)} · сделал {r.made_by}
-              {r.made_by !== r.entered_by && !r.how.includes("получено") && ` · внёс ${r.entered_by}`}
+              сдан {formatDay(r.submitted_at, true)}
+              {!r.absent_section && ` · сделал ${r.made_by}`}
+              {!r.absent_section && r.made_by !== r.entered_by && !r.how.includes("получено") && ` · внёс ${r.entered_by}`}
             </span>
             {r.how.includes("получено") && (
               // A long mark wraps on a phone instead of widening the page.
@@ -300,6 +301,11 @@ function ResultPanel({ task }: { task: TaskDetail }) {
               </OriginMark>
             )}
           </div>
+          {r.absent_section && (
+            <OriginMark kind="proxy" className="self-start whitespace-normal">
+              Внёс и допустил ГИП: в разделе «{r.absent_section}» нет человека
+            </OriginMark>
+          )}
           {r.approved_by && (
             <p className="text-body-sm text-ink-2">
               допустил {r.approved_by}

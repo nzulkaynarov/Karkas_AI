@@ -67,7 +67,8 @@
   --spacing-control: 44px;
   --spacing-control-sm: 36px;
   --spacing-rail: 248px;
-  --container-content: 1200px;
+  --container-content: 1760px;
+  --container-line: 760px;
   --container-reading: 720px;
   --spacing-sheet: 480px;
   --radius-*: initial;
@@ -94,6 +95,10 @@
   ::after,
   ::before {
     border-color: var(--color-line);
+  }
+  /* A paragraph keeps a readable line however wide the screen is. */
+  main p {
+    max-width: var(--container-line);
   }
   :focus-visible {
     outline: 2px solid var(--color-brand);

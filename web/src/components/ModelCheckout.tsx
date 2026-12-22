@@ -61,7 +61,7 @@ export function ModelCheckoutPanel() {
   const others = view.taken && !view.mine;
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-6 lg:w-95 lg:shrink-0">
+    <>
       <Panel title="Правка у себя">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-body-sm">
           <dt className="text-ink-2">Версия проекта</dt>
@@ -172,7 +172,7 @@ export function ModelCheckoutPanel() {
           </Button>
         </div>
       </Dialog>
-    </div>
+    </>
   );
 }
 

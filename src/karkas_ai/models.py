@@ -1558,6 +1558,18 @@ class ModelChange(BaseModel):
     theirs: str = ""
 
 
+class ModelExportView(BaseModel):
+    """The master model as a GLB file for Blender, and whether it is the current version."""
+
+    state: Literal["none", "building", "ready", "outdated", "failed"]
+    project_version: int | None = None
+    #: The version being built, else the version of the file.
+    version: int | None = None
+    built_at: datetime | None = None
+    size_bytes: int | None = None
+    error: str = ""
+
+
 class ModelCheckoutView(BaseModel):
     """The master Pascal project taken for editing in a local editor (plan К11)."""
 

@@ -6,6 +6,7 @@ import { Navigate, useSearchParams } from "react-router-dom";
 import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
 import { PageHeader } from "@/components/layout";
 import { ModelCheckoutPanel } from "@/components/ModelCheckout";
+import { ModelFilePanel } from "@/components/ModelFile";
 import { ModelPlan } from "@/components/ModelPlan";
 import { OwnModelsSection, PhotoSection, TakeoffSection } from "@/components/PascalWork";
 import { MaterialsBoard, ViewsBoard } from "@/components/RoomViews";
@@ -150,13 +151,18 @@ export function ModelPage() {
           ))}
         </TabsList>
         <TabsContent value="3d" className="pt-6">
-          {/* Beside the model: taking the project into one's own editor (plan К11), at a computer. */}
-          {/* The model takes the whole width for those the panel is not for. */}
+          {/* Beside the model, at a computer: the project in one's own editor (plan К11), the file for
+              Blender. The client has neither, and the model takes the whole width. */}
           <div className="flex flex-col items-start gap-6 lg:flex-row">
             <div className="w-full min-w-0 flex-1">
               <PascalViewer access={pascalQ.data ?? null} />
             </div>
-            {!phone && <ModelCheckoutPanel />}
+            {!phone && hasRole(user, "foreman") && (
+              <div className="flex w-full min-w-0 flex-col gap-6 lg:w-95 lg:shrink-0">
+                <ModelCheckoutPanel />
+                <ModelFilePanel />
+              </div>
+            )}
           </div>
         </TabsContent>
         <TabsContent value="plan" className="pt-6">

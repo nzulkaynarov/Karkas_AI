@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from collections.abc import Callable
 from typing import Annotated, Any
 from urllib.parse import quote
 
@@ -14,6 +15,7 @@ from fastapi.responses import FileResponse
 from karkas_ai.models import (
     ModelChange,
     ModelCheckoutView,
+    ModelExportView,
     ModelReturnPreview,
     ModelReturnResult,
     PascalAccess,
@@ -25,6 +27,7 @@ from karkas_ai.routes.deps import (
 from karkas_ai.services import (
     issue_store,
     model_checkout,
+    model_export,
     pascal_scene,
     team,
 )
@@ -59,6 +62,82 @@ def register(app: FastAPI, d: Deps) -> None:
             editor_path=f"/project/{project}",
             viewer_path=f"/embed/{project}",
             portal_https_port=cfg.https_port,
+        )
+
+    # ---- The model as a file for Blender ----
+
+    export_job: dict[str, Any] = {"id": None, "version": None}
+
+    def _export_running() -> bool:
+        job = d.job_queue.get_job(export_job["id"]) if export_job["id"] else None
+        return job is not None and job.status in {"queued", "waiting_resources", "running"}
+
+    def _export_view() -> ModelExportView:
+        try:
+            now: int | None = pascal_scene.fetch_record(cfg.pascal_upstream, cfg.pascal_project)[
+                "version"
+            ]
+        except pascal_scene.PascalSceneError:
+            now = None
+        if _export_running():
+            return ModelExportView(
+                state="building", project_version=now, version=export_job["version"]
+            )
+        job = d.job_queue.get_job(export_job["id"]) if export_job["id"] else None
+        if job is not None and job.status == "failed":
+            return ModelExportView(
+                state="failed", project_version=now, error=model_export.failure_text(job.error)
+            )
+        last = model_export.current(cfg.wip_dir)
+        if last is None:
+            return ModelExportView(state="none", project_version=now)
+        old = now is not None and last["version"] != now
+        return ModelExportView(state="outdated" if old else "ready", project_version=now, **last)
+
+    @app.get("/api/pascal/export", response_model=ModelExportView)
+    def api_model_export() -> ModelExportView:
+        return _export_view()
+
+    @app.post("/api/pascal/export", response_model=ModelExportView, status_code=202)
+    async def api_model_export_build() -> ModelExportView:
+        """Build the file from the project as it is now; a second press joins the first."""
+        view = await asyncio.to_thread(_export_view)
+        if view.state == "building":
+            return view
+        if view.project_version is None:
+            raise HTTPException(status_code=503, detail="Редактор 3D-модели не отвечает.")
+
+        def run(progress: Callable[[int, str], None]) -> dict[str, Any]:
+            progress(10, "Выгрузка 3D-модели")
+            return model_export.build(
+                cfg.wip_dir,
+                read_version=lambda: int(
+                    pascal_scene.fetch_record(cfg.pascal_upstream, cfg.pascal_project)["version"]
+                ),
+                export=lambda: pascal_scene.export_glb(
+                    cfg.repo_root,
+                    cfg.pascal_upstream,
+                    cfg.pascal_project,
+                    node_cmd=cfg.node_cmd,
+                    timeout_s=cfg.pascal_export_timeout_s,
+                ),
+            )
+
+        # Checked again after the await: two presses at once start one job.
+        if not _export_running():
+            job = d.job_queue.enqueue(kind="model_export", title="Модель для Blender", fn=run)
+            export_job.update(id=job.id, version=view.project_version)
+        return await asyncio.to_thread(_export_view)
+
+    @app.get("/api/pascal/export/model.glb")
+    def api_model_export_file() -> FileResponse:
+        last = model_export.current(cfg.wip_dir)
+        if last is None:
+            raise HTTPException(status_code=404, detail="Файл ещё не собран.")
+        return FileResponse(
+            model_export.export_dir(cfg.wip_dir) / model_export.FILE,
+            media_type="model/gltf-binary",
+            filename=f"{cfg.pascal_project}_v{last['version']}.glb",
         )
 
     # ---- The project edited in a local stock editor (plan К11) ----

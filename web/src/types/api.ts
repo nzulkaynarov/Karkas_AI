@@ -1314,6 +1314,16 @@ export interface TemplateStatus {
 }
 
 /** The master Pascal project taken for editing in a local editor (plan К11). */
+/** The master model as a GLB file for Blender. */
+export interface ModelExportView {
+  state: "none" | "building" | "ready" | "outdated" | "failed";
+  project_version: number | null;
+  version: number | null;
+  built_at: string | null;
+  size_bytes: number | null;
+  error: string;
+}
+
 export interface ModelCheckoutView {
   project_version: number | null;
   taken: boolean;

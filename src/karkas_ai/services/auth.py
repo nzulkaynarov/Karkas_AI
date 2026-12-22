@@ -130,7 +130,7 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/ai/chat$")),
     ("POST", re.compile(r"^/api/webhooks/field-voice-rfc$")),
     ("POST", re.compile(r"^/api/packages/[^/]+/verify-bom$")),
-    ("POST", re.compile(r"^/api/pascal/photos$")),
+    ("POST", re.compile(r"^/api/pascal/(photos|export)$")),
     ("POST", re.compile(r"^/api/tasks/\d+/inputs/confirm$")),
     ("POST", re.compile(r"^/api/tasks/\d+/results$")),
     ("POST", re.compile(r"^/api/tasks/\d+/views$")),
@@ -166,6 +166,8 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/team$")),
     # Finishes and their quantities are the team's work until the client is shown them.
     ("GET", re.compile(r"^/api/design/materials$")),
+    # The model as a file is working material of the team.
+    ("GET", re.compile(r"^/api/pascal/export(/model\.glb)?$")),
 )
 
 

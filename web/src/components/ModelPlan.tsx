@@ -105,7 +105,7 @@ export function ModelPlan() {
         <Card className="p-6 text-body-sm text-ink-2">План ещё не собран.</Card>
       ) : (
         <div>
-          <div className="overflow-auto rounded-lg border border-line bg-surface" style={{ touchAction: "pan-x pan-y" }}>
+          <div className="overflow-auto rounded-lg border border-line bg-sunken" style={{ touchAction: "pan-x pan-y" }}>
             <div style={{ width: `${ZOOM_STEPS[zoom] * 100}%` }}>
               <PlanView
                 section={section}
@@ -114,7 +114,11 @@ export function ModelPlan() {
                 selectedElement={element}
                 highlightIssueId={highlightIssueId}
                 placing={placing}
-                className="block aspect-[15200/12400] h-auto w-full"
+                className={cn(
+                  "block aspect-[15200/12400] h-auto w-full",
+                  // The whole plan stays on a large screen; zoomed in, it scrolls.
+                  zoom === 0 && "wide:max-h-[max(calc(100dvh-var(--spacing)*95),calc(var(--spacing)*150))]",
+                )}
                 onRoomClick={(num) => setRoom((cur) => (cur === num ? null : num))}
                 onOpeningClick={setElement}
                 onPinClick={(issue) => navigate(`/issues/${issue.id}`)}

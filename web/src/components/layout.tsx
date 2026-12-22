@@ -163,7 +163,7 @@ export function WorkspaceLayout({
           </div>
           {banner}
         </header>
-        <main className="mx-auto w-full max-w-content min-w-0 flex-1 px-4 pt-6 pb-28 md:px-8 md:pb-8">
+        <main className="w-full max-w-content min-w-0 flex-1 px-4 pt-6 pb-28 md:px-8 md:pb-8">
           {children}
         </main>
       </div>

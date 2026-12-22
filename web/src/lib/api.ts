@@ -1,5 +1,6 @@
 import type {
   ModelCheckoutView,
+  ModelExportView,
   ModelReturnPreview,
   ModelReturnResult,
   RestartAnnouncement,
@@ -219,6 +220,8 @@ export const api = {
   furnishPhotos: () => apiFetch<FurnishPhoto[]>("/api/furnish-photos"),
   /** The stock Pascal editor or viewer for this person (gateway port, project). */
   pascal: () => apiFetch<PascalAccess>("/api/pascal"),
+  modelExport: () => apiFetch<ModelExportView>("/api/pascal/export"),
+  buildModelExport: () => apiFetch<ModelExportView>("/api/pascal/export", { method: "POST" }),
   modelCheckout: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout"),
   takeModel: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout", { method: "POST" }),
   relinkModel: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout/link", { method: "POST" }),

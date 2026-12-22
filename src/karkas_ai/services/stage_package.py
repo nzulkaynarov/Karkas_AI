@@ -179,7 +179,17 @@ def _task_parts(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]]
     issued = {t.template_key for t in summaries if t.template_key}
     out: list[dict[str, Any]] = []
     with transaction() as conn:
+        # An admitted result never changes: new room views are a new assignment, and the
+        # package carries the latest one only, as «Модель» → «Виды» shows it.
+        views = conn.execute(
+            select(tasks.c.id).where(
+                tasks.c.id.in_([t.id for t in summaries]), tasks.c.checks.contains(["room_views"])
+            )
+        ).scalars()
+        replaced = set(sorted(views)[:-1])
         for t in summaries:
+            if t.id in replaced:
+                continue
             part: dict[str, Any] = {
                 "key": f"task:{t.id}",
                 "kind": "task",

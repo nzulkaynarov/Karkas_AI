@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import sqlite3
 import subprocess
 from pathlib import Path
 
@@ -95,3 +96,24 @@ def test_real_dump_restores(tmp_path: Path, migrated_database: str) -> None:
     ).stdout.decode()
     assert "TABLE DATA public issues" in listing
     assert user
+
+
+def test_the_model_is_backed_up_while_the_editor_writes(tmp_path: Path) -> None:
+    data = tmp_path / "pascal"
+    (data / "pascal.db.artifacts").mkdir(parents=True)
+    (data / "pascal.db.artifacts" / "lamp.glb").write_bytes(b"glTF")
+    live = sqlite3.connect(data / "pascal.db")
+    live.execute("PRAGMA journal_mode=WAL")
+    live.execute("CREATE TABLE scenes (name TEXT)")
+    live.execute("INSERT INTO scenes VALUES ('house')")
+    live.commit()  # still in the WAL: the editor keeps the store open
+    try:
+        target = backup_record_store(
+            "x", tmp_path / "none", tmp_path / "b", dump=_fake_dump, pascal_data=data
+        )
+    finally:
+        live.close()
+    copy = sqlite3.connect(target / "pascal" / "pascal.db")
+    assert copy.execute("SELECT name FROM scenes").fetchall() == [("house",)]
+    copy.close()
+    assert (target / "pascal" / "pascal.db.artifacts" / "lamp.glb").read_bytes() == b"glTF"

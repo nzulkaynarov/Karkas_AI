@@ -326,3 +326,31 @@ def test_utverzhdeno_only_after_the_outside_signature(tmp_path: Path) -> None:
         assert qr["traffic_light"] == "green"
         assert qr["signoff"]["approver_name"] == "Заказчик: Азиз Рахимов"
         assert "Азиз Рахимов" in qr["message"]
+
+
+def test_the_package_carries_only_the_latest_room_views(tmp_path: Path) -> None:
+    """New views are a new assignment (an admitted result never changes): the earlier views
+    must not reach the client beside them."""
+    with TestClient(create_app(_object(tmp_path))) as client:
+        issued = client.post("/api/tasks/stages/project/issue", headers=GIP)
+        assert issued.status_code == 200, issued.text
+
+        def views() -> list[str]:
+            parts = client.get("/api/object/gates/project", headers=GIP).json()["parts"]
+            assert "Электрика" in [p["label"] for p in parts]
+            return [p["key"] for p in parts if p["label"].startswith("Дизайн")]
+
+        (first,) = views()
+        new = client.post(
+            "/api/tasks",
+            headers=GIP,
+            json={
+                "title": "Дизайн и визуализация: новые виды",
+                "domain": "design",
+                "stage": "project",
+                "assignee": "domain:design",
+                "checks": ["result_files", "room_views"],
+            },
+        )
+        assert new.status_code == 200, new.text
+        assert views() == [f"task:{new.json()['id']}"] != [first]

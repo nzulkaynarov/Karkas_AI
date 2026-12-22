@@ -5,8 +5,11 @@ Records live in PostgreSQL (plan package 2.2), their files on disk: issue attach
 02_WORK_IN_PROGRESS/issues/attachments/, assignment results in 02_WORK_IN_PROGRESS/tasks/,
 the proof of outside signatures in 02_WORK_IN_PROGRESS/signatures/ and the inventories of
 stage packages in 02_WORK_IN_PROGRESS/stage_packages/; all are outside Git and outside the
-rebuild rollback, so they need their own copy. The database is dumped with pg_dump in its
-custom format (consistent snapshot while the portal writes; restore with pg_restore).
+rebuild rollback, so they need their own copy. The 3D model goes with them: Pascal keeps its
+projects in one SQLite file, with the models of authored objects (lamps, basins) and the
+viewer links beside it; without the objects' folder a restored project opens without them.
+The database is dumped with pg_dump in its custom format (consistent snapshot while the
+portal writes; restore with pg_restore).
 pg_dump runs inside the database container (`docker exec`), or from PATH when
 KARKAS_PG_CONTAINER is empty. Old copies beyond --keep are removed.
 
@@ -19,6 +22,7 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable
@@ -34,6 +38,9 @@ if str(REPO_ROOT / "src") not in sys.path:
 DEFAULT_DEST = Path("/data/backups/karkas_ai/records")
 PREFIX = "records-"
 DUMP_NAME = "karkas.dump"
+PASCAL_DATA = Path.home() / ".pascal" / "data"
+PASCAL_DB = "pascal.db"
+PASCAL_FOLDERS = ("pascal.db.artifacts", "shares")
 
 Dumper = Callable[[str, Path], None]
 
@@ -63,6 +70,27 @@ def pg_dump(url: str, target: Path, container: str | None = None) -> None:
         raise RuntimeError("pg_dump wrote an empty file")
 
 
+def copy_pascal(data: Path, target: Path) -> None:
+    """Copy Pascal's project store while the editor may be writing, and check the copy."""
+    target.mkdir(parents=True)
+    # The online backup API takes one consistent state, with what is still in the WAL. The
+    # database goes first: an object authored meanwhile is then extra, never missing.
+    source = sqlite3.connect(f"{(data / PASCAL_DB).as_uri()}?mode=ro", uri=True)
+    copy = sqlite3.connect(target / PASCAL_DB)
+    try:
+        source.backup(copy)
+        copy.execute("PRAGMA journal_mode=DELETE")
+        state = copy.execute("PRAGMA integrity_check").fetchone()[0]
+    finally:
+        copy.close()
+        source.close()
+    if state != "ok":
+        raise RuntimeError(f"the copy of the Pascal store is damaged: {state}")
+    for name in PASCAL_FOLDERS:
+        if (data / name).is_dir():
+            shutil.copytree(data / name, target / name)
+
+
 def backup_record_store(
     url: str,
     attachments: Path,
@@ -72,6 +100,7 @@ def backup_record_store(
     task_files: Path | None = None,
     signature_files: Path | None = None,
     stage_package_files: Path | None = None,
+    pascal_data: Path | None = None,
 ) -> Path:
     """Dump the database and copy record files into dest_root/records-<UTC stamp>/."""
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
@@ -88,6 +117,8 @@ def backup_record_store(
             shutil.copytree(signature_files, tmp / "signatures")
         if stage_package_files is not None and stage_package_files.is_dir():
             shutil.copytree(stage_package_files, tmp / "stage_packages")
+        if pascal_data is not None and (pascal_data / PASCAL_DB).is_file():
+            copy_pascal(pascal_data, tmp / "pascal")
         tmp.rename(target)  # a backup folder is either complete or absent
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -126,7 +157,12 @@ def main() -> int:
         task_files=cfg.wip_dir / "tasks",
         signature_files=cfg.wip_dir / "signatures",
         stage_package_files=cfg.wip_dir / "stage_packages",
+        pascal_data=PASCAL_DATA,
     )
+    if not (result / "pascal" / PASCAL_DB).is_file():
+        print(
+            f"No Pascal store at {PASCAL_DATA}: the 3D model is not in this copy.", file=sys.stderr
+        )
     print(f"Record store backed up to {result}")
     return 0
 

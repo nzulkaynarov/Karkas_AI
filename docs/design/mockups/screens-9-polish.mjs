@@ -254,23 +254,22 @@ board("AdmittedAlone", "Запись о допуске: в разделе нет
   ],
 }));
 
-// Files of the model for a person's own programs. Pascal keeps its own way there and back
-// («Правка у себя»); from Blender and FreeCAD only pictures and sheets come back.
+// The model as a file for Blender. Pascal keeps its own way there and back («Правка у себя»);
+// the house and the plot for FreeCAD are already in «Исходные», so the card only points there.
 const fileLine = (name, text, action, last = false) =>
   listRow(tx("label", name) + tx("bodySm", text, C.ink2), action, { last });
 const modelFiles = (blender) => card([
   blender,
-  fileLine("Дом для FreeCAD (IFC)", "Старый дом по обмерам, 0,5 МБ", btn("Скачать", "secondary", { sm: true, icon: "download" })),
-  fileLine("Участок для FreeCAD (IFC)", "Новый дом, сауна и участок, концепция, 1,9 МБ", btn("Скачать", "secondary", { sm: true, icon: "download" }), true),
-  tx("bodySm", "Рендер верните в «Виды», чертёж или файл — результатом своего задания. Размеры дома меняются только через замечание.", C.ink2),
-], { title: "Файлы для своих программ", gap: 8 });
+  tx("bodySm", "Светильники в файле есть как предметы, источники света поставьте в Blender сами. Готовый рендер загрузите в «Виды».", C.ink2),
+  `<a style="${TS.bodySm}; color: ${C.brand}; text-decoration: underline">Дом и участок для FreeCAD — в «Исходных»</a>`,
+], { title: "Модель для Blender", gap: 12 });
 
 for (const [file, title, blender] of [
-  ["ModelFiles", "Модель: файлы для Blender и FreeCAD", fileLine("Модель для Blender (GLB)", "Дом с мебелью и светом. Портал соберёт файл за 2–5 минут", btn("Собрать", "secondary", { sm: true }))],
-  ["ModelFilesWork", "Модель: файл для Blender собирается", fileLine("Модель для Blender (GLB)", "Собирается из версии 22. Страницу можно закрыть", badge("В работе", "info"))],
-  ["ModelFilesReady", "Модель: файл для Blender готов", fileLine("Модель для Blender (GLB)", "Версия 22, собран сегодня в 14:20, 6 МБ", btn("Скачать", "secondary", { sm: true, icon: "download" }))],
-  ["ModelFilesFailed", "Модель: файл для Blender не собрался", fileLine("Модель для Blender (GLB)", "Не собрался: сервер занят. Попробуйте позже", btn("Собрать", "secondary", { sm: true }))],
-  ["ModelFilesOld", "Модель: проект изменился после сборки файла", fileLine("Модель для Blender (GLB)", "Собран из версии 22, а сейчас 23", btn("Собрать заново", "secondary", { sm: true }))],
+  ["ModelFiles", "Модель: файл для Blender", fileLine("Файл GLB", "Дом с мебелью и светильниками. Портал соберёт файл за 1–3 минуты", btn("Собрать", "secondary", { sm: true }), true)],
+  ["ModelFilesWork", "Модель: файл для Blender собирается", fileLine("Файл GLB", "Собирается из версии 22. Страницу можно закрыть", badge("В работе", "info"), true)],
+  ["ModelFilesReady", "Модель: файл для Blender готов", fileLine("Файл GLB", "Версия 22, собран сегодня в 14:20, 6 МБ", btn("Скачать", "secondary", { sm: true, icon: "download" }), true)],
+  ["ModelFilesFailed", "Модель: файл для Blender не собрался", fileLine("Файл GLB", "Не собрался: сервер занят. Попробуйте позже", btn("Собрать", "secondary", { sm: true }), true)],
+  ["ModelFilesOld", "Модель: проект изменился после сборки файла", fileLine("Файл GLB", "Собран из версии 22, а сейчас 23", btn("Собрать заново", "secondary", { sm: true }), true)],
 ]) board(file, title, "project", 1360, shell({
   role: "Дизайнер", active: "model", title: "Модель", sub: "Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение.",
   body: modelBody(card([

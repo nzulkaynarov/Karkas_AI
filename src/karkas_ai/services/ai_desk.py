@@ -17,6 +17,7 @@ import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 from sqlalchemy import select
 
 from karkas_ai.config import Settings
@@ -33,7 +34,14 @@ from karkas_ai.models import (
     TaskInputSpec,
     TaskInputState,
 )
-from karkas_ai.services import ai_prompt, issue_store, llm_trace, task_store
+from karkas_ai.services import (
+    ai_prompt,
+    issue_store,
+    llm_trace,
+    pascal_scene,
+    room_layout,
+    task_store,
+)
 from karkas_ai.services.ai_assistant import rooms_brief
 from karkas_ai.services.auth import Principal
 from karkas_ai.services.deliverables_service import get_package_summary
@@ -132,6 +140,18 @@ def _source_line(i: TaskInputState) -> str:
     return f"- {i.label}: версия {i.version}"
 
 
+def _model_layout(cfg: Settings) -> str:
+    """The rooms of the 3D model as they are now: sizes, openings, furniture and light."""
+    title = "## Комнаты в 3D-модели: размеры, проёмы, мебель и свет"
+    try:
+        scene = pascal_scene.fetch_scene(cfg.pascal_upstream, cfg.pascal_project)
+        text = room_layout.layout_text(cfg.repo_root, scene)
+    except (pascal_scene.PascalSceneError, httpx.HTTPError):
+        # The instruction is still answered; the ИИ-ГИП says what it did not have.
+        text = ""
+    return f"{title}\n{text or 'нет данных: модель сейчас не читается'}"
+
+
 def build_context(
     cfg: Settings, detail: TaskDetail, ctx: task_store.TaskContext | None = None
 ) -> str:
@@ -149,6 +169,7 @@ def build_context(
         elif i.kind == "house_model":
             rooms = rooms_brief(cfg.repo_root)
             parts.append(f"## {i.label} (версия {i.version})\nПомещения: {rooms or 'нет данных'}")
+            parts.append(_model_layout(cfg))
         elif i.kind == "package" and i.ref:
             s = get_package_summary(
                 cfg.deliverables_dir,

@@ -67,7 +67,7 @@ def test_the_private_house_has_the_control_section_and_six_control_points() -> N
 
 def test_a_checked_norm_needs_its_reference_and_tasks_name_known_norms(tmp_path: Path) -> None:
     data = json.loads((OBJECTS / "private_house.json").read_text("utf-8"))
-    data["norms"][0]["status"] = NORM_VERIFIED
+    data["norms"][0] |= {"status": NORM_VERIFIED, "ref": None}
     bad = tmp_path / "t.json"
     bad.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
     with pytest.raises(TemplateError, match="without a reference"):

@@ -268,16 +268,22 @@ def _build_packages(client: TestClient, tmp_path: Path) -> None:
         assert built.status_code == 200, built.text
 
 
-def test_utverzhdeno_only_after_the_outside_signature(tmp_path: Path) -> None:
-    """Decision Р14: the firm admits a document; only the outside signature of the stage
-    result stamps it «Утверждено», and the QR page names who signed."""
-    from pypdf import PdfReader
-
+def _template_with_documents(tmp_path: Path) -> Path:
+    """The template with the document packages in the first gate."""
     data = json.loads(TEMPLATE.read_text("utf-8"))
     intake = next(s for s in data["stages"] if s["key"] == "intake")
     intake["gates"] = ["passport_filled", "packages_fresh", "outcome_signed"]
     template = tmp_path / "template.json"
     template.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+    return template
+
+
+def test_utverzhdeno_only_after_the_outside_signature(tmp_path: Path) -> None:
+    """Decision Р14: the firm admits a document; only the outside signature of the stage
+    result stamps it «Утверждено», and the QR page names who signed."""
+    from pypdf import PdfReader
+
+    template = _template_with_documents(tmp_path)
     pkg = "PKG_01_Electrical"
     drawings = tmp_path / "03_DELIVERABLES" / pkg / "02_Drawings_v1.0.pdf"
 
@@ -326,6 +332,38 @@ def test_utverzhdeno_only_after_the_outside_signature(tmp_path: Path) -> None:
         assert qr["traffic_light"] == "green"
         assert qr["signoff"]["approver_name"] == "Заказчик: Азиз Рахимов"
         assert "Азиз Рахимов" in qr["message"]
+
+
+def test_a_stand_in_decision_moves_the_stage_but_leaves_the_sheets_drafts(tmp_path: Path) -> None:
+    """The ГИП deciding for a party without a person is not an outside signature: nothing is
+    stamped «Утверждено» (decision Р14), the sheets stay «не для производства»."""
+    from pypdf import PdfReader
+
+    pkg = "PKG_01_Electrical"
+    drawings = tmp_path / "03_DELIVERABLES" / pkg / "02_Drawings_v1.0.pdf"
+    with TestClient(create_app(_object(tmp_path, _template_with_documents(tmp_path)))) as client:
+        _build_packages(client, tmp_path)
+        for each in client.get("/api/packages", headers=GIP).json():
+            admitted = client.post(
+                f"/api/packages/{each['pkg']}/admit",
+                headers=GIP,
+                json={"version": "v1.0", "confirmed": True},
+            )
+            assert admitted.status_code == 200, admitted.text
+        assert client.post("/api/object/gates/intake/send", headers=GIP).status_code == 200
+        done = client.post(
+            "/api/object/gates/intake/sign",
+            headers=GIP,
+            data={"signer": "client", "decision": "signed"},
+        )
+        assert done.status_code == 200, done.text
+        assert client.get("/api/object/stage", headers=GIP).json()["current"] == "brief"
+
+        text = PdfReader(str(drawings)).pages[0].extract_text() or ""
+        assert "ЧЕРНОВИК" in text and "УТВЕРЖДЕНО" not in text
+        assert client.get(f"/api/status/{pkg}/v1.0").json()["traffic_light"] == "amber"
+        for each in client.get("/api/packages", headers=GIP).json():
+            assert each["signed_version"] is None
 
 
 def test_the_package_carries_only_the_latest_room_views(tmp_path: Path) -> None:

@@ -68,6 +68,23 @@ function missingParts(gltf, parts) {
   });
 }
 
+/** House surfaces left with neither a colour nor a texture: their finish has not loaded yet,
+ * and they would come out plain white. (Furniture may be white on purpose, a finish is not.) */
+function bareSurfaces(gltf) {
+  const nodes = gltf.nodes || [];
+  const bare = (i) => {
+    const paint = ((gltf.materials || [])[i] || {}).pbrMetallicRoughness || {};
+    return i !== undefined && !paint.baseColorTexture && !paint.baseColorFactor;
+  };
+  const used = (n) =>
+    n.mesh === undefined ? [] : gltf.meshes[n.mesh].primitives.map((part) => part.material);
+  const own = (n) => [n, ...(n.children || []).map((i) => nodes[i]).filter((c) => !(c.extras && c.extras.pascalId))];
+  return nodes
+    .filter((n) => n.extras && ["wall", "slab", "ceiling"].includes(n.extras.kind))
+    .filter((n) => own(n).flatMap(used).some(bare))
+    .map((n) => [n.extras.pascalId, n.extras.kind]);
+}
+
 /** Pictures and models still on their way to the page. */
 function watchLoading(page) {
   const asset = (r) => r.resourceType() === "image" || /\.(glb|gltf|bin|ktx2|webp|png|jpe?g|hdr|exr)(\?|$)/i.test(r.url());
@@ -133,7 +150,7 @@ const WAITS_S = [5, 5, 10, 20, 20, 30];
       const gltf = readGltf(out);
       const before = pictures;
       pictures = (gltf.images || []).length;
-      missing = missingParts(gltf, parts);
+      missing = [...missingParts(gltf, parts), ...bareSurfaces(gltf)];
       ready = missing.length === 0 && pictures === before;
       if (ready) break;
     }

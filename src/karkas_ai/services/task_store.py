@@ -504,7 +504,7 @@ def _signature(row: RowMapping, template: ObjectTemplate | None = None) -> TaskS
     )
 
 
-def _absent_sections(conn: Connection, task_id: int | None = None) -> dict[tuple[int, int], str]:
+def absent_sections(conn: Connection, task_id: int | None = None) -> dict[tuple[int, int], str]:
     """(assignment, version) -> the section without a person whose result the ГИП entered and
     admitted, as recorded at the admission: people who join later do not change it."""
     query = select(task_events.c.task_id, task_events.c.data).where(
@@ -608,7 +608,7 @@ def _detail(
     ctx: TaskContext, conn: Connection, row: RowMapping, principal: Principal | None
 ) -> TaskDetail:
     signed = _signatures_of(conn, row["id"], ctx.template)
-    absent = _absent_sections(conn, row["id"])
+    absent = absent_sections(conn, row["id"])
     results = [
         _result(r, row["id"], signed.get(r["version"]), absent.get((row["id"], r["version"])))
         for r in conn.execute(
@@ -848,7 +848,7 @@ def approved_results(ctx: TaskContext) -> list[ApprovedResult]:
             signed[(int(sig["subject"].split(":", 1)[1]), sig["version"])] = _signature(
                 sig, ctx.template
             )
-        absent = _absent_sections(conn)
+        absent = absent_sections(conn)
         out = []
         for r in rows:
             done_sig = signed.get((r["task_id"], r["version"]))

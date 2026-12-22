@@ -187,6 +187,7 @@ def _task_parts(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]]
             )
         ).scalars()
         replaced = set(sorted(views)[:-1])
+        absent = task_store.absent_sections(conn)
         for t in summaries:
             if t.id in replaced:
                 continue
@@ -203,9 +204,11 @@ def _task_parts(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]]
                 part |= {"ready": False, "detail": f"{t.state_label} · {t.assignee.label}"}
             else:
                 part |= _result_fields(ctx, t.id, result) | {
-                    "detail": (
-                        f"v{result['version']} · сделал {result['made_by']}"
-                        f" · допустил {result['approved_by']}"
+                    "detail": f"v{result['version']} · "
+                    + (
+                        f"внёс и допустил {result['approved_by']}: в разделе нет человека"
+                        if (t.id, result["version"]) in absent
+                        else f"сделал {result['made_by']} · допустил {result['approved_by']}"
                     ),
                 }
             out.append(part)
@@ -963,7 +966,9 @@ def _close(
     signed: dict[str, RowMapping],
 ) -> list[tuple[str, str, list[str]]]:
     """Every party signed: the package is signed, the stage's work with it, and code moves
-    the object to the next stage. Returns the document packages to stamp as signed."""
+    the object to the next stage. Returns the document packages to stamp as signed: none
+    when the ГИП decided for a party without a person. The stage goes on, but «Утверждено»
+    comes only from an outside signature (decision Р14), so the sheets stay drafts."""
     conn.execute(
         update(stage_packages)
         .where(stage_packages.c.id == latest["id"])
@@ -972,10 +977,11 @@ def _close(
     # Work signed with the stage result is signed now, by the same parties.
     labels = dict(ctx.template.signers)
     who = [f"{labels.get(k, k)}: {s['signer_name']}" for k, s in signed.items()]
+    stood_in = any(s["received_via"] == task_store.STAND_IN for s in signed.values())
     docs = [
         (part["pkg"], part["version"], who)
         for part in latest["manifest"].get("parts", [])
-        if part.get("pkg") and part.get("version")
+        if part.get("pkg") and part.get("version") and not stood_in
     ]
     for part in latest["manifest"].get("parts", []):
         task_id = part.get("task_id")
@@ -1019,7 +1025,6 @@ def _close(
     nxt = keys[keys.index(stage) + 1] if keys.index(stage) + 1 < len(keys) else None
     if nxt is None:
         return docs
-    stood_in = any(s["received_via"] == task_store.STAND_IN for s in signed.values())
     conn.execute(
         insert(object_stage_events).values(
             stage=nxt,

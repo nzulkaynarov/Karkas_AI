@@ -215,6 +215,10 @@ def test_the_record_says_the_gip_entered_and_admitted_for_a_section_without_a_pe
         event = next(e for e in detail["events"] if e["kind"] == "approved")
         assert "в разделе нет" in event["body"] and "«Электрика»" in event["body"]
 
+        parts = client.get("/api/object/gates/concept", headers=GIP).json()["parts"]
+        (part,) = [p for p in parts if p["key"] == f"task:{detail['id']}"]
+        assert part["detail"] == "v1 · внёс и допустил Алишер Юсупов: в разделе нет человека"
+
         # A person who joins the section later does not change what was recorded.
         joined = client.post(
             "/api/team/members",

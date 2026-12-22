@@ -64,6 +64,30 @@ function missingParts(file, parts) {
   });
 }
 
+/** Pictures and models still on their way to the page. */
+function watchLoading(page) {
+  const asset = (r) => r.resourceType() === "image" || /\.(glb|gltf|bin|ktx2|webp|png|jpe?g|hdr|exr)(\?|$)/i.test(r.url());
+  const coming = new Set();
+  let changed = Date.now();
+  const done = (r) => {
+    if (coming.delete(r)) changed = Date.now();
+  };
+  page.on("request", (r) => {
+    if (!asset(r)) return;
+    coming.add(r);
+    changed = Date.now();
+  });
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  /** Wait until nothing has been loading for `quiet` ms, `limit` ms at most. */
+  return async (quiet, limit) => {
+    const until = Date.now() + limit;
+    while ((coming.size > 0 || Date.now() - changed < quiet) && Date.now() < until) {
+      await page.waitForTimeout(250);
+    }
+  };
+}
+
 /** Seconds before each try: a busy server builds the scene slower. */
 const WAITS_S = [5, 10, 20, 30];
 
@@ -78,6 +102,7 @@ const WAITS_S = [5, 10, 20, 30];
   });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    const loaded = watchLoading(page);
     await page.goto(`${origin}/project/${encodeURIComponent(project)}`);
     await page.getByText("Settings", { exact: true }).first().click({ timeout: 120_000 });
     const button = page.getByRole("button", { name: "Export GLB" });
@@ -89,6 +114,8 @@ const WAITS_S = [5, 10, 20, 30];
     let missing = parts;
     for (const wait of WAITS_S) {
       await page.waitForTimeout(wait * 1_000);
+      // a finish whose texture is still loading is exported as plain white
+      await loaded(3_000, 90_000);
       const [download] = await Promise.all([
         page.waitForEvent("download", { timeout: 300_000 }),
         // while an export runs the button waits, and a busy server is slow to answer

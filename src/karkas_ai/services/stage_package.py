@@ -70,6 +70,8 @@ SIGNER_LABELS = {
     "signed": "Подписал",
     "returned": "Вернул с замечаниями",
 }
+#: A decision the ГИП took for a party without a person is never shown as its signature.
+STAND_IN_LABELS = {"signed": "Принято за сторону", "returned": "Возвращено за сторону"}
 
 
 class StagePackageError(ValueError):
@@ -548,7 +550,13 @@ def _signers(
                 member_name=member["name"] if member else None,
                 how=how,
                 state=state,
-                state_label=SIGNER_LABELS[state],
+                state_label=(
+                    STAND_IN_LABELS[state]
+                    if sig is not None
+                    and sig["received_via"] == task_store.STAND_IN
+                    and state in STAND_IN_LABELS
+                    else SIGNER_LABELS[state]
+                ),
                 can_sign=can_sign,
                 can_enter=can_enter,
                 can_stand_in=can_stand_in,
@@ -1001,13 +1009,18 @@ def _close(
     nxt = keys[keys.index(stage) + 1] if keys.index(stage) + 1 < len(keys) else None
     if nxt is None:
         return docs
+    stood_in = any(s["received_via"] == task_store.STAND_IN for s in signed.values())
     conn.execute(
         insert(object_stage_events).values(
             stage=nxt,
             from_stage=stage,
             by_name="; ".join(f"{labels.get(k, k)}: {s['signer_name']}" for k, s in signed.items()),
             by_role="signature",
-            note=f"Итог стадии подписан снаружи, пакет v{latest['version']}",
+            note=(
+                f"Итог стадии принят, пакет v{latest['version']}: за сторону без человека решил ГИП"
+                if stood_in
+                else f"Итог стадии подписан снаружи, пакет v{latest['version']}"
+            ),
             gates=[],
         )
     )

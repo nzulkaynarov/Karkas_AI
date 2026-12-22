@@ -153,12 +153,16 @@ def test_the_gip_decides_on_the_stage_result_for_a_party_without_a_person(
         (signer,) = gate["signers"]
         assert signer["state"] == "signed" and signer["signature"]["stand_in"] is True
         assert "за сторону" in signer["signature"]["how"]
+        # Never shown as the party's own signature.
+        assert signer["state_label"] == "Принято за сторону"
 
         # Code moved the object; the history names who decided and that it was for the party.
         stage = client.get("/api/object/stage", headers=GIP).json()
         assert stage["current"] == "brief"
         moved = stage["history"][-1]
         assert "Алишер Юсупов (за сторону: человека нет)" in moved["by_name"]
+        assert "подписан снаружи" not in moved["note"]
+        assert "за сторону без человека решил ГИП" in moved["note"]
 
 
 def test_the_gip_returns_the_stage_result_for_a_party_without_a_person(tmp_path: Path) -> None:
@@ -173,6 +177,7 @@ def test_the_gip_returns_the_stage_result_for_a_party_without_a_person(tmp_path:
         gate = back.json()
         assert gate["package"]["status"] == "returned" and gate["can_send"] is True
         assert gate["signers"][0]["state"] == "returned"
+        assert gate["signers"][0]["state_label"] == "Возвращено за сторону"
 
         # The return opened an issue that names who returned the package.
         (listed,) = client.get("/api/issues", headers=GIP).json()

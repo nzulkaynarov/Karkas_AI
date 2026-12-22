@@ -26,17 +26,46 @@ function chromiumPath() {
   return found;
 }
 
-/** Walls whose own geometry is missing from the exported file (not built yet when it ran). */
-function wallsWithoutBody(file) {
-  const glb = fs.readFileSync(file);
-  const length = glb.readUInt32LE(12);
-  const gltf = JSON.parse(glb.subarray(20, 20 + length).toString("utf8"));
-  return (gltf.nodes || [])
-    .filter((n) => n.extras && n.extras.kind === "wall" && n.mesh === undefined)
-    .map((n) => n.extras.pascalId || n.name);
+/** What must be seen in a photo, as people call it. The roof's segments are merged into it. */
+const PARTS = {
+  wall: "стены",
+  window: "окна",
+  door: "двери",
+  slab: "полы",
+  ceiling: "потолки",
+  roof: "крыша",
+  item: "мебель и свет",
+  "imported-mesh": "участок и свои модели",
+};
+
+/** The project's visible parts: [id, type]. */
+async function projectParts(origin, project) {
+  const reply = await fetch(`${origin}/api/scenes/${encodeURIComponent(project)}`);
+  if (!reply.ok) throw new Error(`проект не читается (${reply.status})`);
+  const data = await reply.json();
+  const nodes = (data.graph || data).nodes;
+  const shown = (node) => !node || (node.visible !== false && shown(nodes[node.parentId]));
+  return Object.values(nodes)
+    .filter((n) => PARTS[n.type] && shown(n))
+    .map((n) => [n.id, n.type]);
 }
 
-const ATTEMPTS = 4;
+/** The project's parts the file lacks: not there, or there without geometry (not built yet
+ * when the export ran). A wall needs its own body: its openings alone do not count. */
+function missingParts(file, parts) {
+  const glb = fs.readFileSync(file);
+  const length = glb.readUInt32LE(12);
+  const nodes = JSON.parse(glb.subarray(20, 20 + length).toString("utf8")).nodes || [];
+  const byId = new Map(nodes.map((n) => [n.extras && n.extras.pascalId, n]));
+  const solid = (n) => n.mesh !== undefined || (n.children || []).some((i) => solid(nodes[i]));
+  return parts.filter(([id, type]) => {
+    const node = byId.get(id);
+    return !node || (type === "wall" ? node.mesh === undefined : !solid(node));
+  });
+}
+
+/** Seconds before each try: a busy server builds the scene slower. */
+const WAITS_S = [5, 10, 20, 30];
 
 (async () => {
   const [origin, project, out] = process.argv.slice(2);
@@ -53,29 +82,34 @@ const ATTEMPTS = 4;
     await page.getByText("Settings", { exact: true }).first().click({ timeout: 120_000 });
     const button = page.getByRole("button", { name: "Export GLB" });
     await button.waitFor({ timeout: 120_000 });
-    // The export waits for the scene's models itself, but the editor builds walls over the
-    // first frames: a busy scene can export before some walls have their geometry, and a
-    // photo from it looks through them. Check the file and export again until every wall is in.
-    let missing = [];
-    for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
-      await page.waitForTimeout(attempt === 1 ? 5_000 : 10_000);
+    // The export waits for the scene's models itself, but the editor builds the house over the
+    // first frames: on a busy server it exports before some walls, or anything, is there. Check
+    // the file against the project and export again until every part is in.
+    const parts = await projectParts(origin, project);
+    let missing = parts;
+    for (const wait of WAITS_S) {
+      await page.waitForTimeout(wait * 1_000);
       const [download] = await Promise.all([
         page.waitForEvent("download", { timeout: 300_000 }),
-        button.click(),
+        // while an export runs the button waits, and a busy server is slow to answer
+        button.click({ timeout: 120_000 }),
       ]);
       await download.saveAs(out);
-      missing = wallsWithoutBody(out);
+      missing = missingParts(out, parts);
       if (missing.length === 0) break;
     }
     if (missing.length > 0) {
       fs.rmSync(out, { force: true });
       // Shown to the person who asked for the photo, after «3D-модель не выгрузилась:».
-      throw new Error(`редактор не достроил стены (${missing.length}) за ${ATTEMPTS} попытки. Повторите снимок.`);
+      const what = [...new Set(missing.map(([, type]) => PARTS[type]))].join(", ");
+      throw new Error(`редактор не достроил сцену (${what}). Повторите снимок.`);
     }
   } finally {
     await browser.close();
   }
 })().catch((error) => {
-  console.error(String(error && error.message ? error.message : error).split("\n")[0]);
+  const text = String(error && error.message ? error.message : error).split("\n")[0];
+  const slow = /Timeout \d+ms exceeded/.test(text);
+  console.error(slow ? "редактор не ответил вовремя, сервер занят. Повторите снимок позже." : text);
   process.exit(1);
 });

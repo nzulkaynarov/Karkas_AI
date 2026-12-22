@@ -208,7 +208,7 @@ class Settings(BaseSettings):
         description="Upper bound for one Blender photo render (scripts/render_furnish_photo.py).",
     )
     pascal_export_timeout_s: int = Field(
-        default=300,
+        default=600,
         validation_alias="KARKAS_PASCAL_EXPORT_TIMEOUT_S",
         ge=30,
         description="Upper bound for one headless GLB export of the Pascal project.",

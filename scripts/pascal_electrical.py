@@ -5,6 +5,8 @@
     uv run python scripts/pascal_electrical.py --scene yangibazar --sheets eo.pdf # sheets of now
 
 --apply refuses when the model already has sockets or switches: people's points are not replaced.
+--apply --replace takes them all out first and stands the draft anew: only for a draft nobody
+has worked with yet. If anything fails, the project is put back as it was.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--scene", required=True)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--replace", action="store_true")
     parser.add_argument("--sheets", type=Path)
     parser.add_argument("--title", default="Старый дом")
     args = parser.parse_args()
@@ -36,15 +39,33 @@ def main() -> int:
         print(f"{args.sheets}: {len(electrical.points(scene))} points")
         return 0
     there = [p for p in electrical.points(scene) if p.kind != "light"]
-    if there:
+    if there and not args.replace:
         print(f"the model already has {len(there)} points: nothing is proposed over them")
         return 1
     new, missed = electrical.draft(scene)
     for text in missed:
         print("no place:", text)
     print(f"{len(new)} points" + ("" if args.apply else " (dry run: add --apply)"))
-    if args.apply:
+    if not args.apply:
+        return 0
+    try:
+        if there:
+            print(f"taken out: {electrical.clear(pascal, args.scene)}")
         electrical.place(pascal, args.scene, new)
+    except Exception:
+        version = pascal.call("get_project_status", {"id": args.scene})["version"]
+        pascal.call(
+            "save_scene",
+            {
+                "id": args.scene,
+                "name": "Возврат после неудачной расстановки электрики",
+                "graph": scene,
+                "includeCurrentScene": False,
+                "expectedVersion": version,
+                "saveMode": "checkpoint",
+            },
+        )
+        raise
     return 0
 
 

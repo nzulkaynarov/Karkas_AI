@@ -91,7 +91,10 @@ class FakePascal:
             return {"nodeId": i}
         if name == "apply_patch":
             for p in args["patches"]:
-                nodes[p["id"]].update(p["data"])
+                if p["op"] == "delete":
+                    del nodes[p["id"]]
+                else:
+                    nodes[p["id"]].update(p["data"])
         return {}
 
 
@@ -99,7 +102,7 @@ def test_the_draft_keeps_off_the_window_and_the_door_and_reads_back_as_placed() 
     scene = _scene()
     new, missed = electrical.draft(scene)
     assert missed == []
-    socket = next(p for p in new if p.key == "socket_2")
+    socket = next(p for p in new if p.key == "socket_2" and p.height == 650)
     assert socket.side == "запад" and socket.group == "bedrooms"
     # Wanted at 1800 mm, where the window is (1300…2300 mm from the corner): stands beside it.
     assert not 1300 - 170 < socket.along < 2300 + 170
@@ -119,10 +122,10 @@ def test_moving_a_socket_in_the_model_changes_the_sheets_by_itself() -> None:
     scene = _scene()
     new, _ = electrical.draft(scene)
     electrical.place(FakePascal(scene), "x", new)  # type: ignore[arg-type]
-    before = next(p for p in electrical.points(scene) if p.key == "socket_2")
+    before = next(p for p in electrical.points(scene) if p.height == 650)
     node = scene["nodes"][before.node_id]
     node["position"] = [node["position"][0] - 0.3, 0.9, 0.0]  # the west wall runs south to north
-    after = next(p for p in electrical.points(scene) if p.key == "socket_2")
+    after = next(p for p in electrical.points(scene) if p.node_id == before.node_id)
     assert after.along == before.along + 300 and after.height == 900
     text = electrical_sheets.sheets_html(scene, "Дом", 7)
     assert f"западная стена, {after.along} от северного угла" in text
@@ -131,18 +134,24 @@ def test_moving_a_socket_in_the_model_changes_the_sheets_by_itself() -> None:
     assert {"Розетка, мест 2", "Светильник потолочный"} <= names
 
 
-def test_the_sheets_name_what_a_person_should_look_at() -> None:
+def test_the_draft_fills_the_room_to_the_rule_and_the_sheets_name_what_is_left() -> None:
     scene = _scene()
     assert "Мастер-спальня: у света нет выключателя." in electrical.remarks(scene)
     new, _ = electrical.draft(scene)
     electrical.place(FakePascal(scene), "x", new)  # type: ignore[arg-type]
+    # 16.4 m of walls ask for five places by the usual rule: one by the bedside, four more
+    sockets = [p for p in electrical.points(scene) if p.kind == "socket"]
+    assert len(sockets) == 5 and electrical.remarks(scene) == []
+    places = [(p.x, p.z) for p in sockets]
+    assert min(math.dist(a, b) for a in places for b in places if a != b) > 1.0
+    del scene["nodes"][next(p.node_id for p in sockets if p.height == 300)]
     notes = electrical.remarks(scene)
-    # 16.4 m of walls ask for five places by the usual rule; the draft put one by the bedside
     assert notes == [
-        "Мастер-спальня: мест с розетками 1, по правилу «одна на каждые 4 м периметра» нужно 5."
+        "Мастер-спальня: мест с розетками 4, по правилу «одна на каждые 4 м периметра» нужно 5."
     ]
     text = electrical_sheets.sheets_html(scene, "Дом", 7)
-    assert "Что проверить" in text and notes[0] in text and "Ввод: три фазы" in text
+    assert "Что проверить" in text and notes[0] in text and "Ввод: одна фаза" in text
+    assert "Всего по линиям" in text and "<th>Фаза</th>" not in text
     # a door to the street with the switch far from it is named too
     scene["nodes"]["door2"] = {
         "id": "door2",
@@ -155,6 +164,39 @@ def test_the_sheets_name_what_a_person_should_look_at() -> None:
     assert "Мастер-спальня: у двери с улицы нет выключателя." in electrical.remarks(scene)
 
 
+def test_a_fresh_draft_puts_a_switch_at_every_street_door_and_no_socket_behind_a_piece() -> None:
+    scene = _scene()
+    nodes = scene["nodes"]
+    nodes["door"]["parentId"] = "e"  # the way in from the house is now in the east wall
+    nodes["hall"] = {
+        "id": "hall",
+        "type": "zone",
+        "name": "Холл",
+        "parentId": "lvl",
+        "polygon": [[5, 0], [8, 0], [8, 4], [5, 4]],
+    }
+    nodes["door2"] = {**nodes["door"], "id": "door2", "parentId": "n", "position": [3.0, 1.05, 0]}
+    nodes["wardrobe"] = {
+        "id": "wardrobe",
+        "type": "item",
+        "parentId": "lvl",
+        "name": "Шкаф 200 см",
+        "position": [3.0, 0, 3.5],
+        "rotation": [0, math.pi, 0],
+        "asset": {"dimensions": [2.0, 2.4, 0.6]},
+    }
+    new, _ = electrical.draft(scene)
+    switches = sorted(p.side for p in new if p.kind == "switch")
+    assert switches == ["восток", "север"] and len({p.note for p in new if p.note}) == 1
+    low = [p for p in new if p.height == 300]
+    assert low and not any(p.side == "юг" and 1700 < p.along < 3900 for p in low)
+    # the old draft goes out whole, the lamp stays
+    pascal = FakePascal(scene)
+    electrical.place(pascal, "x", new)  # type: ignore[arg-type]
+    assert electrical.clear(pascal, "x") == len(new)  # type: ignore[arg-type]
+    assert [p.kind for p in electrical.points(scene)] == ["light"]
+
+
 def test_one_protective_device_per_phase_and_a_box_for_every_flush_device(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -162,13 +204,37 @@ def test_one_protective_device_per_phase_and_a_box_for_every_flush_device(
     new, _ = electrical.draft(scene)
     electrical.place(FakePascal(scene), "x", new)  # type: ignore[arg-type]
     bought = {name: n for name, _, n in electrical.materials(scene)}
-    lines = electrical.groups(scene)
-    assert {g.phase for g in lines} == {"L1", "L2"}  # light and sockets on different phases
-    assert bought["УЗО 2P 40А 30мА"] == 2 and bought["Подрозетник Ø68"] == 3
-    one = {**electrical.rules(), "input": {"phases": 1}}
-    monkeypatch.setattr(electrical, "rules", lambda: one)
-    assert {g.phase for g in electrical.groups(scene)} == {"L1"}
-    assert dict((n, q) for n, _, q in electrical.materials(scene))["УЗО 2P 40А 30мА"] == 1
+    assert {g.phase for g in electrical.groups(scene)} == {"L1"}  # the rules say one phase
+    assert bought["УЗО 2P 40А 30мА"] == 1 and bought["Подрозетник Ø68"] == 5 * 2 + 1
+    rules = electrical.rules()
+    three = {**rules, "input": {**rules["input"], "phases": 3}}
+    monkeypatch.setattr(electrical, "rules", lambda: three)
+    assert {g.phase for g in electrical.groups(scene)} == {"L1", "L2"}  # light apart from sockets
+    assert dict((n, q) for n, _, q in electrical.materials(scene))["УЗО 2P 40А 30мА"] == 2
+    assert "По фазам, Вт: L1" in electrical_sheets.sheets_html(scene, "Дом", 7)
+
+
+def test_the_line_from_the_input_to_the_house_panel_is_measured_and_long_tables_go_on() -> None:
+    scene = _scene()
+    Point = electrical.Point
+    boxes = [
+        Point("Мастер-спальня", "panel", "север", 1000, 1400, "bedrooms"),
+        Point("Мастер-спальня", "panel_input", "восток", 3000, 1400, "bedrooms"),
+        Point("Мастер-спальня", "panel_low", "север", 1600, 1400, "low"),
+    ]
+    electrical.place(FakePascal(scene), "x", boxes)  # type: ignore[arg-type]
+    # 3.4 m east and 3.0 m south, up to the ceiling and down twice (2.7 − 1.4), 15 % over
+    assert electrical.feeder_m(scene) == math.ceil((3.4 + 3.0 + 2.6) * 1.15)
+    assert electrical.groups(scene)[0].key == "light"  # cabinets are points of no line
+    text = electrical_sheets.sheets_html(scene, "Дом", 7)
+    assert "От основного щита участка до щита дома 11 м кабеля" in text and "лист 1 из" not in text
+    many = [
+        Point("Мастер-спальня", "socket_1", "север", 2000 + 30 * k, 300, "bedrooms")
+        for k in range(41)
+    ]
+    electrical.place(FakePascal(scene), "x", many)  # type: ignore[arg-type]
+    text = electrical_sheets.sheets_html(scene, "Дом", 7)
+    assert "Привязки точек, лист 1 из 2" in text and "Привязки точек, лист 2 из 2" in text
 
 
 def test_a_copied_device_without_the_portals_mark_is_still_counted() -> None:

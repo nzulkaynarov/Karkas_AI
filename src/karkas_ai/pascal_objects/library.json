@@ -8,6 +8,9 @@
   "stove_600": {"module": "stove", "name": "Плита 60 см", "category": "appliance", "params": {"width": 0.6, "depth": 0.6, "height": 0.9}},
   "fridge_600": {"module": "fridge", "name": "Холодильник 60 см", "category": "appliance", "params": {"width": 0.6, "depth": 0.65, "height": 1.9}},
   "kitchen_run": {"module": "kitchen_run", "name": "Кухонный гарнитур с мойкой", "category": "kitchen", "params": {"width": 2.5, "depth": 0.6, "height": 0.9, "sink": 0.6}},
+  "kitchen_run_window": {"module": "kitchen_run", "name": "Кухонный гарнитур с мойкой под окном", "category": "kitchen", "params": {"width": 2.5, "depth": 0.6, "height": 0.9, "sink": 0.65, "upper": 0}},
+  "kitchen_base_1800": {"module": "kitchen_run", "name": "Кухонный гарнитур без мойки 180 см", "category": "kitchen", "params": {"width": 1.8, "depth": 0.6, "height": 0.9, "sink": 0}},
+  "dishwasher_600": {"module": "chest", "name": "Посудомоечная машина 60 см", "category": "appliance", "params": {"width": 0.6, "depth": 0.6, "height": 0.85, "rows": 1, "cols": 1}},
   "wardrobe_2000": {"module": "wardrobe", "name": "Шкаф 200 см", "category": "furniture", "params": {"width": 2.0, "depth": 0.6, "height": 2.4}},
   "bed_900": {"module": "bed", "name": "Кровать 90×200 см", "category": "furniture", "params": {"width": 0.95, "depth": 2.05, "height": 0.9}},
   "bed_1600": {"module": "bed", "name": "Кровать 160×200 см", "category": "furniture", "params": {"width": 1.65, "depth": 2.05, "height": 1.0}},
@@ -30,5 +33,7 @@
   "switch_2": {"module": "switch", "name": "Выключатель, клавиш 2", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "switch", "params": {"keys": 2}},
   "switch_3": {"module": "switch", "name": "Выключатель, клавиш 3", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "switch", "params": {"keys": 3}},
   "cable_outlet": {"module": "outlet", "name": "Вывод кабеля", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "outlet", "params": {"width": 0.081}},
-  "panel": {"module": "panel", "name": "Электрощит", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "panel", "params": {"width": 0.38, "height": 0.6, "depth": 0.12}}
+  "panel": {"module": "panel", "name": "Электрощит", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "panel", "params": {"width": 0.38, "height": 0.6, "depth": 0.12}},
+  "panel_input": {"module": "panel", "name": "Основной щит участка", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "cabinet", "params": {"width": 0.38, "height": 0.6, "depth": 0.12}},
+  "panel_low": {"module": "panel", "name": "Слаботочный щит", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "cabinet", "params": {"width": 0.38, "height": 0.5, "depth": 0.12}}
 }

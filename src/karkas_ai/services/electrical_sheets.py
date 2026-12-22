@@ -16,6 +16,7 @@ from karkas_ai.services.electrical import House, Point
 
 SCALE = 20.0  # mm on paper per metre: 1:50
 PAD = 1.0  # m of paper round the house
+ROWS = 40  # rows of the points table on one sheet
 INK, WARN = "#1b1a17", "#9a5b00"
 WALL, GLASS = "#c9c6bf", "#7fa8c9"
 
@@ -51,6 +52,8 @@ def _symbol(kind: str, count: int, colour: str = INK) -> str:
         return f'<circle r="2.4" {s}/><path d="M-1.7-1.7L1.7 1.7M-1.7 1.7L1.7-1.7" {s}/>'
     if kind == "panel":
         return f'<rect x="-3.8" y="0" width="7.6" height="2.4" fill="{colour}"/>'
+    if kind == "cabinet":
+        return f'<rect x="-3.8" y="0" width="7.6" height="2.4" {s}/>'
     if kind == "outlet":
         return f'<path d="M0 0V2.2" {s}/><path d="M-1.4 2.2H1.4L0 4.4Z" fill="{colour}"/>'
     if kind == "switch":
@@ -210,7 +213,8 @@ def sheets_html(scene: dict[str, Any], title: str, version: int | None) -> str:
             f'<h1>ЭО-{n}. {_e(name)}</h1><p class="sub">{_e(foot)}{sub}</p>{body}</section>'
         )
 
-    power = [p for p in all_points if p.kind in {"socket", "socket_wet", "outlet", "panel"}]
+    boxes = electrical.BOXES
+    power = [p for p in all_points if p.kind in {"socket", "socket_wet", "outlet"} | boxes]
     light = [p for p in all_points if p.kind in {"light", "switch"}]
     lamps = [p for p in light if p.kind == "light"]
     links = [
@@ -220,35 +224,53 @@ def sheets_html(scene: dict[str, Any], title: str, version: int | None) -> str:
         for lamp in lamps
         if s.note == f"Свет: {lamp.room}"
     ]
-    rows = "".join(
+    rows = [
         f'<tr><td class="n">{p.number}</td><td>{_e(p.room)}</td><td>{_e(_name(p))}</td>'
         f"<td>{_e(_place(p))}</td>"
         f'<td class="n">{p.height if p.kind != "light" else "потолок"}</td>'
-        f"<td>{group_name.get(p.group, '') if p.kind != 'panel' else ''}</td>"
+        f"<td>{group_name.get(p.group, '') if p.kind not in boxes else ''}</td>"
         f"<td>{_e(p.note) if p.kind != 'light' else ''}</td></tr>"
         for p in all_points
-    )
+    ]
+    # As many rows as one A3 sheet holds; the rest goes on with its own title.
+    parts = [rows[i : i + ROWS] for i in range(0, len(rows), ROWS)] or [[]]
+    r = electrical.rules()
+    inp = r.get("input") or {}
+    many = int(inp.get("phases", 3)) > 1
     panel = "".join(
         f"<tr><td>Гр. {i}</td><td>{_e(g.name)}"
         + ('<div class="warn">Проверяет инженер</div>' if g.red_zone else "")
         + f'</td><td class="n">{len(g.points)}</td><td class="n">{g.watts or "—"}</td>'
-        f"<td>{g.phase}</td><td>{_e(g.breaker)}</td><td>{_e(g.rcd)}</td><td>{_e(g.cable)}</td>"
+        + (f"<td>{g.phase}</td>" if many else "")
+        + f"<td>{_e(g.breaker)}</td><td>{_e(g.rcd)}</td><td>{_e(g.cable)}</td>"
         f'<td class="n">{g.cable_m}</td></tr>'
         for i, g in enumerate(lines, 1)
     )
-    phases = {k: sum(g.watts for g in lines if g.phase == k) for k in ("L1", "L2", "L3")}
+    total = sum(g.watts for g in lines)
+    names = sorted({g.phase for g in lines if g.watts})
+    load = (
+        "По фазам, Вт: "
+        + ", ".join(f"{k} {sum(g.watts for g in lines if g.phase == k)}" for k in names)
+        if many
+        else f"Всего по линиям: {total} Вт"
+    )
     buy = "".join(
         f'<tr><td>{_e(name)}</td><td>{unit}</td><td class="n">{n:g}</td></tr>'
         for name, unit, n in electrical.materials(scene)
     )
-    r = electrical.rules()
     feed, checks = "", r.get("checks") or {}
-    if inp := r.get("input"):
+    if inp:
+        volts = int(inp.get("volts", 230))
+        carry = ", ".join(f"{a} А — {a * volts} Вт" for a in inp.get("breakers_a", []))
+        metres = electrical.feeder_m(scene)
         feed = (
-            f"<p>Ввод: {_PHASES.get(inp['phases'], inp['phases'])}, автомат {_e(inp['breaker'])}, "
-            f"кабель {_e(inp['cable'])} — "
-            f"{_e(inp['note'])}; в ведомость не входит."
-            + (f" В щите оставить: {_e('; '.join(inp['reserve']))}." if inp.get("reserve") else "")
+            f"<p>Ввод: {_PHASES.get(inp['phases'], inp['phases'])}"
+            + (f", автомат {_e(inp['breaker'])}" if inp.get("breaker") else "")
+            + (f", кабель {_e(inp['cable'])}" if inp.get("cable") else "")
+            + f" — {_e(inp['note'])}; в ведомость не входит."
+            + (f" Автомат ввода пропускает: {carry}." if carry and not many else "")
+            + (f" От основного щита участка до щита дома {metres} м кабеля." if metres else "")
+            + (f" У ввода оставить: {_e('; '.join(inp['reserve']))}." if inp.get("reserve") else "")
             + "</p>"
         )
     notes = electrical.remarks(scene) + [
@@ -269,7 +291,8 @@ def sheets_html(scene: dict[str, Any], title: str, version: int | None) -> str:
                     ("socket", 1, "розетка: ×2 — мест, h — низ от пола, мм"),
                     ("socket_wet", 1, "влагозащищённая"),
                     ("outlet", 1, "вывод кабеля"),
-                    ("panel", 1, "щит"),
+                    ("panel", 1, "щит дома"),
+                    ("cabinet", 1, "основной щит участка, слаботочный щит"),
                 ]
             ),
             " · номер — строка в таблице ЭО-3",
@@ -285,20 +308,24 @@ def sheets_html(scene: dict[str, Any], title: str, version: int | None) -> str:
                 ]
             ),
         ),
-        sheet(
-            3,
-            "Привязки точек",
-            "<table><tr><th>№</th><th>Помещение</th><th>Прибор</th><th>Место, мм</th>"
-            "<th>Низ от пола, мм</th><th>Группа</th><th>Для чего</th></tr>" + rows + "</table>",
+        *(
+            sheet(
+                3,
+                "Привязки точек" + (f", лист {k} из {len(parts)}" if len(parts) > 1 else ""),
+                "<table><tr><th>№</th><th>Помещение</th><th>Прибор</th><th>Место, мм</th>"
+                "<th>Низ от пола, мм</th><th>Группа</th><th>Для чего</th></tr>"
+                + "".join(part)
+                + "</table>",
+            )
+            for k, part in enumerate(parts, 1)
         ),
         sheet(
             4,
             "Щит",
             "<table><tr><th>Группа</th><th>Что питает</th><th>Точек</th><th>Мощность, Вт</th>"
-            "<th>Фаза</th><th>Автомат</th><th>Защита</th><th>Кабель</th><th>Кабель, м</th></tr>"
-            f"{panel}</table><p>По фазам, Вт: "
-            + ", ".join(f"{k} {v}" for k, v in phases.items())
-            + ". Кабель — по потолку и вниз к точкам, запас 15 %.</p>"
+            + ("<th>Фаза</th>" if many else "")
+            + "<th>Автомат</th><th>Защита</th><th>Кабель</th><th>Кабель, м</th></tr>"
+            f"{panel}</table><p>{load}. Кабель — по потолку и вниз к точкам, запас 15 %.</p>"
             + feed
             + '<p class="warn">Мощности, сечения и защита типовые. Перед монтажом их, заземление '
             "и щит проверяет инженер-электрик.</p>" + look,

@@ -3,6 +3,9 @@ name: mep-schematics
 description: Generate Draw.io XML engineering schematics (Electrical IEC 60617, P&ID, Rack) and reproducible Python load/hydraulic calculation scripts outputting XLSX tables with live formulas.
 ---
 
+> **Owner's decision `2026-12-23`:** draw.io is out of the chain. Do not generate `.drawio` files: draw the scheme on its PDF sheet from the same data as the tables. The Draw.io steps below are kept as history only.
+
+
 # MEP Schematics & Engineering Calculations
 
 ## Progressive Disclosure References

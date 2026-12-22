@@ -1,10 +1,9 @@
 """Generate PKG_02_MEP_HVAC v1.0 artifacts for Yangibazar (KRK-001).
 
 Generates:
-  1. 02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/PKG_02_Boiler_PID.drawio
-  2. 03_DELIVERABLES/PKG_02_MEP_HVAC/01_TZ_and_RFQ.pdf
-  3. 03_DELIVERABLES/PKG_02_MEP_HVAC/02_Drawings.pdf (1:50 UFH/rad/plumbing plan, A3 landscape)
-  4. 03_DELIVERABLES/PKG_02_MEP_HVAC/03_Schematics_Bindings.pdf
+  1. 03_DELIVERABLES/PKG_02_MEP_HVAC/01_TZ_and_RFQ.pdf
+  2. 03_DELIVERABLES/PKG_02_MEP_HVAC/02_Drawings.pdf (1:50 UFH/rad/plumbing plan, A3 landscape)
+  3. 03_DELIVERABLES/PKG_02_MEP_HVAC/03_Schematics_Bindings.pdf
 """
 
 from __future__ import annotations
@@ -13,7 +12,6 @@ import html
 import json
 import shutil
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -35,204 +33,6 @@ ARCHIVE_PKG02 = REPO_ROOT / "99_ARCHIVE" / "PKG_02_MEP_HVAC"
 PKG_VERSION = read_draft_version(DELIV_PKG02, "v1.0")
 SUMMARY_PATH = WIP_D03 / "mep_summary.json"
 SECTION_PATH = WIP_D02 / "eh_section_1200.json"
-
-
-def generate_pid_drawio(summary: dict[str, Any], out_path: Path) -> None:
-    """Build a valid Draw.io P&ID schematic XML for the пом. 6 gas boiler room."""
-    mxfile = ET.Element("mxfile", host="app.diagrams.net", type="device")
-    diagram = ET.SubElement(
-        mxfile, "diagram", id="pkg02-pid", name="P&ID Котельная KRK-001 (пом. 6)"
-    )
-    model = ET.SubElement(
-        diagram,
-        "mxGraphModel",
-        dx="1420",
-        dy="820",
-        grid="1",
-        gridSize="10",
-        guides="1",
-        tooltips="1",
-        connect="1",
-        arrows="1",
-        fold="1",
-        page="1",
-        pageScale="1",
-        pageWidth="1654",
-        pageHeight="1169",
-    )
-    root = ET.SubElement(model, "root")
-    ET.SubElement(root, "mxCell", id="0")
-    ET.SubElement(root, "mxCell", id="1", parent="0")
-
-    def add_box(cid: str, label: str, x: int, y: int, w: int, h: int, style: str) -> None:
-        cell = ET.SubElement(
-            root, "mxCell", id=cid, value=label, style=style, vertex="1", parent="1"
-        )
-        ET.SubElement(
-            cell,
-            "mxGeometry",
-            x=str(x),
-            y=str(y),
-            width=str(w),
-            height=str(h),
-            **{"as": "geometry"},
-        )
-
-    def add_edge(
-        cid: str, src: str, dst: str, label: str, color: str = "#0f172a", dashed: bool = False
-    ) -> None:
-        d = "dashed=1;" if dashed else ""
-        style = (
-            f"edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor={color};"
-            f"strokeWidth=2;{d}fontSize=10;"
-        )
-        cell = ET.SubElement(
-            root,
-            "mxCell",
-            id=cid,
-            value=label,
-            style=style,
-            edge="1",
-            parent="1",
-            source=src,
-            target=dst,
-        )
-        ET.SubElement(cell, "mxGeometry", relative="1", **{"as": "geometry"})
-
-    box_red = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;"
-        "strokeColor=#dc2626;strokeWidth=2;fontStyle=1;fontSize=11;"
-    )
-    box_dark = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;"
-        "strokeColor=#0f172a;fontStyle=1;fontSize=11;"
-    )
-    box_blue = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;"
-        "strokeColor=#1d4ed8;strokeWidth=2;fontSize=10;"
-    )
-    box_amber = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;fontColor=#92400e;"
-        "strokeColor=#d97706;strokeWidth=2;fontSize=10;"
-    )
-
-    boiler_kw = summary["boiler_kw"]
-    bkn_l = summary["bkn_liters"]
-
-    add_box(
-        "gas",
-        "Ввод газа + Клапан-отсекатель САКЗ\nДатчики CH4 / CO [Нужна подпись инженера]\nПитание от линии 2.02 (ИБП)",
-        80,
-        60,
-        290,
-        80,
-        box_red,
-    )
-    add_box(
-        "boiler",
-        f"Котёл газовый {boiler_kw:g} кВт (пом. 6)\nКоаксиальный дымоход + Группа 3 бар\n"
-        "Вентиляция Ø150 + приток [Нужна подпись инженера]",
-        440,
-        55,
-        340,
-        90,
-        box_red,
-    )
-    add_edge("e_gas_blr", "gas", "boiler", "Газ DN20", "#dc2626")
-
-    add_box(
-        "ups",
-        "ИБП онлайн 1.5 кВА + АКБ 100 А·ч\nЛиния 2.01 (ВРУ пом. 5, стена С6)",
-        870,
-        65,
-        270,
-        70,
-        box_dark,
-    )
-    add_edge("e_ups_blr", "ups", "boiler", "230 В (резерв >=4 ч)", "#059669", dashed=True)
-
-    add_box(
-        "sep",
-        "Гидрострелка + Распределительный коллектор\nРасш. бак 24 л · Грязевик · Подпитка с редуктором",
-        410,
-        215,
-        400,
-        75,
-        box_dark,
-    )
-    add_edge("e_blr_sep", "boiler", "sep", "Подача/обратка DN32", "#dc2626")
-
-    add_box(
-        "bkn",
-        f"БКН {bkn_l} л (приоритет ГВС)\nБак ГВС 18 л · Рециркуляция ПС-1/ПС-2\n14 точек ХВС/ГВС (пом. 2, 7, 8)",
-        60,
-        365,
-        300,
-        90,
-        box_blue,
-    )
-    add_box(
-        "rad",
-        f"Контур 1: Радиаторы ({summary['rad_supply_return_c']} °C)\n"
-        f"Р-1..Р-5 ({summary['total_radiators_kw']} кВт с ПС) · Т22 нижнее",
-        410,
-        365,
-        290,
-        90,
-        box_amber,
-    )
-    add_box(
-        "ufh",
-        f"Контур 2: Смесит. узел ТП ({summary['ufh_supply_return_c']} °C)\n"
-        f"ШК-1 (пом. 7): {summary['total_ufh_loops']} петель · {summary['total_ufh_pipe_m']} м\n"
-        f"Расход {summary['total_ufh_flow_l_min']} л/мин · Опрессовка 6 бар",
-        745,
-        365,
-        315,
-        90,
-        box_amber,
-    )
-    add_box(
-        "sb",
-        f"Очередь 2 (План SB): Теплотрасса\nРезерв ~{summary['sb_thermal_reserve_kw']} кВт\nГильза Ø110 + PEX 2×25 (28 м)",
-        1110,
-        365,
-        280,
-        90,
-        box_blue,
-    )
-
-    add_edge("e_blr_bkn", "boiler", "bkn", "Змеевик БКН", "#0284c7")
-    add_edge("e_sep_rad", "sep", "rad", "Прямой насос", "#d97706")
-    add_edge("e_sep_ufh", "sep", "ufh", "3-ходовой клапан", "#d97706")
-    add_edge("e_sep_sb", "sep", "sb", "Кран/заглушка Оч.2", "#1d4ed8", dashed=True)
-
-    add_box(
-        "wtr",
-        "Ввод ХВС ПНД Ø32 (глубина ≥1.0 м)\nСчётчик → Фильтр 10BB → Редуктор 3 бар",
-        60,
-        525,
-        320,
-        70,
-        box_blue,
-    )
-    add_edge("e_wtr_bkn", "wtr", "bkn", "ХВС", "#0284c7")
-
-    add_box(
-        "sew",
-        "Канализация К1 (Ø110, i=0.02)\nпом. 2 → пом. 7 → трап пом. 6 → септик (юг)",
-        480,
-        525,
-        420,
-        70,
-        box_dark,
-    )
-    add_edge("e_bkn_sew", "bkn", "sew", "Сбросной трап", "#475569", dashed=True)
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    tree = ET.ElementTree(mxfile)
-    ET.indent(tree, space="  ")
-    tree.write(out_path, encoding="utf-8", xml_declaration=True)
 
 
 # Room bounds (mm) used when the hand-placed labels below were authored (SketchUp-era plan);
@@ -714,13 +514,10 @@ def main() -> None:
 
     shutil.copy2(WIP_D03 / "04_BOM_Spec.xlsx", DELIV_PKG02 / "04_BOM_Spec.xlsx")
 
-    pid_path = WIP_D03 / "PKG_02_Boiler_PID.drawio"
-    generate_pid_drawio(summary, pid_path)
-
     build_tz_and_rfq_pdf(summary, DELIV_PKG02 / "01_TZ_and_RFQ.pdf")
     build_drawings_pdf(summary, DELIV_PKG02 / "02_Drawings.pdf")
     build_schematics_bindings_pdf(summary, DELIV_PKG02 / "03_Schematics_Bindings.pdf")
-    print("[PKG_02 ARTIFACTS OK]", pid_path.name, "-> 3 PDFs + XLSX ready for stamping")
+    print("[PKG_02 ARTIFACTS OK] 3 PDFs + XLSX ready for stamping")
 
 
 if __name__ == "__main__":

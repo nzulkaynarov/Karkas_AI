@@ -5,10 +5,10 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="gas" value="Ввод газа + Клапан-отсекатель САКЗ&#10;Датчики CH4 / CO [RED ZONE]&#10;Питание от линии 2.02 (ИБП)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+        <mxCell id="gas" value="Ввод газа + Клапан-отсекатель САКЗ&#10;Датчики CH4 / CO [Нужна подпись инженера]&#10;Питание от линии 2.02 (ИБП)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
           <mxGeometry x="80" y="60" width="290" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="boiler" value="Котёл газовый 28 кВт (пом. 6)&#10;Коаксиальный дымоход + Группа 3 бар&#10;Вентиляция Ø150 + приток [RED ZONE]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+        <mxCell id="boiler" value="Котёл газовый 28 кВт (пом. 6)&#10;Коаксиальный дымоход + Группа 3 бар&#10;Вентиляция Ø150 + приток [Нужна подпись инженера]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontStyle=1;fontSize=11;" vertex="1" parent="1">
           <mxGeometry x="440" y="55" width="340" height="90" as="geometry" />
         </mxCell>
         <mxCell id="e_gas_blr" value="Газ DN20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="gas" target="boiler">

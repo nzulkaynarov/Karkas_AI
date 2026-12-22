@@ -8,13 +8,13 @@
         <mxCell id="res" value="ОЧЕРЕДЬ 1: Ввод РЭС 3Ф 380/220В&#10;ЩУЭ на границе въезда&#10;[ASSUMPTION: ТУ 15–25 кВт]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;strokeColor=#0f172a;fontStyle=1;fontSize=12;" vertex="1" parent="1">
           <mxGeometry x="640" y="30" width="300" height="70" as="geometry" />
         </mxCell>
-        <mxCell id="vru" value="ОЧЕРЕДЬ 1: ВРУ-Участок (пом. 5 EH, стена С6 вне котельной)&#10;Рубильник 63А 4P + C40A 4P + УЗИП Тип 1+2 + 3×РН-63А&#10;Контур заземления R &lt;= 4 Ом [RED ZONE]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;strokeColor=#0f172a;fontStyle=1;fontSize=12;" vertex="1" parent="1">
+        <mxCell id="vru" value="ОЧЕРЕДЬ 1: ВРУ-Участок (пом. 5 EH, стена С6 вне котельной)&#10;Рубильник 63А 4P + C40A 4P + УЗИП Тип 1+2 + 3×РН-63А&#10;Контур заземления R &lt;= 4 Ом [Нужна подпись инженера]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;strokeColor=#0f172a;fontStyle=1;fontSize=12;" vertex="1" parent="1">
           <mxGeometry x="560" y="135" width="460" height="85" as="geometry" />
         </mxCell>
         <mxCell id="e_res_vru" value="ВБШвнг(А)-LS 5×10 (25 м) в ПНД" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#0f172a;strokeWidth=2;" edge="1" parent="1" source="res" target="vru">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="ses" value="ОЧЕРЕДЬ 2 (ПЛАН): СЭС 3 кВт (кровля NH)&#10;7 панелей + инвертор + УЗИП DC/AC [RED ZONE]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
+        <mxCell id="ses" value="ОЧЕРЕДЬ 2 (ПЛАН): СЭС 3 кВт (кровля NH)&#10;7 панелей + инвертор + УЗИП DC/AC [Нужна подпись инженера]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;strokeColor=#dc2626;strokeWidth=2;fontSize=10;" vertex="1" parent="1">
           <mxGeometry x="1110" y="145" width="290" height="65" as="geometry" />
         </mxCell>
         <mxCell id="e_ses_vru" value="C16A 2P (двунапр.)" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#dc2626;strokeWidth=2;dashed=1;" edge="1" parent="1" source="ses" target="vru">

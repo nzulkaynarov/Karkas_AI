@@ -1,11 +1,10 @@
 """Generate PKG_03_Fabrication v1.0 deliverables for Yangibazar (KRK-001).
 
 Generates:
-  1. 02_WORK_IN_PROGRESS/D04_Custom_Fabrication/PKG_03_Kitchen_Interfaces.drawio
-  2. 03_DELIVERABLES/PKG_03_Fabrication/01_TZ_and_RFQ.pdf (A4 portrait, 3-lot RFQ)
-  3. 03_DELIVERABLES/PKG_03_Fabrication/02_Drawings.pdf (A3 landscape: plan 1:50 + KH-1 elevation + 4 views)
-  4. 03_DELIVERABLES/PKG_03_Fabrication/03_Schematics_Bindings.pdf (A4 landscape: openings + CAD passport)
-  5. Copies 04_BOM_Spec.xlsx into 03_DELIVERABLES/PKG_03_Fabrication/
+  1. 03_DELIVERABLES/PKG_03_Fabrication/01_TZ_and_RFQ.pdf (A4 portrait, 3-lot RFQ)
+  2. 03_DELIVERABLES/PKG_03_Fabrication/02_Drawings.pdf (A3 landscape: plan 1:50 + KH-1 elevation + 4 views)
+  3. 03_DELIVERABLES/PKG_03_Fabrication/03_Schematics_Bindings.pdf (A4 landscape: openings + CAD passport)
+  4. Copies 04_BOM_Spec.xlsx into 03_DELIVERABLES/PKG_03_Fabrication/
 """
 
 from __future__ import annotations
@@ -16,7 +15,6 @@ import json
 import shutil
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -46,145 +44,6 @@ def _png_data_uri(path: Path) -> str:
         return ""
     raw = base64.b64encode(path.read_bytes()).decode("ascii")
     return f"data:image/png;base64,{raw}"
-
-
-def generate_interfaces_drawio(summary: dict[str, Any], out_path: Path) -> None:
-    """Create Draw.io XML showing D04 fabrication bindings to D01, D02, and D03."""
-    mxfile = ET.Element("mxfile", host="app.diagrams.net", type="device")
-    diagram = ET.SubElement(
-        mxfile, "diagram", id="pkg03-interfaces", name="Стыки изделий: кухня и проёмы"
-    )
-    model = ET.SubElement(
-        diagram,
-        "mxGraphModel",
-        dx="1280",
-        dy="720",
-        grid="1",
-        gridSize="10",
-        guides="1",
-        tooltips="1",
-        connect="1",
-        arrows="1",
-        fold="1",
-        page="1",
-        pageScale="1",
-        pageWidth="1169",
-        pageHeight="827",
-    )
-    root = ET.SubElement(model, "root")
-    ET.SubElement(root, "mxCell", id="0")
-    ET.SubElement(root, "mxCell", id="1", parent="0")
-
-    def add_box(cid: str, label: str, x: int, y: int, w: int, h: int, style: str) -> None:
-        cell = ET.SubElement(
-            root, "mxCell", id=cid, value=label, style=style, vertex="1", parent="1"
-        )
-        ET.SubElement(
-            cell,
-            "mxGeometry",
-            x=str(x),
-            y=str(y),
-            width=str(w),
-            height=str(h),
-            **{"as": "geometry"},
-        )
-
-    def add_edge(cid: str, src: str, dst: str, label: str, color: str = "#0f172a") -> None:
-        style = (
-            f"edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor={color};"
-            "strokeWidth=2;fontSize=10;"
-        )
-        cell = ET.SubElement(
-            root,
-            "mxCell",
-            id=cid,
-            value=label,
-            style=style,
-            edge="1",
-            parent="1",
-            source=src,
-            target=dst,
-        )
-        ET.SubElement(cell, "mxGeometry", relative="1", **{"as": "geometry"})
-
-    dark = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;"
-        "strokeColor=#0f172a;fontStyle=1;fontSize=11;"
-    )
-    blue = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;"
-        "strokeColor=#1d4ed8;strokeWidth=2;fontSize=10;"
-    )
-    amber = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;fontColor=#92400e;"
-        "strokeColor=#d97706;strokeWidth=2;fontSize=10;"
-    )
-    red = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;"
-        "strokeColor=#dc2626;strokeWidth=2;fontSize=10;"
-    )
-    green = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;fontColor=#166534;"
-        "strokeColor=#16a34a;strokeWidth=2;fontSize=10;"
-    )
-
-    add_box(
-        "d04",
-        f"Изделия и мебель\nКухня КХ-1 ({summary['kitchen_length_mm']}×600×2220)\n"
-        f"Окна {summary['window_marks']} ({summary['windows_area_m2']} м²) · Кожух КМ-1",
-        380,
-        240,
-        360,
-        100,
-        dark,
-    )
-    add_box(
-        "d01",
-        "Общестрой · обмер Старого дома\nПом. 8 (2440×5379 мм (LiDAR)), проёмы О8/О9\n"
-        "Poka-Yoke: статус → «замер»",
-        60,
-        90,
-        270,
-        85,
-        amber,
-    )
-    add_box(
-        "d02",
-        "Электрика\nЛиния 2.03 (варка/духовка)\nЛиния 2.04 (розетки H=1100)\n"
-        "Линия 2.05 (ПММ / холодильник)",
-        790,
-        90,
-        270,
-        95,
-        blue,
-    )
-    add_box(
-        "d03",
-        "Отопление и вода\nОтступ ТП-9: 600 мм под КХ-1\nВК-11 (мойка), ВК-12 (ПММ)\n"
-        "ШК-1 закрывается кожухом КМ-1",
-        60,
-        400,
-        270,
-        95,
-        green,
-    )
-    add_box(
-        "red",
-        "Котельная пом. 6 [Нужна подпись инженера]\nДверь Д3 (900×2100 мм)\n"
-        "Решётка притока ≥250 см²\nСогласование газовой службы",
-        790,
-        400,
-        270,
-        95,
-        red,
-    )
-    add_edge("e1", "d01", "d04", "Геометрия / замер", "#d97706")
-    add_edge("e2", "d02", "d04", "Силовые выводы", "#1d4ed8")
-    add_edge("e3", "d03", "d04", "Вода / К1 / ТП-9", "#16a34a")
-    add_edge("e4", "d04", "red", "Спецификация Д3", "#dc2626")
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    ET.ElementTree(mxfile).write(out_path, encoding="utf-8", xml_declaration=True)
 
 
 def _render_plan_svg(section: dict[str, Any], summary: dict[str, Any]) -> str:
@@ -729,8 +588,6 @@ def main() -> int:
     cad_ver = json.loads(CAD_VER_PATH.read_text(encoding="utf-8"))
     section = json.loads(SECTION_PATH.read_text(encoding="utf-8"))
 
-    generate_interfaces_drawio(summary, WIP_D04 / "PKG_03_Kitchen_Interfaces.drawio")
-
     # Preserve package_meta.json while archiving previous deliverables
     DELIV_PKG03.mkdir(parents=True, exist_ok=True)
     meta_path = DELIV_PKG03 / "package_meta.json"
@@ -744,7 +601,7 @@ def main() -> int:
     build_schematics_pdf(summary, cad_ver, DELIV_PKG03 / "03_Schematics_Bindings.pdf")
     shutil.copy2(WIP_D04 / "04_BOM_Spec.xlsx", DELIV_PKG03 / "04_BOM_Spec.xlsx")
 
-    print("[PKG_03 ARTIFACTS OK] PDFs + BOM + Draw.io generated.")
+    print("[PKG_03 ARTIFACTS OK] PDFs + BOM generated.")
     return 0
 
 

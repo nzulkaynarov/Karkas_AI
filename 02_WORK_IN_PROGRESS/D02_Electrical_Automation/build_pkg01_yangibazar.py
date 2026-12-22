@@ -1,10 +1,9 @@
 """Generate PKG_01_Electrical v1.1 phased artifacts for Yangibazar (KRK-001).
 
 Generates:
-  1. 02_WORK_IN_PROGRESS/D02_Electrical_Automation/PKG_01_Single_Line.drawio
-  2. 03_DELIVERABLES/PKG_01_Electrical/01_TZ_and_RFQ.pdf
-  3. 03_DELIVERABLES/PKG_01_Electrical/02_Drawings.pdf (1:50 world-coord plan from IFC +1200mm)
-  4. 03_DELIVERABLES/PKG_01_Electrical/03_Schematics_Bindings.pdf
+  1. 03_DELIVERABLES/PKG_01_Electrical/01_TZ_and_RFQ.pdf
+  2. 03_DELIVERABLES/PKG_01_Electrical/02_Drawings.pdf (1:50 world-coord plan from IFC +1200mm)
+  3. 03_DELIVERABLES/PKG_01_Electrical/03_Schematics_Bindings.pdf
 """
 
 from __future__ import annotations
@@ -13,7 +12,6 @@ import html
 import json
 import shutil
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -34,220 +32,6 @@ ARCHIVE_PKG01 = REPO_ROOT / "99_ARCHIVE" / "PKG_01_Electrical"
 PKG_VERSION = read_draft_version(DELIV_PKG01, "v1.1")
 SUMMARY_PATH = WIP_D02 / "electrical_summary.json"
 SECTION_PATH = WIP_D02 / "eh_section_1200.json"
-
-
-def generate_drawio_xml(summary: dict[str, Any], out_path: Path) -> None:
-    """Build a valid Draw.io (.drawio) single-line diagram XML for phased PKG_01_Electrical."""
-    mxfile = ET.Element("mxfile", host="app.diagrams.net", type="device")
-    diagram = ET.SubElement(
-        mxfile, "diagram", id="pkg01-sld-v11", name="Однолинейная схема KRK-001 (Очередь 1+2)"
-    )
-    model = ET.SubElement(
-        diagram,
-        "mxGraphModel",
-        dx="1420",
-        dy="820",
-        grid="1",
-        gridSize="10",
-        guides="1",
-        tooltips="1",
-        connect="1",
-        arrows="1",
-        fold="1",
-        page="1",
-        pageScale="1",
-        pageWidth="1654",
-        pageHeight="1169",
-    )
-    root = ET.SubElement(model, "root")
-    ET.SubElement(root, "mxCell", id="0")
-    ET.SubElement(root, "mxCell", id="1", parent="0")
-
-    def add_box(
-        cell_id: str,
-        label: str,
-        x: int,
-        y: int,
-        w: int,
-        h: int,
-        style: str,
-    ) -> None:
-        cell = ET.SubElement(
-            root,
-            "mxCell",
-            id=cell_id,
-            value=label,
-            style=style,
-            vertex="1",
-            parent="1",
-        )
-        ET.SubElement(
-            cell,
-            "mxGeometry",
-            x=str(x),
-            y=str(y),
-            width=str(w),
-            height=str(h),
-            **{"as": "geometry"},
-        )
-
-    def add_edge(cell_id: str, src: str, dst: str, label: str, style: str = "") -> None:
-        edge_style = (
-            style
-            or "edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;"
-            "jettySize=auto;html=1;strokeColor=#0f172a;strokeWidth=2;"
-        )
-        cell = ET.SubElement(
-            root,
-            "mxCell",
-            id=cell_id,
-            value=label,
-            style=edge_style,
-            edge="1",
-            parent="1",
-            source=src,
-            target=dst,
-        )
-        ET.SubElement(cell, "mxGeometry", relative="1", **{"as": "geometry"})
-
-    box_dark = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;"
-        "strokeColor=#0f172a;fontStyle=1;fontSize=12;"
-    )
-    box_phase1 = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;fontColor=#065f46;"
-        "strokeColor=#059669;strokeWidth=2;fontStyle=1;fontSize=11;"
-    )
-    box_panel = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;fontColor=#1e3a8a;"
-        "strokeColor=#1d4ed8;strokeWidth=2;fontStyle=1;fontSize=11;"
-    )
-    box_red = (
-        "rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;fontColor=#991b1b;"
-        "strokeColor=#dc2626;strokeWidth=2;fontSize=10;"
-    )
-    box_circuit_p1 = (
-        "rounded=0;whiteSpace=wrap;html=1;fillColor=#f0fdf4;fontColor=#1c1917;"
-        "strokeColor=#059669;align=left;spacingLeft=6;fontSize=10;"
-    )
-    box_circuit_p2 = (
-        "rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;fontColor=#1c1917;"
-        "strokeColor=#78716c;align=left;spacingLeft=6;fontSize=10;"
-    )
-
-    add_box(
-        "res",
-        "ОЧЕРЕДЬ 1: Ввод РЭС 3Ф 380/220В\nЩУЭ на границе въезда\n[ASSUMPTION: ТУ 15–25 кВт]",
-        640,
-        30,
-        300,
-        70,
-        box_dark,
-    )
-    add_box(
-        "vru",
-        "ОЧЕРЕДЬ 1: ВРУ-Участок (пом. 5 EH, стена С6 вне котельной)\n"
-        "Рубильник 63А 4P + C40A 4P + УЗИП Тип 1+2 + 3×РН-63А\n"
-        "Контур заземления R <= 4 Ом [Нужна подпись инженера]",
-        560,
-        135,
-        460,
-        85,
-        box_dark,
-    )
-    add_edge("e_res_vru", "res", "vru", "ВБШвнг(А)-LS 5×10 (25 м) в ПНД")
-
-    add_box(
-        "ses",
-        "ОЧЕРЕДЬ 2 (ПЛАН): СЭС 3 кВт (кровля NH)\n7 панелей + инвертор + УЗИП DC/AC [Нужна подпись инженера]",
-        1110,
-        145,
-        290,
-        65,
-        box_red,
-    )
-    add_edge(
-        "e_ses_vru",
-        "ses",
-        "vru",
-        "C16A 2P (двунапр.)",
-        "edgeStyle=orthogonalEdgeStyle;strokeColor=#dc2626;strokeWidth=2;dashed=1;",
-    )
-
-    pt = summary["panel_totals"]
-    p2_key = "ВРУ + ЩР-2 (EH, строит.)"
-    p1_key = "ЩР-1 (Новый дом NH)"
-    p3_key = "ЩР-3 (Сауна/Бассейн SB)"
-
-    panels_cfg = [
-        (
-            "p2",
-            f"ОЧЕРЕДЬ 1 (СТРОИТ.): {p2_key}\n"
-            "Стена С6 в пом. 5 (вне пом. 6 Котельная) | ИБП 1.5 кВА\n"
-            f"Р уст={pt[p2_key]['installed_kw']} кВт | Р расч={pt[p2_key]['design_kw']} кВт",
-            60,
-            box_phase1,
-            "Внутренняя шина ВРУ (EH пом. 1–8)",
-        ),
-        (
-            "p1",
-            f"ОЧЕРЕДЬ 2 (ПЛАН): {p1_key}\n"
-            "Тех. помещение 4.3 м² | Гильза ПНД Ø50 заложена сейчас\n"
-            f"Р уст={pt[p1_key]['installed_kw']} кВт | Р расч={pt[p1_key]['design_kw']} кВт",
-            580,
-            box_panel,
-            "Резерв C32A 4P | ВБШвнг-LS 5×6 (22 м)",
-        ),
-        (
-            "p3",
-            f"ОЧЕРЕДЬ 2 (ПЛАН): {p3_key}\n"
-            "Хозблок 5.9 м² | Гильза ПНД Ø50 заложена сейчас\n"
-            f"Р уст={pt[p3_key]['installed_kw']} кВт | Р расч={pt[p3_key]['design_kw']} кВт",
-            1100,
-            box_panel,
-            "Резерв C32A 4P | ВБШвнг-LS 5×6 (28 м)",
-        ),
-    ]
-
-    for pid, title, x_pos, style, feeder_lbl in panels_cfg:
-        add_box(pid, title, x_pos, 285, 450, 82, style)
-        edge_style = (
-            "edgeStyle=orthogonalEdgeStyle;strokeColor=#059669;strokeWidth=2.5;"
-            if pid == "p2"
-            else "edgeStyle=orthogonalEdgeStyle;strokeColor=#1d4ed8;strokeWidth=2;dashed=1;"
-        )
-        add_edge(f"e_vru_{pid}", "vru", pid, feeder_lbl, edge_style)
-
-    panel_prefix_map = {
-        p2_key: ("p2", 60),
-        p1_key: ("p1", 580),
-        p3_key: ("p3", 1100),
-    }
-
-    y_counters = {"p2": 395, "p1": 395, "p3": 395}
-    for idx, c in enumerate(summary["circuits"]):
-        pid, base_x = panel_prefix_map[c["panel"]]
-        cy = y_counters[pid]
-        y_counters[pid] += 54
-        stage_tag = "Оч.1" if "Очередь 1" in c["stage"] else "Оч.2"
-        if c["red_zone"]:
-            style = box_red
-        elif pid == "p2":
-            style = box_circuit_p1
-        else:
-            style = box_circuit_p2
-        label = (
-            f"[{stage_tag}] {c['cid']} [{c['phase']}] {c['name']} ({c['power_w']} Вт)\n"
-            f"{c['breaker']} | {c['rcd']} | {c['cable']} ({c['length_m']} м)"
-        )
-        cid = f"c_{idx}"
-        add_box(cid, label, base_x, cy, 450, 46, style)
-        add_edge(f"ec_{idx}", pid, cid, "", "strokeColor=#94a3b8;strokeWidth=1;")
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    tree = ET.ElementTree(mxfile)
-    ET.indent(tree, space="  ")
-    tree.write(out_path, encoding="utf-8", xml_declaration=True)
 
 
 # Room bounds (mm) used when the hand-placed labels below were authored (SketchUp-era plan);
@@ -789,13 +573,10 @@ def main() -> None:
     wip_bom = WIP_D02 / "04_BOM_Spec.xlsx"
     shutil.copy2(wip_bom, DELIV_PKG01 / "04_BOM_Spec.xlsx")
 
-    drawio_path = WIP_D02 / "PKG_01_Single_Line.drawio"
-    generate_drawio_xml(summary, drawio_path)
-
     build_tz_and_rfq_pdf(summary, DELIV_PKG01 / "01_TZ_and_RFQ.pdf")
     build_drawings_pdf(summary, DELIV_PKG01 / "02_Drawings.pdf")
     build_schematics_bindings_pdf(summary, DELIV_PKG01 / "03_Schematics_Bindings.pdf")
-    print("[PKG_01 ARTIFACTS OK]", drawio_path.name, "-> 3 PDFs + XLSX ready for stamping")
+    print("[PKG_01 ARTIFACTS OK] 3 PDFs + XLSX ready for stamping")
 
 
 if __name__ == "__main__":

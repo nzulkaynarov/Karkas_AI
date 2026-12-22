@@ -943,6 +943,8 @@ export interface ApprovedResult {
   files: TaskResultFile[];
   signed_by_name?: string | null;
   signed_by_label?: string | null;
+  /** The ГИП decided for a party without a person: not its signature. */
+  signed_stand_in?: boolean;
 }
 
 export interface AiDeskItem {

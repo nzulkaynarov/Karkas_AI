@@ -1068,6 +1068,8 @@ class ApprovedResult(BaseModel):
     files: list[TaskResultFile] = Field(default_factory=list)
     signed_by_name: str | None = None
     signed_by_label: str | None = None
+    # The ГИП decided for a party without a person: never shown as its signature.
+    signed_stand_in: bool = False
 
 
 class AiInstructRequest(BaseModel):

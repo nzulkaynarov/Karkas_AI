@@ -244,6 +244,8 @@ def test_work_signed_with_the_stage_is_signed_by_the_stage_signature(tmp_path: P
         task = client.get(f"/api/tasks/{tid}", headers=GIP).json()
         assert task["state"] == "signed" and task["step"] == 8
         assert task["results"][0]["signature"]["signer_name"] == "Азиз Рахимов"
+        (done,) = client.get("/api/tasks/results", headers=GIP).json()
+        assert done["signed_by_name"] == "Азиз Рахимов" and done["signed_stand_in"] is False
         assert client.get("/api/object/stage", headers=GIP).json()["current"] == "project"
 
 

@@ -151,6 +151,18 @@ describe("TaskPage", () => {
           approved_by: "Алишер Юсупов",
           approved_at: "2026-12-21T09:00:00Z",
           absent_section: "Электрика",
+          signature: {
+            signer: "state",
+            signer_label: "Государственный орган",
+            signer_name: "Алишер Юсупов (за сторону: человека нет)",
+            decision: "signed",
+            note: "",
+            entered_by: "Алишер Юсупов",
+            how: "Решил Алишер Юсупов за сторону: человека в команде нет",
+            stand_in: true,
+            proof: [],
+            at: "2026-12-21T10:00:00Z",
+          },
         },
       ],
     };
@@ -161,6 +173,8 @@ describe("TaskPage", () => {
 
     expect(await screen.findByText("Внёс и допустил ГИП: в разделе «Электрика» нет человека")).toBeInTheDocument();
     expect(screen.queryByText(/сделал Электрика/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("Принято за сторону «Государственный орган»").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Подписал/)).not.toBeInTheDocument();
   });
 
   it("enters the client's signature for them only with how it came and a proof", async () => {

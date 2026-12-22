@@ -869,6 +869,7 @@ def approved_results(ctx: TaskContext) -> list[ApprovedResult]:
                     files=result.files,
                     signed_by_name=done_sig.signer_name if done_sig else None,
                     signed_by_label=done_sig.signer_label if done_sig else None,
+                    signed_stand_in=bool(done_sig and done_sig.stand_in),
                 )
             )
     return out

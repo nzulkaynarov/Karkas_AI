@@ -108,6 +108,9 @@ def test_one_person_does_the_whole_assignment_and_the_record_says_so(tmp_path: P
         assert signature["how"] == "Решил Алишер Юсупов за сторону: человека в команде нет"
         event = next(e for e in detail["events"] if e["kind"] == "signed")
         assert event["data"]["stand_in"] is True and event["data"]["entered"] is False
+        # «Документы» never shows the decision as the party's signature either.
+        (done,) = client.get("/api/tasks/results", headers=GIP).json()
+        assert done["signed_stand_in"] is True and done["signed_by_label"] == "Заказчик"
 
 
 def test_with_another_person_the_usual_rule_holds(tmp_path: Path) -> None:

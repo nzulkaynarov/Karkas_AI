@@ -63,7 +63,9 @@ AI_KEY_PREFIX = "ai:"
 #: The frequent instruction whose admitted result goes into the stage package.
 STAGE_REPORT = "stage_report"
 DEFAULT_INPUTS = [TaskInputSpec(kind="passport"), TaskInputSpec(kind="house_model")]
-MAX_TOKENS = {"reference": 600, "fast": 500, "work": 1500, "heavy": 2500}
+# The limit covers the model's own reasoning too: with 1500 a check of eight rooms ran out of it
+# before the first word of the answer.
+MAX_TOKENS = {"reference": 600, "fast": 500, "work": 6000, "heavy": 8000}
 _MAX_CONTEXT = 12000
 
 # Assignments the ИИ-ГИП is preparing right now (in this process) and the running jobs.

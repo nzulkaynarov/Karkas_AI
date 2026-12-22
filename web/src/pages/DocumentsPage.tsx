@@ -259,8 +259,13 @@ export function DocumentsPage() {
                             <OriginMark kind="admit">Допустил {r.approved_by}</OriginMark>
                           )}
                           {r.signed_by_name && (
-                            <OriginMark kind="signed" className="whitespace-normal">
-                              Подписал {r.signed_by_name}
+                            <OriginMark
+                              kind={r.signed_stand_in ? "human" : "signed"}
+                              className="whitespace-normal"
+                            >
+                              {r.signed_stand_in
+                                ? `Принято за сторону «${r.signed_by_label}»`
+                                : `Подписал ${r.signed_by_name}`}
                             </OriginMark>
                           )}
                         </div>

@@ -314,8 +314,10 @@ function ResultPanel({ task }: { task: TaskDetail }) {
           )}
           {r.signature?.decision === "signed" && (
             <div className="flex flex-wrap items-center gap-2">
-              <OriginMark kind="signed" className="whitespace-normal">
-                Подписал {r.signature.signer_name}, {r.signature.signer_label.toLowerCase()}
+              <OriginMark kind={r.signature.stand_in ? "human" : "signed"} className="whitespace-normal">
+                {r.signature.stand_in
+                  ? `Принято за сторону «${r.signature.signer_label}»`
+                  : `Подписал ${r.signature.signer_name}, ${r.signature.signer_label.toLowerCase()}`}
               </OriginMark>
               <span className="text-body-sm text-ink-2">{r.signature.how}</span>
             </div>
@@ -829,6 +831,9 @@ function eventText(e: TaskEvent): string {
     case "approved":
       return `допустил ${v}`;
     case "signed":
+      // With the stage result; records made before the mark carry it in the signer's name.
+      if (e.data.stage && (e.data.stand_in || e.author_name.includes("(за сторону: человека нет)")))
+        return `принял ${v} в составе итога стадии`;
       if (e.data.stand_in) return `принял ${v} за сторону «${String(e.data.signer)}»: человека за ней нет`;
       return e.data.entered
         ? `внёс подпись: ${String(e.data.signer_name)} подписал ${v}`

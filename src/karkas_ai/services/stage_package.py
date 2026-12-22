@@ -1018,7 +1018,12 @@ def _close(
                 kind="signed",
                 author_name=", ".join(s["signer_name"] for s in signed.values()),
                 author_role="outside",
-                data={"version": part["version"], "stage": True, "package": latest["version"]},
+                data={
+                    "version": part["version"],
+                    "stage": True,
+                    "package": latest["version"],
+                    **({"stand_in": True} if stood_in else {}),
+                },
             )
         )
     keys = ctx.template.stage_keys()

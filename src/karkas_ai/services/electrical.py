@@ -1,9 +1,10 @@
 """Electrics of the house from its 3D model: points, groups, cable, for the fitter's sheets.
 
-The points (sockets, switches, lamps, cable outlets, the panel) are objects on the walls and
-ceilings of the model: a person moves one in the editor and every number here follows. A
-first draft is proposed by rules (``pascal_objects/electrical_rules.json``) from the
-furniture and the doors; nothing else about the house is written in code. The electrical
+The points (sockets, switches, lamps, cable outlets, the panels) are objects on the walls,
+facades and ceilings of the model: a person moves one in the editor and every number here
+follows. A first draft is proposed by rules (``pascal_objects/electrical_rules.json``) from
+the furniture, the doors and the sizes of the rooms: light in layers, each layer on its own
+key; nothing else about the house is written in code. The electrical
 engineer checks the powers, sections and protection: they are typical values.
 """
 
@@ -32,6 +33,14 @@ STEP_M = 0.01
 BOXES = {"panel", "cabinet"}
 #: Two proposed devices of one kind closer than this on one wall are one device, m.
 SAME_M = 0.25
+#: The facades of the house as a place of points: lights at the doors, sockets, cameras.
+OUTSIDE = "Снаружи"
+CEILING = "потолок"
+_OPPOSITE = {"север": "юг", "юг": "север", "запад": "восток", "восток": "запад"}
+#: Sockets above this are for one fixed consumer (an air conditioner), not for the room, mm.
+REACH_MM = 1500
+#: Two frames of switches side by side, m between their middles.
+FRAME_M = 0.09
 
 
 class ElectricalError(ValueError):
@@ -44,7 +53,7 @@ class Point:
 
     room: str
     key: str
-    side: str  # север / юг / запад / восток, «потолок» for a lamp
+    side: str  # север / юг / запад / восток, «потолок» for what hangs from the ceiling
     along: int  # mm from the room's west (north) corner along the wall
     height: int  # mm from the clean floor to the bottom of the device
     group: str
@@ -53,17 +62,47 @@ class Point:
     x: float = 0.0  # plan position in the model, m
     z: float = 0.0
     number: int = 0
+    switch: str = ""  # a light: the key that turns it on
+    across: int = 0  # on the ceiling: mm from the room's north wall
+    length: int = 0  # a track or a strip: mm, `along` and `across` are its middle
+    turn: int = 0  # on the ceiling: 0 runs west to east, 90 north to south
 
     @property
     def kind(self) -> str:
-        if self.side == "потолок":
-            return "light"
-        return str(object_library.library().get(self.key, {}).get("kind", "outlet"))
+        item = object_library.library().get(self.key)
+        if item is None:
+            return "light" if self.side == CEILING else "outlet"
+        return str(item.get("kind", "outlet"))
 
 
 def rules() -> dict[str, Any]:
     path = object_library.LIBRARY_DIR / "electrical_rules.json"
     return dict(json.loads(path.read_text(encoding="utf-8")))
+
+
+def output(p: Point) -> tuple[int, int]:
+    """Lumens and watts of a lamp: by the piece, or by the metre for a track or a strip."""
+    item = object_library.library().get(p.key, {})
+    metres = p.length / 1000
+    return (
+        round(item.get("lm", item.get("lm_m", 0) * metres)),
+        round(item.get("watts", item.get("watts_m", 0) * metres)),
+    )
+
+
+def _line(r: dict[str, Any], room: str, group: str) -> str:
+    """The panel's line of a light: the rules split the rooms between the light lines."""
+    if group != "light":
+        return group
+    return str((r.get("light") or {}).get("room_line", {}).get(room, "light"))
+
+
+def controls(p: Point) -> tuple[str, list[str]]:
+    """The room a switch lights and its keys in order («Свет: Кухня: общий, столешница»)."""
+    if not p.note.startswith("Свет: "):
+        return "", []
+    room, _, keys = p.note[6:].partition(": ")
+    return room, [k.strip() for k in keys.split(",") if k.strip()]
 
 
 class House:
@@ -78,11 +117,31 @@ class House:
             if n.get("type") == "zone" and n.get("name") and len(n.get("polygon") or []) >= 3
         }
         self.rects = {name: clear_rect(z, self.walls) for name, z in self.zones.items()}
+        xs, zs = [], []
+        for w in self.walls:
+            half = float(w.get("thickness") or 0) / 2
+            for x, z in (w["start"], w["end"]):
+                xs += [x - half, x + half]
+                zs += [z - half, z + half]
+        #: The outer faces of the house: west, east, north, south.
+        self.outer = (min(xs), max(xs), min(zs), max(zs)) if xs else (0.0, 0.0, 0.0, 0.0)
 
     def rect(self, room: str) -> tuple[float, float, float, float]:
+        if room == OUTSIDE:
+            return self.outer
         if room not in self.rects:
             raise ElectricalError(f"Нет такой комнаты: «{room}».")
         return self.rects[room]
+
+    def room_at(self, x: float, z: float) -> str | None:
+        return next((n for n, zn in self.zones.items() if inside((x, z), zn["polygon"])), None)
+
+    def ceiling(self, room: str) -> str:
+        zone = self.zones[room]["id"]
+        for i, n in self.nodes.items():
+            if n.get("type") == "ceiling" and n.get("zoneId") == zone:
+                return i
+        raise ElectricalError(f"У помещения «{room}» в модели нет потолка.")
 
     def face(self, room: str, side: str, along: float) -> tuple[float, float]:
         """The point of the wall's face at `along` metres from the room's corner."""
@@ -117,34 +176,39 @@ class House:
             if n.get("parentId") == wall_id and n.get("type") in {"door", "window"}
         ]
 
-    def doors(self, room: str) -> list[tuple[float, float, float, bool, str | None]]:
-        """The doors of the room: width, middle (x, z), whether its wall runs north-south,
-        and the room behind it (none: the street)."""
+    def through(
+        self, room: str, kind: str = "door"
+    ) -> list[tuple[float, float, float, bool, str | None]]:
+        """The doors (or windows) of the room: width, middle (x, z), whether the wall runs
+        north-south, and the room behind it (none: the street). For the facades: every
+        opening to the street, with the room inside."""
+        mine = None if room == OUTSIDE else room
         out = []
         for w in self.walls:
             (x0, z0), (x1, z1) = w["start"], w["end"]
             length = math.dist((x0, z0), (x1, z1)) or 1.0
             for o in self.openings(w["id"]):
-                if o["type"] != "door":
+                if o["type"] != kind:
                     continue
                 t = o["position"][0] / length
                 x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
                 nx, nz = -(z1 - z0) / length, (x1 - x0) / length
                 reach = float(w.get("thickness") or 0) / 2 + 0.15
-                sides = [
-                    next(
-                        (n for n, zn in self.zones.items() if inside((px, pz), zn["polygon"])),
-                        None,
-                    )
-                    for px, pz in (
-                        (x + nx * reach, z + nz * reach),
-                        (x - nx * reach, z - nz * reach),
-                    )
-                ]
-                if room in sides:
-                    other = sides[1] if sides[0] == room else sides[0]
+                sides = [self.room_at(x + nx * k * reach, z + nz * k * reach) for k in (1, -1)]
+                if mine in sides and sides[0] != sides[1]:
+                    other = sides[1] if sides[0] == mine else sides[0]
                     out.append((float(o["width"]), x, z, abs(nx) > 0.5, other))
         return out
+
+    def doors(self, room: str) -> list[tuple[float, float, float, bool, str | None]]:
+        return self.through(room, "door")
+
+    def beside(self, room: str, x: float, z: float, runs_north_south: bool) -> tuple[str, float]:
+        """The wall of the room an opening at (x, z) is in, and its place along that wall."""
+        west, east, north, south = self.rect(room)
+        if runs_north_south:
+            return ("запад" if abs(x - west) < abs(x - east) else "восток"), z - north
+        return ("север" if abs(z - north) < abs(z - south) else "юг"), x - west
 
     def free(self, room: str, side: str, along: float, height: float, half: float) -> float:
         """The nearest place along the wall where the point does not sit in an opening."""
@@ -179,7 +243,36 @@ class House:
 
 def _half_width(key: str) -> float:
     params = object_library.library()[key]["params"]
-    return float(params.get("width", 0.071 * params.get("gangs", 1) + 0.01)) / 2
+    width = params.get("length", 0.071 * params.get("gangs", 1) + 0.01)
+    return float(params.get("width", width)) / 2
+
+
+def _overhead(
+    house: House,
+    r: dict[str, Any],
+    room: str,
+    rule: dict[str, Any],
+    x: float,
+    z: float,
+    length: float = 0,
+    turn: int = 0,
+) -> Point:
+    west, _, north, _ = house.rect(room)
+    return Point(
+        room,
+        rule["key"],
+        CEILING,
+        round((x - west) * 1000),
+        0,
+        _line(r, room, rule.get("group") or "light"),
+        rule.get("note", ""),
+        x=round(x, 3),
+        z=round(z, 3),
+        switch=rule.get("switch", ""),
+        across=round((z - north) * 1000),
+        length=round(length * 1000),
+        turn=turn,
+    )
 
 
 def draft(scene: dict[str, Any]) -> tuple[list[Point], list[str]]:
@@ -189,16 +282,24 @@ def draft(scene: dict[str, Any]) -> tuple[list[Point], list[str]]:
     out: list[Point] = []
     missed: list[str] = []
 
-    def add(room: str, rule: dict[str, Any], side: str, along: float) -> None:
+    def add(room: str, rule: dict[str, Any], side: str, along: float, length: float = 0) -> None:
         key, height = rule["key"], rule["height"] / 1000
         try:
-            place = house.free(room, side, along, height, _half_width(key))
+            place = house.free(room, side, along, height, length / 2 or _half_width(key))
         except ElectricalError as exc:
             missed.append(f"{object_library.library()[key]['name']}: {exc}")
             return
-        group = rule.get("group") or r["room_group"].get(room, "living")
+        group = _line(r, room, rule.get("group") or r["room_group"].get(room, "living"))
         new = Point(
-            room, key, side, round(place * 1000), rule["height"], group, rule.get("note", "")
+            room,
+            key,
+            side,
+            round(place * 1000),
+            rule["height"],
+            group,
+            rule.get("note", "").replace("{room}", room),
+            switch=rule.get("switch", ""),
+            length=round(length * 1000),
         )
         # An opening can push two wanted places to the same free one.
         if not any(
@@ -209,14 +310,25 @@ def draft(scene: dict[str, Any]) -> tuple[list[Point], list[str]]:
             out.append(new)
 
     for rule in r["fixed"]:
-        if rule["room"] in house.zones:
-            add(rule["room"], rule, rule["side"], rule["along"] / 1000)
+        room = rule["room"]
+        if room not in house.zones and room != OUTSIDE:
+            continue
+        if "ceiling" in rule:
+            west, east, north, south = house.rect(room)
+            fx, fz = rule["ceiling"]
+            out.append(
+                _overhead(
+                    house, r, room, rule, west + (east - west) * fx, north + (south - north) * fz
+                )
+            )
+        else:
+            add(room, rule, rule["side"], rule["along"] / 1000)
     for node in house.nodes.values():
         key = names.get(str(node.get("name")))
         if node.get("type") != "item" or key not in r["by_piece"]:
             continue
         x, _, z = node["position"]
-        room = next((n for n, zn in house.zones.items() if inside((x, z), zn["polygon"])), None)
+        room = house.room_at(x, z)
         if room is None:
             continue
         turn = round(math.degrees(float((node.get("rotation") or [0, 0, 0])[1]))) % 360
@@ -226,23 +338,40 @@ def draft(scene: dict[str, Any]) -> tuple[list[Point], list[str]]:
         middle = (z - north) if turn in {90, 270} else (x - west)
         width = float(node["asset"]["dimensions"][0])
         for rule in r["by_piece"][key]:
+            if rule.get("ceiling"):
+                out.append(_overhead(house, r, room, rule, x, z))
+                continue
             shift = rule.get("along", 0) * width + rule.get("offset", 0) / 1000
-            add(room, rule, _BACK[turn], middle + _AXIS[turn] * shift)
+            # A strip as long as the piece it lights.
+            length = width if rule.get("length") == "piece" else 0
+            add(room, rule, _BACK[turn], middle + _AXIS[turn] * shift, length)
     for room in (r.get("checks") or {}).get("perimeter_rooms", []) if "by_perimeter" in r else []:
-        if room in house.zones:
-            out += _fill(house, r, room, [p for p in out if p.room == room])
-    for side_point in _switches(house, r):
-        out.append(side_point)
-    return out, missed
+        if room not in house.zones:
+            continue
+        more = _fill(house, r, room, [p for p in out if p.room == room])
+        out += more
+        low = r["by_perimeter"].get("low")
+        if low and more:
+            add(room, low, more[0].side, more[0].along / 1000 + low["offset"] / 1000)
+    window = r.get("by_window") or {}
+    for room in window.get("rooms", []):
+        for width, x, z, runs, _other in (
+            house.through(room, "window") if room in house.zones else []
+        ):
+            side, middle = house.beside(room, x, z, runs)
+            add(room, window, side, middle + width / 2 + window["from_edge"] / 1000)
+    general = _lights(house, r)
+    # The keys of a room in the order a person thinks of them: general light first.
+    out += _switches(house, r, [*general, *out])
+    return [*out, *general], missed
 
 
 def _fill(house: House, r: dict[str, Any], room: str, there: list[Point]) -> list[Point]:
-    """Sockets that bring a living room up to the rule «one per so many metres of its walls»:
-    each stands where the free wall is farthest from the sockets already proposed."""
-    rule, c = r["by_perimeter"], r["checks"]
+    """Sockets that bring a living room up to «one per so many metres of its walls»: each
+    stands where the free wall is farthest from the sockets already proposed."""
+    rule = r["by_perimeter"]
     west, east, north, south = house.rect(room)
-    step = float(c["socket_per_perimeter_m"])
-    need = math.ceil(2 * ((east - west) + (south - north)) / step - 1e-9)
+    need = math.ceil(2 * ((east - west) + (south - north)) / float(rule["per_m"]) - 1e-9)
     height, half = rule["height"] / 1000, _half_width(rule["key"])
     corner = rule["from_corner"] / 1000
     pieces = [
@@ -273,11 +402,7 @@ def _fill(house: House, r: dict[str, Any], room: str, there: list[Point]) -> lis
                 w - 0.1 < ix < e + 0.1 and n - 0.1 < iz < s_ + 0.1 for w, e, n, s_ in pieces
             ):
                 spots.append((side, a, x, z))
-    taken = [
-        house.face(room, p.side, p.along / 1000)
-        for p in there
-        if p.key.startswith("socket") and p.side != "потолок"
-    ]
+    taken = [house.face(room, p.side, p.along / 1000) for p in there if _for_the_room(p)]
     group = r["room_group"].get(room, "living")
     out: list[Point] = []
     while len(taken) < need and spots:
@@ -290,69 +415,160 @@ def _fill(house: House, r: dict[str, Any], room: str, there: list[Point]) -> lis
     return out
 
 
-def _switches(house: House, r: dict[str, Any]) -> list[Point]:
-    """One switch per lit room, beside its door; for wet rooms on the outer side of the wall."""
-    by = r["by_door"]
-    lamps: dict[str, int] = {}
-    for p in points({"nodes": house.nodes}):
-        if p.kind == "light":
-            lamps[p.room] = lamps.get(p.room, 0) + 1
-    out = []
-    for room, count in lamps.items():
-        polygon = house.zones[room]["polygon"]
-        doors = house.doors(room)
-        if not doors or not polygon:
-            continue
-        # The way in: a door from another room before one to the street or to a wet room.
-        doors.sort(key=lambda d: (d[4] is None, d[4] in by["outside_for"], d[0]))
-        width, x, z, along_z, other = doors[0]
-        at = other if room in by["outside_for"] and other else room
-        west, east, north, south = house.rect(at)
-        if along_z:
-            side = "запад" if abs(x - west) < abs(x - east) else "восток"
-            middle = z - north
-        else:
-            side = "север" if abs(z - north) < abs(z - south) else "юг"
-            middle = x - west
-        height = by["switch_height"]
-        try:
-            place = house.free(
-                at,
-                side,
-                middle + width / 2 + by["from_edge"] / 1000 + 0.04,
-                height / 1000,
-                0.041,
-            )
-        except ElectricalError:
-            continue
-        note = f"Свет: {room}"
-        key = f"switch_{min(count, 3)}"
-        out.append(Point(at, key, side, round(place * 1000), height, "light", note))
-        # Whoever comes in from the street finds a switch at that door too.
-        for width, x, z, along_z, other in doors[1:] if by.get("street_too") else []:
-            if other is not None:
+def _for_the_room(p: Point) -> bool:
+    """A socket anyone in the room can use: not the one under the ceiling for a conditioner."""
+    return p.kind in {"socket", "socket_wet"} and p.height <= REACH_MM
+
+
+def _lights(house: House, r: dict[str, Any]) -> list[Point]:
+    """The light of every room in layers, each layer a key of its own: tracks and strips
+    along the lines the rules give, spots in a grid over the layer's part of the room (by
+    the count given, or by the lumens a square metre asks)."""
+    spec = r.get("light")
+    if not spec:
+        return []
+    items = object_library.library()
+    out: list[Point] = []
+    for room in house.zones:
+        mine = spec["rooms"].get(room, {})
+        west, east, north, south = house.rect(room)
+        wide, deep = east - west, south - north
+        layers = mine.get("layers") or [{"name": spec["name"]}]
+        for layer in layers:
+            key = layer.get("key") or mine.get("key") or spec["key"]
+            rule = {"key": key, "switch": layer["name"], "note": layer.get("note", "")}
+            for fx0, fz0, fx1, fz1 in layer.get("lines", []):
+                ax, az = west + wide * fx0, north + deep * fz0
+                bx, bz = west + wide * fx1, north + deep * fz1
+                turn = 90 if abs(bz - az) > abs(bx - ax) else 0
+                run = math.dist((ax, az), (bx, bz))
+                out.append(_overhead(house, r, room, rule, (ax + bx) / 2, (az + bz) / 2, run, turn))
+            if "lines" in layer:
                 continue
-            west, east, north, south = house.rect(room)
-            if along_z:
-                side, middle = ("запад" if abs(x - west) < abs(x - east) else "восток"), z - north
+            fx0, fz0, fx1, fz1 = layer.get("box", [0, 0, 1, 1])
+            x0, dx = west + wide * fx0, wide * (fx1 - fx0)
+            z0, dz = north + deep * fz0, deep * (fz1 - fz0)
+            if "grid" in layer:
+                cols, rows = layer["grid"]
             else:
-                side, middle = ("север" if abs(z - north) < abs(z - south) else "юг"), x - west
-            try:
-                place = house.free(
-                    room,
-                    side,
-                    middle + width / 2 + by["from_edge"] / 1000 + 0.04,
-                    height / 1000,
-                    0.041,
+                per = float(layer.get("lm_per_m2", mine.get("lm_per_m2", spec["lm_per_m2"])))
+                count = max(1, math.ceil(dx * dz * per / float(items[key]["lm"]) - 1e-9))
+                cols = min(count, max(1, round(dx / float(spec["step_m"]))))
+                rows = math.ceil(count / cols)
+            out += [
+                _overhead(
+                    house, r, room, rule, x0 + dx * (i + 0.5) / cols, z0 + dz * (j + 0.5) / rows
                 )
-            except ElectricalError:
-                continue
-            out.append(Point(room, key, side, round(place * 1000), height, "light", note))
+                for j in range(rows)
+                for i in range(cols)
+            ]
+        if mine.get("sensor"):
+            eye = {"key": "motion_sensor", "switch": layers[0]["name"], "note": "Включает свет сам"}
+            out.append(
+                _overhead(house, r, room, eye, (west + east) / 2, north + (south - north) * 0.2)
+            )
     return out
 
 
+def _switches(house: House, r: dict[str, Any], lights: list[Point]) -> list[Point]:
+    """Keys for the light: every group of a room at its way in, the walk-through group at each
+    other door, the street light at a street door; for wet rooms and the boiler room on the
+    outer side of the wall. A light at every street door."""
+    by, spec = r["by_door"], r.get("light") or {}
+    own = set(spec.get("own_switch", []))
+    street = by.get("street_light")
+    height = by["switch_height"]
+    groups: dict[str, list[str]] = {}
+    for p in lights:
+        if p.switch and p.switch not in own and p.room != OUTSIDE and p.kind != "switch":
+            keys = groups.setdefault(p.room, [])
+            if p.switch not in keys:
+                keys.append(p.switch)
+    out: list[Point] = []
+
+    def frames(at: str, side: str, start: float, room: str, keys: list[str]) -> None:
+        wet = "switch_wet" if at == OUTSIDE else "switch"
+        most = 2 if at == OUTSIDE else 3
+        count = math.ceil(len(keys) / most)
+        size = math.ceil(len(keys) / count)
+        try:
+            first = house.free(at, side, start, height / 1000, 0.041)
+        except ElectricalError:
+            return
+        for k in range(count):
+            mine = keys[k * size : (k + 1) * size]
+            out.append(
+                Point(
+                    at,
+                    f"{wet}_{len(mine)}",
+                    side,
+                    round((first + k * FRAME_M) * 1000),
+                    height,
+                    _line(r, room, "light"),
+                    f"Свет: {room}: {', '.join(mine)}",
+                )
+            )
+
+    for room, keys in groups.items():
+        mine = spec.get("rooms", {}).get(room, {})
+        doors = house.doors(room)
+        if mine.get("sensor") or not doors:
+            continue
+        from_street = mine.get("entry") == "street"
+        # The way in: a door from another room before one to the street or to a wet room.
+        doors.sort(key=lambda d: ((d[4] is None) != from_street, d[4] in by["outside_for"], d[0]))
+        way = mine.get("way") or keys[0]
+        for k, (width, x, z, runs, other) in enumerate(doors):
+            apart = room in by["outside_for"]
+            if k and (apart or other in by["outside_for"] or not by.get("street_too")):
+                continue
+            wanted = list(keys) if k == 0 else [way]
+            if other is None and street:
+                wanted.append(street["switch"])
+            at = (other or OUTSIDE) if apart else room
+            side, middle = house.beside(at, x, z, runs)
+            frames(at, side, middle + width / 2 + by["from_edge"] / 1000 + 0.04, room, wanted)
+    for width, x, z, runs, _inside in house.doors(OUTSIDE) if street else []:
+        side, middle = house.beside(OUTSIDE, x, z, runs)
+        try:
+            place = house.free(
+                OUTSIDE,
+                side,
+                middle + width / 2 + 0.3,
+                street["height"] / 1000,
+                _half_width(street["key"]),
+            )
+        except ElectricalError:
+            continue
+        out.append(
+            Point(
+                OUTSIDE,
+                street["key"],
+                side,
+                round(place * 1000),
+                street["height"],
+                street["group"],
+                street.get("note", ""),
+                switch=street["switch"],
+            )
+        )
+    return out
+
+
+def _length(node: dict[str, Any]) -> float:
+    """Metres of a track or a strip as it stands in the model: a person may stretch it."""
+    return float(((node.get("source") or {}).get("params") or {}).get("length") or 0)
+
+
+def _wall_side(nx: float, nz: float) -> str:
+    """The wall of a room a device is on, by the way it looks."""
+    if abs(nx) > 0.5:
+        return "запад" if nx > 0 else "восток"
+    return "север" if nz > 0 else "юг"
+
+
 def points(scene: dict[str, Any]) -> list[Point]:
-    """The points standing in the model now, numbered room by room."""
+    """The points standing in the model now, numbered room by room, the facades last."""
     house, r = House(scene), rules()
     names = {v["name"]: k for k, v in object_library.library().items() if v.get("trade") == TRADE}
     found: list[Point] = []
@@ -361,18 +577,32 @@ def points(scene: dict[str, Any]) -> list[Point]:
             continue
         parent = house.nodes.get(n.get("parentId") or "", {})
         mark = (n.get("metadata") or {}).get("karkas") or {}
-        if parent.get("type") == "ceiling" and (n.get("asset") or {}).get("category") == "light":
+        key = mark.get("key") or names.get(str(n.get("name")))
+        if parent.get("type") == "ceiling":
+            if key is None and (n.get("asset") or {}).get("category") != "light":
+                continue
             x, _, z = n["position"]
-            room = next((k for k, zn in house.zones.items() if inside((x, z), zn["polygon"])), None)
+            room = house.room_at(x, z)
             if room is None:
                 continue
-            west, _, north, _ = house.rect(room)
-            note = f"от северной стены {round((z - north) * 1000)}"
+            rule = {"key": key or "light", "group": mark.get("group"), "note": mark.get("note", "")}
+            turn = round(math.degrees(float((n.get("rotation") or [0, 0, 0])[1]))) % 180
             found.append(
-                Point(room, "light", "потолок", round((x - west) * 1000), 0, "light", note, i, x, z)
+                replace(
+                    _overhead(
+                        house,
+                        r,
+                        room,
+                        {**rule, "switch": mark.get("switch", "")},
+                        x,
+                        z,
+                        _length(n),
+                        90 if 45 <= turn < 135 else 0,
+                    ),
+                    node_id=i,
+                )
             )
             continue
-        key = mark.get("key") or names.get(str(n.get("name")))
         if key is None or parent.get("type") != "wall":
             continue
         (x0, z0), (x1, z1) = parent["start"], parent["end"]
@@ -382,15 +612,16 @@ def points(scene: dict[str, Any]) -> list[Point]:
         nx, nz = -(z1 - z0) / length * sign, (x1 - x0) / length * sign
         half = float(parent.get("thickness") or 0) / 2
         x, z = x0 + (x1 - x0) * t + nx * half, z0 + (z1 - z0) * t + nz * half
-        inner = (x + nx * 0.1, z + nz * 0.1)
-        room = next((k for k, zn in house.zones.items() if inside(inner, zn["polygon"])), None)
+        room = house.room_at(x + nx * 0.1, z + nz * 0.1)
+        side = _wall_side(nx, nz)
         if room is None:
-            continue
+            west, east, north, south = house.outer
+            edge = {"запад": east - x, "восток": x - west, "север": south - z, "юг": z - north}
+            if abs(edge[side]) > 0.07:
+                continue  # in a doorway or on a wall no room looks at
+            room, side = OUTSIDE, _OPPOSITE[side]
         west, _, north, _ = house.rect(room)
-        if abs(nx) > 0.5:
-            side, along = ("запад" if nx > 0 else "восток"), z - north
-        else:
-            side, along = ("север" if nz > 0 else "юг"), x - west
+        along = (z - north) if side in {"запад", "восток"} else (x - west)
         found.append(
             Point(
                 room,
@@ -398,26 +629,32 @@ def points(scene: dict[str, Any]) -> list[Point]:
                 side,
                 round(along * 1000),
                 round(n["position"][1] * 1000),
-                mark.get("group") or r["room_group"].get(room, "living"),
+                mark.get("group") or _line(r, room, r["room_group"].get(room, "living")),
                 mark.get("note", ""),
                 i,
                 x,
                 z,
+                switch=mark.get("switch", ""),
+                length=round(_length(n) * 1000),
             )
         )
-    order = {name: k for k, name in enumerate(house.zones)}
-    sides = ["север", "восток", "юг", "запад", "потолок"]
-    found.sort(key=lambda p: (order[p.room], sides.index(p.side), p.along, p.height))
+    order = {name: k for k, name in enumerate([*house.zones, OUTSIDE])}
+    sides = ["север", "восток", "юг", "запад", CEILING]
+    found.sort(key=lambda p: (order[p.room], sides.index(p.side), p.across, p.along, p.height))
     return [replace(p, number=k) for k, p in enumerate(found, 1)]
 
 
 def place(pascal: PascalMcp, scene_id: str, new: list[Point]) -> int:
-    """Stand the points on their walls; every place is found before the first is placed."""
+    """Stand the points on their walls and ceilings; every place is found before the first
+    is placed."""
     pascal.call("load_scene", {"id": scene_id})
     house = House(pascal.call("get_scene", {}))
     items = object_library.library()
-    calls = []
+    calls: list[tuple[Point, str, list[float], str | None]] = []
     for p in new:
+        if p.side == CEILING:
+            calls.append((p, house.ceiling(p.room), [p.x, 0.0, p.z], None))
+            continue
         x, z = house.face(p.room, p.side, p.along / 1000)
         wall, t = house.wall_at(x, z)
         (x0, z0), (x1, z1) = wall["start"], wall["end"]
@@ -425,15 +662,21 @@ def place(pascal: PascalMcp, scene_id: str, new: list[Point]) -> int:
         west, east, north, south = house.rect(p.room)
         to_room = ((west + east) / 2 - x, (north + south) / 2 - z)
         front = -(z1 - z0) / length * to_room[0] + (x1 - x0) / length * to_room[1] > 0
-        calls.append((p, wall["id"], round(t, 4), "front" if front else "back"))
+        if p.room == OUTSIDE:
+            front = not front  # it looks away from the house
+        position = [round(t, 4), p.height / 1000, 0.0]
+        calls.append((p, wall["id"], position, "front" if front else "back"))
     object_library.brief(pascal, [items[p.key]["name"] for p in new])
     marks = []
-    for p, wall_id, t, side in calls:
+    for p, parent, position, side in calls:
         item = items[p.key]
+        size = {**item["params"], "length": p.length / 1000} if p.length else item["params"]
         node_id = object_library.add(
-            pascal, p.key, wall_id, [t, p.height / 1000, 0.0], side=side, size=item["params"]
+            pascal, p.key, parent, position, side=side, size=size, turn=p.turn or None
         )
         mark = {"trade": TRADE, "key": p.key, "group": p.group, "note": p.note}
+        if p.switch:
+            mark["switch"] = p.switch
         marks.append({"op": "update", "id": node_id, "data": {"metadata": {"karkas": mark}}})
     if marks:
         pascal.call("apply_patch", {"patches": marks})
@@ -456,12 +699,16 @@ class Group:
     red_zone: bool
 
 
+def _ceiling_m(house: House) -> float:
+    zones = house.zones.values()
+    return max((float(z.get("ceilingHeight") or 2.7) for z in zones), default=2.7)
+
+
 def groups(scene: dict[str, Any]) -> list[Group]:
     """The panel's lines: what each feeds, its cable by the walls and ceiling, its phase."""
     house, r = House(scene), rules()
-    ceiling = max((float(z.get("ceilingHeight") or 2.7) for z in house.zones.values()), default=2.7)
+    ceiling = _ceiling_m(house)
     all_points = points(scene)
-    panel = next((p for p in all_points if p.kind == "panel"), None)
     out: list[Group] = []
     load = {f"L{k}": 0 for k in range(1, int(r.get("input", {}).get("phases", 3)) + 1)}
     rows = []
@@ -469,19 +716,27 @@ def groups(scene: dict[str, Any]) -> list[Group]:
         mine = [p for p in all_points if p.group == key and p.kind not in BOXES]
         if not mine:
             continue
-        lamps = sum(p.kind in {"light", "outlet"} for p in mine)
-        watts = int(spec.get("watts", spec.get("watts_each", 0) * lamps))
-        rows.append((key, spec, mine, watts))
+        each = int(spec.get("watts_each", 0))
+        lit = sum(output(p)[1] or each for p in mine if p.kind in {"light", "outlet"})
+        rows.append((key, spec, mine, int(spec.get("watts", lit))))
     for key, spec, mine, watts in sorted(rows, key=lambda x: -x[3]):
+        # A line starts at the house panel, or at the cabinet its rule names.
+        feed = next(
+            (p for p in all_points if p.key == spec["from"])
+            if "from" in spec
+            else (p for p in all_points if p.kind == "panel"),
+            None,
+        )
         length = 0.0
-        if panel is not None:
-            at, here = [panel.x, panel.z], ceiling - panel.height / 1000
+        if feed is not None:
+            at, here = [feed.x, feed.z], ceiling - feed.height / 1000
             left = list(mine)
             while left:
                 nxt = min(left, key=lambda p: abs(p.x - at[0]) + abs(p.z - at[1]))
-                drop = 0.0 if nxt.kind == "light" else ceiling - nxt.height / 1000
+                drop = 0.0 if nxt.side == CEILING else ceiling - nxt.height / 1000
                 length += here + abs(nxt.x - at[0]) + abs(nxt.z - at[1]) + drop
-                at, here = [nxt.x, nxt.z], drop
+                if not spec.get("star"):  # one cable from point to point, not one to each
+                    at, here = [nxt.x, nxt.z], drop
                 left.remove(nxt)
         phase = min(load, key=lambda k: load[k]) if watts else "—"
         if watts:
@@ -511,23 +766,45 @@ def feeder_m(scene: dict[str, Any]) -> int | None:
     start = next((p for p in found if p.key == "panel_input"), None)
     if panel is None or start is None:
         return None
-    zones = House(scene).zones.values()
-    ceiling = max((float(z.get("ceilingHeight") or 2.7) for z in zones), default=2.7)
     run = abs(panel.x - start.x) + abs(panel.z - start.z)
-    drops = 2 * ceiling - (panel.height + start.height) / 1000
+    drops = 2 * _ceiling_m(House(scene)) - (panel.height + start.height) / 1000
     return math.ceil((run + drops) * (1 + float(rules()["cable_reserve"])))
 
 
 def clear(pascal: PascalMcp, scene_id: str) -> int:
-    """Take every socket, switch, outlet and panel out of the model; the lamps stay.
+    """Take every point out of the model: sockets, switches, outlets, panels and lamps.
 
     For a draft nobody has worked with yet: a point a person moved goes too.
     """
     pascal.call("load_scene", {"id": scene_id})
-    old = [p.node_id for p in points(pascal.call("get_scene", {})) if p.kind != "light"]
+    old = [p.node_id for p in points(pascal.call("get_scene", {}))]
     if old:
         pascal.call("apply_patch", {"patches": [{"op": "delete", "id": i} for i in old]})
     return len(old)
+
+
+def light_keys(scene: dict[str, Any]) -> list[tuple[str, str, list[Point], list[Point]]]:
+    """The light as a person turns it on: room, key, its lamps, the switches that have it.
+
+    Room by room, general light first. A light on a facade is on the key of that name of
+    any room: the switch stands inside, at the door.
+    """
+    found = points(scene)
+    switches = [(p, *controls(p)) for p in found if p.kind == "switch"]
+    out: dict[tuple[str, str], list[Point]] = {}
+    for p in sorted(found, key=lambda p: p.side != CEILING):
+        if p.switch and p.kind != "switch":
+            out.setdefault((p.room, p.switch), []).append(p)
+    order = [*House(scene).zones, OUTSIDE]
+    return [
+        (
+            room,
+            key,
+            lamps,
+            [s for s, lit, keys in switches if key in keys and room in {lit, OUTSIDE}],
+        )
+        for (room, key), lamps in sorted(out.items(), key=lambda kv: order.index(kv[0][0]))
+    ]
 
 
 def materials(scene: dict[str, Any]) -> list[tuple[str, str, float]]:
@@ -539,13 +816,21 @@ def materials(scene: dict[str, Any]) -> list[tuple[str, str, float]]:
         count[(name, unit)] = count.get((name, unit), 0) + n
 
     for p in points(scene):
-        if p.kind == "light":
+        if p.key not in items:
             add("Светильник потолочный", "шт", 1)
             continue
         item = items[p.key]
-        add(item["name"], "шт", 1)
-        if p.kind in {"socket", "socket_wet", "switch"}:
+        metres = math.ceil(p.length / 100) / 10
+        add(item["name"], "м" if p.length else "шт", metres if p.length else 1)
+        for more in item.get("extra", []):
+            add(more["name"], more["unit"], more.get("each") or math.ceil(more["per_m"] * metres))
+        if p.room == OUTSIDE:
+            continue  # on a facade the devices are surface-mounted
+        if p.kind in {"socket", "socket_wet"}:
             add("Подрозетник Ø68", "шт", int(item["params"].get("gangs", 1)))
+        elif p.kind == "switch":
+            # Deep, so that a relay fits behind the keys.
+            add("Подрозетник Ø68 глубокий 60 мм", "шт", 1)
     lines = groups(scene)
     for g in lines:
         add(f"Кабель {g.cable}", "м", g.cable_m)
@@ -561,36 +846,47 @@ def materials(scene: dict[str, Any]) -> list[tuple[str, str, float]]:
 
 def remarks(scene: dict[str, Any]) -> list[str]:
     """What a person should look at in the points before the fitters start: rooms short of
-    sockets by the usual rule, light without a switch, a street door without one beside it,
-    consumers of the earlier design that have no point yet."""
+    sockets by the norm, light nobody can turn on, a street door without a switch beside
+    it, consumers that have no point yet."""
     house, r = House(scene), rules()
     c = r.get("checks") or {}
+    own = set((r.get("light") or {}).get("own_switch", []))
     found = points(scene)
+    switches = [p for p in found if p.kind == "switch"]
+    lit_by = [controls(p) for p in switches]
     out: list[str] = []
     for room in house.zones:
         mine = [p for p in found if p.room == room]
-        places = sum(p.kind in {"socket", "socket_wet"} for p in mine)
+        places = sum(_for_the_room(p) for p in mine)
         west, east, north, south = house.rect(room)
         need = 0
         if room in c.get("perimeter_rooms", []):
-            step = float(c["socket_per_perimeter_m"])
-            need = math.ceil(2 * ((east - west) + (south - north)) / step - 1e-9)
-            rule = f"одна на каждые {step:g} м периметра"
+            per = float(c["socket_per_m2"])
+            need = math.ceil((east - west) * (south - north) / per - 1e-9)
+            rule = f"по норме «одна на каждые {per:g} м²»"
         elif room in c.get("kitchens", []):
             need, rule = int(c["kitchen_min"]), "на кухне не меньше"
         if places < need:
-            out.append(f"{room}: мест с розетками {places}, по правилу «{rule}» нужно {need}.")
-        lit = any(p.kind == "light" for p in mine)
-        switches = [p for p in found if p.kind == "switch"]
-        if not lit:
+            out.append(f"{room}: мест с розетками {places}, {rule} нужно {need}.")
+        lamps = [p for p in mine if p.kind == "light"]
+        eye = any(p.kind == "sensor" for p in mine)
+        if not lamps:
             out.append(f"{room}: нет светильника.")
-        elif not any(
-            p.note == f"Свет: {room}" or (p.room == room and not p.note) for p in switches
+        elif not eye and not any(
+            lit == room or (p.room == room and not p.note)
+            for p, (lit, _keys) in zip(switches, lit_by, strict=True)
         ):
             out.append(f"{room}: у света нет выключателя.")
+        for name in dict.fromkeys(p.switch for p in mine if p.switch and p.kind != "switch"):
+            keyed = any(lit == room and name in keys for lit, keys in lit_by)
+            if name not in own and not eye and not keyed and any(keys for _lit, keys in lit_by):
+                out.append(f"{room}: у группы света «{name}» нет клавиши.")
         reach = float(c.get("street_switch_within_m", 0))
-        for _width, x, z, _along_z, other in house.doors(room) if lit and reach else []:
-            near = any(p.room == room and math.dist((p.x, p.z), (x, z)) <= reach for p in switches)
+        for _width, x, z, _runs, other in house.doors(room) if lamps and reach else []:
+            near = any(
+                p.room in {room, OUTSIDE} and math.dist((p.x, p.z), (x, z)) <= reach
+                for p in switches
+            )
             if other is None and not near:
                 out.append(f"{room}: у двери с улицы нет выключателя.")
     for want in c.get("expected", []):

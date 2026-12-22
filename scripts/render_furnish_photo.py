@@ -185,7 +185,10 @@ def light_lamps(scene: bpy.types.Scene) -> int:
         data = bpy.data.lights.new(f"Lamp {obj.name}", "POINT")
         width = max(c.x for c in corners) - min(c.x for c in corners)
         data.shadow_soft_size = max(0.05, min(0.2, width / 2))
-        data.energy = LAMP_POWER_W
+        # LAMP_POWER_W is a dome lamp of a room; a spot or a head of a track gives a part
+        # of it, by the size of its lens, so a ceiling of many small lamps is not blown out.
+        reach = max(width, max(c.y for c in corners) - min(c.y for c in corners))
+        data.energy = LAMP_POWER_W * min(1.0, max(0.15, reach / 0.4))
         data.color = LAMP_COLOR
         lamp = bpy.data.objects.new(data.name, data)
         lamp.location = (centre.x, centre.y, low - data.shadow_soft_size - 0.02)

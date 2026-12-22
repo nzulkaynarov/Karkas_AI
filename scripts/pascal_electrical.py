@@ -4,9 +4,9 @@
     uv run python scripts/pascal_electrical.py --scene yangibazar --apply         # stands them
     uv run python scripts/pascal_electrical.py --scene yangibazar --sheets eo.pdf # sheets of now
 
---apply refuses when the model already has sockets or switches: people's points are not replaced.
---apply --replace takes them all out first and stands the draft anew: only for a draft nobody
-has worked with yet. If anything fails, the project is put back as it was.
+--apply refuses when the model already has points or lamps: people's points are not replaced.
+--apply --replace takes them all out first, the lamps too, and stands the draft anew: only for
+a draft nobody has worked with yet. If anything fails, the project is put back as it was.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def main() -> int:
         args.sheets.write_bytes(electrical_sheets.sheets_pdf(scene, args.title, version))
         print(f"{args.sheets}: {len(electrical.points(scene))} points")
         return 0
-    there = [p for p in electrical.points(scene) if p.kind != "light"]
+    there = electrical.points(scene)
     if there and not args.replace:
         print(f"the model already has {len(there)} points: nothing is proposed over them")
         return 1

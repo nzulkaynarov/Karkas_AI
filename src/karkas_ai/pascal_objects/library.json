@@ -1,39 +1,609 @@
 {
-  "$comment": "Objects of true size the portal puts into the 3D model (services/object_library.py). Each key names a module (<module>.js, prepended with _prelude.js) and its sizes; default sizes are typical ones, [ASSUMPTION] until the real product is chosen.",
-  "toilet": {"module": "toilet", "name": "Унитаз", "category": "bathroom", "params": {"width": 0.37, "depth": 0.68, "height": 0.78}},
-  "vanity_600": {"module": "vanity", "name": "Раковина с тумбой 60 см", "category": "bathroom", "params": {"width": 0.6, "depth": 0.46, "height": 0.85}},
-  "shower_900": {"module": "shower", "name": "Душ 90×90 см", "category": "bathroom", "params": {"width": 0.9, "depth": 0.9, "height": 2.05}},
-  "bathtub_1700": {"module": "bathtub", "name": "Ванна 170×70 см", "category": "bathroom", "params": {"width": 1.7, "depth": 0.7, "height": 0.58}},
-  "washer_600": {"module": "washer", "name": "Стиральная машина 60 см", "category": "appliance", "params": {"width": 0.6, "depth": 0.6, "height": 0.85}},
-  "stove_600": {"module": "stove", "name": "Плита 60 см", "category": "appliance", "params": {"width": 0.6, "depth": 0.6, "height": 0.9}},
-  "fridge_600": {"module": "fridge", "name": "Холодильник 60 см", "category": "appliance", "params": {"width": 0.6, "depth": 0.65, "height": 1.9}},
-  "kitchen_run": {"module": "kitchen_run", "name": "Кухонный гарнитур с мойкой", "category": "kitchen", "params": {"width": 2.5, "depth": 0.6, "height": 0.9, "sink": 0.6}},
-  "kitchen_run_window": {"module": "kitchen_run", "name": "Кухонный гарнитур с мойкой под окном", "category": "kitchen", "params": {"width": 2.5, "depth": 0.6, "height": 0.9, "sink": 0.65, "upper": 0}},
-  "kitchen_base_1800": {"module": "kitchen_run", "name": "Кухонный гарнитур без мойки 180 см", "category": "kitchen", "params": {"width": 1.8, "depth": 0.6, "height": 0.9, "sink": 0}},
-  "dishwasher_600": {"module": "chest", "name": "Посудомоечная машина 60 см", "category": "appliance", "params": {"width": 0.6, "depth": 0.6, "height": 0.85, "rows": 1, "cols": 1}},
-  "wardrobe_2000": {"module": "wardrobe", "name": "Шкаф 200 см", "category": "furniture", "params": {"width": 2.0, "depth": 0.6, "height": 2.4}},
-  "bed_900": {"module": "bed", "name": "Кровать 90×200 см", "category": "furniture", "params": {"width": 0.95, "depth": 2.05, "height": 0.9}},
-  "bed_1600": {"module": "bed", "name": "Кровать 160×200 см", "category": "furniture", "params": {"width": 1.65, "depth": 2.05, "height": 1.0}},
-  "bedside": {"module": "chest", "name": "Прикроватная тумба", "category": "furniture", "params": {"width": 0.45, "depth": 0.4, "height": 0.5, "rows": 2, "cols": 1}},
-  "dresser": {"module": "chest", "name": "Комод 100 см", "category": "furniture", "params": {"width": 1.0, "depth": 0.45, "height": 0.8, "rows": 3, "cols": 2}},
-  "tv_stand": {"module": "chest", "name": "Тумба под телевизор", "category": "furniture", "params": {"width": 1.8, "depth": 0.4, "height": 0.45, "rows": 1, "cols": 3}},
-  "shoe_cabinet": {"module": "chest", "name": "Обувница", "category": "furniture", "params": {"width": 0.8, "depth": 0.25, "height": 1.1, "rows": 3, "cols": 1}},
-  "sofa_2300": {"module": "sofa", "name": "Диван 230 см", "category": "furniture", "params": {"width": 2.3, "depth": 0.95, "height": 0.82}},
-  "armchair": {"module": "sofa", "name": "Кресло", "category": "furniture", "params": {"width": 0.85, "depth": 0.85, "height": 0.82}},
-  "dining_table": {"module": "table", "name": "Обеденный стол 160×90 см", "category": "furniture", "params": {"width": 1.6, "depth": 0.9, "height": 0.75}},
-  "coffee_table": {"module": "table", "name": "Журнальный стол", "category": "furniture", "params": {"width": 1.1, "depth": 0.6, "height": 0.42}},
-  "chair": {"module": "chair", "name": "Стул", "category": "furniture", "params": {"width": 0.45, "depth": 0.5, "height": 0.85}},
-  "socket_1": {"module": "socket", "name": "Розетка, мест 1", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "socket", "params": {"gangs": 1, "wet": 0}},
-  "socket_2": {"module": "socket", "name": "Розетка, мест 2", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "socket", "params": {"gangs": 2, "wet": 0}},
-  "socket_3": {"module": "socket", "name": "Розетка, мест 3", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "socket", "params": {"gangs": 3, "wet": 0}},
-  "socket_4": {"module": "socket", "name": "Розетка, мест 4", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "socket", "params": {"gangs": 4, "wet": 0}},
-  "socket_wet_1": {"module": "socket", "name": "Розетка влагозащищённая, мест 1", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "socket_wet", "params": {"gangs": 1, "wet": 1}},
-  "socket_wet_2": {"module": "socket", "name": "Розетка влагозащищённая, мест 2", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "socket_wet", "params": {"gangs": 2, "wet": 1}},
-  "switch_1": {"module": "switch", "name": "Выключатель, клавиш 1", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "switch", "params": {"keys": 1}},
-  "switch_2": {"module": "switch", "name": "Выключатель, клавиш 2", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "switch", "params": {"keys": 2}},
-  "switch_3": {"module": "switch", "name": "Выключатель, клавиш 3", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "switch", "params": {"keys": 3}},
-  "cable_outlet": {"module": "outlet", "name": "Вывод кабеля", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "outlet", "params": {"width": 0.081}},
-  "panel": {"module": "panel", "name": "Электрощит", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "panel", "params": {"width": 0.38, "height": 0.6, "depth": 0.12}},
-  "panel_input": {"module": "panel", "name": "Основной щит участка", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "cabinet", "params": {"width": 0.38, "height": 0.6, "depth": 0.12}},
-  "panel_low": {"module": "panel", "name": "Слаботочный щит", "category": "electrical", "trade": "electrical", "mount": "wall-side", "kind": "cabinet", "params": {"width": 0.38, "height": 0.5, "depth": 0.12}}
+ "$comment": "Objects of true size the portal puts into the 3D model (services/object_library.py). Each key names a module (<module>.js, prepended with _prelude.js) and its sizes; default sizes are typical ones, [ASSUMPTION] until the real product is chosen.",
+ "toilet": {
+  "module": "toilet",
+  "name": "Унитаз",
+  "category": "bathroom",
+  "params": {
+   "width": 0.37,
+   "depth": 0.68,
+   "height": 0.78
+  }
+ },
+ "vanity_600": {
+  "module": "vanity",
+  "name": "Раковина с тумбой 60 см",
+  "category": "bathroom",
+  "params": {
+   "width": 0.6,
+   "depth": 0.46,
+   "height": 0.85
+  }
+ },
+ "shower_900": {
+  "module": "shower",
+  "name": "Душ 90×90 см",
+  "category": "bathroom",
+  "params": {
+   "width": 0.9,
+   "depth": 0.9,
+   "height": 2.05
+  }
+ },
+ "bathtub_1700": {
+  "module": "bathtub",
+  "name": "Ванна 170×70 см",
+  "category": "bathroom",
+  "params": {
+   "width": 1.7,
+   "depth": 0.7,
+   "height": 0.58
+  }
+ },
+ "washer_600": {
+  "module": "washer",
+  "name": "Стиральная машина 60 см",
+  "category": "appliance",
+  "params": {
+   "width": 0.6,
+   "depth": 0.6,
+   "height": 0.85
+  }
+ },
+ "stove_600": {
+  "module": "stove",
+  "name": "Плита 60 см",
+  "category": "appliance",
+  "params": {
+   "width": 0.6,
+   "depth": 0.6,
+   "height": 0.9
+  }
+ },
+ "fridge_600": {
+  "module": "fridge",
+  "name": "Холодильник 60 см",
+  "category": "appliance",
+  "params": {
+   "width": 0.6,
+   "depth": 0.65,
+   "height": 1.9
+  }
+ },
+ "kitchen_run": {
+  "module": "kitchen_run",
+  "name": "Кухонный гарнитур с мойкой",
+  "category": "kitchen",
+  "params": {
+   "width": 2.5,
+   "depth": 0.6,
+   "height": 0.9,
+   "sink": 0.6
+  }
+ },
+ "kitchen_run_window": {
+  "module": "kitchen_run",
+  "name": "Кухонный гарнитур с мойкой под окном",
+  "category": "kitchen",
+  "params": {
+   "width": 2.5,
+   "depth": 0.6,
+   "height": 0.9,
+   "sink": 0.65,
+   "upper": 0
+  }
+ },
+ "kitchen_base_1800": {
+  "module": "kitchen_run",
+  "name": "Кухонный гарнитур без мойки 180 см",
+  "category": "kitchen",
+  "params": {
+   "width": 1.8,
+   "depth": 0.6,
+   "height": 0.9,
+   "sink": 0
+  }
+ },
+ "dishwasher_600": {
+  "module": "chest",
+  "name": "Посудомоечная машина 60 см",
+  "category": "appliance",
+  "params": {
+   "width": 0.6,
+   "depth": 0.6,
+   "height": 0.85,
+   "rows": 1,
+   "cols": 1
+  }
+ },
+ "wardrobe_2000": {
+  "module": "wardrobe",
+  "name": "Шкаф 200 см",
+  "category": "furniture",
+  "params": {
+   "width": 2.0,
+   "depth": 0.6,
+   "height": 2.4
+  }
+ },
+ "bed_900": {
+  "module": "bed",
+  "name": "Кровать 90×200 см",
+  "category": "furniture",
+  "params": {
+   "width": 0.95,
+   "depth": 2.05,
+   "height": 0.9
+  }
+ },
+ "bed_1600": {
+  "module": "bed",
+  "name": "Кровать 160×200 см",
+  "category": "furniture",
+  "params": {
+   "width": 1.65,
+   "depth": 2.05,
+   "height": 1.0
+  }
+ },
+ "bedside": {
+  "module": "chest",
+  "name": "Прикроватная тумба",
+  "category": "furniture",
+  "params": {
+   "width": 0.45,
+   "depth": 0.4,
+   "height": 0.5,
+   "rows": 2,
+   "cols": 1
+  }
+ },
+ "dresser": {
+  "module": "chest",
+  "name": "Комод 100 см",
+  "category": "furniture",
+  "params": {
+   "width": 1.0,
+   "depth": 0.45,
+   "height": 0.8,
+   "rows": 3,
+   "cols": 2
+  }
+ },
+ "tv_stand": {
+  "module": "chest",
+  "name": "Тумба под телевизор",
+  "category": "furniture",
+  "params": {
+   "width": 1.8,
+   "depth": 0.4,
+   "height": 0.45,
+   "rows": 1,
+   "cols": 3
+  }
+ },
+ "shoe_cabinet": {
+  "module": "chest",
+  "name": "Обувница",
+  "category": "furniture",
+  "params": {
+   "width": 0.8,
+   "depth": 0.25,
+   "height": 1.1,
+   "rows": 3,
+   "cols": 1
+  }
+ },
+ "sofa_2300": {
+  "module": "sofa",
+  "name": "Диван 230 см",
+  "category": "furniture",
+  "params": {
+   "width": 2.3,
+   "depth": 0.95,
+   "height": 0.82
+  }
+ },
+ "armchair": {
+  "module": "sofa",
+  "name": "Кресло",
+  "category": "furniture",
+  "params": {
+   "width": 0.85,
+   "depth": 0.85,
+   "height": 0.82
+  }
+ },
+ "dining_table": {
+  "module": "table",
+  "name": "Обеденный стол 160×90 см",
+  "category": "furniture",
+  "params": {
+   "width": 1.6,
+   "depth": 0.9,
+   "height": 0.75
+  }
+ },
+ "coffee_table": {
+  "module": "table",
+  "name": "Журнальный стол",
+  "category": "furniture",
+  "params": {
+   "width": 1.1,
+   "depth": 0.6,
+   "height": 0.42
+  }
+ },
+ "chair": {
+  "module": "chair",
+  "name": "Стул",
+  "category": "furniture",
+  "params": {
+   "width": 0.45,
+   "depth": 0.5,
+   "height": 0.85
+  }
+ },
+ "socket_1": {
+  "module": "socket",
+  "name": "Розетка, мест 1",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "socket",
+  "params": {
+   "gangs": 1,
+   "wet": 0
+  }
+ },
+ "socket_2": {
+  "module": "socket",
+  "name": "Розетка, мест 2",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "socket",
+  "params": {
+   "gangs": 2,
+   "wet": 0
+  }
+ },
+ "socket_3": {
+  "module": "socket",
+  "name": "Розетка, мест 3",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "socket",
+  "params": {
+   "gangs": 3,
+   "wet": 0
+  }
+ },
+ "socket_4": {
+  "module": "socket",
+  "name": "Розетка, мест 4",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "socket",
+  "params": {
+   "gangs": 4,
+   "wet": 0
+  }
+ },
+ "socket_wet_1": {
+  "module": "socket",
+  "name": "Розетка влагозащищённая, мест 1",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "socket_wet",
+  "params": {
+   "gangs": 1,
+   "wet": 1
+  }
+ },
+ "socket_wet_2": {
+  "module": "socket",
+  "name": "Розетка влагозащищённая, мест 2",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "socket_wet",
+  "params": {
+   "gangs": 2,
+   "wet": 1
+  }
+ },
+ "switch_1": {
+  "module": "switch",
+  "name": "Выключатель, клавиш 1",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "switch",
+  "params": {
+   "keys": 1
+  }
+ },
+ "switch_2": {
+  "module": "switch",
+  "name": "Выключатель, клавиш 2",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "switch",
+  "params": {
+   "keys": 2
+  }
+ },
+ "switch_3": {
+  "module": "switch",
+  "name": "Выключатель, клавиш 3",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "switch",
+  "params": {
+   "keys": 3
+  }
+ },
+ "cable_outlet": {
+  "module": "outlet",
+  "name": "Вывод кабеля",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "outlet",
+  "params": {
+   "width": 0.081
+  }
+ },
+ "panel": {
+  "module": "panel",
+  "name": "Электрощит",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "panel",
+  "params": {
+   "width": 0.38,
+   "height": 0.6,
+   "depth": 0.12
+  }
+ },
+ "panel_input": {
+  "module": "panel",
+  "name": "Основной щит участка",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "cabinet",
+  "params": {
+   "width": 0.38,
+   "height": 0.6,
+   "depth": 0.12
+  }
+ },
+ "panel_low": {
+  "module": "panel",
+  "name": "Слаботочный щит",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "cabinet",
+  "params": {
+   "width": 0.38,
+   "height": 0.5,
+   "depth": 0.12
+  }
+ },
+ "switch_wet_1": {
+  "module": "switch",
+  "name": "Выключатель влагозащищённый, клавиш 1",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "switch",
+  "params": {
+   "keys": 1
+  }
+ },
+ "switch_wet_2": {
+  "module": "switch",
+  "name": "Выключатель влагозащищённый, клавиш 2",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "switch",
+  "params": {
+   "keys": 2
+  }
+ },
+ "spot": {
+  "module": "lamp",
+  "name": "Светильник точечный встраиваемый",
+  "category": "light",
+  "trade": "electrical",
+  "mount": "ceiling",
+  "kind": "light",
+  "lm": 600,
+  "watts": 7,
+  "params": {
+   "diameter": 0.09,
+   "height": 0.004
+  }
+ },
+ "spot_wet": {
+  "module": "lamp",
+  "name": "Светильник точечный влагозащищённый",
+  "category": "light",
+  "trade": "electrical",
+  "mount": "ceiling",
+  "kind": "light",
+  "lm": 600,
+  "watts": 7,
+  "params": {
+   "diameter": 0.09,
+   "height": 0.004
+  }
+ },
+ "lamp_surface": {
+  "module": "lamp",
+  "name": "Светильник накладной влагозащищённый",
+  "category": "light",
+  "trade": "electrical",
+  "mount": "ceiling",
+  "kind": "light",
+  "lm": 1200,
+  "watts": 12,
+  "params": {
+   "diameter": 0.3,
+   "height": 0.06
+  }
+ },
+ "pendant": {
+  "module": "pendant",
+  "name": "Люстра-подвес над столом",
+  "category": "light",
+  "trade": "electrical",
+  "mount": "ceiling",
+  "kind": "light",
+  "lm": 1500,
+  "watts": 18,
+  "params": {
+   "diameter": 0.4,
+   "drop": 1.25
+  }
+ },
+ "sconce": {
+  "module": "sconce",
+  "name": "Бра",
+  "category": "light",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "light",
+  "lm": 400,
+  "watts": 5,
+  "params": {
+   "width": 0.12,
+   "height": 0.2
+  }
+ },
+ "wall_light_out": {
+  "module": "sconce",
+  "name": "Светильник уличный настенный с датчиком движения",
+  "category": "light",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "light",
+  "lm": 800,
+  "watts": 10,
+  "params": {
+   "width": 0.14,
+   "height": 0.24
+  }
+ },
+ "motion_sensor": {
+  "module": "lamp",
+  "name": "Датчик движения потолочный",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "ceiling",
+  "kind": "sensor",
+  "params": {
+   "diameter": 0.08,
+   "height": 0.03,
+   "glow": 0
+  }
+ },
+ "ap": {
+  "module": "lamp",
+  "name": "Точка доступа Wi-Fi на потолке",
+  "category": "electrical",
+  "trade": "electrical",
+  "mount": "ceiling",
+  "kind": "outlet",
+  "params": {
+   "diameter": 0.2,
+   "height": 0.04,
+   "glow": 0
+  }
+ },
+ "track": {
+  "module": "track",
+  "name": "Трек магнитный встраиваемый",
+  "category": "light",
+  "trade": "electrical",
+  "mount": "ceiling",
+  "kind": "light",
+  "lm_m": 1200,
+  "watts_m": 14,
+  "params": {
+   "length": 2
+  },
+  "extra": [
+   {
+    "name": "Светильник для магнитного трека",
+    "unit": "шт",
+    "per_m": 2
+   },
+   {
+    "name": "Блок питания трека 48 В",
+    "unit": "шт",
+    "each": 1
+   }
+  ]
+ },
+ "led_strip": {
+  "module": "strip",
+  "name": "Лента LED в нише потолка",
+  "category": "light",
+  "trade": "electrical",
+  "mount": "ceiling",
+  "kind": "light",
+  "lm_m": 900,
+  "watts_m": 10,
+  "params": {
+   "length": 2
+  },
+  "extra": [
+   {
+    "name": "Профиль алюминиевый с рассеивателем для ленты",
+    "unit": "м",
+    "per_m": 1
+   },
+   {
+    "name": "Блок питания ленты 24 В",
+    "unit": "шт",
+    "each": 1
+   }
+  ]
+ },
+ "led_strip_wall": {
+  "module": "strip_wall",
+  "name": "Лента LED под навесными шкафами",
+  "category": "light",
+  "trade": "electrical",
+  "mount": "wall-side",
+  "kind": "light",
+  "lm_m": 900,
+  "watts_m": 10,
+  "params": {
+   "length": 1.8
+  },
+  "extra": [
+   {
+    "name": "Профиль алюминиевый с рассеивателем для ленты",
+    "unit": "м",
+    "per_m": 1
+   },
+   {
+    "name": "Блок питания ленты 24 В",
+    "unit": "шт",
+    "each": 1
+   }
+  ]
+ }
 }

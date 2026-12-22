@@ -33,6 +33,8 @@ logger = logging.getLogger(__name__)
 
 RECORD = PASCAL_HOUSE
 OWN_MODEL_KIND = "karkas-own-model"
+#: A part of the plot around the house (scripts/build_pascal_context.py builds them).
+PLOT_KIND = "karkas-plot-part"
 _NOT_FOR_CREATE = {"id", "object", "parentId", "children"}
 WALL_MATCH_M = 0.5
 # A room's finishes (Pascal's `set_zone_intent` fields): the whole field, or the part of it
@@ -218,6 +220,45 @@ def _paint(node: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in node.items() if _PAINT.match(k) and v and v != base.get(k)}
 
 
+def plot_part(node: dict[str, Any]) -> str | None:
+    """The name of the part of the plot this node is, or None."""
+    meta = node.get("metadata") or {}
+    return str(meta["part"]) if meta.get("kind") == PLOT_KIND and meta.get("part") else None
+
+
+def plot_places(graph: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Where people moved, turned or hid a part of the plot, by the part's name."""
+    out = {}
+    for node in graph["nodes"].values():
+        part = plot_part(node)
+        if part is None:
+            continue
+        place: dict[str, Any] = {}
+        if node.get("position") != node["metadata"].get("origin"):
+            place["position"] = node.get("position")
+        if any(node.get("rotation") or []):
+            place["rotation"] = node["rotation"]
+        if node.get("visible") is False:
+            place["visible"] = False
+        if place:
+            out[part] = place
+    return out
+
+
+def restore_plot(pascal: PascalMcp, places: dict[str, dict[str, Any]]) -> None:
+    """Put the parts of the rebuilt plot back where people had them."""
+    if not places:
+        return
+    nodes = pascal.call("get_scene", {})["nodes"]
+    patches = [
+        {"op": "update", "id": i, "data": places[part]}
+        for i, n in nodes.items()
+        if (part := plot_part(n)) in places
+    ]
+    if patches:
+        pascal.call("apply_patch", {"patches": patches})
+
+
 def house_looks(graph: dict[str, Any]) -> list[dict[str, Any]]:
     """What people painted on the house: per room and per part, with how to find it again."""
     out = []
@@ -290,6 +331,7 @@ def rebuild_house(
     before = pascal.call("get_scene", {})
     carried = carried_nodes(before)
     looks = house_looks(before)
+    places = plot_places(before)
     try:
         build(scene)
         if attach_plot is not None:
@@ -297,6 +339,7 @@ def rebuild_house(
         pascal.call("load_scene", {"id": scene})
         kept, lost = restore_carried(pascal, carried)
         painted, unpainted = restore_looks(pascal, looks)
+        restore_plot(pascal, places)
     except Exception:
         logger.exception("Pascal house rebuild failed; putting the project back")
         current = pascal.call("get_project_status", {"id": scene})["version"]

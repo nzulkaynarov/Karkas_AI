@@ -55,6 +55,21 @@ def _to_outline(p: tuple[float, float], polygon: list[list[float]]) -> float:
     return best
 
 
+def clear_rect(
+    zone: dict[str, Any], walls: list[dict[str, Any]]
+) -> tuple[float, float, float, float]:
+    """West, east, north and south faces of the walls round a room (its largest extent)."""
+    polygon = zone["polygon"]
+    xs, zs = [p[0] for p in polygon], [p[1] for p in polygon]
+    x0, x1, z0, z1 = min(xs), max(xs), min(zs), max(zs)
+    return (
+        x0 + _wall_beside(walls, 0, x0, z0, z1),
+        x1 - _wall_beside(walls, 0, x1, z0, z1),
+        z0 + _wall_beside(walls, 1, z0, x0, x1),
+        z1 - _wall_beside(walls, 1, z1, x0, x1),
+    )
+
+
 def layout_text(repo_root: Path, scene: dict[str, Any]) -> str:
     """Every room of the scene with its size, openings and pieces; empty without rooms."""
     try:
@@ -79,10 +94,7 @@ def layout_text(repo_root: Path, scene: dict[str, Any]) -> str:
             continue
         xs, zs = [p[0] for p in polygon], [p[1] for p in polygon]
         x0, x1, z0, z1 = min(xs), max(xs), min(zs), max(zs)
-        west = x0 + _wall_beside(walls, 0, x0, z0, z1)
-        east = x1 - _wall_beside(walls, 0, x1, z0, z1)
-        north = z0 + _wall_beside(walls, 1, z0, x0, x1)
-        south = z1 - _wall_beside(walls, 1, z1, x0, x1)
+        west, east, north, south = clear_rect(zone, walls)
         area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in _sides(polygon))) / 2
         whole = area > 0.99 * (x1 - x0) * (z1 - z0)
         note = "" if whole else " (комната не прямоугольная: наибольшие размеры)"

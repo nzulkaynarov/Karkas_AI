@@ -8,6 +8,7 @@ this way: a render is handed in as a room view.
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -56,6 +57,25 @@ def build(
         tmp.write_bytes(content)
         tmp.replace(folder / name)
     return record
+
+
+#: One export at a time: two photos asked together wait for the same file.
+_lock = threading.Lock()
+
+
+def fresh(
+    wip_dir: Path,
+    *,
+    read_version: Callable[[], int],
+    export: Callable[[], bytes],
+) -> bytes:
+    """The model as it is now: the kept file while the project has not changed since, else a
+    new export. A room's photo then takes the render's time, not a new export's minutes."""
+    with _lock:
+        last = current(wip_dir)
+        if last is None or last["version"] != read_version():
+            build(wip_dir, read_version=read_version, export=export)
+        return (export_dir(wip_dir) / FILE).read_bytes()
 
 
 def failure_text(error: str | None) -> str:

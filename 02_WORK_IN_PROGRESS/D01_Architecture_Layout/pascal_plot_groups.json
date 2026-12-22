@@ -1,0 +1,18 @@
+{
+  "$comment": "На какие отдельные объекты делится участок вокруг дома в 3D-модели, данные объекта KRK-001. Элемент попадает в первую подходящую строку: building — здание в yangibazar.ifc (ST — участок), storeys и classes — если названы.",
+  "groups": [
+    { "name": "Новый дом: мебель и приборы", "building": "NH", "classes": ["IfcFurniture", "IfcSanitaryTerminal", "IfcElectricAppliance", "IfcAudioVisualAppliance", "IfcSpaceHeater", "IfcTank", "IfcGeographicElement", "IfcUnitaryEquipment", "IfcPipeFitting"] },
+    { "name": "Новый дом: крыша", "building": "NH", "storeys": ["NH_R"] },
+    { "name": "Новый дом: 2 этаж", "building": "NH", "storeys": ["NH_E2"] },
+    { "name": "Новый дом: 1 этаж", "building": "NH" },
+    { "name": "Сауна: крыша", "building": "SB", "storeys": ["SB_R"] },
+    { "name": "Сауна", "building": "SB" },
+    { "name": "Веранда старого дома", "building": "EH" },
+    { "name": "Участок: растения и газон", "building": "ST", "classes": ["IfcGeographicElement"] },
+    { "name": "Участок: светильники", "building": "ST", "classes": ["IfcLightFixture"] },
+    { "name": "Участок: забор и ворота", "building": "ST", "classes": ["IfcRailing", "IfcDoor", "IfcWall"] },
+    { "name": "Участок: навесы", "building": "ST", "classes": ["IfcBeam", "IfcColumn", "IfcRoof", "IfcCovering"] },
+    { "name": "Участок: дорожки, площадки, бассейн", "building": "ST", "classes": ["IfcSlab", "IfcStair", "IfcBuildingElementProxy"] },
+    { "name": "Участок: мебель и барбекю", "building": "ST" }
+  ]
+}

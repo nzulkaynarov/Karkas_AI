@@ -18,6 +18,7 @@ from karkas_ai.config import Settings
 from karkas_ai.models import IssueDetail, JobRecord
 from karkas_ai.services import (
     ai_routines,
+    model_export,
     pascal_scene,
     photo_render,
     proposal_summary,
@@ -157,6 +158,20 @@ class Deps:
             raise HTTPException(status_code=404, detail="Такого вида в модели нет.")
         return view
 
+    def model_version(self) -> int:
+        cfg = self.cfg
+        return int(pascal_scene.fetch_record(cfg.pascal_upstream, cfg.pascal_project)["version"])
+
+    def export_model(self) -> bytes:
+        cfg = self.cfg
+        return pascal_scene.export_glb(
+            cfg.repo_root,
+            cfg.pascal_upstream,
+            cfg.pascal_project,
+            node_cmd=cfg.node_cmd,
+            timeout_s=cfg.pascal_export_timeout_s,
+        )
+
     def queue_photo(self, view: dict[str, Any], quality: str, who: str) -> JobRecord:
         """Queue a Blender photo of the master project from one of its views (a D05 draft):
         the stock editor exports the scene (headless), then Blender renders it. On the
@@ -165,12 +180,8 @@ class Deps:
 
         def run(progress: Callable[[int, str], None]) -> dict[str, Any]:
             progress(5, "Выгрузка 3D-модели")
-            glb = pascal_scene.export_glb(
-                cfg.repo_root,
-                cfg.pascal_upstream,
-                cfg.pascal_project,
-                node_cmd=cfg.node_cmd,
-                timeout_s=cfg.pascal_export_timeout_s,
+            glb = model_export.fresh(
+                cfg.wip_dir, read_version=self.model_version, export=self.export_model
             )
             record = photo_render.create_photo(
                 cfg.wip_dir,

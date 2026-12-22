@@ -146,6 +146,12 @@ def stop() -> None:
         if _active(unit):
             _run(["systemctl", "--user", "stop", f"{unit}.service"])
             print(f"stopped {unit}")
+        # A unit that ended with an error keeps its name taken until it is reset.
+        subprocess.run(
+            ["systemctl", "--user", "reset-failed", f"{unit}.service"],
+            capture_output=True,
+            check=False,
+        )
 
 
 def build_spa() -> None:
@@ -225,7 +231,9 @@ def start(home: Path, memory: str) -> None:
             "-p",
             f"MemoryMax={memory}",
             f"--working-directory={ROOT}",
-            *(f"--setenv={k}={v}" for k, v in env.items()),
+            # By name only: the values (the database's address has its password) go through
+            # this process's environment, not a command line that `ps` and an error show.
+            *(f"--setenv={k}" for k in env),
             shutil.which("uv") or "uv",
             "run",
             "python",
@@ -234,7 +242,8 @@ def start(home: Path, memory: str) -> None:
             "127.0.0.1",
             "--port",
             str(HTTP_PORT),
-        ]
+        ],
+        env={**os.environ, **env},
     )
     print(
         f"check instance: {portal} (memory cap {memory}); logs: journalctl --user -u {PORTAL_UNIT}"

@@ -11,7 +11,8 @@ EH shell replaced by the LiDAR-checked house model:
   Whatever EH has outside the footprint (the veranda) stays.
 
 With "include_house": false in the config the house itself is left out: the plot around it,
-for a scene that builds the house natively (scripts/build_pascal_context.py).
+for a scene that builds the house natively (scripts/build_pascal_context.py). With "groups"
+(rows of building, storeys, classes) it writes a GLB per group into "groups_dir" instead.
 """
 
 from __future__ import annotations
@@ -65,6 +66,39 @@ def world_boxes(settings: Any, f: ifcopenshell.file, elements: list[Any]) -> dic
     return boxes
 
 
+def group_of(element: Any, groups: list[dict[str, Any]]) -> int | None:
+    """The first row that names the element's building (ST: the plot), storey and class."""
+    building = building_of(element) or "ST"
+    container = uel.get_container(element) or uel.get_aggregate(element)
+    storey = container.Name if container is not None else None
+    for i, row in enumerate(groups):
+        if row["building"] != building:
+            continue
+        if row.get("storeys") and storey not in row["storeys"]:
+            continue
+        if row.get("classes") and element.is_a() not in row["classes"]:
+            continue
+        return i
+    return None
+
+
+def write_glb(path: str, settings: Any, sources: list[tuple[Any, list[Any]]]) -> int:
+    serializer = geom.serializers.glb(path, settings)
+    serializer.setFile(sources[0][0])
+    serializer.writeHeader()
+    written = 0
+    for f, elements in sources:
+        it = geom.iterator(settings, f, multiprocessing.cpu_count(), include=elements)
+        if it.initialize():
+            while True:
+                serializer.write(it.get())
+                written += 1
+                if not it.next():
+                    break
+    serializer.finalize()
+    return written
+
+
 def main(config_path: str) -> None:
     with open(config_path, encoding="utf-8") as fh:
         cfg = json.load(fh)
@@ -97,22 +131,25 @@ def main(config_path: str) -> None:
         else:
             kept.append(e)
 
-    serializer = geom.serializers.glb(cfg["out_glb"], settings)
-    serializer.setFile(site)
-    serializer.writeHeader()
-    written = 0
-    sources = [(site, kept)]
-    if cfg.get("include_house", True):
-        sources.append((house, house_elements))
-    for f, elements in sources:
-        it = geom.iterator(settings, f, multiprocessing.cpu_count(), include=elements)
-        if it.initialize():
-            while True:
-                serializer.write(it.get())
-                written += 1
-                if not it.next():
-                    break
-    serializer.finalize()
+    groups = cfg.get("groups")
+    ungrouped: list[str] = []
+    if groups:
+        rows: dict[int, list[Any]] = collections.defaultdict(list)
+        for e in kept:
+            i = group_of(e, groups)
+            if i is None:
+                ungrouped.append(e.Name or e.GlobalId)
+            else:
+                rows[i].append(e)
+        written = sum(
+            write_glb(f"{cfg['groups_dir']}/{i}.glb", settings, [(site, elements)])
+            for i, elements in sorted(rows.items())
+        )
+    else:
+        sources = [(site, kept)]
+        if cfg.get("include_house", True):
+            sources.append((house, house_elements))
+        written = write_glb(cfg["out_glb"], settings, sources)
 
     def count(elements: list[Any]) -> dict[str, dict[str, int]]:
         out: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
@@ -123,6 +160,7 @@ def main(config_path: str) -> None:
     inventory = {
         "footprint_m": [round(v, 3) for v in footprint],
         "written": written,
+        "ungrouped": ungrouped,
         "from_site_model": count(kept),
         "from_house_model": count(house_elements) if cfg.get("include_house", True) else {},
         "replaced_in_site_model": count(replaced),

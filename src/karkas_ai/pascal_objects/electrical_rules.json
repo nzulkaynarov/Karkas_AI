@@ -1,0 +1,250 @@
+{
+ "$comment": "Правила черновой расстановки электрики и группы щита (services/electrical.py). Высоты — низ прибора от чистого пола, мм. by_piece: точки у предмета, along — доля его ширины от середины (в сторону правой руки, если стоять лицом к стене), offset — мм сверх этого. Мощности и сечения — [ASSUMPTION] типовые, проверяет инженер-электрик.",
+ "by_piece": {
+  "bedside": [
+   {
+    "key": "socket_2",
+    "height": 650
+   }
+  ],
+  "bed_900": [
+   {
+    "key": "socket_2",
+    "height": 650,
+    "along": 0.5,
+    "offset": 180
+   }
+  ],
+  "sofa_2300": [
+   {
+    "key": "socket_2",
+    "height": 300,
+    "along": 0.5,
+    "offset": 150
+   },
+   {
+    "key": "socket_2",
+    "height": 300,
+    "along": -0.5,
+    "offset": -150
+   }
+  ],
+  "tv_stand": [
+   {
+    "key": "socket_4",
+    "height": 600
+   },
+   {
+    "key": "cable_outlet",
+    "height": 600,
+    "offset": 330,
+    "note": "Интернет и ТВ",
+    "group": "low"
+   }
+  ],
+  "dresser": [
+   {
+    "key": "socket_1",
+    "height": 900,
+    "along": 0.5,
+    "offset": 120
+   }
+  ],
+  "kitchen_run": [
+   {
+    "key": "socket_2",
+    "height": 1100,
+    "along": -0.4,
+    "group": "kitchen"
+   },
+   {
+    "key": "socket_2",
+    "height": 1100,
+    "along": -0.13,
+    "group": "kitchen"
+   },
+   {
+    "key": "socket_2",
+    "height": 1100,
+    "along": 0.4,
+    "group": "kitchen"
+   }
+  ],
+  "stove_600": [
+   {
+    "key": "socket_1",
+    "height": 300,
+    "group": "stove",
+    "note": "Плита, духовка"
+   },
+   {
+    "key": "socket_1",
+    "height": 1950,
+    "group": "kitchen",
+    "note": "Вытяжка"
+   }
+  ],
+  "fridge_600": [
+   {
+    "key": "socket_1",
+    "height": 300,
+    "group": "kitchen",
+    "note": "Холодильник"
+   }
+  ],
+  "washer_600": [
+   {
+    "key": "socket_wet_1",
+    "height": 1000,
+    "along": 0.5,
+    "offset": 130,
+    "group": "washer",
+    "note": "Стиральная машина"
+   }
+  ],
+  "vanity_600": [
+   {
+    "key": "socket_wet_1",
+    "height": 1100,
+    "along": 0.35,
+    "group": "wet"
+   },
+   {
+    "key": "cable_outlet",
+    "height": 2000,
+    "group": "light",
+    "note": "Свет над зеркалом"
+   }
+  ],
+  "shoe_cabinet": [
+   {
+    "key": "socket_1",
+    "height": 300,
+    "along": 0.5,
+    "offset": 120
+   }
+  ]
+ },
+ "by_door": {
+  "switch_height": 900,
+  "from_edge": 150,
+  "outside_for": [
+   "Ванная",
+   "Душевая/стирка"
+  ],
+  "skip": []
+ },
+ "fixed": [
+  {
+   "room": "Гостиная-столовая",
+   "key": "panel",
+   "side": "восток",
+   "along": 6808,
+   "height": 1400,
+   "note": "ВРУ, место по прежнему проекту"
+  },
+  {
+   "room": "Котельная 28 кВт",
+   "key": "socket_wet_2",
+   "side": "запад",
+   "along": 900,
+   "height": 1100,
+   "group": "boiler",
+   "note": "Котёл и насосы через ИБП"
+  },
+  {
+   "room": "Котельная 28 кВт",
+   "key": "cable_outlet",
+   "side": "запад",
+   "along": 1250,
+   "height": 2000,
+   "group": "gas",
+   "note": "Датчики газа, клапан"
+  }
+ ],
+ "room_group": {
+  "Гостиная-столовая": "living",
+  "Холл": "living",
+  "Детская": "bedrooms",
+  "Мастер-спальня": "bedrooms",
+  "Кухня": "kitchen",
+  "Ванная": "wet",
+  "Душевая/стирка": "wet",
+  "Котельная 28 кВт": "boiler"
+ },
+ "groups": {
+  "light": {
+   "name": "Освещение",
+   "watts_each": 40,
+   "breaker": "B10",
+   "rcd": "УЗО 40А 30мА",
+   "cable": "ВВГнг(А)-LS 3×1,5"
+  },
+  "living": {
+   "name": "Розетки: гостиная, холл",
+   "watts": 2400,
+   "breaker": "C16",
+   "rcd": "УЗО 40А 30мА",
+   "cable": "ВВГнг(А)-LS 3×2,5"
+  },
+  "bedrooms": {
+   "name": "Розетки: детская, спальня",
+   "watts": 2000,
+   "breaker": "C16",
+   "rcd": "УЗО 40А 30мА",
+   "cable": "ВВГнг(А)-LS 3×2,5"
+  },
+  "kitchen": {
+   "name": "Розетки кухни, холодильник, вытяжка",
+   "watts": 3000,
+   "breaker": "C16",
+   "rcd": "УЗО 40А 30мА",
+   "cable": "ВВГнг(А)-LS 3×2,5"
+  },
+  "stove": {
+   "name": "Плита, духовка",
+   "watts": 3500,
+   "breaker": "C16",
+   "rcd": "Дифавтомат C16 30мА",
+   "cable": "ВВГнг(А)-LS 3×2,5"
+  },
+  "washer": {
+   "name": "Стиральная машина",
+   "watts": 2200,
+   "breaker": "C16",
+   "rcd": "Дифавтомат C16 10мА",
+   "cable": "ВВГнг(А)-LS 3×2,5"
+  },
+  "wet": {
+   "name": "Розетки санузлов",
+   "watts": 1500,
+   "breaker": "C16",
+   "rcd": "УЗО 25А 10мА",
+   "cable": "ВВГнг(А)-LS 3×2,5"
+  },
+  "boiler": {
+   "name": "Котёл и насосы, через ИБП",
+   "watts": 900,
+   "breaker": "B10",
+   "rcd": "Дифавтомат B10 30мА",
+   "cable": "ВВГнг(А)-LS 3×1,5",
+   "red_zone": true
+  },
+  "gas": {
+   "name": "Датчики газа и клапан",
+   "watts": 100,
+   "breaker": "B6",
+   "rcd": "Неотключаемая линия от ИБП",
+   "cable": "ВВГнг(А)-LS 3×1,5",
+   "red_zone": true
+  },
+  "low": {
+   "name": "Интернет и ТВ",
+   "watts": 0,
+   "breaker": "—",
+   "rcd": "—",
+   "cable": "UTP cat.6"
+  }
+ },
+ "cable_reserve": 0.15
+}

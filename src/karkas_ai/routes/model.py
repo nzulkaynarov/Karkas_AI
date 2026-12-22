@@ -109,19 +109,8 @@ def register(app: FastAPI, d: Deps) -> None:
 
         def run(progress: Callable[[int, str], None]) -> dict[str, Any]:
             progress(10, "Выгрузка 3D-модели")
-            return model_export.build(
-                cfg.wip_dir,
-                read_version=lambda: int(
-                    pascal_scene.fetch_record(cfg.pascal_upstream, cfg.pascal_project)["version"]
-                ),
-                export=lambda: pascal_scene.export_glb(
-                    cfg.repo_root,
-                    cfg.pascal_upstream,
-                    cfg.pascal_project,
-                    node_cmd=cfg.node_cmd,
-                    timeout_s=cfg.pascal_export_timeout_s,
-                ),
-            )
+            model_export.fresh(cfg.wip_dir, read_version=d.model_version, export=d.export_model)
+            return {}
 
         # Checked again after the await: two presses at once start one job.
         if not _export_running():

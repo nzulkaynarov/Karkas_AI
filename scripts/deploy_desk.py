@@ -165,6 +165,43 @@ def restart() -> None:
     sys.exit("the portal did not answer within 3 minutes: see journalctl --user -u karkas-desk")
 
 
+def editor_problem() -> str | None:
+    """Why a save from the editor opened through the portal would fail, or None.
+
+    For days every such save was refused and nothing showed it but the person's screen. The
+    probe goes the person's way (their address, sign-in, the gateway) to a project that does
+    not exist: Pascal must answer about the project (400 or 404), not refuse the page (403).
+    """
+    from karkas_ai.config import get_settings
+    from karkas_ai.services.auth import SESSION_COOKIE, parse_tokens
+
+    cfg = get_settings()
+    if not cfg.pascal_port or not cfg.https_port:
+        return None
+    token = next((t for t, p in parse_tokens(cfg.auth_tokens).items() if p.role == "gip"), None)
+    if token is None:
+        return None
+    here = f"https://127.0.0.1:{cfg.pascal_port}"
+    request = urllib.request.Request(
+        f"{here}/api/scenes/__save_probe__",
+        method="PUT",
+        data=b"{}",
+        headers={
+            "Content-Type": "application/json",
+            "Origin": here,
+            "Cookie": f"{SESSION_COOKIE}={token}",
+        },
+    )
+    try:
+        context = ssl._create_unverified_context()  # loopback, own certificate
+        with urllib.request.urlopen(request, timeout=15, context=context) as reply:
+            return f"unexpected answer {reply.status}"
+    except urllib.error.HTTPError as exc:
+        return None if exc.code in {400, 404} else f"the editor refuses to save ({exc.code})"
+    except OSError as exc:
+        return f"the editor does not answer ({type(exc).__name__})"
+
+
 # Read in a fresh process, as the restarted portal will read it.
 _TEMPLATE_CHECK = """
 from karkas_ai.config import get_settings
@@ -230,6 +267,11 @@ def main() -> int:
         print(f"not restarted: at work — {names}. Retry later or pass --force.", file=sys.stderr)
         return 2
     restart()
+    problem = editor_problem()
+    if problem:
+        print(f"ATTENTION: {problem}", file=sys.stderr)
+        return 4
+    print("a save from the editor through the portal reaches Pascal")
     return 0
 
 

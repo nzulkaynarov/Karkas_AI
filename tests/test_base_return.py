@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -279,6 +280,52 @@ def test_a_return_is_applied_once_and_only_to_the_base_it_was_compared_with(
         base_return.apply(*args)
 
 
+def test_the_plot_around_the_house_is_compared_object_by_object() -> None:
+    base = {"elements": [{"cls": "IfcWall", "name": "EH_E1_Wall_01", "gid": "h", "box": [0] * 6}]}
+    wall = {"cls": "IfcWall", "name": "Стена 01 · наружная, юг", "gid": "h", "box": [0] * 6}
+    floor = {"cls": "IfcSlab", "name": "Пол 01 · Кухня", "gid": "f", "box": [0] * 6}
+
+    def thing(name: str, gid: str, *box: int) -> dict[str, Any]:
+        return {"cls": "IfcBuildingElementProxy", "name": name, "gid": gid, "box": list(box)}
+
+    given = {
+        "elements": [
+            wall, floor,
+            thing("Дерево 01", "t1", 0, 0, 0, 100, 100, 300),
+            thing("Бассейн", "p", 0, 0, 0, 3500, 7000, 100),
+            thing("Скамья", "s", 0, 0, 0, 50, 50, 50),
+            thing("Балка", "b", 0, 0, 0, 10, 10, 10),
+        ]
+    }  # fmt: skip
+    returned = {
+        "elements": [
+            wall, floor,
+            thing("Дерево 01", "t1", 500, 0, 0, 600, 100, 300),  # moved, and a copy of it beside
+            thing("Дерево 01", "t1", 5000, 0, 0, 5100, 100, 300),
+            thing("Бассейн", "new id", 0, 0, 0, 4000, 8000, 100),  # its id lost
+            thing("Балка", "b", 0, 0, 0, 10, 10, 10),
+            thing("Undefined", "u", 0, 0, 0, 1, 1, 1),
+        ]
+    }  # fmt: skip
+    rest, stood, stands = base_return._split_plot(returned, base, given)
+    assert [e["name"] for e in rest["elements"]] == [wall["name"], floor["name"], "Undefined"]
+    plot = base_return.compare_plot(stood, stands)
+    assert plot == {
+        "objects": 3,
+        "changes": [
+            {"name": "Дерево 01", "lines": ["Сдвиг на 500 мм к востоку."]},
+            {
+                "name": "Бассейн",
+                "lines": ["Габариты были 3500 × 7000 × 100 мм, стали 4000 × 8000 × 100 мм."],
+            },
+            {"name": "Дерево 01", "lines": ["Новый предмет: копия стоящего на участке."]},
+        ],
+        "missing": ["Скамья"],
+    }
+    # a file of the house alone says nothing of the plot
+    assert base_return.compare_plot(stood, []) == {"objects": 0, "changes": [], "missing": []}
+
+
 @needs_cad
 def test_the_readable_file_has_plain_names_and_reads_back_without_changes(tmp_path: Path) -> None:
     """What the author of the base gets: one body per element, no codes, the same house."""
@@ -308,6 +355,41 @@ def test_the_readable_file_has_plain_names_and_reads_back_without_changes(tmp_pa
     )
     assert difference["changes"] == [] and difference["missing"] == []
     assert difference["outside"] == [] and all(c["ok"] for c in difference["checks"])
+
+
+@needs_cad
+def test_the_whole_plot_is_given_out_and_reads_back_without_changes(tmp_path: Path) -> None:
+    """The house as measured and every object around it where the site model has it."""
+    site = REPO / base_export.SITE
+    if not (REPO / base_return.BASE).is_file() or not site.is_file():
+        pytest.skip("no base models in this checkout")
+    shutil.copytree(
+        REPO / base_plan.ENGINE,
+        tmp_path / base_plan.ENGINE,
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    (tmp_path / base_return.BASE).parent.mkdir(parents=True)
+    shutil.copy(REPO / base_return.BASE, tmp_path / base_return.BASE)
+    shutil.copy(site, tmp_path / base_export.SITE)
+    base_plan.build(tmp_path, CAD_PYTHON)
+    base_export.build(tmp_path, CAD_PYTHON)
+    plot = tmp_path / base_export.PLOT
+    difference = base_return.check(tmp_path, CAD_PYTHON, plot)
+    assert difference["changes"] == [] and difference["missing"] == []
+    assert difference["outside"] == [] and all(c["ok"] for c in difference["checks"])
+    assert difference["plot"]["objects"] > 400
+    assert difference["plot"]["changes"] == [] and difference["plot"]["missing"] == []
+    # no code names, no nameless parts, one id each; every whole object where it stood
+    elements = base_return.read(plot, CAD_PYTHON)["elements"]
+    assert not [e for e in elements if not e["name"] or re.search(r"[A-Z]{2}_[A-Z]", e["name"])]
+    assert len({e["gid"] for e in elements}) == len(elements)
+    stood = {
+        e["gid"]: e["box"] for e in base_return.read(site, CAD_PYTHON)["elements"] if "box" in e
+    }
+    now = {e["gid"]: e["box"] for e in elements if "box" in e and "часть" not in e["name"]}
+    common = stood.keys() & now.keys()
+    assert len(common) > 400
+    assert all(max(abs(a - b) for a, b in zip(stood[g], now[g], strict=True)) <= 1 for g in common)
 
 
 def test_a_house_moved_as_a_whole_is_refused_instead_of_compared() -> None:

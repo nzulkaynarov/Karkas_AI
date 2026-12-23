@@ -2,7 +2,10 @@
 
 Runs in the CAD runtime Python (ifcopenshell, shapely, numpy):
     /data/luna-cad/runtime/freecad/usr/bin/python scripts/base_export_worker.py \
-        <dream_home.ifc> <base_plan.json> <out.ifc>
+        <dream_home.ifc> <base_plan.json> <out.ifc> [<yangibazar.ifc> <plot.ifc>]
+
+With the last two it also writes the whole plot: the same house and around it every other
+object of the site model (`scripts/plot_export_worker.py`).
 
 The base model is written for programs: codes for names, a wall as three layers, the floor
 as twenty boxes, the holes as separate bodies. An editor such as SketchUp shows each of
@@ -72,8 +75,8 @@ class Out:
             target_view="MODEL_VIEW",
             parent=model,
         )
-        site = self.part("IfcSite", "Участок", self.project)
-        self.building = self.part("IfcBuilding", "Старый дом", site)
+        self.site = self.part("IfcSite", "Участок", self.project)
+        self.building = self.part("IfcBuilding", "Старый дом", self.site)
         self.storeys: dict = {}
         self.styles: dict = {}
         for name, (r, g, b, t) in COLOURS.items():
@@ -233,12 +236,11 @@ def solid_of(settings, e):
     return np.array(g.verts).reshape(-1, 3), np.array(g.faces).reshape(-1, 3)
 
 
-def export(src: str, plan_path: str, target: str) -> None:
+def add_house(out: Out, src: str, plan_path: str) -> None:
     base = ifcopenshell.open(src)
     boxes = {e["name"]: e for e in read(src)["elements"] if "box" in e}
     with open(plan_path, encoding="utf-8") as fh:
         plan = Plan(json.load(fh))
-    out = Out()
     settings = ifcopenshell.geom.settings()
     settings.set("use-world-coords", True)
     for s in base.by_type("IfcBuildingStorey"):
@@ -304,7 +306,6 @@ def export(src: str, plan_path: str, target: str) -> None:
             names = {"IfcRoof": "Кровля", "IfcCovering": "Подшивка карниза"}
             name = names.get(e.is_a()) or f"Стенка под кровлей {n} · {roof_side(b, plan.outline)}"
             add(name, out.mesh(*solid_of(settings, e)), "Кровля")
-    seal(out.f, target)
 
 
 def roof_side(b, outline) -> str:
@@ -320,13 +321,25 @@ def seal(f, target: str) -> None:
         if e.is_a("IfcElement") and "/" not in (e.Tag or "/"):
             continue  # the base's own id
         key = (getattr(e, "Tag", None) or e.Name) if e.is_a("IfcProduct") else f"{e.is_a()}{i}"
+        if e.is_a("IfcBuildingStorey") and el.get_aggregate(e).Name != "Старый дом":
+            key = f"{el.get_aggregate(e).Name}/{e.Name}"  # every building has a roof of its own
         e.GlobalId = ifcopenshell.guid.compress(
             uuid.uuid5(uuid.NAMESPACE_URL, f"karkas/base/{e.is_a()}/{key}").hex
         )
     header = f.header.file_name
-    header.name, header.time_stamp = "Старый_дом.ifc", STAMP
+    header.name, header.time_stamp = target.rsplit("/", 1)[-1], STAMP
     f.write(target)
 
 
 if __name__ == "__main__":
-    export(*sys.argv[1:4])
+    ifc, plan_json, house_ifc, *plot = sys.argv[1:]
+    house = Out()
+    add_house(house, ifc, plan_json)
+    seal(house.f, house_ifc)
+    if plot:
+        from plot_export_worker import add_plot
+
+        whole = Out()
+        add_house(whole, ifc, plan_json)
+        add_plot(whole, plot[0])
+        seal(whole.f, plot[1])

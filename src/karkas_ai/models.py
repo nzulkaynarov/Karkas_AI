@@ -158,6 +158,19 @@ class BaseReturnDerived(BaseModel):
     spaces: int
 
 
+class BaseReturnPlotChange(BaseModel):
+    name: str
+    lines: list[str]
+
+
+class BaseReturnPlot(BaseModel):
+    """What changed around the house: other buildings, the yard, the fences."""
+
+    objects: int
+    changes: list[BaseReturnPlotChange]
+    missing: list[str]
+
+
 class BaseReturnApplied(BaseModel):
     at: str
     by: str
@@ -184,6 +197,8 @@ class BaseReturnView(BaseModel):
     missing: list[BaseReturnMissing]
     derived_absent: BaseReturnDerived
     outside: list[BaseReturnOutside]
+    #: The rest of the plot, when the file holds it; None in returns kept before it was read.
+    plot: BaseReturnPlot | None = None
     file_url: str
 
 

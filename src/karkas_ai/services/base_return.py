@@ -32,7 +32,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from karkas_ai.services import base_plan
+from karkas_ai.services import base_export, base_plan
 from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts
 
 RETURNS = Path("02_WORK_IN_PROGRESS/base_returns")
@@ -633,6 +633,92 @@ def compare(
     }
 
 
+# --- the rest of the plot -------------------------------------------------------------
+
+
+def _split_plot(
+    returned: Reading, base: Reading, given: Reading
+) -> tuple[Reading, list[Element], list[Element]]:
+    """A returned file of the whole plot: the house; what stood around it; what stands now.
+
+    `given` is the plot as it was given out. An object is of the plot by its GlobalId, or by
+    a name only one object of the plot has.
+    """
+    house = {e["gid"] for e in base["elements"] if e.get("gid")}
+    around = [
+        e
+        for e in given["elements"]
+        if "box" in e
+        and e["gid"] not in house
+        and not _base_name(e["name"])
+        and not re.match(rf"^({'|'.join(_PIECES)}) \d\d\b", e["name"])
+    ]
+    ids = {e["gid"] for e in around}
+    names = {n for n, count in Counter(e["name"] for e in around).items() if count == 1}
+    mine: list[Element] = []
+    rest: list[Element] = []
+    for e in returned["elements"]:
+        of_plot = "box" in e and (e.get("gid") in ids or e["name"] in names)
+        (mine if of_plot else rest).append(e)
+    return {**returned, "elements": rest}, around, mine
+
+
+def compare_plot(given: list[Element], returned: list[Element]) -> dict[str, Any]:
+    """What was moved, resized, copied or taken away around the house, in words.
+
+    A file with none of the plot's objects is a file of the house alone: nothing is said of
+    the plot then, instead of calling all of it removed.
+    """
+    if not returned:
+        return {"objects": 0, "changes": [], "missing": []}
+    by_gid: dict[str, list[Element]] = {}
+    by_name: dict[str, list[Element]] = {}
+    for e in returned:
+        by_gid.setdefault(e.get("gid", ""), []).append(e)
+        by_name.setdefault(e["name"], []).append(e)
+
+    def far(a: Element, b: Element) -> int:
+        return sum(abs(x - y) for x, y in zip(a["box"], b["box"], strict=True))
+
+    changes: list[dict[str, Any]] = []
+    missing: list[str] = []
+    used: set[int] = set()
+    for o in given:
+        found = by_gid.get(o["gid"]) or by_name.get(o["name"]) or []
+        found = [e for e in found if id(e) not in used]
+        if not found:
+            missing.append(o["name"])
+            continue
+        n = min(found, key=lambda e: far(o, e))  # a copy may carry the id of its original
+        used.add(id(n))
+        lines = _moved(o["box"], n["box"])
+        if lines:
+            changes.append({"name": o["name"], "lines": lines})
+    changes += [
+        {"name": e["name"], "lines": ["Новый предмет: копия стоящего на участке."]}
+        for e in returned
+        if id(e) not in used
+    ]
+    return {"objects": len(used), "changes": changes, "missing": missing}
+
+
+def _moved(was: list[int], now: list[int]) -> list[str]:
+    size_was = [was[i + 3] - was[i] for i in range(3)]
+    size_now = [now[i + 3] - now[i] for i in range(3)]
+    if any(abs(a - b) > TOL for a, b in zip(size_was, size_now, strict=True)):
+        a, b = (" × ".join(map(str, s)) for s in (size_was, size_now))
+        return [f"Габариты были {a} мм, стали {b} мм."]
+    steps = [now[i] - was[i] for i in range(3)]
+    said_steps = [
+        f"{_mm(abs(steps[i]))} {TOWARDS[i, 1 if steps[i] > 0 else -1]}"
+        for i in (0, 1)
+        if abs(steps[i]) > TOL
+    ]
+    if abs(steps[2]) > TOL:
+        said_steps.append(f"{_mm(abs(steps[2]))} {'вверх' if steps[2] > 0 else 'вниз'}")
+    return [f"Сдвиг на {', '.join(said_steps)}."] if said_steps else []
+
+
 # --- what the rooms become ------------------------------------------------------------
 
 
@@ -746,7 +832,14 @@ def check(repo_root: Path, cad_python: Path, ifc: Path) -> dict[str, Any]:
     except base_plan.BasePlanError:
         plan = None
     tbl = table(repo_root)
-    difference = compare(read(base, cad_python), read(ifc, cad_python), tbl, plan)
+    house, returned = read(base, cad_python), read(ifc, cad_python)
+    stood: list[Element] = []
+    stands: list[Element] = []
+    plot = repo_root / base_export.PLOT
+    if plot.is_file():
+        returned, stood, stands = _split_plot(returned, house, read(plot, cad_python))
+    difference = compare(house, returned, tbl, plan)
+    difference["plot"] = compare_plot(stood, stands)
     rows = [row for change in difference["changes"] for row in change["table"]]
     try:
         difference["rooms"], difference["table_note"] = rooms_after(repo_root, cad_python, rows)
@@ -930,6 +1023,13 @@ def text(difference: dict[str, Any]) -> str:
             f"({absent['spaces']}). Для приёма они не нужны: отверстия читаются из стен, "
             "помещения считаются из таблицы.",
         ]
+    plot = difference.get("plot")
+    if plot and plot["objects"]:
+        lines += ["", f"Участок вокруг дома: узнано предметов {plot['objects']}."]
+        lines += [f"  {c['name']}: {' '.join(c['lines'])}" for c in plot["changes"]]
+        lines += [f"  {name}: в файле нет (убран или скрыт)." for name in plot["missing"]]
+        if not plot["changes"] and not plot["missing"]:
+            lines.append("  Отличий нет.")
     if difference["outside"]:
         lines += ["", "Объекты не из основы, в сравнение не входят:"]
         lines += [f"  {o['name']} × {o['count']}" for o in difference["outside"]]

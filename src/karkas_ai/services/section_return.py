@@ -27,7 +27,7 @@ from openpyxl import load_workbook
 
 from karkas_ai.services import base_plan, section_files
 from karkas_ai.services.section_files import CEILING, FLAT, FLOOR, OUTSIDE, Row, SectionFileError
-from karkas_ai.services.sections import ELECTRICS, Section, by_key
+from karkas_ai.services.sections import ELECTRICS, TABLES, RoomTable, Section, by_key
 
 TABLE = ELECTRICS.table
 RETURNS = Path("02_WORK_IN_PROGRESS/section_returns")
@@ -67,6 +67,9 @@ def issue(repo_root: Path, section: Section = ELECTRICS) -> list[Row]:
     )
     (out / section.file("точки.csv")).write_text(text, encoding="utf-8")
     (out / section.file("листы.pdf")).write_bytes(section.sheets(plan, rows))
+    for table in TABLES:  # what is drawn from this section's points is drawn anew
+        if section.key in table.follows and (repo_root / table.table).is_file():
+            table.issue(repo_root)
     return rows
 
 
@@ -351,8 +354,11 @@ def compare(
 
 
 def _compare_files(
-    repo_root: Path, files: list[Path], remove: bool, section: Section = ELECTRICS
-) -> tuple[list[Row], dict[str, Any]]:
+    repo_root: Path, files: list[Path], remove: bool, section: Section | RoomTable = ELECTRICS
+) -> tuple[str, dict[str, Any]]:
+    """The table's text to write and what the returned files change."""
+    if isinstance(section, RoomTable):
+        return section.compare(repo_root, files)
     plan, now = base_plan.load(repo_root), _read(repo_root / section.table)
     table, drawn, mark = None, None, ""
     for path in files:
@@ -371,7 +377,7 @@ def _compare_files(
     if mark and not known:
         says["look"].insert(0, "Версия, с которой сделана таблица, не найдена: сравнено с нынешней")
     says["effect"] = section.effect(plan, now, rows) if rows != now else []
-    return rows, {"points": len(rows), **says}
+    return section_files.rows_csv(rows), {"points": len(rows), **says}
 
 
 # --- keeping and applying
@@ -390,7 +396,7 @@ def _save(folder: Path, record: dict[str, Any]) -> None:
 
 
 def receive(
-    repo_root: Path, files: list[Path], by: str, section: Section = ELECTRICS
+    repo_root: Path, files: list[Path], by: str, section: Section | RoomTable = ELECTRICS
 ) -> dict[str, Any]:
     """Keep what came back with its difference; the table is not touched."""
     _, says = _compare_files(
@@ -420,7 +426,7 @@ def load(repo_root: Path, number: int) -> dict[str, Any]:
     return record
 
 
-def listing(repo_root: Path, section: Section | None = None) -> list[dict[str, Any]]:
+def listing(repo_root: Path, section: Section | RoomTable | None = None) -> list[dict[str, Any]]:
     """What came back, the latest first; of one section when it is named."""
     root = repo_root / RETURNS
     numbers = (
@@ -475,14 +481,17 @@ def apply(
 
     def write() -> None:
         # compared anew inside the transaction: the table may have changed since it was received
-        rows, says = _compare_files(
+        text, says = _compare_files(
             repo_root, [folder / n for n in record["files"]], remove, section
         )
         if not (says["changed"] or says["new"] or says["removed"]):
             raise SectionFileError("В возвращённых файлах нечего вносить.")
         record["difference"] = says
-        (repo_root / section.table).write_text(section_files.rows_csv(rows), encoding="utf-8")
-        issue(repo_root, section)
+        (repo_root / section.table).write_text(text, encoding="utf-8")
+        if isinstance(section, RoomTable):
+            section.issue(repo_root)
+        else:
+            issue(repo_root, section)
 
     result = rebuild(write)
     record["applied"] = {"by": by, "at": datetime.now(UTC).isoformat()}

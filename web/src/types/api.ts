@@ -1301,6 +1301,8 @@ export interface WorkSection {
   accepts: string[];
   several: boolean;
   waiting: WorkReturn | null;
+  /** Writing a return in rebuilds a contractor's package; without one, the sheets alone. */
+  package?: boolean;
   last_applied: WorkReturn | null;
 }
 

@@ -200,7 +200,12 @@ function ReturnPanel({
   });
   const { choices } = came;
   const hasChoices = choices.remove_missing || choices.windows || choices.new.length > 0 || choices.missing > 0;
-  const applyLabel = isBase ? "Внести в основу и пересобрать" : `Внести и пересобрать пакет «${section.title}»`;
+  const withPackage = section.package !== false;
+  const applyLabel = isBase
+    ? "Внести в основу и пересобрать"
+    : withPackage
+      ? `Внести и пересобрать пакет «${section.title}»`
+      : "Внести и пересобрать листы";
 
   return (
     <Card>
@@ -295,7 +300,9 @@ function ReturnPanel({
             </Button>
             {!came.blocked && !phone && (
               <span className="text-body-sm text-ink-2">
-                Займёт около минуты. Прежняя версия останется в архиве.
+                {withPackage
+                  ? "Займёт около минуты. Прежняя версия останется в архиве."
+                  : "Таблица и листы обновятся сразу. Возвращённый файл сохранится."}
               </span>
             )}
           </>

@@ -658,6 +658,9 @@ def _refresh_eh_derived_artifacts_unlocked(
             for section in sections.ALL:
                 if (repo_root / section.table).is_file():
                     section_return.issue(repo_root, section)
+            for table in sections.TABLES:  # after the sections: it draws their points
+                if (repo_root / table.table).is_file():
+                    table.issue(repo_root)
 
         step(58, "Пересборка 3D Draco-превью Старого дома (preview_eh.glb)...")
         summary["preview_eh_glb_refreshed"] = _refresh_preview_eh_glb(

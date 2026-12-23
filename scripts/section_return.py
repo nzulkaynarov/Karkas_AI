@@ -31,7 +31,7 @@ def main() -> int:
     receive = commands.add_parser("receive")
     receive.add_argument("files", nargs="+", type=Path)
     receive.add_argument("--by", default="ГИП")
-    receive.add_argument("--section", default="electrics", choices=[s.key for s in sections.ALL])
+    receive.add_argument("--section", default="electrics", choices=[s.key for s in sections.PARTS])
     write = commands.add_parser("apply")
     write.add_argument("number", type=int)
     write.add_argument("--remove", action="store_true")

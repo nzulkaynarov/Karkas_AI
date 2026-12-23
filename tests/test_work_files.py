@@ -13,10 +13,11 @@ from fastapi.testclient import TestClient
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
 from karkas_ai.routes import work_files
-from karkas_ai.services import base_return, section_return
+from karkas_ai.services import base_return, ceilings, section_return
+from karkas_ai.services.ceilings import Ceiling
 from tests.test_furnish_photos import GUEST_TOKEN, TOKENS
 from tests.test_proposals import FOREMAN_TOKEN, GIP_TOKEN
-from tests.test_section_return import _now, _table, repo  # noqa: F401
+from tests.test_section_return import ROOM, _now, _table, repo  # noqa: F401
 
 GIP = {"Authorization": f"Bearer {GIP_TOKEN}"}
 FOREMAN = {"Authorization": f"Bearer {FOREMAN_TOKEN}"}
@@ -50,7 +51,9 @@ def test_plural() -> None:
 
 def test_the_sections_give_their_files(repo: Path) -> None:  # noqa: F811
     with _client(repo) as client:
-        base, electrics, water = client.get("/api/work-files", headers=FOREMAN).json()["sections"]
+        parts = client.get("/api/work-files", headers=FOREMAN).json()["sections"]
+        base, electrics, water, ceiling = parts
+        assert (ceiling["title"], ceiling["files"]) == ("Потолки", [])
         assert (base["key"], base["files"], base["accepts"]) == ("base", [], [".ifc"])
         assert electrics["note"].startswith("4 точки.") and electrics["several"]
         assert [f["name"] for f in electrics["files"]] == list(work_files.ELECTRICS_FILES)
@@ -110,6 +113,37 @@ def test_a_returned_table_is_shown_and_written_in_on_the_gips_word(
         electrics = client.get("/api/work-files", headers=FOREMAN).json()["sections"][1]
         assert electrics["waiting"] is None and electrics["last_applied"]["applied"]["by"] == "ГИП"
         assert client.post(url, headers=GIP, json={}).status_code == 409
+
+
+def test_ceilings_are_taken_and_returned_in_the_same_place(repo: Path) -> None:  # noqa: F811
+    (repo / ceilings.TABLE).parent.mkdir(parents=True, exist_ok=True)
+    (repo / ceilings.TABLE).write_text(
+        ceilings.rows_csv([Ceiling(ROOM, "gkl", 2600)]), encoding="utf-8"
+    )
+    ceilings.issue(repo)
+    lower = ceilings.table_xlsx([Ceiling(ROOM, "gkl", 2550)])
+    with _client(repo) as client:
+        part = client.get("/api/work-files", headers=FOREMAN).json()["sections"][3]
+        assert part["note"].startswith("1 помещение.") and part["note"].endswith("таблица.")
+        assert [f["name"] for f in part["files"]] == ["ПТ_потолки.xlsx", "ПТ_листы.pdf"]
+        assert (part["accepts"], part["several"]) == ([".xlsx", ".csv"], False)
+        came = client.post(
+            "/api/section/returns",
+            headers=FOREMAN,
+            data={"section": "ceilings"},
+            files=[("files", ("ПТ_потолки.xlsx", lower))],
+        )
+        assert came.status_code == 200, came.text
+        assert came.json()["parts"][0]["lines"] == [f"{ROOM}: отметка 2600 → 2550"]
+        # no package is counted from it: the table and its sheets, and no rebuild of the house
+        job = _done(
+            client, client.post("/api/section/returns/1/apply", headers=GIP, json={}).json()
+        )
+        assert job["status"] == "succeeded", job
+        assert job["result"] == {"packages_rebuilt": []}
+        assert ceilings.load(repo).rows[0].level == 2550
+        part = client.get("/api/work-files", headers=FOREMAN).json()["sections"][3]
+        assert part["last_applied"]["applied"]["by"] == "ГИП"
 
 
 def test_a_return_the_gip_does_not_take_stays_kept(repo: Path) -> None:  # noqa: F811

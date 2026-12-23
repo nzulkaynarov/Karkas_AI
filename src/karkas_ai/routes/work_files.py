@@ -30,13 +30,14 @@ from karkas_ai.models import (
 from karkas_ai.routes.deps import BASE_GEOMETRY_CONFIRM_DETAIL, Deps, _file_response, _principal
 from karkas_ai.services import base_return, section_return, sections
 from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts
-from karkas_ai.services.section_files import SectionFileError, parse_csv
+from karkas_ai.services.rebuild_tx import run_rebuild_transaction
+from karkas_ai.services.section_files import SectionFileError
 from scripts.run_dh_engine import resolve_freecad_python
 
 MAX_BYTES = 32 * 1024 * 1024
 BASE_FILES = ("Весь_участок.ifc", "Старый_дом.ifc")
 ELECTRICS_FILES = sections.ELECTRICS.files
-SECTION_FILES = tuple(name for section in sections.ALL for name in section.files)
+SECTION_FILES = tuple(name for section in sections.PARTS for name in section.files)
 
 
 def plural(n: int, one: str, few: str, many: str) -> str:
@@ -125,7 +126,7 @@ def register(app: FastAPI, d: Deps) -> None:
         base = [_base_view(r) for r in base_return.listing(cfg.repo_root)]
         base_waiting, base_last = _waiting(base)
         parts = []
-        for section in sections.ALL:
+        for section in sections.PARTS:
             table = cfg.repo_root / section.table
             if not table.is_file():
                 parts.append(
@@ -139,16 +140,16 @@ def register(app: FastAPI, d: Deps) -> None:
                 continue
             returns = section_return.listing(cfg.repo_root, section)
             waiting, last = _waiting([_section_view(r) for r in returns])
-            count = len(parse_csv(table.read_text(encoding="utf-8")))
+            count = section.count(table.read_text(encoding="utf-8"))
             parts.append(
                 WorkSection(
                     key=section.key,
                     title=section.name,
-                    note=f"{plural(count, *section.words)}. {section.about} "
-                    "Возвращается таблица, чертёж или оба.",
+                    note=f"{plural(count, *section.words)}. {section.about} {section.returned}",
                     files=_files(section.files),
-                    accepts=[".xlsx", ".csv", ".dxf"],
-                    several=True,
+                    accepts=list(section.accepts),
+                    several=len(section.accepts) > 2,
+                    package=bool(section.package),
                     waiting=waiting,
                     last_applied=last,
                 )
@@ -244,12 +245,19 @@ def register(app: FastAPI, d: Deps) -> None:
             raise HTTPException(status_code=409, detail="Эта правка уже внесена.")
         by = _principal(request).name
 
+        def alone(before: Callable[[], object]) -> dict[str, Any]:
+            """A part no package is counted from: its table and files, nothing else."""
+            run_rebuild_transaction(cfg.repo_root, before)
+            return {"packages_rebuilt": []}
+
         def run(cb: Callable[[int, str], None]) -> dict[str, Any]:
             result = section_return.apply(
                 cfg.repo_root,
                 number,
                 by,
-                lambda before: refresh_eh_derived_artifacts(
+                alone
+                if not section.package
+                else lambda before: refresh_eh_derived_artifacts(
                     repo_root=cfg.repo_root,
                     freecad_cmd=cfg.freecad_cmd,
                     blender_cmd=cfg.blender_cmd,
@@ -265,7 +273,8 @@ def register(app: FastAPI, d: Deps) -> None:
 
         return job_queue.enqueue(
             kind="apply_section_return",
-            title=f"{section.name}: внести правку и пересобрать листы и пакет",
+            title=f"{section.name}: внести правку и пересобрать листы"
+            + (" и пакет" if section.package else ""),
             resource="cpu",
             fn=run,
         )

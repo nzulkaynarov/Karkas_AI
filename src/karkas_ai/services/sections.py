@@ -3,6 +3,9 @@
 A section is a table of points and a drawing by one standard (`services/section_files.py`),
 taken and returned the same way (`services/section_return.py`). What differs is here: the
 letters, the table's place, the catalog of devices, what is counted from the table.
+
+A part kept as a table by rooms (ceilings) is taken and returned the same way, without a
+drawing: `RoomTable` names how its returned table is compared and its files are made.
 """
 
 from __future__ import annotations
@@ -12,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from karkas_ai.services import electrical, object_library, plumbing, section_files
+from karkas_ai.services import ceilings, electrical, object_library, plumbing, section_files
 from karkas_ai.services.section_files import Row, Standard
 
 Rows = list[Row]
@@ -40,6 +43,32 @@ class Section:
     @property
     def files(self) -> tuple[str, ...]:
         return (self.file("точки.xlsx"), self.file("план.dxf"), self.file("листы.pdf"))
+
+    accepts = (".xlsx", ".csv", ".dxf")
+    returned = "Возвращается таблица, чертёж или оба."
+
+    def count(self, text: str) -> int:
+        return len(section_files.parse_csv(text))
+
+
+@dataclass(frozen=True)
+class RoomTable:
+    """A part of the package kept as a table by rooms, with no drawing of its own."""
+
+    key: str
+    name: str
+    table: Path
+    files: tuple[str, ...]
+    count: Callable[[str], int]  # rows in the table's text
+    # the table to write and what the returned files change
+    compare: Callable[[Path, list[Path]], tuple[str, dict[str, Any]]]
+    issue: Callable[[Path], object]  # the files for a person, from the tables as they are
+    follows: tuple[str, ...] = ()  # sections whose change remakes its files
+    words: tuple[str, str, str] = ("помещение", "помещения", "помещений")
+    about: str = ""
+    package: str = ""  # no contractor's package is counted from it yet
+    accepts: tuple[str, ...] = (".xlsx", ".csv")
+    returned: str = "Возвращается таблица."
 
 
 def _effect(
@@ -105,11 +134,24 @@ WATER = Section(
     words=("прибор", "прибора", "приборов"),
     about="Приборы с выводами воды и канализации, радиаторы, коллекторы, вводы.",
 )
-ALL = (ELECTRICS, WATER)
+CEILINGS = RoomTable(
+    key="ceilings",
+    name="Потолки",
+    table=ceilings.TABLE,
+    files=ceilings.FILES,
+    count=ceilings.count,
+    compare=ceilings.compare_files,
+    issue=ceilings.issue,
+    follows=("electrics",),
+    about="Тип, отметка, ниши карниза, люки и решётки. Светильники берутся из электрики.",
+)
+ALL = (ELECTRICS, WATER)  # the sections of points
+TABLES = (CEILINGS,)
+PARTS: tuple[Section | RoomTable, ...] = (*ALL, *TABLES)
 
 
-def by_key(key: str) -> Section:
-    for section in ALL:
+def by_key(key: str) -> Section | RoomTable:
+    for section in PARTS:
         if section.key == key:
             return section
     raise section_files.SectionFileError(f"Раздела «{key}» нет.")

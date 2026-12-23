@@ -80,6 +80,9 @@ def main() -> int:
     rows = section_return.issue(REPO_ROOT)
     if (REPO_ROOT / sections.WATER.table).is_file():
         section_return.issue(REPO_ROOT, sections.WATER)
+    for table in sections.TABLES:
+        if (REPO_ROOT / table.table).is_file():
+            table.issue(REPO_ROOT)
     base_export.build(REPO_ROOT, CAD_PYTHON)
     drawn = section_files.read_dxf(ezdxf.readfile(OUT / "ЭО_план.dxf"))
     print(

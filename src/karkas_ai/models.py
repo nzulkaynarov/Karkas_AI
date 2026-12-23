@@ -287,6 +287,8 @@ class WorkSection(BaseModel):
     accepts: list[str] = Field(default_factory=list)
     #: Whether a return may hold several files (a table and a drawing).
     several: bool = False
+    #: Whether writing a return in rebuilds a contractor's package (else the sheets alone).
+    package: bool = True
     #: The latest return nobody has decided on yet.
     waiting: WorkReturn | None = None
     #: The latest return written in.

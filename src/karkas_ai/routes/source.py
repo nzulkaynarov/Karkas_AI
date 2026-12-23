@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from karkas_ai.models import (
+    BaseReturnView,
     EhSectionResponse,
     GeometryImportRequest,
     GeometryStatusResponse,
@@ -25,6 +28,7 @@ from karkas_ai.routes.deps import (
     _principal,
 )
 from karkas_ai.services import (
+    base_return,
     object_class,
     object_stage,
 )
@@ -46,6 +50,7 @@ from karkas_ai.services.passport_service import passport_pdf, read_passport, upd
 from karkas_ai.services.site_freshness import stale_site_artifacts
 from karkas_ai.services.wireviz_service import list_wireviz_diagrams
 from scripts.import_base_geometry import BaseGeometryLockError, import_base_geometry
+from scripts.run_dh_engine import resolve_freecad_python
 
 
 def register(app: FastAPI, d: Deps) -> None:
@@ -185,6 +190,55 @@ def register(app: FastAPI, d: Deps) -> None:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
         return api_get_geometry()
+
+    def _base_return_view(record: dict[str, Any]) -> BaseReturnView:
+        base = cfg.repo_root / base_return.BASE
+        current = hashlib.sha256(base.read_bytes()).hexdigest() if base.is_file() else ""
+        return BaseReturnView(
+            **record,
+            base_current=record.get("base_sha256") == current,
+            file_url=f"/api/base/returns/{record['number']}/file",
+        )
+
+    @app.get("/api/base/returns", response_model=list[BaseReturnView])
+    def api_base_returns() -> list[BaseReturnView]:
+        """Base files people returned from their editors, the latest first."""
+        return [_base_return_view(r) for r in base_return.listing(cfg.repo_root)]
+
+    @app.post("/api/base/returns", response_model=BaseReturnView)
+    async def api_accept_base_return(
+        request: Request, file: Annotated[UploadFile, File()]
+    ) -> BaseReturnView:
+        """Keep a returned base file and say how it differs; the base is not changed."""
+        if not file.filename:
+            raise HTTPException(status_code=400, detail="Нужен файл IFC.")
+        content = await file.read()
+        try:
+            record = await run_in_threadpool(
+                base_return.accept,
+                cfg.repo_root,
+                resolve_freecad_python(cfg.freecad_cmd),
+                file.filename,
+                content,
+                _principal(request).name,
+            )
+        except base_return.BaseReturnError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return _base_return_view(record)
+
+    @app.get("/api/base/returns/{number}", response_model=BaseReturnView)
+    def api_base_return(number: int) -> BaseReturnView:
+        try:
+            return _base_return_view(base_return.load(cfg.repo_root, number))
+        except base_return.BaseReturnError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/base/returns/{number}/file")
+    def api_base_return_file(number: int) -> FileResponse:
+        try:
+            return _file_response(base_return.file_of(cfg.repo_root, number))
+        except base_return.BaseReturnError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.get("/api/geometry/eh-section", response_model=EhSectionResponse)
     def api_get_eh_section() -> EhSectionResponse:

@@ -4,7 +4,8 @@
 Records live in PostgreSQL (plan package 2.2), their files on disk: issue attachments in
 02_WORK_IN_PROGRESS/issues/attachments/, assignment results in 02_WORK_IN_PROGRESS/tasks/,
 the proof of outside signatures in 02_WORK_IN_PROGRESS/signatures/ and the inventories of
-stage packages in 02_WORK_IN_PROGRESS/stage_packages/; all are outside Git and outside the
+stage packages in 02_WORK_IN_PROGRESS/stage_packages/, returned base files in
+02_WORK_IN_PROGRESS/base_returns/; all are outside Git and outside the
 rebuild rollback, so they need their own copy. The 3D model goes with them: Pascal keeps its
 projects in one SQLite file, with the models of authored objects (lamps, basins) and the
 viewer links beside it; without the objects' folder a restored project opens without them.
@@ -100,6 +101,7 @@ def backup_record_store(
     task_files: Path | None = None,
     signature_files: Path | None = None,
     stage_package_files: Path | None = None,
+    base_return_files: Path | None = None,
     pascal_data: Path | None = None,
 ) -> Path:
     """Dump the database and copy record files into dest_root/records-<UTC stamp>/."""
@@ -117,6 +119,8 @@ def backup_record_store(
             shutil.copytree(signature_files, tmp / "signatures")
         if stage_package_files is not None and stage_package_files.is_dir():
             shutil.copytree(stage_package_files, tmp / "stage_packages")
+        if base_return_files is not None and base_return_files.is_dir():
+            shutil.copytree(base_return_files, tmp / "base_returns")
         if pascal_data is not None and (pascal_data / PASCAL_DB).is_file():
             copy_pascal(pascal_data, tmp / "pascal")
         tmp.rename(target)  # a backup folder is either complete or absent
@@ -157,6 +161,7 @@ def main() -> int:
         task_files=cfg.wip_dir / "tasks",
         signature_files=cfg.wip_dir / "signatures",
         stage_package_files=cfg.wip_dir / "stage_packages",
+        base_return_files=cfg.wip_dir / "base_returns",
         pascal_data=PASCAL_DATA,
     )
     if not (result / "pascal" / PASCAL_DB).is_file():

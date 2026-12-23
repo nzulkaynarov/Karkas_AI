@@ -106,6 +106,77 @@ class IntakeFileItem(BaseModel):
     cad_importable: bool = False
 
 
+class BaseReturnCheck(BaseModel):
+    ok: bool
+    text: str
+
+
+class BaseReturnRow(BaseModel):
+    """A row of the table of sizes a change of the returned file would rewrite."""
+
+    record: str
+    field: str
+    was: str
+    now: str
+
+
+class BaseReturnChange(BaseModel):
+    name: str
+    title: str
+    lines: list[str]
+    table: list[BaseReturnRow]
+    needs: list[str]
+
+
+class BaseReturnRoomSize(BaseModel):
+    x: int
+    y: int
+    area_m2: float
+
+
+class BaseReturnRoom(BaseModel):
+    number: int
+    name: str
+    was: BaseReturnRoomSize
+    now: BaseReturnRoomSize
+
+
+class BaseReturnMissing(BaseModel):
+    name: str
+    kind: str
+
+
+class BaseReturnOutside(BaseModel):
+    name: str
+    count: int
+
+
+class BaseReturnDerived(BaseModel):
+    openings: int
+    spaces: int
+
+
+class BaseReturnView(BaseModel):
+    """A base file returned from a person's editor and its difference from the base."""
+
+    number: int
+    file: str
+    by: str
+    at: str
+    sha256: str
+    base_sha256: str
+    #: False when the base has changed since: the difference is against an earlier base.
+    base_current: bool
+    checks: list[BaseReturnCheck]
+    changes: list[BaseReturnChange]
+    rooms: list[BaseReturnRoom]
+    table_note: str = ""
+    missing: list[BaseReturnMissing]
+    derived_absent: BaseReturnDerived
+    outside: list[BaseReturnOutside]
+    file_url: str
+
+
 class GeometryImportRequest(BaseModel):
     filename: str = Field(..., min_length=1)
     force: bool = False

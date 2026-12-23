@@ -67,6 +67,25 @@ def test_the_standing_clashes_are_written_into_the_release(repo: Path) -> None:
     assert len(record["clashes"]) == 1 and "закрыт прибором" in record["clashes"][0]
 
 
+def test_the_client_is_shown_the_views_and_the_model_of_the_latest_release(repo: Path) -> None:
+    for path, data in ((release.RENDERS / "01_air.png", b"png"), (release.MODEL, b"glTF")):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_bytes(data)
+    titles = json.dumps([{"filename": "01_air.png", "title": "Участок сверху"}])
+    (repo / release.RENDER_TITLES).write_text(titles, encoding="utf-8")
+    release.make(repo, "ГИП")
+    (repo / release.RENDERS / "01_air.png").write_bytes(b"newer")  # the work goes on
+    seen = release.shown(repo)
+    assert seen is not None
+    assert seen["views"] == [{"name": "01_air.png", "title": "Участок сверху"}]
+    assert seen["model"] == "preview.glb"
+    assert release.shown_file(repo, "01_air.png").read_bytes() == b"png"
+    assert release.shown_file(repo, "preview.glb").read_bytes() == b"glTF"
+    for name in ("visuals_manifest.json", "../release.json", "dream_home.ifc"):
+        with pytest.raises(release.ReleaseError):
+            release.shown_file(repo, name)
+
+
 def test_no_release_without_the_base(tmp_path: Path) -> None:
     with pytest.raises(release.ReleaseError, match="Нет файлов основы"):
         release.make(_repo(tmp_path), "ГИП")
@@ -93,11 +112,25 @@ def test_only_the_gip_makes_a_release_and_the_team_reads_it(repo: Path) -> None:
     with _client(repo) as client:
         client_: TestClient = client
         assert client_.post("/api/releases", headers=FOREMAN, json={}).status_code == 403
+        assert client_.get("/api/shown", headers=GUEST).json() == {"number": None}
+        assert client_.get("/api/shown/album", headers=GUEST).status_code == 404
+        coming = client_.get("/api/releases/next", headers=FOREMAN).json()
+        assert (coming["number"], coming["packages"]) == (1, {"PKG_02_MEP_HVAC": "v1.5"})
+        assert coming["clashes"] == [] and coming["titles"]["PKG_02_MEP_HVAC"] == "Отопление и вода"
         made = client_.post("/api/releases", headers=GIP, json={"note": "Первый"})
         assert made.status_code == 200, made.text
         assert made.json()["number"] == 1
         listed = client_.get("/api/releases", headers=FOREMAN).json()
         assert listed[0]["note"] == "Первый" and isinstance(listed[0]["files"], int)
+        assert listed[0]["broken"] == []
+        assert listed[0]["albums"] == [{"key": "PKG_02_MEP_HVAC", "title": "Отопление и вода"}]
+        # the client sees the release and nothing of the work in progress
+        seen = client_.get("/api/shown", headers=GUEST).json()
+        assert seen["number"] == 1 and seen["views"] == [] and seen["model"] == ""
+        assert seen["rooms"][0] == {"number": 1, "name": "Кухня", "area_m2": 12.0}
+        assert client_.get("/api/shown/album", headers=GUEST).content[:4] == b"%PDF"
+        assert client_.get("/api/shown/file/base_plan.json", headers=GUEST).status_code == 404
+        assert client_.get("/api/releases/next", headers=GUEST).status_code == 403
         one = client_.get("/api/releases/1", headers=FOREMAN).json()
         assert one["broken"] == [] and one["files"][0]["group"] == "Основа"
         sent = client_.get(f"/api/releases/1/file/{BOM.as_posix()}", headers=FOREMAN)

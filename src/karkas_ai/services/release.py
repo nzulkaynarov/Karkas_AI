@@ -40,6 +40,16 @@ BUDGET = (
 )
 FINISHES = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/room_finishes.csv")
 RENDERS = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/renders")
+RENDER_TITLES = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/visuals_manifest.json")
+MODEL = Path("01_BASE_GEOMETRY/preview.glb")  # the whole plot, readable without a decoder
+PLAN = BASE[2]
+SUMMARY = BUDGET[1]
+PACKAGE_TITLES = {
+    "PKG_01_Electrical": "Электрика",
+    "PKG_02_MEP_HVAC": "Отопление и вода",
+    "PKG_03_Fabrication": "Изделия",
+    "PKG_04_General_Works": "Общестрой",
+}
 
 
 class ReleaseError(ValueError):
@@ -72,6 +82,7 @@ def contents(repo_root: Path) -> list[tuple[str, Path]]:
     renders = repo_root / RENDERS
     if renders.is_dir():
         out += [("Виды", p.relative_to(repo_root)) for p in sorted(renders.glob("*.png"))]
+        out.append(("Виды", RENDER_TITLES))
     return [(group, path) for group, path in out if (repo_root / path).is_file()]
 
 
@@ -242,3 +253,46 @@ def compare(repo_root: Path, a: int, b: int) -> dict[str, Any]:
             if first["packages"].get(pkg) != second["packages"].get(pkg)
         },
     }  # fmt: skip
+
+
+def shown(repo_root: Path) -> dict[str, Any] | None:
+    """The latest release as the client is shown it: views, the model, rooms, the money."""
+    releases = listing(repo_root)
+    if not releases:
+        return None
+    record = releases[0]
+    number = int(record["number"])
+    kept = {f["path"] for f in record["files"]}
+
+    def read(path: Path) -> Any:
+        if path.as_posix() not in kept:
+            return None
+        return json.loads(file_of(repo_root, number, path.as_posix()).read_text(encoding="utf-8"))
+
+    titles = {str(v["filename"]): str(v["title"]) for v in read(RENDER_TITLES) or []}
+    renders = sorted(p for p in kept if p.startswith(RENDERS.as_posix() + "/"))
+    plan, budget = read(PLAN) or {}, read(SUMMARY) or {}
+    rooms = sorted(plan.get("rooms", []), key=lambda r: int(r["number"]))
+    return {
+        "number": number,
+        "at": record["at"],
+        "views": [{"name": Path(p).name, "title": titles.get(Path(p).name, "")} for p in renders],
+        "model": MODEL.name if MODEL.as_posix() in kept else "",
+        "rooms": [
+            {"number": int(r["number"]), "name": str(r["name"]), "area_m2": float(r["area_m2"])}
+            for r in rooms
+        ],
+        "total_usd": budget.get("grand_total_usd"),
+        "contingency_pct": budget.get("contingency_pct"),
+    }
+
+
+def shown_file(repo_root: Path, name: str) -> Path:
+    """A view or the model of the latest release, by its bare name; nothing else is served."""
+    releases = listing(repo_root)
+    allowed = {(RENDERS / name).as_posix(), MODEL.as_posix() if name == MODEL.name else ""}
+    if releases and "/" not in name:
+        for f in releases[0]["files"]:
+            if f["path"] in allowed and f["path"].endswith((".png", ".glb")):
+                return file_of(repo_root, int(releases[0]["number"]), f["path"])
+    raise ReleaseError("Такого файла в выпуске нет.")

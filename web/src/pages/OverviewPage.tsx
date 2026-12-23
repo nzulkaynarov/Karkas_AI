@@ -7,6 +7,7 @@ import { GateList } from "@/components/gates";
 import { describeLocation, formatWhen, isActiveIssue } from "@/components/issues";
 import { PageHeader } from "@/components/layout";
 import { VERIFIED_STATUSES } from "@/components/PlanView";
+import { ShownProject } from "@/components/ShownProject";
 import {
   AI_NAME,
   Badge,
@@ -69,6 +70,7 @@ export function OverviewPage() {
           />
         </div>
       )}
+      {!team && <ShownProject />}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*96)]">
         <div className="flex min-w-0 flex-col gap-6">
           {team && <AiPrepared desk={deskQ.data} />}

@@ -25,6 +25,7 @@ import {
   formatUsd,
 } from "@/components/ui";
 import { accuracyText } from "@/components/Accuracy";
+import { Releases } from "@/components/Releases";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import type { PackageSummary } from "@/types/api";
@@ -93,6 +94,11 @@ export function DocumentsPage() {
         <Notice tone="danger" title="Пересборку не удалось поставить в очередь" className="mb-4">
           {rebuildM.error.message}
         </Notice>
+      )}
+      {team && (
+        <div className="mb-6">
+          <Releases />
+        </div>
       )}
       <Tabs
         value={tab}

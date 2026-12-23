@@ -55,6 +55,10 @@ import type {
   RoomPlanPuzzleReport,
   VisualRenderItem,
   WireVizDiagramItem,
+  ReleaseCompare,
+  ReleaseNext,
+  ReleaseSummary,
+  ShownProject,
   WorkFilesView,
   WorkReturn,
 } from "@/types/api";
@@ -122,6 +126,17 @@ export const api = {
   },
   getGeometry: () => apiFetch<GeometryStatusResponse>("/api/geometry"),
   getWorkFiles: () => apiFetch<WorkFilesView>("/api/work-files"),
+  listReleases: () => apiFetch<ReleaseSummary[]>("/api/releases"),
+  getNextRelease: () => apiFetch<ReleaseNext>("/api/releases/next"),
+  compareReleases: (a: number, b: number) =>
+    apiFetch<ReleaseCompare>(`/api/releases/${a}/compare/${b}`),
+  makeRelease: (note: string) =>
+    apiFetch<{ number: number }>("/api/releases", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note }),
+    }),
+  getShown: () => apiFetch<ShownProject>("/api/shown"),
   /** A section's files back from the specialist: kept and compared, nothing is changed. */
   returnWorkFiles: (section: string, files: File[]) => {
     const form = new FormData();

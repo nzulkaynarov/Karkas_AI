@@ -1309,3 +1309,47 @@ export interface WorkSection {
 export interface WorkFilesView {
   sections: WorkSection[];
 }
+
+/** A release: the set of versions the ГИП approved, kept with fingerprints. */
+export interface ReleaseSummary {
+  number: number;
+  by: string;
+  at: string;
+  note: string;
+  /** Package key → its version in the release. */
+  packages: Record<string, string>;
+  /** The clashes of the parts standing when the release was made. */
+  clashes: string[];
+  files: number;
+  /** Kept files that are gone or no longer match their fingerprint. */
+  broken: string[];
+  albums: { key: string; title: string }[];
+}
+
+export interface ReleaseNext {
+  number: number;
+  packages: Record<string, string>;
+  titles: Record<string, string>;
+  clashes: string[];
+}
+
+export interface ReleaseCompare {
+  a: number;
+  b: number;
+  files: { path: string; group: string; change: string }[];
+  lines: { package: string; name: string; was: number; now: number; money: number }[];
+  money: number;
+  packages: Record<string, [string, string]>;
+}
+
+/** The latest release as the client is shown it; `number` is null before the first one. */
+export interface ShownProject {
+  number: number | null;
+  at?: string;
+  views?: { name: string; title: string }[];
+  model?: string;
+  rooms?: { number: number; name: string; area_m2: number }[];
+  total_usd?: number | null;
+  contingency_pct?: number | null;
+  accuracy?: string;
+}

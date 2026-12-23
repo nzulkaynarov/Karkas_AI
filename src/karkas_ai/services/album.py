@@ -82,7 +82,7 @@ def client_html(repo_root: Path, number: int, accuracy: str = "") -> str:
     pages = [
         '<section class="cover">'
         f"<h1>{_e(name)}</h1><p>Альбом для заказчика</p>"
-        f"<p>Выпуск {number} от {made}. Утвердил: {_e(record['by'])}.</p>"
+        f"<p>Выпуск {number} от {made}. Допустил: {_e(record['by'])}.</p>"
         + (f"<p>{_e(record['note'])}</p>" if record["note"] else "")
         + "</section>"
     ]

@@ -100,21 +100,18 @@ def test_viewer_rule() -> None:
     assert not viewer_may_open("PUT", "/api/artifacts/" + "ab" * 32)
 
 
-def test_portal_says_where_pascal_is_and_returns_there_after_sign_in(tmp_path) -> None:  # type: ignore[no-untyped-def]
+def test_portal_returns_to_the_editor_after_sign_in(tmp_path) -> None:  # type: ignore[no-untyped-def]
     from karkas_ai.app import create_app
     from karkas_ai.config import Settings
 
     (tmp_path / "02_WORK_IN_PROGRESS").mkdir()
     cfg = Settings(repo_root=tmp_path, auth_tokens=TOKENS, https_port=8443, pascal_port=8444)
     with TestClient(create_app(cfg), base_url="https://192.168.88.241:8443") as client:
-        gip = client.get("/api/pascal", headers={"Authorization": f"Bearer {GIP_TOKEN}"}).json()
-        foreman = client.get(
-            "/api/pascal", headers={"Authorization": f"Bearer {FOREMAN_TOKEN}"}
-        ).json()
         back = client.get("/go/pascal/project/yangibazar", follow_redirects=False)
-    assert gip["available"] and gip["can_edit"] and gip["port"] == 8444
-    assert not foreman["can_edit"] and foreman["viewer_path"] == "/embed/yangibazar"
+        # the portal itself offers nothing of the editor
+        gone = client.get("/api/pascal", headers={"Authorization": f"Bearer {GIP_TOKEN}"})
     assert back.headers["location"] == "https://192.168.88.241:8444/project/yangibazar"
+    assert gone.status_code == 404
 
 
 def test_a_member_who_may_edit_the_model_gets_the_editor() -> None:

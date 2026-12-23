@@ -103,8 +103,6 @@ _PUBLIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("PUT", re.compile(r"^/api/ops/restart$")),
     ("DELETE", re.compile(r"^/api/ops/restart$")),
     ("GET", re.compile(r"^/api/status/[^/]+/[^/]+$")),
-    # The project given out for editing, fetched by the local editor: the secret is the link.
-    ("GET", re.compile(r"^/api/pascal/checkout/file/[A-Za-z0-9_-]+$")),
     ("POST", re.compile(r"^/api/auth/(login|logout)$")),
     ("GET", re.compile(r"^/api/auth/me$")),
     # A personal invitation link: what it is for, and signing in with it.
@@ -113,9 +111,6 @@ _PUBLIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    # The handler lets only those who may edit the model (ГИП, a design lead) take it.
-    ("POST", re.compile(r"^/api/pascal/checkout(/compare|/return|/link)?$")),
-    ("DELETE", re.compile(r"^/api/pascal/checkout$")),
     ("POST", re.compile(r"^/api/rfcs$")),
     ("PATCH", re.compile(r"^/api/rfcs/[^/]+$")),
     ("POST", re.compile(r"^/api/issues$")),
@@ -130,7 +125,6 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/ai/chat$")),
     ("POST", re.compile(r"^/api/webhooks/field-voice-rfc$")),
     ("POST", re.compile(r"^/api/packages/[^/]+/verify-bom$")),
-    ("POST", re.compile(r"^/api/pascal/(photos|export)$")),
     ("POST", re.compile(r"^/api/tasks/\d+/inputs/confirm$")),
     ("POST", re.compile(r"^/api/tasks/\d+/results$")),
     ("POST", re.compile(r"^/api/tasks/\d+/views$")),
@@ -166,9 +160,6 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/team$")),
     # Finishes and their quantities are the team's work until the client is shown them.
     ("GET", re.compile(r"^/api/design/materials$")),
-    # The model as a file is working material of the team.
-    ("GET", re.compile(r"^/api/pascal/export(/model\.glb)?$")),
-    ("GET", re.compile(r"^/api/pascal/checkout/download$")),
 )
 
 

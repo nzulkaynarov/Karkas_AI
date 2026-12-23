@@ -1,7 +1,10 @@
 """The base's plan as data: walls, openings and rooms of the old house, in millimetres.
 
 Runs in the CAD runtime Python (it has shapely and the table reader's modules):
-    /data/luna-cad/runtime/freecad/usr/bin/python scripts/base_plan_worker.py <out.json>
+    /data/luna-cad/runtime/freecad/usr/bin/python scripts/base_plan_worker.py <out.json> [engine]
+
+`engine` is the folder of the table reader's scripts (`…/dh_engine/scripts`); without it,
+the one of this checkout.
 
 Everything comes from the house's table of sizes through the project's own reader
 (plan_table, plan_rooms, params): nothing is measured or assumed here. The frame is the
@@ -13,7 +16,9 @@ import sys
 from pathlib import Path
 
 ENGINE = (
-    Path(__file__).resolve().parents[1]
+    Path(sys.argv[2])
+    if len(sys.argv) > 2
+    else Path(__file__).resolve().parents[1]
     / "02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts"
 )
 sys.path[:0] = [str(ENGINE / "freecad"), str(ENGINE)]

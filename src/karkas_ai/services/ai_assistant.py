@@ -209,7 +209,7 @@ class AiAssistantService:
                         summary_ru=(
                             "ИИ-ГИП сам размер не меняет: создаст замечание с предложением "
                             "«было → станет». Решение примет ГИП; после него пересоберутся "
-                            "модель дома, проект Pascal, виды и пакеты."
+                            "модель дома, план, виды и пакеты."
                         ),
                         affected_domains=list(dict.fromkeys(affected)),
                         red_zone=(6 in cur.room_nums),

@@ -4,20 +4,14 @@ from __future__ import annotations
 
 import stat
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 
-from karkas_ai.app import create_app
-from karkas_ai.config import Settings
-from karkas_ai.routes import model_views as model_views_routes
-from karkas_ai.services import furnish_takeoff, pascal_models, pascal_scene
-from tests.test_furnish_photos import GUEST_TOKEN, MASTER, TOKENS
+from karkas_ai.services import furnish_takeoff, pascal_models
 from tests.test_pascal_context import _glb
-from tests.test_proposals import FOREMAN_TOKEN, GIP_TOKEN
+from tests.test_room_layout import MASTER
 
 REPO = Path(__file__).resolve().parents[1]
 TRIANGLE = _glb([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0], [0, 1, 2], [0.0, 0.0, 0.0, 1.0])
@@ -150,62 +144,3 @@ def test_takeoff_counts_own_models() -> None:
     node = {"type": "imported-mesh", "name": "Кресло", "metadata": {"kind": "karkas-own-model"}}
     rows = furnish_takeoff.compute_takeoff(REPO, {"nodes": {"a": node, "b": node}})["rows"]
     assert {(r["name"], r["spec"], r["quantity"]) for r in rows} == {("Кресло", "своя модель", 2)}
-
-
-@pytest.mark.slow
-def test_api_gip_uploads_others_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "02_WORK_IN_PROGRESS").mkdir()
-    pascal = FakePascal()
-    scene: dict[str, Any] = {"nodes": dict(MASTER["nodes"])}
-    monkeypatch.setattr(pascal_scene, "fetch_scene", lambda upstream, project: scene)
-    monkeypatch.setattr(model_views_routes, "PascalMcp", lambda: pascal)
-    settings = Settings(
-        repo_root=tmp_path,
-        auth_tokens=TOKENS,
-        blender_cmd=_fake_blender(tmp_path),
-        # The job must not wait for room on the real host: neighbours' load is not under test.
-        host_max_load_per_core=10_000,
-        host_min_free_mem_mb=0,
-        host_min_free_vram_mb=0,
-    )
-    gip = {"Authorization": f"Bearer {GIP_TOKEN}"}
-    foreman = {"Authorization": f"Bearer {FOREMAN_TOKEN}"}
-    guest = {"Authorization": f"Bearer {GUEST_TOKEN}"}
-    upload = {"files": {"file": ("chair.glb", TRIANGLE)}, "data": {"place": "z1", "name": "Кресло"}}
-    with TestClient(create_app(settings)) as client:
-        places = client.get("/api/pascal/places", headers=guest).json()
-        assert places == [
-            {"id": "z1", "label": "Кухня"},
-            {"id": "outside", "label": "Участок, у южной стены дома"},
-        ]
-        assert client.post("/api/pascal/models", headers=foreman, **upload).status_code == 403
-        bad = client.post(
-            "/api/pascal/models", headers=gip, files=upload["files"], data={"place": "nope"}
-        )
-        assert bad.status_code == 400
-
-        res = client.post("/api/pascal/models", headers=gip, **upload)
-        assert res.status_code == 202, res.text
-        model = res.json()
-        assert model["job_id"] and model["uploaded_by"] == "ГИП"
-        deadline = time.monotonic() + 20
-        job = client.get(f"/api/jobs/{model['job_id']}", headers=gip).json()
-        while job["status"] not in {"succeeded", "failed"} and time.monotonic() < deadline:
-            time.sleep(0.1)
-            job = client.get(f"/api/jobs/{model['job_id']}", headers=gip).json()
-        assert job["status"] == "succeeded", job
-
-        node = {"id": "imesh_0", **pascal.patches[0]["node"]}
-        scene["nodes"]["imesh_0"] = node
-        [listed] = client.get("/api/pascal/models", headers=guest).json()
-        assert listed["status"] == "placed" and listed["in_scene"] is True
-        glb = client.get(f"/api/pascal/models/{model['id']}/model.glb", headers=guest)
-        assert glb.status_code == 200 and glb.content.startswith(b"glTF")
-        assert 'filename="chair.glb"' in glb.headers["content-disposition"]
-
-        assert (
-            client.delete(f"/api/pascal/models/{model['id']}", headers=foreman).status_code == 403
-        )
-        assert client.delete(f"/api/pascal/models/{model['id']}", headers=gip).status_code == 204
-        assert pascal.patches[-1] == {"op": "delete", "id": "imesh_0"}
-        assert client.get("/api/pascal/models", headers=guest).json() == []

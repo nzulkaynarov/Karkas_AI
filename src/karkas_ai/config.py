@@ -36,8 +36,6 @@ class Settings(BaseSettings):
         default=Path("/data/luna-cad/runtime/blender/blender"),
         validation_alias="KARKAS_BLENDER_CMD",
     )
-    # Node.js for the furnish scene builder (web/dist-server); empty: found on PATH or in nvm
-    node_cmd: Path | None = Field(default=None, validation_alias="KARKAS_NODE_CMD")
     # The portal's https address (e.g. Tailscale Serve). The 3D editor needs a secure page:
     # opened over plain http on a network address it shows an empty scene, so /furnish points
     # people there.
@@ -51,16 +49,12 @@ class Settings(BaseSettings):
     # Addresses for the certificate, comma-separated; empty: this machine's IPs and names
     tls_hosts: str = Field(default="", validation_alias="KARKAS_TLS_HOSTS")
     # The stock Pascal editor (karkas-pascal.service, loopback) and the https port of its
-    # gateway (services/pascal_gateway): ГИП edits there, everyone else gets the viewer.
+    # gateway (services/pascal_gateway). A tool of its own: the portal reads nothing from it.
     pascal_upstream: str = Field(
         default="http://127.0.0.1:3211", validation_alias="KARKAS_PASCAL_UPSTREAM"
     )
     pascal_port: int | None = Field(default=None, validation_alias="KARKAS_PASCAL_PORT")
     pascal_project: str = Field(default="yangibazar", validation_alias="KARKAS_PASCAL_PROJECT")
-    # The stock editor on the person's own computer (plan К11): `pascal editor --port 3311`.
-    pascal_local_editor_url: str = Field(
-        default="http://pascal.localhost:3311", validation_alias="KARKAS_PASCAL_LOCAL_EDITOR_URL"
-    )
     litellm_base_url: str = Field(
         default="http://127.0.0.1:4000",
         validation_alias="LITELLM_BASE_URL",
@@ -206,33 +200,6 @@ class Settings(BaseSettings):
         validation_alias="KARKAS_PHOTO_RENDER_TIMEOUT_S",
         ge=30,
         description="Upper bound for one Blender photo render (scripts/render_furnish_photo.py).",
-    )
-    pascal_export_timeout_s: int = Field(
-        default=600,
-        validation_alias="KARKAS_PASCAL_EXPORT_TIMEOUT_S",
-        ge=30,
-        description="Upper bound for one headless GLB export of the Pascal project.",
-    )
-    pascal_model_max_mb: int = Field(
-        default=100,
-        validation_alias="KARKAS_PASCAL_MODEL_MAX_MB",
-        ge=1,
-        description="Largest own 3D model file the ГИП may upload.",
-    )
-    pascal_model_max_triangles: int = Field(
-        default=20000,
-        validation_alias="KARKAS_PASCAL_MODEL_MAX_TRIANGLES",
-        ge=100,
-        description=(
-            "Own models are simplified to this many triangles: they live inline in every "
-            "revision of the Pascal project."
-        ),
-    )
-    pascal_model_timeout_s: int = Field(
-        default=600,
-        validation_alias="KARKAS_PASCAL_MODEL_TIMEOUT_S",
-        ge=30,
-        description="Upper bound for preparing one own model in Blender.",
     )
     photo_max_scene_mb: int = Field(
         default=300,

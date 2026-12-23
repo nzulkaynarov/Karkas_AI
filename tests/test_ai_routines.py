@@ -7,8 +7,7 @@ waits for the approver the object template names, unless it changes nothing.
 from __future__ import annotations
 
 import asyncio
-import json
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
-from karkas_ai.services import ai_desk, ai_routines, pascal_house, task_store
+from karkas_ai.services import ai_desk, ai_routines, task_store
 from karkas_ai.services.llm_gateway import LlmGateway
 from karkas_ai.services.object_template import load_template
 from tests.test_ai_desk import FOREMAN, GIP, FakeModel, _object
@@ -26,17 +25,11 @@ from tests.test_ai_desk import model as model  # noqa: F401 - the fixture
 class _Hooks:
     def __init__(self, cfg: Settings) -> None:
         self.started: list[int] = []
-        self.photos: list[str] = []
         self.hooks = ai_routines.Hooks(
             start_ai=self.started.append,
-            photo=self._photo,
             gateway=LlmGateway(cfg),
             cfg=cfg,
         )
-
-    def _photo(self, view_id: str) -> str:
-        self.photos.append(view_id)
-        return f"job-{len(self.photos)}"
 
 
 def _ctx(cfg: Settings) -> task_store.TaskContext:
@@ -115,49 +108,27 @@ def test_a_question_gets_one_draft_answer_that_reaches_the_asker_once_approved(
         assert row["runs"] == 1 and row["decided"] == 1 and row["returned_pct"] == 0
 
 
-def test_a_design_assignment_gets_a_draft_layout_and_draft_views_once_per_model(
-    tmp_path: Path, model: FakeModel
-) -> None:
+def test_a_design_assignment_gets_a_draft_layout_once(tmp_path: Path, model: FakeModel) -> None:
     cfg = _object(tmp_path)
     h = _Hooks(cfg)
-    record = tmp_path / pascal_house.RECORD
-    record.parent.mkdir(parents=True)
-    built = datetime.now(UTC) + timedelta(seconds=1)
-    record.write_text(json.dumps({"built_at": built.isoformat()}), "utf-8")
-    views = ["street-s", "room-a", "room-b"]
-    ai_routines_view_ids = ai_routines._view_ids
-    ai_routines._view_ids = lambda hooks: views  # type: ignore[assignment]
-    try:
-        with TestClient(create_app(cfg)) as client:
-            _tick(cfg, h)
-            design = _task(
-                client,
-                title="Дизайн и визуализация",
-                domain="design",
-                assignee="domain:design",
-                checks=["result_files", "room_views"],
-            )
-            _tick(cfg, h)
-            _tick(cfg, h)
-            assert len(h.started) == 1
-            layout = client.get(f"/api/tasks/{h.started[0]}", headers=GIP).json()
-            assert layout["approver"]["key"] == "domain:design"
-            assert layout["title"] == "Черновая расстановка: «Дизайн и визуализация»"
-            assert h.photos == views  # once for this model
-
-            # The house rebuilt: new draft views, once.
-            later = built + timedelta(hours=1)
-            record.write_text(json.dumps({"built_at": later.isoformat()}), "utf-8")
-            _tick(cfg, h)
-            _tick(cfg, h)
-            assert h.photos == views * 2
-
-            # The design assignment approved: no more draft views.
-            assert design["id"]
-            row = _routine(client, "views_draft")
-            assert row["runs"] == 2 and row["auto"] is True and row["returned_pct"] is None
-    finally:
-        ai_routines._view_ids = ai_routines_view_ids  # type: ignore[assignment]
+    with TestClient(create_app(cfg)) as client:
+        _tick(cfg, h)
+        _task(
+            client,
+            title="Дизайн и визуализация",
+            domain="design",
+            assignee="domain:design",
+            checks=["result_files", "room_views"],
+        )
+        _tick(cfg, h)
+        _tick(cfg, h)
+        assert len(h.started) == 1
+        layout = client.get(f"/api/tasks/{h.started[0]}", headers=GIP).json()
+        assert layout["approver"]["key"] == "domain:design"
+        assert layout["title"] == "Черновая расстановка: «Дизайн и визуализация»"
+        # nothing photographs a model by itself any more
+        routines = client.get("/api/ai/routines", headers=GIP).json()["items"]
+        assert "views_draft" not in {r["key"] for r in routines}
 
 
 def test_switched_off_it_does_nothing_and_switched_on_it_does_not_replay(

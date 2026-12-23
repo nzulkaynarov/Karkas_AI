@@ -294,7 +294,6 @@ def register(app: FastAPI, d: Deps) -> None:
                 blender_cmd=cfg.blender_cmd,
                 status_base_url=cfg.status_base_url,
                 progress_cb=cb,
-                pascal_scene=cfg.pascal_project,
             ),
         )
         issue_store.set_proposal_job(cfg.wip_dir, issue_id, proposal_id, job.id)

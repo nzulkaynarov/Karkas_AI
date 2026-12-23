@@ -1,25 +1,22 @@
 """Design and visualisation (plan package 2.9).
 
-The designer hands in a view of every room of the model; calculation checks that none is
-missing and that the house's sizes were not changed in the editor; the client is shown the
-views only once every one is approved and the lead engineer opens the showing.
+The designer hands in a view of every room of the house; calculation checks that none is
+missing; the client is shown the views only once every one is approved and the lead engineer
+opens the showing. The rooms come from the plan of the house, the finishes from their table.
 """
 
 from __future__ import annotations
 
-import copy
 import json
 from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
-from karkas_ai.services import pascal_house, pascal_scene, room_views, team
+from karkas_ai.services import base_plan, room_views, team
 from karkas_ai.services.auth import Principal
-from tests.test_furnish_photos import MASTER
 
 REPO = Path(__file__).resolve().parents[1]
 TEMPLATE = REPO / "templates" / "objects" / "private_house.json"
@@ -30,24 +27,51 @@ GUEST = {"Authorization": f"Bearer {GUEST_TOKEN}"}
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
 
 
-def _scene() -> dict[str, Any]:
-    scene = copy.deepcopy(MASTER)
-    scene["nodes"]["z1"].update(
-        floorFinish="Керамогранит 600 × 600", wallFinish="Краска, тёплый белый", ceilingHeight=2.7
-    )
-    scene["nodes"]["z1"]["boundaryWallIds"] = ["w0"]
-    scene["nodes"]["w0"]["children"] = ["d1"]
-    scene["nodes"]["d1"] = {"id": "d1", "type": "door", "width": 1.0, "height": 2.0}
-    return scene
+def _plan() -> dict[str, Any]:
+    """One room of 10 × 7 m with a 1 × 2 m door in its south wall."""
+    return {
+        "ceiling": 2700,
+        "rooms": [
+            {
+                "number": 1,
+                "name": "Кухня",
+                "rect": [400, 400, 10400, 7400],
+                "outline": [[400, 400], [10400, 400], [10400, 7400], [400, 7400]],
+                "area_m2": 70.0,
+            }
+        ],
+        "walls": [
+            {
+                "axis": "x",
+                "rect": [0, 0, 10800, 400],
+                "openings": [
+                    {"kind": "door", "rect": [1000, 0, 2000, 400], "width": 1000, "height": 2000}
+                ],
+            },
+            # a wall of another room: its window is not this room's
+            {
+                "axis": "y",
+                "rect": [20000, 0, 20400, 7800],
+                "openings": [
+                    {
+                        "kind": "window",
+                        "rect": [20000, 1000, 20400, 2000],
+                        "width": 1000,
+                        "height": 1500,
+                    }
+                ],
+            },
+        ],
+    }
 
 
-def _object(tmp_path: Path, scene: dict[str, Any]) -> Settings:
+def _object(tmp_path: Path, plan: dict[str, Any]) -> Settings:
     for rel in ("00_MASTER_CONTEXT", "01_BASE_GEOMETRY", "02_WORK_IN_PROGRESS", "99_ARCHIVE"):
         (tmp_path / rel).mkdir(parents=True, exist_ok=True)
     (tmp_path / "00_MASTER_CONTEXT" / "project_passport.md").write_text("# Паспорт\n", "utf-8")
-    record = tmp_path / pascal_house.RECORD
-    record.parent.mkdir(parents=True, exist_ok=True)
-    record.write_text(json.dumps({"shell": pascal_house.shell_fingerprint(scene)}), "utf-8")
+    path = tmp_path / base_plan.PLAN
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(plan), "utf-8")
     return Settings(
         repo_root=tmp_path,
         auth_tokens=f"gip:Алишер Юсупов:{GIP_TOKEN};guest:Заказчик:{GUEST_TOKEN}",
@@ -94,23 +118,19 @@ def _checks(detail: dict[str, Any]) -> dict[str, bool]:
     return {c["key"]: c["ok"] for c in detail["results"][0]["checks"]}
 
 
-def test_views_of_every_room_are_shown_to_the_client_only_once_approved(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    scene = _scene()
-    monkeypatch.setattr(pascal_scene, "fetch_scene", lambda upstream, project: scene)
-    with TestClient(create_app(_object(tmp_path, scene))) as client:
+def test_views_of_every_room_are_shown_to_the_client_only_once_approved(tmp_path: Path) -> None:
+    with TestClient(create_app(_object(tmp_path, _plan()))) as client:
         task_id = _task(client)
         _designer(client)
         slots = client.get(f"/api/tasks/{task_id}/views").json()
         assert [(s["key"], s["label"]) for s in slots] == [
             ("street-s", "Дом с улицы"),
-            ("room-z1", "Кухня"),
+            ("room-1", "Кухня"),
         ]
 
         # The kitchen alone: the street view is missing, the move stays with the designer.
         first = client.post(
-            f"/api/tasks/{task_id}/views", files={"file:room-z1": ("kitchen.png", PNG)}
+            f"/api/tasks/{task_id}/views", files={"file:room-1": ("kitchen.png", PNG)}
         )
         assert first.status_code == 200, first.text
         assert first.json()["state"] == "check_failed"
@@ -122,7 +142,8 @@ def test_views_of_every_room_are_shown_to_the_client_only_once_approved(
             f"/api/tasks/{task_id}/views", files={"file:street-s": ("street.jpg", b"jpeg")}
         ).json()
         assert second["state"] == "approval", second["results"][0]["checks"]
-        assert _checks(second) == {"result_files": True, "room_views": True, "model_sizes": True}
+        # the assignment was issued with the retired sizes check: it is checked without it
+        assert _checks(second) == {"result_files": True, "room_views": True}
         assert sorted(f["name"] for f in second["results"][0]["files"]) == [
             "Вид Дом с улицы.jpg",
             "Вид Кухня.png",
@@ -161,51 +182,56 @@ def test_views_of_every_room_are_shown_to_the_client_only_once_approved(
         # Closing the showing hides it again.
         client.post("/api/design/show/close", headers=GIP)
         assert client.get("/api/design/views", headers=GUEST).json()["items"] == []
-        assert client.get("/api/design/views/room-z1/image", headers=GUEST).status_code == 400
+        assert client.get("/api/design/views/room-1/image", headers=GUEST).status_code == 400
 
 
-def test_a_wall_moved_in_the_editor_does_not_pass_the_check(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    scene = _scene()
-    monkeypatch.setattr(pascal_scene, "fetch_scene", lambda upstream, project: scene)
-    with TestClient(create_app(_object(tmp_path, scene))) as client:
-        task_id = _task(client)
-        _designer(client)
-        # Furniture and finishes may change; that is not a change of sizes.
-        scene["nodes"]["chair"] = {"id": "chair", "type": "item", "position": [12, 0, 6]}
-        scene["nodes"]["z1"]["floorFinish"] = "Паркетная доска, дуб"
-        views = {
-            "file:room-z1": ("kitchen.png", PNG),
-            "file:street-s": ("street.png", PNG),
+def test_a_result_handed_in_under_the_editors_keys_is_found_by_the_rooms_name() -> None:
+    need = room_views.required(_plan())
+    assert need == [("street-s", "Дом с улицы"), ("room-1", "Кухня")]
+    earlier = {
+        "views": {
+            "items": {
+                "street-s": {"file": "Вид Дом с улицы.png", "label": "Дом с улицы"},
+                "room-zone_0000bd9azdn7xqgs": {"file": "Вид Кухня.png", "label": "Кухня"},
+                "room-zone_gone": {"file": "Вид Кладовая.png", "label": "Кладовая"},
+            }
         }
-        assert client.post(f"/api/tasks/{task_id}/views", files=views).json()["state"] == (
-            "approval"
-        )
-
-        scene["nodes"]["w1"]["end"] = [20, 12.3]
-        again = client.post(f"/api/tasks/{task_id}/views", files=views).json()
-        assert again["state"] == "check_failed"
-        sizes = next(c for c in again["results"][0]["checks"] if c["key"] == "model_sizes")
-        assert sizes["ok"] is False and "замечание" in sizes["detail"]
-
-
-def test_finishes_are_counted_from_the_rooms_of_the_model() -> None:
-    scene = _scene()
-    scene["nodes"]["z2"] = {
-        "id": "z2",
-        "type": "zone",
-        "parentId": "lvl",
-        "name": "Кладовая",
-        "polygon": [[0, 0], [2, 0], [2, 2], [0, 2]],
     }
-    result = room_views.materials(scene)
+    assert room_views._items(earlier, need) == {
+        "street-s": {"file": "Вид Дом с улицы.png", "label": "Дом с улицы"},
+        "room-1": {"file": "Вид Кухня.png", "label": "Кухня"},
+    }
+    assert room_views._items(None, need) == {}
+
+
+def test_finishes_are_counted_from_the_rooms_of_the_plan_and_the_table(tmp_path: Path) -> None:
+    plan = _plan()
+    plan["rooms"].append(
+        {
+            "number": 2,
+            "name": "Кладовая",
+            "rect": [30000, 0, 32000, 2000],
+            "outline": [[30000, 0], [32000, 0], [32000, 2000], [30000, 2000]],
+            "area_m2": 4.0,
+        }
+    )
+    assert room_views.finishes(tmp_path) == {}
+    table = tmp_path / room_views.FINISHES
+    table.parent.mkdir(parents=True)
+    table.write_text(
+        "помещение;пол;стены;потолок\n"
+        "Кухня;Керамогранит 600 × 600;Краска, тёплый белый;\n"
+        "Кладовая;;;\n",
+        "utf-8",
+    )
+    result = room_views.materials(plan, room_views.finishes(tmp_path))
     rows = {(r.surface, r.finish): r for r in result.rows}
     assert rows[("Пол", "Керамогранит 600 × 600")].area_m2 == 70.0
-    # perimeter 34 m × 2.7 m, less the 1 × 2 m door
+    # perimeter 34 m × 2.7 m, less the 1 × 2 m door; the other room's window is not counted
     assert rows[("Стены", "Краска, тёплый белый")].area_m2 == round(34 * 2.7 - 2, 1)
     assert rows[("Потолок", "не выбрана")].rooms == ["Кладовая", "Кухня"]
     assert result.rooms_without_finish == ["Кладовая", "Кухня"]
+    assert result.rooms == 2
 
 
 def test_the_design_lead_works_in_the_editor_an_executor_only_views() -> None:

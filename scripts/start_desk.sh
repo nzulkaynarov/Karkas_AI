@@ -19,7 +19,7 @@ if ! command -v dot >/dev/null 2>&1 && [ -x "/data/luna-cad/runtime/freecad/usr/
   export PATH="/data/luna-cad/runtime/freecad/usr/bin:$PATH"
 fi
 
-# Node.js (pnpm, the Pascal GLB export): the systemd PATH has no nvm, so take its newest.
+# Node.js (pnpm): the systemd PATH has no nvm, so take its newest.
 # pnpm too: a system node without pnpm left the frontend rebuild failing (exit 127).
 if { ! command -v node || ! command -v pnpm; } >/dev/null 2>&1 && [ -d "$HOME/.nvm/versions/node" ]; then
   NODE_BIN="$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -n 1)"

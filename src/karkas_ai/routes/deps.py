@@ -15,12 +15,10 @@ from fastapi import HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from karkas_ai.config import Settings
-from karkas_ai.models import IssueDetail, JobRecord
+from karkas_ai.models import IssueDetail
 from karkas_ai.services import (
     ai_routines,
-    model_export,
-    pascal_scene,
-    photo_render,
+    base_plan,
     proposal_summary,
     task_store,
 )
@@ -141,71 +139,11 @@ class Deps:
             proposal_summary.start(self.cfg, self.ai_service.llm, issue.id, latest.id)
         return proposal_summary.with_working(issue)
 
-    # --- The master Pascal project -----------------------------------------------------
+    # --- The plan of the house -----------------------------------------------------------
 
-    def master_scene(self) -> dict[str, Any]:
-        cfg = self.cfg
+    def house_plan(self) -> dict[str, Any]:
+        """Rooms, walls and openings of the house as the last rebuild left them."""
         try:
-            return pascal_scene.fetch_scene(cfg.pascal_upstream, cfg.pascal_project)
-        except pascal_scene.PascalSceneError as exc:
+            return base_plan.load(self.cfg.repo_root)
+        except base_plan.BasePlanError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    def photo_view(self, view_id: str) -> dict[str, Any]:
-        """One of the master project's views to photograph (reads the scene: a worker thread)."""
-        views = {v["id"]: v for v in pascal_scene.photo_views(self.master_scene())}
-        view = views.get(view_id)
-        if view is None:
-            raise HTTPException(status_code=404, detail="Такого вида в модели нет.")
-        return view
-
-    def model_version(self) -> int:
-        cfg = self.cfg
-        return int(pascal_scene.fetch_record(cfg.pascal_upstream, cfg.pascal_project)["version"])
-
-    def export_model(self) -> bytes:
-        cfg = self.cfg
-        return pascal_scene.export_glb(
-            cfg.repo_root,
-            cfg.pascal_upstream,
-            cfg.pascal_project,
-            node_cmd=cfg.node_cmd,
-            timeout_s=cfg.pascal_export_timeout_s,
-        )
-
-    def queue_photo(self, view: dict[str, Any], quality: str, who: str) -> JobRecord:
-        """Queue a Blender photo of the master project from one of its views (a D05 draft):
-        the stock editor exports the scene (headless), then Blender renders it. On the
-        server's loop (the job queue lives there)."""
-        cfg = self.cfg
-
-        def run(progress: Callable[[int, str], None]) -> dict[str, Any]:
-            progress(5, "Выгрузка 3D-модели")
-            glb = model_export.fresh(
-                cfg.wip_dir, read_version=self.model_version, export=self.export_model
-            )
-            record = photo_render.create_photo(
-                cfg.wip_dir,
-                scene_glb=glb,
-                camera=view["camera"],
-                quality=quality,
-                variant=view["label"],
-                view_id=view["id"],
-                requested_by=who,
-                max_scene_bytes=cfg.photo_max_scene_mb * 1024 * 1024,
-            )
-            return photo_render.render_photo(
-                cfg.wip_dir,
-                record["id"],
-                blender_cmd=cfg.blender_cmd,
-                script=cfg.repo_root / "scripts" / "render_furnish_photo.py",
-                timeout_s=cfg.photo_render_timeout_s,
-                progress=progress,
-            )
-
-        # EEVEE renders on the GPU; Cycles (high) on the CPU
-        return self.job_queue.enqueue(
-            kind="pascal_photo",
-            title=f"Фото: {view['label']}",
-            fn=run,
-            resource="gpu" if quality == "fast" else "cpu",
-        )

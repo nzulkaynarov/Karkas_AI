@@ -2,18 +2,10 @@
 
 from __future__ import annotations
 
-import shutil
-from io import BytesIO
 from pathlib import Path
 
-import pytest
-from fastapi.testclient import TestClient
-from openpyxl import load_workbook
-
-from karkas_ai.app import create_app
-from karkas_ai.config import Settings
-from karkas_ai.services import furnish_takeoff, pascal_scene
-from tests.test_furnish_photos import GUEST_TOKEN, TOKENS
+from karkas_ai.services import furnish_takeoff
+from tests.test_furnish_photos import GUEST_TOKEN
 
 REPO = Path(__file__).resolve().parents[1]
 GUEST = {"Authorization": f"Bearer {GUEST_TOKEN}"}
@@ -89,32 +81,3 @@ def test_runs_are_measured_along_their_path_and_devices_counted() -> None:
     # catalog devices by trade, with their Russian names
     assert rows[("electrical", "Розетка", "")] == 2
     assert rows[("furniture", "Диван", "")] == 1
-
-
-def test_takeoff_api_and_draft_workbook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    shutil.copytree(REPO / furnish_takeoff.CATALOG_DIR, tmp_path / furnish_takeoff.CATALOG_DIR)
-    monkeypatch.setattr(pascal_scene, "fetch_scene", lambda upstream, project: SCENE)
-    with TestClient(create_app(Settings(repo_root=tmp_path, auth_tokens=TOKENS))) as client:
-        res = client.get("/api/pascal/takeoff", headers=GUEST)
-        assert res.status_code == 200, res.text
-        body = res.json()
-        assert body["project"] == "yangibazar"
-        assert any(a.startswith("[ASSUMPTION]") for a in body["assumptions"])
-
-        xlsx = client.get("/api/pascal/takeoff.xlsx", headers=GUEST)
-        assert xlsx.status_code == 200
-    ws = load_workbook(BytesIO(xlsx.content)).active
-    assert ws["A1"].value == "ЧЕРНОВИК — НЕ ДЛЯ ПРОИЗВОДСТВА"
-    values = [c.value for row in ws.iter_rows() for c in row if c.value is not None]
-    assert "Канализационная труба" in values and 8.5 in values
-    assert any(isinstance(v, str) and v.startswith("[ASSUMPTION]") for v in values)
-
-
-def test_takeoff_says_when_pascal_is_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def down(upstream: str, project: str) -> dict:
-        raise pascal_scene.PascalSceneError("Редактор Pascal не отвечает.")
-
-    monkeypatch.setattr(pascal_scene, "fetch_scene", down)
-    with TestClient(create_app(Settings(repo_root=tmp_path, auth_tokens=TOKENS))) as client:
-        res = client.get("/api/pascal/takeoff", headers=GUEST)
-    assert res.status_code == 503 and "Pascal" in res.json()["detail"]

@@ -32,7 +32,6 @@ class HealthResponse(BaseModel):
     freecad_cmd: str
     blender_cmd: str
     wireviz_available: bool = False
-    pascal_cli_available: bool = False
     ai_provider: str = "local_ollama"
     active_jobs: int = 0
 
@@ -494,63 +493,6 @@ class WireVizDiagramItem(BaseModel):
     svg_url: str | None = None
     bom_rows: list[dict[str, str]] = Field(default_factory=list)
     error: str | None = None
-
-
-class PascalAccess(BaseModel):
-    """Where the stock Pascal editor answers for this person (services/pascal_gateway)."""
-
-    available: bool
-    # https port of the gateway; the page builds https://<same host>:<port>
-    port: int | None = None
-    project: str
-    # ГИП edits in the editor; everyone else opens the project's viewer
-    can_edit: bool
-    editor_path: str
-    viewer_path: str
-    # the portal's own https port, to send a plain-http page there first
-    portal_https_port: int | None = None
-
-
-class PascalPhotoView(BaseModel):
-    """A view of the master Pascal project to photograph (derived from the scene)."""
-
-    id: str
-    label: str
-
-
-class PascalPhotoRequest(BaseModel):
-    view: str = Field(min_length=1, max_length=200)
-    quality: Literal["fast", "high"] = "fast"
-
-
-class PascalPlace(BaseModel):
-    """Where an own model may be put: a room of the model, or the plot beside the house."""
-
-    id: str
-    label: str
-
-
-class PascalModel(BaseModel):
-    """An own 3D model uploaded by the ГИП into the master Pascal project (D01 draft)."""
-
-    id: str
-    name: str
-    filename: str
-    units: Literal["m", "cm", "mm"]
-    place: str
-    uploaded_by: str
-    uploaded_at: str
-    status: Literal["queued", "preparing", "prepared", "placed", "failed"]
-    triangles_in: int | None = None
-    triangles: int | None = None
-    # x, height, z in metres
-    size_m: list[float] | None = None
-    node_id: str | None = None
-    placed_in: str | None = None
-    error: str | None = None
-    # the node is still in the Pascal project (None: Pascal did not answer)
-    in_scene: bool | None = None
-    job_id: str | None = None
 
 
 class SectionCut(BaseModel):
@@ -1547,62 +1489,3 @@ class RestartAnnouncement(BaseModel):
     """A restart of the portal announced by the deploy script: by `at` at the latest."""
 
     at: datetime | None = None
-
-
-class ModelChange(BaseModel):
-    node_id: str
-    label: str
-    detail: str
-    conflict: bool = False
-    #: For a conflict: what the portal did with the same piece meanwhile.
-    theirs: str = ""
-
-
-class ModelExportView(BaseModel):
-    """The master model as a GLB file for Blender, and whether it is the current version."""
-
-    state: Literal["none", "building", "ready", "outdated", "failed"]
-    project_version: int | None = None
-    #: The version being built, else the version of the file.
-    version: int | None = None
-    built_at: datetime | None = None
-    size_bytes: int | None = None
-    error: str = ""
-
-
-class ModelCheckoutView(BaseModel):
-    """The master Pascal project taken for editing in a local editor (plan К11)."""
-
-    project_version: int | None = None
-    taken: bool = False
-    mine: bool = False
-    taken_by: str | None = None
-    taken_at: datetime | None = None
-    base_version: int | None = None
-    can_take: bool = False
-    can_release: bool = False
-    editor_version: str | None = None
-    #: Where the local stock editor answers (the person starts it on this port).
-    local_editor_url: str
-    #: Set right after taking: open it on the same computer to bring the project into the editor.
-    import_url: str | None = None
-
-
-class ModelReturnPreview(BaseModel):
-    base_version: int
-    project_version: int
-    portal_changed_since: bool
-    furnish: list[ModelChange]
-    finish: list[ModelChange]
-    shell: list[ModelChange]
-    #: Finishes the file cannot carry (a colour made at home): they stay as in the portal.
-    skipped: list[ModelChange] = []
-
-
-class ModelReturnResult(BaseModel):
-    version: int | None = None
-    accepted: int
-    issues: list[int]
-    lost: list[str]
-    skipped: list[str] = []
-    photos_queued: int = 0

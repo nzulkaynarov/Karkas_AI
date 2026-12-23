@@ -277,7 +277,7 @@ def test_ai_chat_proposals_voice_rfc_and_datasheets(
     proposal = issue["proposals"][0]
     assert proposal["element_mark"] == "О8"
     assert {c["field"]: c["after"] for c in proposal["changes"]}["width_mm"] == 1360
-    assert any("Проект Pascal" in line for line in proposal["impacts"])
+    assert any("План дома для разделов" in line for line in proposal["impacts"])
 
     # Circuit override proposal
     chat_c = client.post("/api/ai/chat", json={"message": "Линия 2.03 мощность 3800 Вт"})

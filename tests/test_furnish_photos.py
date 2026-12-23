@@ -1,12 +1,10 @@
-"""Model photos: the scene and camera are stored as a D05 draft and rendered by Blender."""
+"""Photos of a scene: scene and camera are stored as a D05 draft and rendered by Blender."""
 
 from __future__ import annotations
 
 import json
-import os
 import stat
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -14,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
-from karkas_ai.services import pascal_scene, photo_render
+from karkas_ai.services import photo_render
 from tests.test_proposals import FOREMAN_TOKEN, GIP_TOKEN
 
 GUEST_TOKEN = "guest-token-0123456789abcdef01"
@@ -118,89 +116,27 @@ def test_photo_ids_are_checked(tmp_path: Path) -> None:
         photo_render.get_photo(tmp_path, "../../etc")
 
 
-# A master scene as Pascal's scene API returns it: one level, a closed room, the lot.
-MASTER = {
-    "rootNodeIds": ["site"],
-    "nodes": {
-        "site": {
-            "id": "site",
-            "type": "site",
-            "polygon": {"type": "polygon", "points": [[0, 0], [30, 0], [30, 20], [0, 20]]},
-        },
-        "lvl": {"id": "lvl", "type": "level", "height": 3.08},
-        "plate": {
-            "id": "plate",
-            "type": "slab",
-            "parentId": "lvl",
-            "plateRole": "base",
-            "elevation": 0.5,
-        },
-        **{
-            f"w{i}": {"id": f"w{i}", "type": "wall", "parentId": "lvl", "start": a, "end": b}
-            for i, (a, b) in enumerate(
-                [([10, 5], [20, 5]), ([20, 5], [20, 12]), ([20, 12], [10, 12]), ([10, 12], [10, 5])]
-            )
-        },
-        "z1": {
-            "id": "z1",
-            "type": "zone",
-            "parentId": "lvl",
-            "name": "Кухня",
-            "polygon": [[10, 5], [20, 5], [20, 12], [10, 12]],
-        },
-    },
-}
-
-
-@pytest.mark.slow
-def test_api_photo_of_the_master_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "02_WORK_IN_PROGRESS").mkdir()
-    settings = Settings(
-        repo_root=tmp_path,
-        auth_tokens=TOKENS,
+def test_earlier_photos_are_listed_and_served(tmp_path: Path) -> None:
+    wip = tmp_path / "02_WORK_IN_PROGRESS"
+    record = _create(wip, variant="Внутри: Кухня", requested_by="Прораб")
+    photo_render.render_photo(
+        wip,
+        record["id"],
         blender_cmd=_fake_blender(tmp_path),
-        # The job must not wait for room on the real host: neighbours' load is not under test.
-        host_max_load_per_core=10_000,
-        host_min_free_mem_mb=0,
-        host_min_free_vram_mb=0,
+        script=tmp_path / "unused.py",
+        timeout_s=60,
+        progress=lambda _pct, _msg: None,
     )
-    monkeypatch.setattr(pascal_scene, "fetch_scene", lambda upstream, project: MASTER)
-    monkeypatch.setattr(
-        pascal_scene, "fetch_record", lambda upstream, project: {"version": 1, "graph": MASTER}
-    )
-    monkeypatch.setattr(pascal_scene, "export_glb", lambda *a, **k: GLB)
-    foreman = {"Authorization": f"Bearer {FOREMAN_TOKEN}"}
     guest = {"Authorization": f"Bearer {GUEST_TOKEN}"}
-    with TestClient(create_app(settings)) as client:
-        views = client.get("/api/pascal/views", headers=guest).json()
-        assert [v["id"] for v in views][:3] == ["aerial-sw", "aerial-ne", "street-s"]
-        assert views[-1] == {"id": "room-z1", "label": "Внутри: Кухня"}
-
-        request = {"view": "room-z1", "quality": "fast"}
-        assert client.post("/api/pascal/photos", json=request, headers=guest).status_code == 403
-        missing = client.post("/api/pascal/photos", json={"view": "nope"}, headers=foreman)
-        assert missing.status_code == 404
-
-        res = client.post("/api/pascal/photos", json=request, headers=foreman)
-        assert res.status_code == 202, res.text
-        job = res.json()
-        deadline = time.monotonic() + 20
-        while job["status"] not in {"succeeded", "failed"} and time.monotonic() < deadline:
-            time.sleep(0.1)
-            job = client.get(f"/api/jobs/{job['id']}", headers=guest).json()
-        assert job["status"] == "succeeded", job
-        photo = job["result"]
-        assert photo["status"] == "done" and photo["requested_by"] == "Прораб"
-        assert photo["variant"] == "Внутри: Кухня"
-        image = client.get(f"/api/furnish-photos/{photo['id']}/photo.png", headers=guest)
+    with TestClient(create_app(Settings(repo_root=tmp_path, auth_tokens=TOKENS))) as client:
+        [listed] = client.get("/api/furnish-photos", headers=guest).json()
+        assert listed["id"] == record["id"] and listed["variant"] == "Внутри: Кухня"
+        image = client.get(f"/api/furnish-photos/{record['id']}/photo.png", headers=guest)
         assert image.status_code == 200 and image.headers["content-type"] == "image/png"
-        assert [p["id"] for p in client.get("/api/furnish-photos", headers=guest).json()] == [
-            photo["id"]
-        ]
         assert client.get("/api/furnish-photos/bad", headers=guest).status_code == 400
-    assert not (tmp_path / "01_BASE_GEOMETRY").exists() or not os.listdir(
-        tmp_path / "01_BASE_GEOMETRY"
-    )
+        # nothing makes a new photo from an editor's project any more
+        gip = {"Authorization": f"Bearer {GIP_TOKEN}"}
+        assert client.post("/api/pascal/photos", json={}, headers=gip).status_code in (404, 405)
 
 
 def test_hidden_layers_and_section_go_to_blender(tmp_path: Path) -> None:

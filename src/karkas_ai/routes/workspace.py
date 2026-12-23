@@ -100,7 +100,6 @@ def register(app: FastAPI, d: Deps) -> None:
                 status_base_url=cfg.status_base_url,
                 packages_only=packages_only,
                 progress_cb=cb,
-                pascal_scene=cfg.pascal_project,
             ),
         )
 

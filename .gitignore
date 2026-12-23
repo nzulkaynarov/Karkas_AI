@@ -76,3 +76,6 @@ reports/
 
 # Sample files of the package standard: built by scripts/build_package_samples.py
 02_WORK_IN_PROGRESS/package_standard/
+
+# The plan of the house for the sections: written by the rebuild (services/base_plan.py)
+02_WORK_IN_PROGRESS/D01_Architecture_Layout/base_plan.json

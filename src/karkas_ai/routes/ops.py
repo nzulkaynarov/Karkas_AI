@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
-
 from fastapi import FastAPI, HTTPException, Request
 
 from karkas_ai.models import (
@@ -36,7 +34,6 @@ def register(app: FastAPI, d: Deps) -> None:
             freecad_cmd="" if anonymous else str(cfg.freecad_cmd),
             blender_cmd="" if anonymous else str(cfg.blender_cmd),
             wireviz_available=is_wireviz_available(),
-            pascal_cli_available=shutil.which("npx") is not None,
             ai_provider=ai_service.get_status().provider,
             active_jobs=job_queue.active_count(),
         )

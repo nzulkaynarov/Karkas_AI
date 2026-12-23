@@ -129,8 +129,8 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
 
     await page.goto("/model");
-    await page.getByRole("tab", { name: "План" }).click();
-    await expect(page).toHaveURL(/tab=plan/);
+    // The plan is what «Модель» opens with since the 3D editor left the portal.
+    await expect(page.getByRole("tab", { name: "План" })).toHaveAttribute("aria-selected", "true");
     await page.getByRole("button", { name: "Замечание на плане" }).click();
 
     const plan = page.getByRole("img", { name: "План Старого дома" });

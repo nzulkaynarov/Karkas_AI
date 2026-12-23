@@ -102,10 +102,7 @@ def draft_opening_proposal(
         impacts.append(
             "Документы перевыпустятся черновиками на новой подоснове: " + ", ".join(packages) + "."
         )
-    impacts.append(
-        "Проект Pascal: дом пересоберётся по новым размерам; расстановка и свои модели "
-        "останутся на местах."
-    )
+    impacts.append("План дома для разделов пересоберётся по новым размерам.")
     impacts.append("Сводная смета пересчитается.")
     return OpeningDraft(
         element_mark=current.mark,
@@ -126,7 +123,6 @@ def apply_opening_proposal(
     blender_cmd: Path,
     status_base_url: str,
     progress_cb: Any = None,
-    pascal_scene: str | None = None,
 ) -> dict[str, Any]:
     """Job body: edit eh_table.csv and rebuild in one transaction, then record the outcome."""
     proposal = issue_store.get_proposal(wip_dir, issue_id, proposal_id)
@@ -148,7 +144,6 @@ def apply_opening_proposal(
             progress_cb=progress_cb,
             before_rebuild=lambda: update_eh_openings(repo_root, [payload], run_check=True),
             bump_versions=True,
-            pascal_scene=pascal_scene,
         )
     except Exception as exc:
         issue_store.finish_proposal(wip_dir, issue_id, proposal_id, ok=False, error=str(exc))
@@ -266,7 +261,7 @@ def proposal_effect(
     packages, issued = _packages(repo_root)
     rows = [
         ProposalImpactRow(
-            what="Модель дома, план и проект Pascal",
+            what="Модель дома и план",
             domain=domain_name("D01_Architecture_Layout"),
             effect="Пересоберутся по новому размеру",
         ),

@@ -255,7 +255,7 @@ stage_packages = Table(
     Index("ux_stage_packages_stage_version", "stage", "version", unique=True),
 )
 
-# The Pascal project taken for editing in a local stock editor (plan К11): one at a time.
+# Kept as a record: who took the former editor's project for editing (plan К11, retired 2026-12-23).
 model_checkouts = Table(
     "model_checkouts",
     metadata,

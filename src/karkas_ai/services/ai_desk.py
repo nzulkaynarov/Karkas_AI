@@ -17,7 +17,6 @@ import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import httpx
 from sqlalchemy import select
 
 from karkas_ai.config import Settings
@@ -36,10 +35,9 @@ from karkas_ai.models import (
 )
 from karkas_ai.services import (
     ai_prompt,
+    base_plan,
     issue_store,
     llm_trace,
-    pascal_scene,
-    room_layout,
     task_store,
 )
 from karkas_ai.services.ai_assistant import rooms_brief
@@ -145,15 +143,14 @@ def _source_line(i: TaskInputState) -> str:
 
 
 def _model_layout(cfg: Settings) -> str:
-    """The rooms of the 3D model as they are now: sizes, openings, furniture and light."""
-    title = "## Комнаты в 3D-модели: размеры, проёмы, мебель и свет"
+    """The rooms of the house as the base has them now: clear sizes and openings."""
+    title = "## Комнаты дома: размеры в чистоте и проёмы"
     try:
-        scene = pascal_scene.fetch_scene(cfg.pascal_upstream, cfg.pascal_project)
-        text = room_layout.layout_text(cfg.repo_root, scene)
-    except (pascal_scene.PascalSceneError, httpx.HTTPError):
+        text = base_plan.rooms_text(base_plan.load(cfg.repo_root))
+    except base_plan.BasePlanError:
         # The instruction is still answered; the ИИ-ГИП says what it did not have.
         text = ""
-    return f"{title}\n{text or 'нет данных: модель сейчас не читается'}"
+    return f"{title}\n{text or 'нет данных: план дома сейчас не читается'}"
 
 
 def build_context(

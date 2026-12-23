@@ -12,7 +12,6 @@ from karkas_ai.models import (
     AiInstructRequest,
     AiRoutinesView,
     AiRoutineToggle,
-    JobRecord,
     TaskDetail,
 )
 from karkas_ai.routes.deps import (
@@ -34,8 +33,6 @@ def register(app: FastAPI, d: Deps) -> None:
     _template = d.template
     _task_ctx = d.task_ctx
     _task_call = d.task_call
-    _photo_view = d.photo_view
-    _queue_photo = d.queue_photo
 
     # --- Standing instructions (plan package 2.11) ------------------------------------
 
@@ -46,16 +43,7 @@ def register(app: FastAPI, d: Deps) -> None:
             # Called from a worker thread: the assignment runs on the server's loop.
             loop.call_soon_threadsafe(ai_desk.start, _task_ctx(), cfg, ai_service.llm, task_id)
 
-        def photo(view_id: str) -> str:
-            # Called from a worker thread: the scene is read here, the job queued on the loop.
-            view = _photo_view(view_id)
-
-            async def queue() -> JobRecord:
-                return _queue_photo(view, "fast", f"{task_store.AI_LABEL}: черновые виды")
-
-            return asyncio.run_coroutine_threadsafe(queue(), loop).result(timeout=60).id
-
-        return ai_routines.Hooks(start_ai=start_ai, photo=photo, gateway=ai_service.llm, cfg=cfg)
+        return ai_routines.Hooks(start_ai=start_ai, gateway=ai_service.llm, cfg=cfg)
 
     async def _routines_loop() -> None:
         hooks = _routine_hooks()

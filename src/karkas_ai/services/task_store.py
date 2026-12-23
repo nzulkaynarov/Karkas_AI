@@ -399,14 +399,12 @@ CHECKS: dict[str, tuple[str, CheckFn]] = {
     "bom_formulas": ("Ведомость материалов без ошибок в формулах", _check_bom),
     # Checked from the result's views (see run_checks), not from its files alone.
     "room_views": ("Есть вид каждой комнаты и дома с улицы", _check_files),
-    # Checked against the model now (the caller passes it in `live`, see run_checks).
+    # Retired with the editor inside the portal: kept for the results that recorded it.
     "model_sizes": ("Размеры стен и проёмов в модели не менялись", _check_files),
 }
 
-#: Checks the caller computes from the live model; without it they do not pass.
-LIVE_CHECKS = {"model_sizes"}
-
-LiveChecks = dict[str, tuple[bool, str]]
+#: Checks no longer run: an assignment issued with one is checked without it.
+RETIRED_CHECKS = {"model_sizes"}
 
 
 def _check_views(views: dict[str, Any] | None) -> tuple[bool, str]:
@@ -424,14 +422,13 @@ def run_checks(
     files: list[Path],
     inputs: list[TaskInputState],
     views: dict[str, Any] | None = None,
-    live: LiveChecks | None = None,
 ) -> list[TaskCheck]:
     out = []
     for name in names:
+        if name in RETIRED_CHECKS:
+            continue
         label, fn = CHECKS[name]
-        if name in LIVE_CHECKS:
-            ok, detail = (live or {}).get(name, (False, "Модель сейчас не проверить"))
-        elif name == "room_views":
+        if name == "room_views":
             ok, detail = _check_views(views)
         else:
             ok, detail = fn(files, inputs)
@@ -1076,7 +1073,6 @@ def submit_result(
     trace_id: str | None = None,
     proxy: ProxyMark | None = None,
     views: dict[str, Any] | None = None,
-    live: LiveChecks | None = None,
 ) -> TaskDetail:
     """Hand in a result version; calculation checks it and passes the move on."""
     if not files:
@@ -1120,9 +1116,7 @@ def submit_result(
                 (folder / name).write_bytes(data)
                 stored.append({"name": name, "size": len(data)})
             inputs = _inputs_now(ctx, conn, row)
-            checks = run_checks(
-                list(row["checks"]), [folder / n for n in names], inputs, views, live
-            )
+            checks = run_checks(list(row["checks"]), [folder / n for n in names], inputs, views)
             passed = all(c.ok for c in checks)
             conn.execute(
                 update(task_results)
@@ -1211,7 +1205,6 @@ def approve(
     task_id: int,
     principal: Principal,
     version: int,
-    live: LiveChecks | None = None,
 ) -> TaskDetail:
     """The approver approves the latest version once the checks pass again now."""
     with transaction() as conn:
@@ -1229,7 +1222,6 @@ def approve(
             [folder / f["name"] for f in latest["files"]],
             _inputs_now(ctx, conn, row),
             latest["views"],
-            live,
         )
         failed = [c.label for c in checks if not c.ok]
         if failed:

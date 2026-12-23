@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from karkas_ai.services.pascal_house import RECORD, carried_nodes, rebuild_house
-from karkas_ai.services.site_freshness import stale_site_artifacts
+from karkas_ai.services.site_freshness import current_sources, stale_site_artifacts
 
 
 class FakePascal:
@@ -117,13 +117,14 @@ def test_furniture_and_own_models_survive_the_rebuild_and_sources_are_recorded(
     assert record["not_carried_over"] == []
     # On the new level, and the shelf on the wall that stands where its wall stood.
     assert _pieces(pascal) == {"Диван": "level", "Полка": "wall", "Стол (своя модель)": "level"}
-    assert stale_site_artifacts(repo) == []
+    assert record["sources"] == current_sources(repo / "01_BASE_GEOMETRY")
 
-    # The house model changes (the decision on door Д6): the project is stale until rebuilt.
+    # The editor's project is a tool of its own: a changed house model does not make the
+    # portal's files stale because of it, and a rebuild by hand records the new sources.
     (repo / "01_BASE_GEOMETRY" / "dream_home.ifc").write_text("door Д6 700", "utf-8")
-    assert stale_site_artifacts(repo) == ["дом в проекте Pascal"]
-    rebuild_house(repo, "yangibazar", pascal.build, pascal=pascal)  # type: ignore[arg-type]
-    assert stale_site_artifacts(repo) == []
+    assert "дом в проекте Pascal" not in stale_site_artifacts(repo)
+    again = rebuild_house(repo, "yangibazar", pascal.build, pascal=pascal)  # type: ignore[arg-type]
+    assert again["sources"] == current_sources(repo / "01_BASE_GEOMETRY") != record["sources"]
 
 
 def test_a_piece_whose_wall_is_gone_is_reported_not_dropped_silently(tmp_path: Path) -> None:

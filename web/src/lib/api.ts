@@ -1,8 +1,4 @@
 import type {
-  ModelCheckoutView,
-  ModelExportView,
-  ModelReturnPreview,
-  ModelReturnResult,
   RestartAnnouncement,
   TemplateStatus,
   ActivityItem,
@@ -31,11 +27,6 @@ import type {
   DomainCode,
   EhSectionResponse,
   FurnishPhoto,
-  PascalAccess,
-  PascalModel,
-  PascalPhotoView,
-  PascalPlace,
-  PascalTakeoff,
   GeometryStatusResponse,
   HealthResponse,
   IntakeCategory,
@@ -218,51 +209,6 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   furnishPhotos: () => apiFetch<FurnishPhoto[]>("/api/furnish-photos"),
-  /** The stock Pascal editor or viewer for this person (gateway port, project). */
-  pascal: () => apiFetch<PascalAccess>("/api/pascal"),
-  modelExport: () => apiFetch<ModelExportView>("/api/pascal/export"),
-  buildModelExport: () => apiFetch<ModelExportView>("/api/pascal/export", { method: "POST" }),
-  modelCheckout: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout"),
-  takeModel: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout", { method: "POST" }),
-  relinkModel: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout/link", { method: "POST" }),
-  releaseModel: () => apiFetch<ModelCheckoutView>("/api/pascal/checkout", { method: "DELETE" }),
-  compareModel: (file: File) => {
-    const form = new FormData();
-    form.append("file", file);
-    return apiFetch<ModelReturnPreview>("/api/pascal/checkout/compare", { method: "POST", body: form });
-  },
-  returnModel: (file: File, keepMine: string[]) => {
-    const form = new FormData();
-    form.append("file", file);
-    form.append("keep_mine", JSON.stringify(keepMine));
-    return apiFetch<ModelReturnResult>("/api/pascal/checkout/return", { method: "POST", body: form });
-  },
-  /** Takeoff of the master Pascal project by trade (computed on the server). */
-  pascalTakeoff: () => apiFetch<PascalTakeoff>("/api/pascal/takeoff"),
-  /** Views of the master project to photograph (the plot, the house, each room). */
-  pascalViews: () => apiFetch<PascalPhotoView[]>("/api/pascal/views"),
-  /** Queue a Blender photo of the master project from one of its views. */
-  requestPascalPhoto: (view: string, quality: FurnishPhoto["quality"]) =>
-    apiFetch<JobRecord>("/api/pascal/photos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ view, quality }),
-    }),
-  getJob: (id: string) => apiFetch<JobRecord>(`/api/jobs/${id}`),
-  /** Rooms of the model (and the plot) where an own model may go. */
-  pascalPlaces: () => apiFetch<PascalPlace[]>("/api/pascal/places"),
-  /** Own 3D models of the master project, newest first. */
-  pascalModels: () => apiFetch<PascalModel[]>("/api/pascal/models"),
-  /** Upload an own model (ГИП): the server prepares it in Blender and puts it into the room. */
-  uploadPascalModel: (file: File, place: string, units: PascalModel["units"], name: string) => {
-    const form = new FormData();
-    form.append("file", file, file.name);
-    form.append("place", place);
-    form.append("units", units);
-    form.append("name", name);
-    return apiFetch<PascalModel>("/api/pascal/models", { method: "POST", body: form });
-  },
-  deletePascalModel: (id: string) => apiFetch<void>(`/api/pascal/models/${id}`, { method: "DELETE" }),
   assistProposal: (issueId: number) =>
     apiFetch<AssistantProposalDraft>(`/api/issues/${issueId}/assist`, { method: "POST" }),
   getProposalEffect: (issueId: number, proposalId: number) =>

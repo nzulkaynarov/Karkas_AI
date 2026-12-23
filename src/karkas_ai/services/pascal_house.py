@@ -27,11 +27,11 @@ from pathlib import Path
 from typing import Any
 
 from karkas_ai.services.pascal_mcp import PascalMcp
-from karkas_ai.services.site_freshness import PASCAL_HOUSE, current_sources
+from karkas_ai.services.site_freshness import current_sources
 
 logger = logging.getLogger(__name__)
 
-RECORD = PASCAL_HOUSE
+RECORD = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/pascal/house_build.json")
 OWN_MODEL_KIND = "karkas-own-model"
 #: A part of the plot around the house (scripts/build_pascal_context.py builds them).
 PLOT_KIND = "karkas-plot-part"

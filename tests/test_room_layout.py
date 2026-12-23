@@ -3,17 +3,48 @@
 from __future__ import annotations
 
 import copy
+import json
 import math
 from pathlib import Path
 
-import pytest
-
 from karkas_ai.config import Settings
-from karkas_ai.services import ai_desk, pascal_scene
+from karkas_ai.services import ai_desk, base_plan
 from karkas_ai.services.room_layout import layout_text
-from tests.test_furnish_photos import MASTER
 
 REPO = Path(__file__).resolve().parents[1]
+
+# A master scene as Pascal's scene API returns it: one level, a closed room, the lot.
+MASTER = {
+    "rootNodeIds": ["site"],
+    "nodes": {
+        "site": {
+            "id": "site",
+            "type": "site",
+            "polygon": {"type": "polygon", "points": [[0, 0], [30, 0], [30, 20], [0, 20]]},
+        },
+        "lvl": {"id": "lvl", "type": "level", "height": 3.08},
+        "plate": {
+            "id": "plate",
+            "type": "slab",
+            "parentId": "lvl",
+            "plateRole": "base",
+            "elevation": 0.5,
+        },
+        **{
+            f"w{i}": {"id": f"w{i}", "type": "wall", "parentId": "lvl", "start": a, "end": b}
+            for i, (a, b) in enumerate(
+                [([10, 5], [20, 5]), ([20, 5], [20, 12]), ([20, 12], [10, 12]), ([10, 12], [10, 5])]
+            )
+        },
+        "z1": {
+            "id": "z1",
+            "type": "zone",
+            "parentId": "lvl",
+            "name": "Кухня",
+            "polygon": [[10, 5], [20, 5], [20, 12], [10, 12]],
+        },
+    },
+}
 
 
 def _scene() -> dict:
@@ -57,11 +88,30 @@ def test_a_room_is_told_by_clear_size_openings_and_pieces(tmp_path: Path) -> Non
     assert "- Светильник, 400×400×100, место 4800; 3300, на потолке" in text
 
 
-def test_a_silent_editor_does_not_stop_the_instruction(monkeypatch: pytest.MonkeyPatch) -> None:
-    def down(upstream: str, project: str) -> dict:
-        raise pascal_scene.PascalSceneError("Редактор 3D-модели не отвечает.") from None
-
-    monkeypatch.setattr(pascal_scene, "fetch_scene", down)
-    assert "модель сейчас не читается" in ai_desk._model_layout(Settings(repo_root=REPO))
-    monkeypatch.setattr(pascal_scene, "fetch_scene", lambda upstream, project: _scene())
-    assert "Кровать" in ai_desk._model_layout(Settings(repo_root=REPO))
+def test_the_ai_gip_gets_the_rooms_from_the_plan_of_the_house(tmp_path: Path) -> None:
+    assert "план дома сейчас не читается" in ai_desk._model_layout(Settings(repo_root=tmp_path))
+    plan = {
+        "ceiling": 2700,
+        "rooms": [{"number": 1, "name": "Кухня", "rect": [420, 420, 2900, 5800], "area_m2": 13.34}],
+        "walls": [
+            {
+                "axis": "y",
+                "rect": [0, 0, 420, 6000],
+                "openings": [
+                    {
+                        "kind": "window",
+                        "rect": [0, 1000, 420, 2200],
+                        "width": 1200,
+                        "sill": 900,
+                        "height": 1400,
+                    }
+                ],
+            }
+        ],
+    }
+    path = tmp_path / base_plan.PLAN
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    text = ai_desk._model_layout(Settings(repo_root=tmp_path))
+    assert "- Кухня: 2480 × 5380 мм (запад–восток × север–юг), 13,34 м², потолок 2700 мм" in text
+    assert "  - окно 1200 × 1400 мм, низ на 900 мм от пола" in text

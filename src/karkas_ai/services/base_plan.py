@@ -1,0 +1,112 @@
+"""The base's plan as the portal reads it: rooms, walls and openings of the house.
+
+One JSON derived from the table of sizes by `scripts/base_plan_worker.py` (CAD runtime
+Python). The full rebuild writes it; the sections' drawings, the views and the finishes of
+the rooms read it. It records the SHA-256 of the base models it belongs to, like every
+artifact derived from them (`services/site_freshness.py`).
+
+Frame: millimetres, x east, y north, zero where the base has it.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from karkas_ai.services import site_freshness
+
+PLAN = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/base_plan.json")
+ENGINE = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts")
+#: The worker belongs to the code, the table it reads to the object's folders.
+WORKER = Path(__file__).resolve().parents[3] / "scripts" / "base_plan_worker.py"
+
+
+class BasePlanError(RuntimeError):
+    """The plan cannot be read or built; the text is for the person at the screen."""
+
+
+def build(repo_root: Path, cad_python: Path, timeout_s: int = 120) -> dict[str, Any]:
+    """Write the plan from the table of sizes as it stands now."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "plan.json"
+        try:
+            subprocess.run(  # noqa: S603 — our own worker, fixed arguments
+                [str(cad_python), str(WORKER), str(out), str(repo_root / ENGINE)],
+                check=True,
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            detail = getattr(exc, "stderr", "") or str(exc)
+            raise BasePlanError(f"План основы не собрался: {detail.strip()[-300:]}") from exc
+        plan: dict[str, Any] = json.loads(out.read_text(encoding="utf-8"))
+    plan["sources"] = site_freshness.current_sources(repo_root / "01_BASE_GEOMETRY")
+    path = repo_root / PLAN
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
+    return plan
+
+
+def load(repo_root: Path) -> dict[str, Any]:
+    path = repo_root / PLAN
+    if not path.is_file():
+        raise BasePlanError("План дома ещё не собран: нужна пересборка модели.")
+    try:
+        plan = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise BasePlanError("План дома не читается: нужна пересборка модели.") from exc
+    if not isinstance(plan, dict) or not plan.get("rooms"):
+        raise BasePlanError("В плане дома нет помещений: нужна пересборка модели.")
+    return plan
+
+
+def rooms(plan: dict[str, Any]) -> list[dict[str, Any]]:
+    """The rooms by number, each with its clear outline, mm."""
+    return sorted(plan.get("rooms", []), key=lambda r: int(r["number"]))
+
+
+def room_openings_m2(plan: dict[str, Any], room: dict[str, Any], tol: float = 5.0) -> float:
+    """Area of the windows and doors in the walls around a room, m²."""
+    x0, y0, x1, y1 = room["rect"]
+    total = 0.0
+    for wall in plan.get("walls", []):
+        for o in wall["openings"]:
+            ox0, oy0, ox1, oy1 = o["rect"]
+            if wall["axis"] == "x":  # the wall runs along x: it bounds the room from below or above
+                beside = abs(oy1 - y0) <= tol or abs(oy0 - y1) <= tol
+                within = ox0 >= x0 - tol and ox1 <= x1 + tol
+            else:
+                beside = abs(ox1 - x0) <= tol or abs(ox0 - x1) <= tol
+                within = oy0 >= y0 - tol and oy1 <= y1 + tol
+            if beside and within:
+                total += float(o["width"]) * float(o["height"]) / 1e6
+    return total
+
+
+_OPENING = {"window": "окно", "door": "дверь", "passage": "проём"}
+
+
+def rooms_text(plan: dict[str, Any]) -> str:
+    """The rooms in words: clear size, area, height and the openings in the walls around."""
+    height = int(plan.get("ceiling") or 0)
+    lines = []
+    for room in rooms(plan):
+        x0, y0, x1, y1 = room["rect"]
+        area = f"{room['area_m2']:.2f}".replace(".", ",")
+        lines.append(
+            f"- {room['name']}: {round(x1 - x0)} × {round(y1 - y0)} мм (запад–восток × "
+            f"север–юг), {area} м², потолок {height} мм"
+        )
+        for wall in plan.get("walls", []):
+            for o in wall["openings"]:
+                if room_openings_m2({"walls": [{**wall, "openings": [o]}]}, room) > 0:
+                    lines.append(
+                        f"  - {_OPENING.get(o['kind'], 'проём')} {round(o['width'])} × "
+                        f"{round(o['height'])} мм, низ на {round(o['sill'])} мм от пола"
+                    )
+    return "\n".join(lines)

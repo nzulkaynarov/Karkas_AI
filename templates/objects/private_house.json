@@ -508,8 +508,7 @@
       "checks": [
         "result_files",
         "inputs_current",
-        "room_views",
-        "model_sizes"
+        "room_views"
       ]
     },
     {
@@ -875,21 +874,6 @@
         }
       ],
       "brief": "Предложи черновую расстановку мебели и света по каждой комнате модели: предметы с размерами в мм, светильники, проходы не уже 800 мм. Размеры стен и проёмов не меняй. Это вариант для дизайнера: он берёт его за основу или отказывается."
-    },
-    {
-      "key": "views_draft",
-      "stages": [
-        "concept",
-        "project"
-      ],
-      "title": "Черновые виды комнат",
-      "trigger": "model_changed",
-      "when": "Изменилась модель дома, пока делаются виды",
-      "prepares": "Фото каждой комнаты и дома с улицы из модели",
-      "approver": "section",
-      "section": "design",
-      "class": "fast",
-      "domain": "design"
     },
     {
       "key": "daily_summary",

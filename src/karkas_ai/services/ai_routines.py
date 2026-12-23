@@ -2,17 +2,16 @@
 
 The object template lists what the ИИ-ГИП does by itself, on an event or on a schedule:
 what a proposed change would touch, an answer to an assignee's question, a draft furniture
-layout, draft photos of the rooms, the summary of the day. Each can be switched off in the
+layout, the summary of the day. Each can be switched off in the
 interface. Code detects the events (a poll on the server, so every path that makes an
 event is covered) and claims one run per event, never two; switching on does not replay
 what happened before. What a routine prepares goes the usual way — an assignment to the
-ИИ-ГИП that a person approves — unless it changes nothing (the summary, draft photos).
+ИИ-ГИП that a person approves — unless it changes nothing (the summary).
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -39,7 +38,7 @@ from karkas_ai.models import (
     AiRoutineView,
     TaskInputSpec,
 )
-from karkas_ai.services import ai_prompt, issue_store, pascal_house, task_store
+from karkas_ai.services import ai_prompt, issue_store, task_store
 from karkas_ai.services.auth import Principal
 from karkas_ai.services.llm_gateway import LlmGateway, LlmUnavailable
 from karkas_ai.services.object_template import AiRoutine, ObjectTemplate
@@ -56,11 +55,10 @@ APPROVER_LABELS = {
 
 @dataclass
 class Hooks:
-    """What the app lends the routines: starting an ИИ-ГИП assignment on the server's loop,
-    queueing a photo of the model from one of its views, the model gateway."""
+    """What the app lends the routines: starting an ИИ-ГИП assignment on the server's loop
+    and the model gateway."""
 
     start_ai: Callable[[int], None]
-    photo: Callable[[str], str]
     gateway: LlmGateway
     cfg: Settings
 
@@ -237,14 +235,6 @@ def _design_tasks(since: datetime | None = None) -> list[Any]:
         if since is not None:
             query = query.where(tasks.c.created_at > since)
         return list(conn.execute(query.order_by(tasks.c.id)).mappings())
-
-
-def _built_at(cfg: Settings) -> datetime | None:
-    path = cfg.repo_root / pascal_house.RECORD
-    if not path.is_file():
-        return None
-    raw = json.loads(path.read_text(encoding="utf-8")).get("built_at")
-    return datetime.fromisoformat(raw) if raw else None
 
 
 # --- The summary of the day ------------------------------------------------------------
@@ -435,35 +425,7 @@ async def _one(
                     brief=routine.brief,
                     stage=task_row["stage"],
                 )
-    elif routine.trigger == "model_changed":
-        built = await run(_built_at, hooks.cfg)
-        if built is None:
-            return
-        for task_row in await run(_design_tasks):
-            # The house rebuilt while views are made, or a new design assignment.
-            if built <= since and task_row["created_at"] <= since:
-                continue
-            ref = f"task-{task_row['id']}@{built.isoformat()}"
-            run_id = await run(claim, routine.key, ref, f"Модель от {built:%d.%m %H:%M}")
-            if run_id is None:
-                continue
-            views = await run(_view_ids, hooks)
-            jobs = []
-            for view_id in views:
-                try:
-                    jobs.append(await run(hooks.photo, view_id))
-                except Exception as exc:  # the scene is unreachable: say so, try nothing else
-                    await run(_update_run, run_id, wait=f"Фото не поставлены: {exc}")
-                    break
-            await run(_update_run, run_id, job_ids=",".join(jobs), task_id=task_row["id"])
     # issue_proposal runs where the proposal is made (app): see note_proposal.
-
-
-def _view_ids(hooks: Hooks) -> list[str]:
-    from karkas_ai.services import pascal_scene, room_views
-
-    scene = pascal_scene.fetch_scene(hooks.cfg.pascal_upstream, hooks.cfg.pascal_project)
-    return [key for key, _ in room_views.required(scene)]
 
 
 def note_proposal(template: ObjectTemplate, issue_id: int, proposal_id: int) -> bool:
@@ -530,8 +492,6 @@ def view(template: ObjectTemplate, principal: Principal) -> AiRoutinesView:
     for routine in template.ai_routines:
         mine = [r for r in runs if r["routine"] == routine.key]
         outcomes = [decided.get(r["task_id"], set()) for r in mine if r["task_id"] is not None]
-        if routine.trigger == "model_changed":
-            outcomes = []  # draft photos: the designer picks or ignores them, nothing to return
         n_decided = sum(1 for o in outcomes if o)
         n_returned = sum(1 for o in outcomes if "returned" in o)
         last = mine[0] if mine else None
@@ -551,7 +511,7 @@ def view(template: ObjectTemplate, principal: Principal) -> AiRoutinesView:
                 when=routine.when,
                 prepares=routine.prepares,
                 approver_label=approver,
-                auto=routine.approver == "none" or routine.trigger == "model_changed",
+                auto=routine.approver == "none",
                 enabled=bool(switches[routine.key]["enabled"]),
                 runs=len(mine),
                 decided=n_decided,

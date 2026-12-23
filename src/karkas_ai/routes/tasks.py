@@ -25,7 +25,6 @@ from karkas_ai.routes.deps import (
 from karkas_ai.services import (
     ai_desk,
     ai_routines,
-    room_views,
     task_store,
 )
 
@@ -36,7 +35,6 @@ def register(app: FastAPI, d: Deps) -> None:
     _task_ctx = d.task_ctx
     _task_call = d.task_call
     _read_uploads = d.read_uploads
-    _master_scene = d.master_scene
 
     @app.get("/api/tasks/board", response_model=TaskBoard)
     def api_task_board() -> TaskBoard:
@@ -108,13 +106,7 @@ def register(app: FastAPI, d: Deps) -> None:
         ctx, principal = _task_ctx(), _principal(request)
 
         def run() -> TaskDetail:
-            names = task_store.get_task(ctx, task_id, principal).check_names
-            live = (
-                room_views.live_checks(cfg.repo_root, _master_scene())
-                if task_store.LIVE_CHECKS & set(names)
-                else None
-            )
-            return task_store.approve(ctx, task_id, principal, version, live)
+            return task_store.approve(ctx, task_id, principal, version)
 
         detail: TaskDetail = await asyncio.to_thread(_task_call, run)
         if detail.assignee.key == task_store.AI_PARTY and detail.state == "approved":

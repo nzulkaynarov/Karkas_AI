@@ -385,10 +385,10 @@ export function MaterialsBoard() {
   }
   if (!m) return <p className="text-body-sm text-ink-2">Загрузка…</p>;
   return (
-    <Panel title="Материалы отделки" meta={<OriginMark kind="code">Количество из модели</OriginMark>}>
+    <Panel title="Материалы отделки" meta={<OriginMark kind="code">Количество из плана дома</OriginMark>}>
       <p className="text-body-sm text-ink-2">
-        Отделку пола, стен и потолка задают у комнаты в редакторе модели; площади считаются по комнатам, стены — за вычетом
-        окон и дверей.
+        Отделка пола, стен и потолка берётся из таблицы отделки по комнатам, площади — из плана дома: пол и потолок в
+        чистоте, стены — за вычетом окон и дверей.
       </p>
       {m.rooms_without_finish.length > 0 && (
         <Notice tone="attention" title={`Отделка выбрана не везде: ${m.rooms_without_finish.length} из ${m.rooms}`}>

@@ -19,31 +19,21 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
-import subprocess
 import sys
-import tempfile
 import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from karkas_ai.services import section_files  # noqa: E402
+from karkas_ai.services import base_plan, section_files  # noqa: E402
 from karkas_ai.services.object_library import LIBRARY_DIR, library  # noqa: E402
 
 CAD_PYTHON = Path("/data/luna-cad/runtime/freecad/usr/bin/python")
-WORKER = REPO_ROOT / "scripts" / "base_plan_worker.py"
 BASE_IFC = REPO_ROOT / "01_BASE_GEOMETRY" / "dream_home.ifc"
 POINTS = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation" / "eo_points.csv"
 OUT = REPO_ROOT / "02_WORK_IN_PROGRESS" / "package_standard"
 PASCAL_SCENE = "http://127.0.0.1:3211/api/scenes/yangibazar"
-
-
-def base_plan() -> dict:
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "plan.json"
-        subprocess.run([str(CAD_PYTHON), str(WORKER), str(out)], check=True, cwd=REPO_ROOT)
-        return dict(json.loads(out.read_text(encoding="utf-8")))
 
 
 def rows_from_pascal() -> list[section_files.Row]:
@@ -83,7 +73,7 @@ def main() -> int:
     rows = section_files.parse_csv(POINTS.read_text(encoding="utf-8"))
     rules = json.loads((LIBRARY_DIR / "electrical_rules.json").read_text(encoding="utf-8"))
     lines = {key: str(group["name"]) for key, group in rules["groups"].items()}
-    plan = base_plan()
+    plan = base_plan.build(REPO_ROOT, CAD_PYTHON)
     OUT.mkdir(parents=True, exist_ok=True)
     doc = section_files.section_dxf(plan, rows, library())
     doc.saveas(OUT / "ЭО_план.dxf")

@@ -113,7 +113,6 @@ ROUTINE_TRIGGERS = (
     "issue_proposal",  # a proposal to change a size was made on an issue
     "task_question",  # the assignee asked a question on their assignment
     "design_task_issued",  # an assignment whose result is room views was issued
-    "model_changed",  # the house in the model was rebuilt while room views are being made
     "daily",  # every day at `at` (the server's local time)
 )
 #: Who approves what a standing instruction prepares; "none" — it changes nothing.

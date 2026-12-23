@@ -16,7 +16,6 @@ export interface HealthResponse {
   freecad_cmd: string;
   blender_cmd: string;
   wireviz_available?: boolean;
-  pascal_cli_available?: boolean;
   ai_provider?: string;
   active_jobs?: number;
 }
@@ -395,68 +394,7 @@ export interface EhSectionRoom {
   name?: string | null;
 }
 
-/** A row of the takeoff of the Pascal model (computed on the server). */
-export interface TakeoffRow {
-  trade: "electrical" | "sanitary" | "climate" | "furniture";
-  trade_label: string;
-  name: string;
-  spec: string;
-  unit: string;
-  quantity: number;
-}
-
-export interface PascalTakeoff {
-  project: string;
-  rows: TakeoffRow[];
-  assumptions: string[];
-}
-
-/** A view of the master Pascal project to photograph (derived from the scene on the server). */
-export interface PascalPhotoView {
-  id: string;
-  label: string;
-}
-
-/** Where an own model may go: a room of the model, or the plot beside the house. */
-export interface PascalPlace {
-  id: string;
-  label: string;
-}
-
-/** An own 3D model uploaded by the ГИП into the master Pascal project (D01 draft). */
-export interface PascalModel {
-  id: string;
-  name: string;
-  filename: string;
-  units: "m" | "cm" | "mm";
-  place: string;
-  uploaded_by: string;
-  uploaded_at: string;
-  status: "queued" | "preparing" | "prepared" | "placed" | "failed";
-  triangles_in: number | null;
-  triangles: number | null;
-  /** x, height, z in metres */
-  size_m: [number, number, number] | null;
-  node_id: string | null;
-  placed_in: string | null;
-  error: string | null;
-  /** the node is still in the Pascal project (null: Pascal did not answer) */
-  in_scene: boolean | null;
-  job_id: string | null;
-}
-
-/** Where the stock Pascal editor (ГИП) or the project's viewer answers (portal gateway). */
-export interface PascalAccess {
-  available: boolean;
-  port: number | null;
-  project: string;
-  can_edit: boolean;
-  editor_path: string;
-  viewer_path: string;
-  portal_https_port: number | null;
-}
-
-/** A realistic photo of the Pascal model rendered by Blender (D05 draft). */
+/** A draft photo of a scene rendered by Blender earlier (D05 draft). */
 export interface FurnishPhoto {
   id: string;
   variant: string;
@@ -1311,56 +1249,4 @@ export interface TemplateRefusal {
 
 export interface TemplateStatus {
   refused: TemplateRefusal | null;
-}
-
-/** The master Pascal project taken for editing in a local editor (plan К11). */
-/** The master model as a GLB file for Blender. */
-export interface ModelExportView {
-  state: "none" | "building" | "ready" | "outdated" | "failed";
-  project_version: number | null;
-  version: number | null;
-  built_at: string | null;
-  size_bytes: number | null;
-  error: string;
-}
-
-export interface ModelCheckoutView {
-  project_version: number | null;
-  taken: boolean;
-  mine: boolean;
-  taken_by: string | null;
-  taken_at: string | null;
-  base_version: number | null;
-  can_take: boolean;
-  can_release: boolean;
-  editor_version: string | null;
-  local_editor_url: string;
-  import_url: string | null;
-}
-
-export interface ModelChange {
-  node_id: string;
-  label: string;
-  detail: string;
-  conflict: boolean;
-  theirs?: string;
-}
-
-export interface ModelReturnPreview {
-  base_version: number;
-  project_version: number;
-  portal_changed_since: boolean;
-  furnish: ModelChange[];
-  finish: ModelChange[];
-  shell: ModelChange[];
-  skipped: ModelChange[];
-}
-
-export interface ModelReturnResult {
-  version: number | null;
-  accepted: number;
-  issues: number[];
-  lost: string[];
-  skipped: string[];
-  photos_queued: number;
 }

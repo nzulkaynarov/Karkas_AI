@@ -31,7 +31,7 @@ def register(app: FastAPI, d: Deps) -> None:
     cfg = d.cfg
     _task_ctx = d.task_ctx
     _task_call = d.task_call
-    _master_scene = d.master_scene
+    _house_plan = d.house_plan
 
     # --- Design and visualisation (plan package 2.9) ---------------------------------
 
@@ -43,8 +43,8 @@ def register(app: FastAPI, d: Deps) -> None:
 
     @app.get("/api/tasks/{task_id}/views", response_model=list[TaskViewSlot])
     def api_task_views(task_id: int) -> list[TaskViewSlot]:
-        """The views the design assignment needs: what is handed in, and model photos."""
-        return room_views.task_slots(_task_ctx(), task_id, _master_scene())
+        """The views the design assignment needs: what is handed in, and the earlier photos."""
+        return room_views.task_slots(_task_ctx(), task_id, _house_plan())
 
     @app.post("/api/tasks/{task_id}/views", response_model=TaskDetail)
     async def api_submit_task_views(task_id: int, request: Request) -> TaskDetail:
@@ -69,8 +69,7 @@ def register(app: FastAPI, d: Deps) -> None:
                 ctx,
                 task_id,
                 principal,
-                _master_scene(),
-                repo_root=cfg.repo_root,
+                _house_plan(),
                 uploads=uploads,
                 photos=photos,
                 note=note,
@@ -82,32 +81,30 @@ def register(app: FastAPI, d: Deps) -> None:
     @app.get("/api/design/views", response_model=DesignViews)
     def api_design_views(request: Request) -> DesignViews:
         """Views of every room: the team sees all; the client only shown, approved ones."""
-        return room_views.board(_task_ctx(), _master_scene(), request.state.principal)
+        return room_views.board(_task_ctx(), _house_plan(), request.state.principal)
 
     @app.get("/api/design/views/{key}/image")
     def api_design_view_image(key: str, request: Request, v: int | None = None) -> FileResponse:
         path = _views_call(
-            lambda: room_views.image(_task_ctx(), _master_scene(), request.state.principal, key, v)
+            lambda: room_views.image(_task_ctx(), _house_plan(), request.state.principal, key, v)
         )
         return _file_response(path)
 
     @app.post("/api/design/show", response_model=DesignViews)
     def api_design_show(request: Request) -> DesignViews:
         """Open the approved views to the client, once every room has one."""
-        return _views_call(
-            lambda: room_views.show(_task_ctx(), _master_scene(), _principal(request))
-        )
+        return _views_call(lambda: room_views.show(_task_ctx(), _house_plan(), _principal(request)))
 
     @app.post("/api/design/show/close", response_model=DesignViews)
     def api_design_show_close(request: Request) -> DesignViews:
         principal = _principal(request)
         _views_call(lambda: room_views.close_showing(principal))
-        return room_views.board(_task_ctx(), _master_scene(), principal)
+        return room_views.board(_task_ctx(), _house_plan(), principal)
 
     @app.get("/api/design/materials", response_model=DesignMaterials)
     def api_design_materials() -> DesignMaterials:
         """Finishes of every room of the model, with areas counted from it."""
-        return room_views.materials(_master_scene())
+        return room_views.materials(_house_plan(), room_views.finishes(cfg.repo_root))
 
     @app.get("/api/tasks/{task_id}/results/{version}/files/{name}")
     def api_task_result_file(task_id: int, version: int, name: str) -> FileResponse:

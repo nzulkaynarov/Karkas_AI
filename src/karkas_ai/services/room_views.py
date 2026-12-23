@@ -1,15 +1,18 @@
 """Design and visualisation (plan package 2.9).
 
-The designer hands in a view of every room of the model (and of the house from the street)
-as a result version of the design assignment: their own picture, or a photo of the model.
-Calculation checks that no room is missing; the lead engineer approves; the client is shown
-only approved views, and only once every room has one. Finish quantities come from the
-rooms of the model.
+The designer hands in a view of every room of the house (and of the house from the street)
+as a result version of the design assignment: a picture made in their own program, or one
+of the earlier draft photos. Calculation checks that no room is missing; the lead engineer
+approves; the client is shown only approved views, and only once every room has one.
+
+The rooms come from the base's plan (`services/base_plan.py`), the finishes from the table
+of finishes next to the design's files: nothing here reads an editor's project.
 """
 
 from __future__ import annotations
 
-import math
+import csv
+import io
 from pathlib import Path
 from typing import Any
 
@@ -26,58 +29,56 @@ from karkas_ai.models import (
     TaskDetail,
     TaskViewSlot,
 )
-from karkas_ai.services import pascal_house, photo_render, task_store
+from karkas_ai.services import base_plan, photo_render, task_store
 from karkas_ai.services.auth import Principal
-from karkas_ai.services.pascal_scene import photo_views
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp"}
 MAX_VIEW_BYTES = 25 * 1024 * 1024
 STREET = "street-s"
 SHOWING = "views"
+#: The table of finishes: `помещение;пол;стены;потолок`, a room a line.
+FINISHES = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/room_finishes.csv")
+#: What the earlier draft photos of the model were called, by view.
+_PHOTO_STREET = "Дом с юга, с высоты глаз"
+_PHOTO_ROOM = "Внутри: "
 
 
 class ViewsError(ValueError):
     pass
 
 
-def live_checks(repo_root: Path, scene: dict[str, Any]) -> task_store.LiveChecks:
-    """Checks against the model now: the house's sizes are as the last build left them."""
-    recorded = pascal_house.recorded_shell(repo_root)
-    if recorded is None:
-        sizes = (False, "Неизвестно, из каких размеров собран дом в модели: нужна пересборка")
-    elif pascal_house.shell_fingerprint(scene) != recorded:
-        sizes = (
-            False,
-            "Стены или проёмы в редакторе изменены. Размеры меняются только через замечание",
-        )
-    else:
-        sizes = (True, "Как после последней сборки дома")
-    return {"model_sizes": sizes}
-
-
-def required(scene: dict[str, Any]) -> list[tuple[str, str]]:
+def required(plan: dict[str, Any]) -> list[tuple[str, str]]:
     """The views a design result must have: the house from the street and every room."""
-    out = []
-    for v in photo_views(scene):
-        if v["id"] == STREET:
-            out.append((STREET, "Дом с улицы"))
-        elif v["id"].startswith("room-"):
-            out.append((v["id"], v["label"].removeprefix("Внутри: ")))
+    return [(STREET, "Дом с улицы")] + [
+        (f"room-{r['number']}", str(r["name"])) for r in base_plan.rooms(plan)
+    ]
+
+
+def _items(result: dict[str, Any] | None, need: list[tuple[str, str]]) -> dict[str, dict[str, str]]:
+    """The views of a result under today's keys.
+
+    A result handed in while rooms were keyed by the editor's own ids is matched by the
+    room's name, which every stored view records.
+    """
+    stored = ((result or {}).get("views") or {}).get("items") or {}
+    by_label = {str(v.get("label")): v for v in stored.values()}
+    out = {}
+    for key, label in need:
+        item = stored.get(key) or by_label.get(label)
+        if item:
+            out[key] = item
     return out
 
 
-def _photo_label(scene: dict[str, Any]) -> dict[str, str]:
-    return {v["id"]: v["label"] for v in photo_views(scene)}
-
-
-def _photos_by_view(wip_dir: Path, scene: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    labels = _photo_label(scene)
-    by_label = {label: key for key, label in labels.items()}
+def _photos_by_view(wip_dir: Path, need: list[tuple[str, str]]) -> dict[str, list[dict[str, Any]]]:
+    """The draft photos made earlier, by the view each one shows."""
+    by_label = {_PHOTO_ROOM + label: key for key, label in need if key != STREET}
+    by_label[_PHOTO_STREET] = STREET
     out: dict[str, list[dict[str, Any]]] = {}
     for rec in photo_render.list_photos(wip_dir, limit=200):
         if rec.get("status") != "done":
             continue
-        key = rec.get("view_id") or by_label.get(rec.get("variant", ""))
+        key = by_label.get(rec.get("variant", ""))
         if key:
             out.setdefault(key, []).append(rec)
     return out
@@ -115,13 +116,14 @@ def design_task_id() -> int | None:
 
 
 def task_slots(
-    ctx: task_store.TaskContext, task_id: int, scene: dict[str, Any]
+    ctx: task_store.TaskContext, task_id: int, plan: dict[str, Any]
 ) -> list[TaskViewSlot]:
+    need = required(plan)
     latest = next(iter(_results(task_id)), None)
-    items = ((latest or {}).get("views") or {}).get("items") or {}
-    photos = _photos_by_view(ctx.wip_dir, scene)
+    items = _items(latest, need)
+    photos = _photos_by_view(ctx.wip_dir, need)
     out = []
-    for key, label in required(scene):
+    for key, label in need:
         item = items.get(key)
         out.append(
             TaskViewSlot(
@@ -151,21 +153,20 @@ def submit(
     ctx: task_store.TaskContext,
     task_id: int,
     principal: Principal,
-    scene: dict[str, Any],
+    plan: dict[str, Any],
     *,
-    repo_root: Path,
     uploads: dict[str, tuple[str, bytes]],
     photos: dict[str, str],
     note: str = "",
 ) -> TaskDetail:
-    """A new result version: a view for each room — new, from a model photo, or the previous."""
-    need = required(scene)
+    """A new result version: a view for each room — new, an earlier photo, or the previous."""
+    need = required(plan)
     keys = {k for k, _ in need}
     unknown = (set(uploads) | set(photos)) - keys
     if unknown:
-        raise ViewsError("Такой комнаты в модели нет.")
+        raise ViewsError("Такой комнаты в доме нет.")
     latest = next(iter(_results(task_id)), None)
-    previous = ((latest or {}).get("views") or {}).get("items") or {}
+    previous = _items(latest, need)
     files: list[tuple[str, bytes]] = []
     items: dict[str, dict[str, str]] = {}
     for key, label in need:
@@ -200,7 +201,6 @@ def submit(
         files=files,
         note=note,
         views={"items": items, "missing": missing},
-        live=live_checks(repo_root, scene),
     )
 
 
@@ -223,9 +223,9 @@ def _showing() -> dict[str, Any] | None:
 
 
 def board(
-    ctx: task_store.TaskContext, scene: dict[str, Any], principal: Principal | None
+    ctx: task_store.TaskContext, plan: dict[str, Any], principal: Principal | None
 ) -> DesignViews:
-    need = required(scene)
+    need = required(plan)
     showing = _showing()
     task_id = design_task_id()
     guest = principal is None or principal.role == "guest"
@@ -236,8 +236,8 @@ def board(
     approved = next((r for r in results if r["status"] == "approved"), None)
     pending = next((r for r in results if r["status"] == "submitted"), None)
     current = {i.key: i.version for i in detail.inputs}
-    approved_items = ((approved or {}).get("views") or {}).get("items") or {}
-    pending_items = ((pending or {}).get("views") or {}).get("items") or {}
+    approved_items = _items(approved, need)
+    pending_items = _items(pending, need)
 
     def outdated(result: dict[str, Any] | None) -> bool:
         made = (result or {}).get("inputs") or {}
@@ -283,8 +283,8 @@ def board(
     return view
 
 
-def show(ctx: task_store.TaskContext, scene: dict[str, Any], principal: Principal) -> DesignViews:
-    view = board(ctx, scene, principal)
+def show(ctx: task_store.TaskContext, plan: dict[str, Any], principal: Principal) -> DesignViews:
+    view = board(ctx, plan, principal)
     if not view.can_change:
         raise ViewsError("Показ заказчику открывает тот, кто ведёт объект.")
     if view.shown:
@@ -299,7 +299,7 @@ def show(ctx: task_store.TaskContext, scene: dict[str, Any], principal: Principa
                 versions={i.key: i.version for i in view.items},
             )
         )
-    return board(ctx, scene, principal)
+    return board(ctx, plan, principal)
 
 
 def close_showing(principal: Principal) -> None:
@@ -315,12 +315,12 @@ def close_showing(principal: Principal) -> None:
 
 def image(
     ctx: task_store.TaskContext,
-    scene: dict[str, Any],
+    plan: dict[str, Any],
     principal: Principal | None,
     key: str,
     version: int | None,
 ) -> Path:
-    view = board(ctx, scene, principal)
+    view = board(ctx, plan, principal)
     item = next((i for i in view.items if i.key == key and i.version is not None), None)
     task_id = design_task_id()
     if item is None or task_id is None:
@@ -328,64 +328,57 @@ def image(
     guest = principal is None or principal.role == "guest"
     use = item.version if guest or version is None else version
     result = next((r for r in _results(task_id) if r["version"] == use), None)
-    entry = ((result or {}).get("views") or {}).get("items", {}).get(key)
+    entry = _items(result, required(plan)).get(key)
     if entry is None:
         raise ViewsError("Вида нет в этой версии.")
     return task_store.result_file(ctx, task_id, int(use), entry["file"])  # type: ignore[arg-type]
 
 
-# ---------- finishes from the model ----------
+# ---------- finishes: the rooms of the plan and the table of finishes ----------
 
 
-def _area(polygon: list[list[float]]) -> float:
-    return (
-        abs(
-            sum(
-                polygon[i][0] * polygon[(i + 1) % len(polygon)][1]
-                - polygon[(i + 1) % len(polygon)][0] * polygon[i][1]
-                for i in range(len(polygon))
-            )
-        )
-        / 2
-    )
+def finishes(repo_root: Path) -> dict[str, dict[str, str]]:
+    """Room → {«Пол», «Стены», «Потолок»: finish} from the table; no table, no finishes."""
+    path = repo_root / FINISHES
+    if not path.is_file():
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    rows = csv.reader(io.StringIO(path.read_text(encoding="utf-8-sig")), delimiter=";")
+    for cells in list(rows)[1:]:
+        cells = [c.strip() for c in cells] + ["", "", "", ""]
+        if cells[0]:
+            out[cells[0]] = {"Пол": cells[1], "Стены": cells[2], "Потолок": cells[3]}
+    return out
 
 
-def _perimeter(polygon: list[list[float]]) -> float:
-    return sum(math.dist(polygon[i], polygon[(i + 1) % len(polygon)]) for i in range(len(polygon)))
-
-
-def materials(scene: dict[str, Any]) -> DesignMaterials:
-    """Floor, wall and ceiling finish of each room of the model, summed by finish."""
-    nodes: dict[str, Any] = scene["nodes"]
-    rooms = [
-        n
-        for n in nodes.values()
-        if n.get("type") == "zone"
-        and len(n.get("polygon") or []) >= 3
-        and n.get("spaceRole", "room") == "room"
-    ]
+def materials(plan: dict[str, Any], chosen: dict[str, dict[str, str]]) -> DesignMaterials:
+    """Floor, wall and ceiling finish of each room, summed by finish."""
+    height = float(plan.get("ceiling") or 2700) / 1000
+    rooms = base_plan.rooms(plan)
     sums: dict[tuple[str, str], tuple[float, list[str]]] = {}
     bare: list[str] = []
     for room in rooms:
-        name = str(room.get("name") or "Помещение")
-        polygon = room["polygon"]
-        floor = _area(polygon)
-        height = float(room.get("ceilingHeight") or 2.7)
-        openings = 0.0
-        for wall_id in room.get("boundaryWallIds") or []:
-            for child in (nodes.get(wall_id) or {}).get("children") or []:
-                node = nodes.get(child) or {}
-                if node.get("type") in {"window", "door"}:
-                    openings += float(node.get("width") or 0) * float(node.get("height") or 0)
-        walls = max(_perimeter(polygon) * height - openings, 0.0)
-        finishes = {
-            "Пол": (str(room.get("floorFinish") or ""), floor),
-            "Стены": (str(room.get("wallFinish") or ""), walls),
-            "Потолок": (str(room.get("ceilingFinish") or ""), floor),
+        name = str(room["name"])
+        outline = room["outline"]
+        floor = float(room["area_m2"])
+        perimeter = (
+            sum(
+                abs(outline[i][0] - outline[(i + 1) % len(outline)][0])
+                + abs(outline[i][1] - outline[(i + 1) % len(outline)][1])
+                for i in range(len(outline))
+            )
+            / 1000
+        )
+        walls = max(perimeter * height - base_plan.room_openings_m2(plan, room), 0.0)
+        of_room = chosen.get(name, {})
+        finishes_ = {
+            "Пол": (of_room.get("Пол", ""), floor),
+            "Стены": (of_room.get("Стены", ""), walls),
+            "Потолок": (of_room.get("Потолок", ""), floor),
         }
-        if not all(f for f, _ in finishes.values()):
+        if not all(f for f, _ in finishes_.values()):
             bare.append(name)
-        for surface, (finish, area) in finishes.items():
+        for surface, (finish, area) in finishes_.items():
             total, where = sums.get((surface, finish), (0.0, []))
             sums[(surface, finish)] = (total + area, [*where, name])
     order = {"Пол": 0, "Стены": 1, "Потолок": 2}

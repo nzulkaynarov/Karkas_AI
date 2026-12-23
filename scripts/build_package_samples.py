@@ -7,7 +7,8 @@ Writes into 02_WORK_IN_PROGRESS/package_standard/ (outside Git):
   element (`services/base_export.py`);
 - `ЭО_план.dxf`: the electrical section's drawing over the base's plan;
 - `ЭО_точки.xlsx`: the same points as a table for a person;
-- `ЭО_точки.csv`: the table as the portal keeps it.
+- `ЭО_точки.csv`: the table as the portal keeps it;
+- `ЭО_листы.pdf`: the fitter's sheets made from that table (`services/electrical_sheets.py`).
 
 The table of points is `02_WORK_IN_PROGRESS/D02_Electrical_Automation/eo_points.csv`. With
 `--points-from-pascal` it is first written from the points that still live in the Pascal
@@ -26,7 +27,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from karkas_ai.services import base_export, base_plan, section_files  # noqa: E402
+from karkas_ai.services import (  # noqa: E402
+    base_export,
+    base_plan,
+    electrical,
+    electrical_sheets,
+    section_files,
+)
 from karkas_ai.services.object_library import LIBRARY_DIR, library  # noqa: E402
 
 CAD_PYTHON = Path("/data/luna-cad/runtime/freecad/usr/bin/python")
@@ -78,6 +85,8 @@ def main() -> int:
     doc.saveas(OUT / "ЭО_план.dxf")
     (OUT / "ЭО_точки.xlsx").write_bytes(section_files.points_xlsx(rows, library(), lines))
     shutil.copyfile(POINTS, OUT / "ЭО_точки.csv")
+    eo = electrical.of_table(plan, rows)
+    (OUT / "ЭО_листы.pdf").write_bytes(electrical_sheets.sheets_pdf(eo, "Старый дом"))
     base_export.build(REPO_ROOT, CAD_PYTHON)
     drawn = section_files.read_dxf(doc)
     print(

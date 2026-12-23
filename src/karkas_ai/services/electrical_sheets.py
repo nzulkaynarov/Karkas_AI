@@ -1,7 +1,9 @@
-"""The electrician's sheets from the 3D model: plans with ties, the panel, the points, materials.
+"""The electrician's sheets: plans, every room with its ties, the panel, the points, materials.
 
-A3 landscape, 1:50. Every number comes from ``services/electrical.py``: moving a point in the
-editor and asking for the sheets again is the whole way to change them. The light is drawn
+A3 landscape, the plans 1:50. Every number comes from ``services/electrical.py``: changing a
+row of the table of points and asking for the sheets again is the whole way to change them.
+A room's sheet gives the distance of every point from one corner, as a fitter lays the tape:
+no chain of sizes, no error that adds up. The light is drawn
 by its keys: a letter beside a lamp is the key of its room that turns it on.
 """
 
@@ -10,10 +12,9 @@ from __future__ import annotations
 import html
 import math
 from datetime import datetime
-from typing import Any
 
 from karkas_ai.services import electrical, object_library
-from karkas_ai.services.electrical import CEILING, OUTSIDE, House, Point
+from karkas_ai.services.electrical import CEILING, OUTSIDE, Electrics, House, Point
 
 SCALE = 20.0  # mm on paper per metre: 1:50
 PAD = 1.0  # m of paper above and below the house: room for the points of the facades
@@ -42,6 +43,7 @@ table + h1, p + h1, ul + h1 { margin-top: 4mm }
 .legend svg { vertical-align: middle; margin: 0 1mm 0 4mm }
 h2 { font-size: 10.5pt; margin: 3mm 0 1mm }
 .cols { column-count: 2; column-gap: 10mm }
+.two, .two td { border: 0; text-align: center }
 .cols h2 { break-after: avoid }
 .cols ul { break-inside: avoid }
 """
@@ -144,7 +146,8 @@ def _plan(house: House, shown: list[Point], tags: dict[str, str]) -> str:
     for w in house.walls:
         (sx, sz), (ex, ez) = w["start"], w["end"]
         length = math.dist((sx, sz), (ex, ez)) or 1.0
-        for o in house.openings(w["id"]):
+        # a door last: a small window may stand above it in the same place
+        for o in sorted(house.openings(w["id"]), key=lambda o: o["type"] == "door"):
             a, b = ((o["position"][0] + k * o["width"] / 2) / length for k in (-1, 1))
             (ax, ay), (bx, by) = (at(sx + (ex - sx) * v, sz + (ez - sz) * v) for v in (a, b))
             t = float(w.get("thickness") or 0.1) * SCALE + 0.2
@@ -247,6 +250,179 @@ def _plan(house: House, shown: list[Point], tags: dict[str, str]) -> str:
     return "".join(out)
 
 
+#: Scales of a room's drawing, the largest that fits is taken: paper mm per metre → «1:N».
+ROOM_SCALES = {50.0: 20, 40.0: 25, 100 / 3: 30, 25.0: 40, 20.0: 50}
+ROOM_W, ROOM_H = 192.0, 250.0  # mm of paper for one drawing with its ties
+BAND = 3.6  # mm of paper a wall is drawn with
+NEAR, FAR = BAND + 1.6, BAND + 4.0  # a tie's line leaves the wall, its text begins
+TEXT = 2.5  # height of a tie
+
+
+def _spread(at: list[float], gap: float) -> list[float]:
+    """Places for labels in the order given, no two closer than `gap`, near their own."""
+    out = list(at)
+    for _ in range(200):
+        moved = False
+        for i in range(len(out) - 1):
+            lack = gap - (out[i + 1] - out[i])
+            if lack > 1e-6:
+                out[i] -= lack / 2
+                out[i + 1] += lack / 2
+                moved = True
+        if not moved:
+            break
+    return out
+
+
+def _tie(p: Point, tags: dict[str, str]) -> tuple[str, str, str]:
+    """A tie in words: the point's number, the distance from the corner, the rest."""
+    more = f" ×{_count(p)}" if p.kind in {"socket", "socket_wet"} and _count(p) > 1 else ""
+    more += f" {tags[p.node_id]}" if tags.get(p.node_id) else ""
+    return str(p.number), str(p.along), f"h{p.height}{more}"
+
+
+def _margins(shown: list[Point], tags: dict[str, str]) -> dict[str, float]:
+    """Paper for the ties of every wall, mm: as much as its longest one takes."""
+    out = {}
+    for side in ("север", "юг", "запад", "восток"):
+        signs = [len(" ".join(_tie(p, tags))) for p in shown if p.side == side]
+        out[side] = FAR + 1.5 + 0.62 * TEXT * max(signs, default=0)
+    return out
+
+
+def _fits(width: float, depth: float, k: float, margin: dict[str, float]) -> bool:
+    return (
+        width * k + margin["запад"] + margin["восток"] <= ROOM_W
+        and depth * k + margin["север"] + margin["юг"] <= ROOM_H
+    )
+
+
+def _room(
+    house: House,
+    name: str,
+    shown: list[Point],
+    tags: dict[str, str],
+    k: float,
+    m: dict[str, float],
+) -> str:
+    """One room with the distance of every point from the room's corner written at its wall."""
+    west, east, north, south = house.rects[name]
+    w, h = (east - west) * k, (south - north) * k
+    wide, high = w + m["запад"] + m["восток"], h + m["север"] + m["юг"]
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{wide:.1f}mm" height="{high:.1f}mm" '
+        f'viewBox="{-m["запад"]:.2f} {-m["север"]:.2f} {wide:.2f} {high:.2f}" '
+        f'font-family="DejaVu Sans">'
+        f'<path d="M{-BAND} {-BAND}H{w + BAND:.2f}V{h + BAND:.2f}H{-BAND}ZM0 0V{h:.2f}H{w:.2f}V0Z" '
+        f'fill="{WALL}"/>'
+    ]
+    for kind in ("window", "door"):  # a small window may stand above a door
+        for width, x, z, runs, _other in house.through(name, kind):
+            side, along = house.beside(name, x, z, runs)
+            a, size = (along - width / 2) * k, width * k
+            box = {
+                "север": (a, -BAND, size, BAND),
+                "юг": (a, h, size, BAND),
+                "запад": (-BAND, a, BAND, size),
+                "восток": (w, a, BAND, size),
+            }[side]
+            fill = "#ffffff" if kind == "door" else "#dbe9f4"
+            out.append(
+                '<rect x="{:.2f}" y="{:.2f}" width="{:.2f}" height="{:.2f}" '.format(*box)
+                + f'fill="{fill}" stroke="{GLASS}" stroke-width=".2"/>'
+            )
+    # the corner every wall is measured from
+    for ax, ay, arrow in (
+        (0, -BAND - 1.2, "M0 0H6l-1.5-1M6 0l-1.5 1"),
+        (0, h + BAND + 1.2, "M0 0H6l-1.5-1M6 0l-1.5 1"),
+        (-BAND - 1.2, 0, "M0 0V6l-1-1.5M0 6l1-1.5"),
+        (w + BAND + 1.2, 0, "M0 0V6l-1-1.5M0 6l1-1.5"),
+    ):
+        out.append(
+            f'<path transform="translate({ax:.2f} {ay:.2f})" d="{arrow}" stroke="{WARN}" '
+            'stroke-width=".3" fill="none"/>'
+        )
+    signs, texts = [], []
+    for side in ("север", "юг", "запад", "восток"):
+        mine = sorted((p for p in shown if p.side == side), key=lambda p: (p.along, p.height))
+        places = _spread([p.along / 1000 * k for p in mine], 3.7)
+        across = side in ("север", "юг")
+        for p, at in zip(mine, places, strict=True):
+            a = p.along / 1000 * k
+            x, y = {"север": (a, 0.0), "юг": (a, h), "запад": (0.0, a), "восток": (w, a)}[side]
+            d = -1 if side in ("север", "запад") else 1
+            near, far = d * NEAR, d * FAR
+            line = (
+                f"M{x:.2f} {y:.2f}v{near:.2f}L{at:.2f} {y + far:.2f}"
+                if across
+                else f"M{x:.2f} {y:.2f}h{near:.2f}L{x + far:.2f} {at:.2f}"
+            )
+            signs.append(f'<path d="{line}" stroke="#6b675e" stroke-width=".18" fill="none"/>')
+            sign = "translate(0 1.3)" if p.length else ""
+            body = (
+                _run(p.length / 1000 * k, p.key)
+                if p.length
+                else _symbol(p.kind, _count(p), key=p.key, side=p.side)
+            )
+            signs.append(
+                f'<g transform="translate({x:.2f} {y:.2f}) rotate({_TURN[side]}) {sign}">{body}</g>'
+            )
+            number, far_off, more = _tie(p, tags)
+            text = (
+                f'<tspan font-weight="bold" fill="#0f4c81">{number}</tspan>'
+                f'<tspan dx="1.2" font-weight="bold">{far_off}</tspan>'
+                f'<tspan dx="1.2" fill="#55524b">{_e(more)}</tspan>'
+            )
+            if across:
+                end = "start" if side == "север" else "end"
+                put = f'transform="translate({at + 0.9:.2f} {y + far + d * 0.6:.2f}) rotate(-90)"'
+            else:
+                end = "end" if side == "запад" else "start"
+                put = f'transform="translate({x + far + d * 0.6:.2f} {at + 0.9:.2f})"'
+            texts.append(f'<text {put} font-size="{TEXT}" text-anchor="{end}">{text}</text>')
+    over = [p for p in shown if p.side == CEILING]
+    # What a label may not lie on, as boxes: the signs, whole tracks and strips, other labels.
+    busy: list[tuple[float, float, float, float]] = []
+    for p in over:
+        x, y, half = p.along / 1000 * k, p.across / 1000 * k, p.length / 2000 * k
+        dx, dy = (1.0, half) if p.length and p.turn == 90 else (half, 1.0)
+        busy.append(
+            (x - dx, y - dy, x + dx, y + dy) if p.length else (x - 2.6, y - 2.6, x + 2.6, y + 2.6)
+        )
+    for p in over:
+        x, y = p.along / 1000 * k, p.across / 1000 * k
+        body = (
+            _run(p.length / 1000 * k, p.key)
+            if p.length
+            else _symbol(p.kind, 1, key=p.key, side=CEILING)
+        )
+        turn = p.turn if p.length else 0
+        signs.append(f'<g transform="translate({x:.2f} {y:.2f}) rotate({turn})">{body}</g>')
+        tag = f" {tags[p.node_id]}" if tags.get(p.node_id) else ""
+        first = f"{p.number}{tag}" + (f" · {p.length}" if p.length else "")
+        second = f"→{p.along} ↓{p.across}"
+        half = max(len(first), len(second)) * 0.35 * TEXT
+        spots = [
+            (x + sx * a, y + b)
+            for b in (v * 1.4 for v in range(-32, 33))
+            for sx, a in ((0, 0.0), (1, half + 2), (-1, half + 2), (1, half + 8), (-1, half + 8))
+        ]
+        spots.sort(key=lambda c: abs(c[0] - x) + abs(c[1] - y) * (1 if c[1] >= y else 1.05))
+
+        def fault(c: tuple[float, float], half: float = half) -> int:
+            box = (c[0] - half, c[1] - 2.7, c[0] + half, c[1] + 2.7)
+            out_of = box[0] < 0.3 or box[1] < 0.3 or box[2] > w - 0.3 or box[3] > h - 0.3
+            return 2 * out_of + sum(
+                box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3] for b in busy
+            )
+
+        lx, ly = min(spots, key=fault)
+        busy.append((lx - half, ly - 2.7, lx + half, ly + 2.7))
+        texts.append(_label(lx, ly - 0.4, first, TEXT, "#0f4c81", bold=True))
+        texts.append(_label(lx, ly + 2.3, second, 2.3, INK))
+    return "".join([*out, *signs, *texts, "</svg>"])
+
+
 def _legend(kinds: list[tuple[str, int, str, str, str]]) -> str:
     cells = "".join(
         f'<svg width="9mm" height="8mm" viewBox="-4.5 -3 9 9">{_symbol(k, n, key=key, side=side)}'
@@ -310,12 +486,16 @@ def _sheets_of(rows: list[tuple[str, int]]) -> list[list[str]]:
     return out
 
 
-def sheets_html(scene: dict[str, Any], title: str, version: int | None) -> str:
-    house = House(scene)
-    all_points = electrical.points(scene)
-    lines = electrical.groups(scene)
+def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
+    house = eo.house
+    all_points = list(eo.points)
+    lines = electrical.groups(eo)
     made = datetime.now().strftime("%d.%m.%Y %H:%M")
-    foot = f"{title} · из 3D-модели" + (f", версия {version}" if version else "") + f" · {made}"
+    foot = (
+        f"{title} · по таблице точек и обмеру дома"
+        + (f", версия {version}" if version else "")
+        + f" · {made}"
+    )
     group_name = {g.key: f"Гр. {i}" for i, g in enumerate(lines, 1)}
 
     def sheet(n: int, name: str, body: str, sub: str = "") -> str:
@@ -376,13 +556,13 @@ def sheets_html(scene: dict[str, Any], title: str, version: int | None) -> str:
     )
     buy = "".join(
         f'<tr><td>{_e(name)}</td><td>{unit}</td><td class="n">{n:g}</td></tr>'
-        for name, unit, n in electrical.materials(scene)
+        for name, unit, n in electrical.materials(eo)
     )
     feed, checks = "", r.get("checks") or {}
     if inp:
         volts = int(inp.get("volts", 230))
         carry = ", ".join(f"{a} А — {a * volts} Вт" for a in inp.get("breakers_a", []))
-        metres = electrical.feeder_m(scene)
+        metres = electrical.feeder_m(eo)
         feed = (
             f"<p>Ввод: {_PHASES.get(inp['phases'], inp['phases'])}"
             + (f", автомат {_e(inp['breaker'])}" if inp.get("breaker") else "")
@@ -394,7 +574,7 @@ def sheets_html(scene: dict[str, Any], title: str, version: int | None) -> str:
             + "</p>"
         )
     notes = (
-        electrical.remarks(scene)
+        electrical.remarks(eo)
         + [f"Нет в модели: {x}." for x in checks.get("not_in_model", [])]
         + [f"На месте: {x}" for x in checks.get("on_site", [])]
     )
@@ -407,7 +587,7 @@ def sheets_html(scene: dict[str, Any], title: str, version: int | None) -> str:
     key_rows = ""
     order = [*house.zones, OUTSIDE]
     for room, key, lamps, switches in sorted(
-        electrical.light_keys(scene), key=lambda k: (order.index(k[0]), letters[(k[0], k[1])])
+        electrical.light_keys(eo), key=lambda k: (order.index(k[0]), letters[(k[0], k[1])])
     ):
         kinds: dict[str, list[int]] = {}
         for p in lamps:
@@ -539,10 +719,49 @@ def sheets_html(scene: dict[str, Any], title: str, version: int | None) -> str:
                 ),
             )
         )
+    for n, name in enumerate(house.zones, 1):
+        here = [p for p in all_points if p.room == name]
+        if not here:
+            continue
+        west, east, north, south = house.rects[name]
+        views = [
+            (title_, [p for p in here if p in of])
+            for title_, of in (("Розетки, выводы, щиты", power), ("Свет и выключатели", light))
+        ]
+        margins = [_margins(mine, tags) for _, mine in views]
+        # One frame for both drawings, so that the room stands alike on them, if it fits.
+        one = {side: max(m[side] for m in margins) for side in margins[0]}
+        size = (east - west, south - north)
+        k = max((k for k in ROOM_SCALES if _fits(*size, k, one)), default=min(ROOM_SCALES))
+        if _fits(*size, k, one):
+            margins = [one] * len(views)
+        low_floor = round(house.floors.get(name, 0.0) * 1000)
+        its_floor = (
+            f" · высоты — от пола этого помещения: он {'ниже' if low_floor < 0 else 'выше'} "
+            f"пола дома на {abs(low_floor)} мм"
+            if low_floor
+            else ""
+        )
+        body.append(
+            sheet(
+                8,
+                f"Помещение {n}. {name}: размеры от угла, 1:{ROOM_SCALES[k]}",
+                '<table class="two"><tr>'
+                + "".join(
+                    f"<td><b>{t}</b><br>{_room(house, name, mine, tags, k, m)}</td>"
+                    for (t, mine), m in zip(views, margins, strict=True)
+                    if mine
+                )
+                + "</tr></table>",
+                " · север вверху; у стены: номер, расстояние от угла по стрелке, h — низ прибора "
+                "от чистого пола; на потолке: → от западной стены, ↓ от северной; всё в мм"
+                + its_floor,
+            )
+        )
     return f'<!doctype html><meta charset="utf-8"><style>{CSS}</style>{"".join(body)}'
 
 
-def sheets_pdf(scene: dict[str, Any], title: str, version: int | None = None) -> bytes:
+def sheets_pdf(eo: Electrics, title: str, version: str | int | None = None) -> bytes:
     from weasyprint import HTML
 
-    return bytes(HTML(string=sheets_html(scene, title, version)).write_pdf())
+    return bytes(HTML(string=sheets_html(eo, title, version)).write_pdf())

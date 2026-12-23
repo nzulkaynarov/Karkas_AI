@@ -35,7 +35,9 @@ def main() -> int:
     scene = pascal.call("get_scene", {})
     if args.sheets:
         version = pascal.call("get_project_status", {"id": args.scene})["version"]
-        args.sheets.write_bytes(electrical_sheets.sheets_pdf(scene, args.title, version))
+        args.sheets.write_bytes(
+            electrical_sheets.sheets_pdf(electrical.of_scene(scene), args.title, version)
+        )
         print(f"{args.sheets}: {len(electrical.points(scene))} points")
         return 0
     there = electrical.points(scene)

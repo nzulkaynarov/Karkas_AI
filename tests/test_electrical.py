@@ -10,6 +10,7 @@ import pytest
 
 from karkas_ai.services import electrical, electrical_sheets, object_library
 from karkas_ai.services.object_library import ObjectLibraryError, Piece
+from karkas_ai.services.section_files import Row
 
 
 def _wall(a: list[float], b: list[float]) -> dict[str, Any]:
@@ -140,32 +141,34 @@ def test_moving_a_socket_in_the_model_changes_the_sheets_by_itself() -> None:
     node["position"] = [node["position"][0] - 0.3, 0.9, 0.0]  # the west wall runs south to north
     after = next(p for p in electrical.points(scene) if p.node_id == before.node_id)
     assert after.along == before.along + 300 and after.height == 900
-    text = electrical_sheets.sheets_html(scene, "Дом", 7)
+    text = electrical_sheets.sheets_html(electrical.of_scene(scene), "Дом", 7)
     assert f"западная стена, {after.along} от северного угла" in text
     assert "ЧЕРНОВИК" in text and "проверяет инженер-электрик" in text
-    names = {name for name, _, _ in electrical.materials(scene)}
+    names = {name for name, _, _ in electrical.materials(electrical.of_scene(scene))}
     assert {"Розетка, мест 2", "Светильник потолочный", "Бра"} <= names
     assert "Светильник точечный встраиваемый" in names
 
 
 def test_the_draft_fills_the_room_to_the_rule_and_the_sheets_name_what_is_left() -> None:
     scene = _scene()
-    assert "Мастер-спальня: у света нет выключателя." in electrical.remarks(scene)
+    assert "Мастер-спальня: у света нет выключателя." in electrical.remarks(
+        electrical.of_scene(scene)
+    )
     new, _ = electrical.draft(scene)
     electrical.place(FakePascal(scene), "x", new)  # type: ignore[arg-type]
     # 16.4 m of walls: a place every four metres makes five, one by the bedside, four more;
     # the socket under the ceiling for the conditioner is not a place of the room
     sockets = [p for p in electrical.points(scene) if p.kind == "socket"]
     assert len(sockets) == 6 and sum(p.height < 1500 for p in sockets) == 5
-    assert electrical.remarks(scene) == []
+    assert electrical.remarks(electrical.of_scene(scene)) == []
     places = [(p.x, p.z) for p in sockets if p.height < 1500]
     assert min(math.dist(a, b) for a in places for b in places if a != b) > 1.0
     for p in sockets:
         if p.height == 300:
             del scene["nodes"][p.node_id]
-    notes = electrical.remarks(scene)
+    notes = electrical.remarks(electrical.of_scene(scene))
     assert notes == ["Мастер-спальня: мест с розетками 1, по норме «одна на каждые 6 м²» нужно 3."]
-    text = electrical_sheets.sheets_html(scene, "Дом", 7)
+    text = electrical_sheets.sheets_html(electrical.of_scene(scene), "Дом", 7)
     assert "Что проверить" in text and notes[0] in text and "Ввод: одна фаза" in text
     assert "Всего по линиям" in text and "<th>Фаза</th>" not in text
     # a door to the street with the switch far from it is named too
@@ -177,7 +180,9 @@ def test_the_draft_fills_the_room_to_the_rule_and_the_sheets_name_what_is_left()
         "width": 0.9,
         "height": 2.1,
     }
-    assert "Мастер-спальня: у двери с улицы нет выключателя." in electrical.remarks(scene)
+    assert "Мастер-спальня: у двери с улицы нет выключателя." in electrical.remarks(
+        electrical.of_scene(scene)
+    )
 
 
 def test_light_goes_in_layers_and_every_layer_has_its_key() -> None:
@@ -198,17 +203,20 @@ def test_light_goes_in_layers_and_every_layer_has_its_key() -> None:
     # the way in is from the street: every key is there, the street light too, three per frame
     assert frames == [["столовая", "проход", "треки"], ["лента", "улица"]]
     electrical.place(FakePascal(scene), "x", new)  # type: ignore[arg-type]
-    assert electrical.remarks(scene) == []
-    keys = {(room, key): (lamps, at) for room, key, lamps, at in electrical.light_keys(scene)}
+    assert electrical.remarks(electrical.of_scene(scene)) == []
+    keys = {
+        (room, key): (lamps, at)
+        for room, key, lamps, at in electrical.light_keys(electrical.of_scene(scene))
+    }
     tracks, at = keys[("Гостиная-столовая", "треки")]
     assert len(tracks) == 2 and len(at) == 1 and len(keys[("Снаружи", "улица")][1]) == 1
     # a track is counted by its metres: 1200 lm and 14 W a metre, two lamps a metre to buy
     assert {p.length for p in tracks} == {1152} and electrical.output(tracks[0]) == (1382, 16)
-    bought = {name: (unit, n) for name, unit, n in electrical.materials(scene)}
+    bought = {name: (unit, n) for name, unit, n in electrical.materials(electrical.of_scene(scene))}
     assert bought["Трек магнитный встраиваемый"] == ("м", 2.4)
     assert bought["Светильник для магнитного трека"] == ("шт", 6)
     assert bought["Блок питания ленты 24 В"] == ("шт", 2)
-    text = electrical_sheets.sheets_html(scene, "Дом", 7)
+    text = electrical_sheets.sheets_html(electrical.of_scene(scene), "Дом", 7)
     assert "ЭО-6. Свет: группы и клавиши" in text and "ЭО-7. Умный дом" in text
     assert "Трек магнитный встраиваемый — 2 шт, 2,3 м" in text
     assert "длина 1152, идёт с севера на юг" in text
@@ -216,7 +224,9 @@ def test_light_goes_in_layers_and_every_layer_has_its_key() -> None:
     # a lamp moved onto a key no switch has is named
     lamp = next(p for p in electrical.points(scene) if p.key == "spot")
     scene["nodes"][lamp.node_id]["metadata"]["karkas"]["switch"] = "ночной"
-    assert "Гостиная-столовая: у группы света «ночной» нет клавиши." in electrical.remarks(scene)
+    assert "Гостиная-столовая: у группы света «ночной» нет клавиши." in electrical.remarks(
+        electrical.of_scene(scene)
+    )
     # a track stretched in the editor is longer in the sheets by itself
     node = scene["nodes"][tracks[0].node_id]
     node["source"]["params"]["length"] = 2.0
@@ -270,9 +280,9 @@ def test_one_protective_device_per_phase_and_a_box_for_every_flush_device(
     new, _ = electrical.draft(scene)
     new.append(electrical.Point("Мастер-спальня", "socket_1", "север", 1000, 300, "living"))
     electrical.place(FakePascal(scene), "x", new)  # type: ignore[arg-type]
-    bought = {name: n for name, _, n in electrical.materials(scene)}
+    bought = {name: n for name, _, n in electrical.materials(electrical.of_scene(scene))}
     # the rules say one phase; the low-current cables are on none
-    assert {g.phase for g in electrical.groups(scene)} == {"L1", "—"}
+    assert {g.phase for g in electrical.groups(electrical.of_scene(scene))} == {"L1", "—"}
     # light has a device of its own: a tripped socket does not leave the house dark
     assert bought["УЗО 2P 40А 30мА"] == 1 and bought["УЗО 2P 25А 30мА"] == 1
     # flush boxes for the sockets inside, deep ones for the switches, none on the facade
@@ -281,9 +291,19 @@ def test_one_protective_device_per_phase_and_a_box_for_every_flush_device(
     rules = electrical.rules()
     three = {**rules, "input": {**rules["input"], "phases": 3}}
     monkeypatch.setattr(electrical, "rules", lambda: three)
-    assert {g.phase for g in electrical.groups(scene)} == {"L1", "L2", "L3", "—"}
-    assert dict((n, q) for n, _, q in electrical.materials(scene))["УЗО 2P 40А 30мА"] == 2
-    assert "По фазам, Вт: L1" in electrical_sheets.sheets_html(scene, "Дом", 7)
+    assert {g.phase for g in electrical.groups(electrical.of_scene(scene))} == {
+        "L1",
+        "L2",
+        "L3",
+        "—",
+    }
+    assert (
+        dict((n, q) for n, _, q in electrical.materials(electrical.of_scene(scene)))[
+            "УЗО 2P 40А 30мА"
+        ]
+        == 2
+    )
+    assert "По фазам, Вт: L1" in electrical_sheets.sheets_html(electrical.of_scene(scene), "Дом", 7)
 
 
 def test_the_line_from_the_input_to_the_house_panel_is_measured_and_long_tables_go_on() -> None:
@@ -299,15 +319,15 @@ def test_the_line_from_the_input_to_the_house_panel_is_measured_and_long_tables_
     ]
     electrical.place(FakePascal(scene), "x", boxes)  # type: ignore[arg-type]
     # 3.4 m east and 3.0 m south, up to the ceiling and down twice (2.7 − 1.4), 15 % over
-    assert electrical.feeder_m(scene) == math.ceil((3.4 + 3.0 + 2.6) * 1.15)
-    lines = {g.key: g for g in electrical.groups(scene)}
+    assert electrical.feeder_m(electrical.of_scene(scene)) == math.ceil((3.4 + 3.0 + 2.6) * 1.15)
+    lines = {g.key: g for g in electrical.groups(electrical.of_scene(scene))}
     assert set(lines) == {"light2", "outdoor", "low"}  # cabinets are points of no line
     # the street line starts at the plot's cabinet: 4.4 m of plan, up 1.3 m and down 2.2 m
     assert lines["outdoor"].cable_m == math.ceil((2.8 + 3.6 + 1.3 + 2.2) * 1.15)
     # a cable of its own from the low-current cabinet to each of its points
     alone = [0.4 + 3.2, 0.6 + 3.2]
     assert lines["low"].cable_m == math.ceil((sum(alone) + 2 * (1.3 + 2.4)) * 1.15)
-    text = electrical_sheets.sheets_html(scene, "Дом", 7)
+    text = electrical_sheets.sheets_html(electrical.of_scene(scene), "Дом", 7)
     assert "От основного щита участка до щита дома 11 м кабеля" in text and "лист 1 из" not in text
     assert "северный фасад, 2000 от западного угла дома" in text
     many = [
@@ -315,7 +335,7 @@ def test_the_line_from_the_input_to_the_house_panel_is_measured_and_long_tables_
         for k in range(41)
     ]
     electrical.place(FakePascal(scene), "x", many)  # type: ignore[arg-type]
-    text = electrical_sheets.sheets_html(scene, "Дом", 7)
+    text = electrical_sheets.sheets_html(electrical.of_scene(scene), "Дом", 7)
     assert "Привязки точек, лист 1 из 2" in text and "Привязки точек, лист 2 из 2" in text
 
 
@@ -370,3 +390,64 @@ def test_every_library_entry_and_rule_names_what_exists() -> None:
     lamps = {light["key"], r["by_door"]["street_light"]["key"]}
     lamps |= {x["key"] for x in light["rooms"].values() if "key" in x}
     assert all(items[k]["lm"] > 0 and items[k]["watts"] > 0 for k in lamps)
+
+
+def _table() -> tuple[dict[str, Any], list[Row]]:
+    """A boiler room 2.4 × 2.0 m with its floor 0.4 m lower, a small window over its door."""
+    plan = {
+        "ceiling": 2700,
+        "walls": [
+            {
+                "name": "east", "axis": "y", "thickness": 400, "rect": [2400, 0, 2800, 2000],
+                "openings": [
+                    {"name": "door", "kind": "door", "rect": [2400, 900, 2800, 1700],
+                     "width": 800, "sill": -400, "height": 2000},
+                    {"name": "over", "kind": "window", "rect": [2400, 900, 2800, 1700],
+                     "width": 800, "sill": 1700, "height": 500},
+                ],
+            },
+            {"name": "west", "axis": "y", "thickness": 400, "rect": [-400, 0, 0, 2000],
+             "openings": []},
+        ],
+        "rooms": [
+            {"number": 6, "name": "Котельная 28 кВт", "rect": [0, 0, 2400, 2000], "floor": -400,
+             "outline": [[0, 0], [2400, 0], [2400, 2000], [0, 2000]]},
+        ],
+    }  # fmt: skip
+    room = "Котельная 28 кВт"
+    rows = [
+        Row(7, room, "panel_input", "запад", 500, 0, 1400, "", x=0, y=1500),
+        Row(9, room, "socket_wet_2", "запад", 1500, 0, 1100, "boiler", x=0, y=500),
+        Row(12, room, "spot", "потолок", 1200, 1000, 0, "light", "общий", x=1200, y=1000),
+    ]
+    return plan, rows
+
+
+def test_the_table_over_the_plan_gives_the_sheets_under_its_own_numbers() -> None:
+    plan, rows = _table()
+    eo = electrical.of_table(plan, rows)
+    assert [(p.number, p.along, p.height) for p in eo.points] == [
+        (7, 500, 1400), (9, 1500, 1100), (12, 1200, 0)
+    ]  # fmt: skip
+    # the table's place on the wall and its x, y are one place
+    for p in eo.points[:2]:
+        assert eo.house.face(p.room, p.side, p.along / 1000) == pytest.approx((p.x, p.z))
+    # the height counts from the room's own floor: down from the ceiling it is 0.4 m more
+    assert eo.house.drop(eo.points[0], 2.7) == pytest.approx(1.7)
+    text = electrical_sheets.sheets_html(eo, "Дом", None)
+    assert "Помещение 1. Котельная 28 кВт: размеры от угла" in text
+    assert "он ниже пола дома на 400 мм" in text
+    room = text[text.index("Помещение 1.") :]
+    assert ">9</tspan>" in room and ">1500</tspan>" in room and ">h1100 ×2</tspan>" in room
+    assert "→1200 ↓1000" in room
+    # a door is drawn over the small window that stands above it
+    assert room.index('fill="#dbe9f4"') < room.index('fill="#ffffff" stroke')
+
+
+def test_a_row_of_an_unknown_room_or_device_is_named() -> None:
+    plan, rows = _table()
+    odd = [*rows, Row(20, "Чердак", "spot", "потолок"), Row(21, rows[0].room, "lamp_x", "север")]
+    with pytest.raises(electrical.ElectricalError) as error:
+        electrical.of_table(plan, odd)
+    assert "№ 20: нет помещения «Чердак»" in str(error.value)
+    assert "№ 21: нет прибора «lamp_x»" in str(error.value)

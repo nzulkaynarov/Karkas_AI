@@ -1,11 +1,13 @@
-"""Electrics of the house from its 3D model: points, groups, cable, for the fitter's sheets.
+"""Electrics of the house: points, groups, cable, for the fitter's sheets.
 
-The points (sockets, switches, lamps, cable outlets, the panels) are objects on the walls,
-facades and ceilings of the model: a person moves one in the editor and every number here
-follows. A first draft is proposed by rules (``pascal_objects/electrical_rules.json``) from
-the furniture, the doors and the sizes of the rooms: light in layers, each layer on its own
-key; nothing else about the house is written in code. The electrical
-engineer checks the powers, sections and protection: they are typical values.
+The points (sockets, switches, lamps, cable outlets, the panels) are the rows of the section's
+table over the plan of the house (`of_table`; the table is `eo_points.csv`, the plan comes from
+the table of sizes): change a row and every number here follows. The by-hand scripts of the 3D
+editor hand in its scene instead (`of_scene`). A first draft is proposed by rules
+(``pascal_objects/electrical_rules.json``) from the furniture, the doors and the sizes of the
+rooms: light in layers, each layer on its own key; nothing else about the house is written in
+code. The electrical engineer checks the powers, sections and protection: they are typical
+values.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from karkas_ai.services import object_library
 from karkas_ai.services.pascal_house import inside
 from karkas_ai.services.pascal_mcp import PascalMcp
 from karkas_ai.services.room_layout import clear_rect
+from karkas_ai.services.section_files import Row
 
 TRADE = "electrical"
 #: The side of a room a piece stands with its back to, by its turn.
@@ -117,6 +120,8 @@ class House:
             if n.get("type") == "zone" and n.get("name") and len(n.get("polygon") or []) >= 3
         }
         self.rects = {name: clear_rect(z, self.walls) for name, z in self.zones.items()}
+        #: A room's own floor against the floor of the house, m; none named: the same floor.
+        self.floors: dict[str, float] = {}
         xs, zs = [], []
         for w in self.walls:
             half = float(w.get("thickness") or 0) / 2
@@ -132,6 +137,13 @@ class House:
         if room not in self.rects:
             raise ElectricalError(f"Нет такой комнаты: «{room}».")
         return self.rects[room]
+
+    def drop(self, p: Point, ceiling: float) -> float:
+        """Metres of cable from the ceiling down to the point: its height is counted from
+        the floor of its own room, and one floor may lie lower."""
+        if p.side == CEILING:
+            return 0.0
+        return ceiling - self.floors.get(p.room, 0.0) - p.height / 1000
 
     def room_at(self, x: float, z: float) -> str | None:
         return next((n for n, zn in self.zones.items() if inside((x, z), zn["polygon"])), None)
@@ -239,6 +251,78 @@ class House:
                 if ok(a):
                     return round(a, 3)
         raise ElectricalError(f"На этой стене в помещении «{room}» нет места.")
+
+
+@dataclass(frozen=True)
+class Electrics:
+    """The section as one: the house and the points in it."""
+
+    house: House
+    points: tuple[Point, ...]
+
+
+def of_scene(scene: dict[str, Any]) -> Electrics:
+    return Electrics(House(scene), tuple(points(scene)))
+
+
+def of_table(plan: dict[str, Any], rows: list[Row]) -> Electrics:
+    """The points of the table over the plan of the house, under the table's own numbers."""
+    items = object_library.library()
+    known = {str(room["name"]) for room in plan["rooms"]} | {OUTSIDE}
+    wrong = [f"№ {r.number}: нет помещения «{r.room}»" for r in rows if r.room not in known]
+    wrong += [f"№ {r.number}: нет прибора «{r.key}» в каталоге" for r in rows if r.key not in items]
+    if wrong:
+        raise ElectricalError("; ".join(wrong) + ".")
+    return Electrics(
+        _house_of(plan),
+        tuple(
+            Point(
+                r.room, r.key, r.place, r.along, r.height, r.line, r.note, str(r.number),
+                r.x / 1000, -r.y / 1000, r.number, r.control, r.across, r.length, r.turn,
+            )
+            for r in sorted(rows, key=lambda r: r.number)
+        ),
+    )  # fmt: skip
+
+
+def _house_of(plan: dict[str, Any]) -> House:
+    """The plan of the house (mm, y north) asked the way the scene is (m, z south)."""
+    nodes: dict[str, dict[str, Any]] = {}
+    for wall in plan["walls"]:
+        x0, y0, x1, y1 = (v / 1000 for v in wall["rect"])
+        k = 0 if wall["axis"] == "x" else 1
+        middle = (y0 + y1) / 2 if k == 0 else (x0 + x1) / 2
+        ends = [[x0, -middle], [x1, -middle]] if k == 0 else [[middle, -y0], [middle, -y1]]
+        nodes[wall["name"]] = {
+            "id": wall["name"], "type": "wall", "start": ends[0], "end": ends[1],
+            "thickness": wall["thickness"] / 1000,
+        }  # fmt: skip
+        for o in wall["openings"]:
+            at = (o["rect"][k] + o["rect"][k + 2]) / 2 - wall["rect"][k]
+            nodes[o["name"]] = {
+                "id": o["name"], "parentId": wall["name"], "kind": o["kind"],
+                "type": "window" if o["kind"] == "window" else "door",
+                "position": [at / 1000, (o["sill"] + o["height"] / 2) / 1000, 0],
+                "width": o["width"] / 1000, "height": o["height"] / 1000,
+            }  # fmt: skip
+    rooms = sorted(plan["rooms"], key=lambda room: int(room["number"]))
+    for room in rooms:
+        nodes[f"room-{room['number']}"] = {
+            "id": f"room-{room['number']}", "type": "zone", "name": str(room["name"]),
+            "polygon": [[x / 1000, -y / 1000] for x, y in room["outline"]],
+            "ceilingHeight": float(plan.get("ceiling") or 2700) / 1000,
+        }  # fmt: skip
+    house = House({"nodes": nodes})
+    for room in rooms:
+        x0, y0, x1, y1 = (v / 1000 for v in room["rect"])
+        house.rects[str(room["name"])] = (x0, x1, -y1, -y0)  # the clear size, as surveyed
+        house.floors[str(room["name"])] = float(room.get("floor") or 0) / 1000
+    faces = [[v / 1000 for v in wall["rect"]] for wall in plan["walls"]]
+    house.outer = (
+        min(f[0] for f in faces), max(f[2] for f in faces),
+        -max(f[3] for f in faces), -min(f[1] for f in faces),
+    )  # fmt: skip
+    return house
 
 
 def _half_width(key: str) -> float:
@@ -704,11 +788,11 @@ def _ceiling_m(house: House) -> float:
     return max((float(z.get("ceilingHeight") or 2.7) for z in zones), default=2.7)
 
 
-def groups(scene: dict[str, Any]) -> list[Group]:
+def groups(eo: Electrics) -> list[Group]:
     """The panel's lines: what each feeds, its cable by the walls and ceiling, its phase."""
-    house, r = House(scene), rules()
+    house, r = eo.house, rules()
     ceiling = _ceiling_m(house)
-    all_points = points(scene)
+    all_points = eo.points
     out: list[Group] = []
     load = {f"L{k}": 0 for k in range(1, int(r.get("input", {}).get("phases", 3)) + 1)}
     rows = []
@@ -729,11 +813,11 @@ def groups(scene: dict[str, Any]) -> list[Group]:
         )
         length = 0.0
         if feed is not None:
-            at, here = [feed.x, feed.z], ceiling - feed.height / 1000
+            at, here = [feed.x, feed.z], house.drop(feed, ceiling)
             left = list(mine)
             while left:
                 nxt = min(left, key=lambda p: abs(p.x - at[0]) + abs(p.z - at[1]))
-                drop = 0.0 if nxt.side == CEILING else ceiling - nxt.height / 1000
+                drop = house.drop(nxt, ceiling)
                 length += here + abs(nxt.x - at[0]) + abs(nxt.z - at[1]) + drop
                 if not spec.get("star"):  # one cable from point to point, not one to each
                     at, here = [nxt.x, nxt.z], drop
@@ -759,15 +843,16 @@ def groups(scene: dict[str, Any]) -> list[Group]:
     return sorted(out, key=lambda g: keys.index(g.key))
 
 
-def feeder_m(scene: dict[str, Any]) -> int | None:
+def feeder_m(eo: Electrics) -> int | None:
     """Metres of the line from the plot's main cabinet to the house panel, by the ceiling."""
-    found = points(scene)
+    found = eo.points
     panel = next((p for p in found if p.kind == "panel"), None)
     start = next((p for p in found if p.key == "panel_input"), None)
     if panel is None or start is None:
         return None
     run = abs(panel.x - start.x) + abs(panel.z - start.z)
-    drops = 2 * _ceiling_m(House(scene)) - (panel.height + start.height) / 1000
+    ceiling = _ceiling_m(eo.house)
+    drops = eo.house.drop(panel, ceiling) + eo.house.drop(start, ceiling)
     return math.ceil((run + drops) * (1 + float(rules()["cable_reserve"])))
 
 
@@ -783,19 +868,19 @@ def clear(pascal: PascalMcp, scene_id: str) -> int:
     return len(old)
 
 
-def light_keys(scene: dict[str, Any]) -> list[tuple[str, str, list[Point], list[Point]]]:
+def light_keys(eo: Electrics) -> list[tuple[str, str, list[Point], list[Point]]]:
     """The light as a person turns it on: room, key, its lamps, the switches that have it.
 
     Room by room, general light first. A light on a facade is on the key of that name of
     any room: the switch stands inside, at the door.
     """
-    found = points(scene)
+    found = eo.points
     switches = [(p, *controls(p)) for p in found if p.kind == "switch"]
     out: dict[tuple[str, str], list[Point]] = {}
     for p in sorted(found, key=lambda p: p.side != CEILING):
         if p.switch and p.kind != "switch":
             out.setdefault((p.room, p.switch), []).append(p)
-    order = [*House(scene).zones, OUTSIDE]
+    order = [*eo.house.zones, OUTSIDE]
     return [
         (
             room,
@@ -807,7 +892,7 @@ def light_keys(scene: dict[str, Any]) -> list[tuple[str, str, list[Point], list[
     ]
 
 
-def materials(scene: dict[str, Any]) -> list[tuple[str, str, float]]:
+def materials(eo: Electrics) -> list[tuple[str, str, float]]:
     """What to buy for the points and lines: name, unit, quantity."""
     items = object_library.library()
     count: dict[tuple[str, str], float] = {}
@@ -815,7 +900,7 @@ def materials(scene: dict[str, Any]) -> list[tuple[str, str, float]]:
     def add(name: str, unit: str, n: float) -> None:
         count[(name, unit)] = count.get((name, unit), 0) + n
 
-    for p in points(scene):
+    for p in eo.points:
         if p.key not in items:
             add("Светильник потолочный", "шт", 1)
             continue
@@ -831,7 +916,7 @@ def materials(scene: dict[str, Any]) -> list[tuple[str, str, float]]:
         elif p.kind == "switch":
             # Deep, so that a relay fits behind the keys.
             add("Подрозетник Ø68 глубокий 60 мм", "шт", 1)
-    lines = groups(scene)
+    lines = groups(eo)
     for g in lines:
         add(f"Кабель {g.cable}", "м", g.cable_m)
         if g.rcd.startswith("Дифавтомат"):
@@ -844,14 +929,14 @@ def materials(scene: dict[str, Any]) -> list[tuple[str, str, float]]:
     return [(name, unit, n) for (name, unit), n in sorted(count.items())]
 
 
-def remarks(scene: dict[str, Any]) -> list[str]:
+def remarks(eo: Electrics) -> list[str]:
     """What a person should look at in the points before the fitters start: rooms short of
     sockets by the norm, light nobody can turn on, a street door without a switch beside
     it, consumers that have no point yet."""
-    house, r = House(scene), rules()
+    house, r = eo.house, rules()
     c = r.get("checks") or {}
     own = set((r.get("light") or {}).get("own_switch", []))
-    found = points(scene)
+    found = eo.points
     switches = [p for p in found if p.kind == "switch"]
     lit_by = [controls(p) for p in switches]
     out: list[str] = []

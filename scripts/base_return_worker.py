@@ -10,7 +10,9 @@ Nothing is compared here: the same reading is taken of the base and of the retur
 Per element: class, name, GlobalId, bounding box. A wall or a footing also carries the
 holes of its side face (a door's hole, a window's, a notch), because an editor such as
 SketchUp returns no opening elements: the hole is only in the body. A slab carries its
-parts (the floor between the footings), each with its own levels.
+parts (the floor between the footings), each with its own levels. For the objects around
+the house a body also says how much surface it has, where the middle of it is and its
+colours: an edit that keeps the box (a hole, a cut corner, new paint) shows there.
 """
 
 import json
@@ -18,7 +20,9 @@ import sys
 
 import ifcopenshell
 import ifcopenshell.geom
+import ifcopenshell.util.element as el
 import numpy as np
+from shapely import polygons
 from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
@@ -78,6 +82,59 @@ def parts(verts: np.ndarray, faces: np.ndarray) -> list[list[int]]:
     return sorted(out)
 
 
+def surface(points: np.ndarray, faces: np.ndarray) -> tuple[float, list[float]]:
+    """Area in m² and its middle in mm, what lies twice in one plane counted once.
+
+    SketchUp merges the coinciding faces of two bodies that touch, so a plain sum of the
+    triangles would change without any edit.
+    """
+    t = points[faces]
+    normals = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    twice = np.linalg.norm(normals, axis=1)
+    real = twice > 1e-9
+    t, twice = t[real], twice[real]
+    if not len(t):
+        return 0.0, [0.0, 0.0, 0.0]
+    normals = normals[real] / twice[:, None]
+    lead = np.abs(normals).argmax(axis=1)
+    normals *= np.sign(normals[np.arange(len(t)), lead])[:, None]
+    offsets = np.einsum("ij,ij->i", normals, t[:, 0])
+    total, middle = 0.0, np.zeros(3)
+    left = np.ones(len(t), bool)
+    for i in range(len(t)):
+        if not left[i]:
+            continue
+        plane = left & (np.abs(offsets - offsets[i]) < 1e-3)
+        plane &= normals @ normals[i] > 1 - 1e-6
+        left &= ~plane
+        ids = np.flatnonzero(plane)
+        areas, centres = twice[ids] / 2, t[ids].mean(axis=1)
+        if len(ids) > 1:
+            u = np.cross(normals[i], np.eye(3)[np.abs(normals[i]).argmin()])
+            u /= np.linalg.norm(u)
+            v = np.cross(normals[i], u)
+            whole = unary_union(polygons(np.stack([t[ids] @ u, t[ids] @ v], axis=-1)))
+            if whole.area < areas.sum() * (1 - 1e-6):
+                c = whole.centroid
+                areas = np.array([whole.area])
+                centres = np.array([c.x * u + c.y * v + offsets[i] * normals[i]])
+        total += float(areas.sum())
+        middle += (centres * areas[:, None]).sum(axis=0)
+    return round(total, 4), [round(float(x) * 1000, 1) for x in middle / total]
+
+
+def colour(material) -> list[float]:
+    c, t = material.diffuse, material.transparency
+    return [round(v, 3) for v in (c.r(), c.g(), c.b(), 0.0 if t != t else t)]  # nan: not given
+
+
+def place(p) -> str:
+    """Where an object is in the tree of the file: building and group."""
+    storey = el.get_container(p)
+    whole = el.get_aggregate(storey) if storey else None
+    return " · ".join(x.Name for x in (whole, storey) if x is not None and x.Name)
+
+
 def read(path: str) -> dict:
     f = ifcopenshell.open(path)
     settings = ifcopenshell.geom.settings()
@@ -86,6 +143,10 @@ def read(path: str) -> dict:
     elements = []
     for p in f.by_type("IfcProduct"):
         row: dict = {"cls": p.is_a(), "name": p.Name or "", "gid": p.GlobalId}
+        row["step"] = p.id()
+        if p.is_a("IfcElement"):
+            whole = el.get_aggregate(p)
+            row |= {"tag": p.Tag or "", "place": place(p), "whole": whole.id() if whole else 0}
         if p.Representation:
             try:
                 geometry = ifcopenshell.geom.create_shape(settings, p).geometry
@@ -98,6 +159,9 @@ def read(path: str) -> dict:
                     row["box"] = [int(x) for x in verts.min(axis=0)] + [
                         int(x) for x in verts.max(axis=0)
                     ]
+                    points = np.array(geometry.verts).reshape(-1, 3)
+                    row["area"], row["middle"] = surface(points, faces)
+                    row["colours"] = sorted(colour(m) for m in geometry.materials)
                     if p.is_a() in WITH_HOLES:
                         row["along"], row["holes"] = side_holes(verts, faces)
                     if p.is_a("IfcSlab"):

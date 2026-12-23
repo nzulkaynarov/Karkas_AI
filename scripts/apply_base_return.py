@@ -1,9 +1,13 @@
-"""Write a returned base file's changes into the table of sizes and rebuild the house.
+"""Write a returned base file's changes into the base and rebuild what they touch.
 
-    uv run python scripts/apply_base_return.py <number> [--windows] [--root <repo root>]
+    uv run python scripts/apply_base_return.py <number> [--windows] [--new NAME]...
+        [--remove [NAME ...]] [--root <repo root>]
 
 The base geometry is locked: run this only on the word of the one who leads the object.
-`--windows` also adds the windows the comparison proposed for free holes. The file is first
+The old house goes through its table of sizes, the other buildings and the yard straight into
+the site model. `--windows` also adds the windows the comparison proposed for free holes,
+`--new` an unknown object by its name, `--remove` takes away what the file does not have (all
+of it when no name is given: make sure it was not merely hidden). The file is first
 compared anew, so what is written is what the portal shows. One transaction: a failed
 rebuild leaves everything as it was.
 """
@@ -26,6 +30,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("number", type=int)
     parser.add_argument("--windows", action="store_true")
+    parser.add_argument("--new", action="append", default=[], metavar="NAME")
+    parser.add_argument("--remove", nargs="*", metavar="NAME")
     parser.add_argument("--by", default="ГИП")
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
     args = parser.parse_args()
@@ -46,12 +52,14 @@ def main() -> int:
             args.number,
             args.by,
             with_new_openings=args.windows,
+            take=args.new,
+            remove=args.remove,
             progress_cb=lambda pct, msg: print(f"{pct:3d}% {msg}", flush=True),
         )
     except base_return.BaseReturnError as exc:
         print(exc)
         return 1
-    print("пакеты:", ", ".join(result["packages_rebuilt"]))
+    print("пакеты:", ", ".join(result["packages_rebuilt"]) or "дом не менялся, остались прежние")
     for line in result.get("points_off", []):
         print("точка электрики:", line)
     return 0

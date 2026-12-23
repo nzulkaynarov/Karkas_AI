@@ -160,7 +160,16 @@ class BaseReturnDerived(BaseModel):
 
 class BaseReturnPlotChange(BaseModel):
     name: str
-    lines: list[str]
+    #: Building and group in the owner's own words.
+    place: str
+    lines: list[str] = Field(default_factory=list)
+
+
+class BaseReturnPlotNew(BaseModel):
+    """An object the file was not given out with; comes into the base only by its name."""
+
+    name: str
+    size: list[int]
 
 
 class BaseReturnPlot(BaseModel):
@@ -168,13 +177,16 @@ class BaseReturnPlot(BaseModel):
 
     objects: int
     changes: list[BaseReturnPlotChange]
-    missing: list[str]
+    missing: list[BaseReturnPlotChange]
+    new: list[BaseReturnPlotNew]
 
 
 class BaseReturnApplied(BaseModel):
     at: str
     by: str
     rows: list[BaseReturnRow]
+    #: Edits written into the model of the plot: other buildings, the yard, the fences.
+    plot_edits: int = 0
 
 
 class BaseReturnView(BaseModel):

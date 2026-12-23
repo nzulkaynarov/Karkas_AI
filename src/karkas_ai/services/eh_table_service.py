@@ -519,6 +519,53 @@ def refresh_eh_derived_artifacts(
     return run_rebuild_transaction(repo_root, _run)
 
 
+def refresh_plot_artifacts(
+    repo_root: Path,
+    freecad_cmd: Path,
+    blender_cmd: Path,
+    before_rebuild: Callable[[], object] | None = None,
+    progress_cb: Callable[[int, str], None] | None = None,
+) -> dict[str, Any]:
+    """After an edit around the house: the plot's model, its views and the files given out.
+
+    The house and the packages are not touched: nothing in them comes from the yard. One
+    transaction, like the full rebuild.
+    """
+    from karkas_ai.services import base_export
+
+    def step(pct: int, msg: str) -> None:
+        if progress_cb is not None:
+            progress_cb(pct, msg)
+
+    def _run() -> dict[str, Any]:
+        if before_rebuild is not None:
+            step(5, "Правки в модель участка...")
+            before_rebuild()
+        step(20, "Модель участка и виды...")
+        built_at = _redraw_plot(repo_root, freecad_cmd, blender_cmd)
+        step(90, "Файл участка для 3D-программы...")
+        base_export.build(repo_root, resolve_freecad_python(freecad_cmd))
+        step(100, "Пересборка завершена")
+        return {"packages_rebuilt": [], "site_composite_built_at": built_at}
+
+    return run_rebuild_transaction(repo_root, _run)
+
+
+def _redraw_plot(repo_root: Path, freecad_cmd: Path, blender_cmd: Path) -> str:
+    """The whole-plot model with its four views, then the renders made from it."""
+    site = build_site_composite(repo_root, freecad_cmd, blender_cmd)
+    d05 = repo_root / "02_WORK_IN_PROGRESS" / "D05_Visuals_Landscape" / "render_d05_visuals.py"
+    if d05.is_file():
+        subprocess.run(
+            [sys.executable, str(d05)],
+            cwd=str(repo_root),
+            env={**os.environ, "KARKAS_BLENDER_CMD": str(blender_cmd)},
+            check=True,
+            timeout=300,
+        )
+    return str(site["built_at"])
+
+
 def _reseat_points(repo_root: Path, before: dict[str, Any], plan: dict[str, Any]) -> list[str]:
     """Electrical points follow the walls they stand on; returns the ones that need a look."""
     from karkas_ai.services import section_files
@@ -587,23 +634,7 @@ def _refresh_eh_derived_artifacts_unlocked(
 
         if blender_cmd.is_file() and resolve_freecad_python(freecad_cmd).is_file():
             step(62, "Модель участка со Старым домом по обмеру и виды...")
-            site = build_site_composite(repo_root, freecad_cmd, blender_cmd)
-            summary["site_composite_built_at"] = site["built_at"]
-            d05 = (
-                repo_root
-                / "02_WORK_IN_PROGRESS"
-                / "D05_Visuals_Landscape"
-                / "render_d05_visuals.py"
-            )
-            if d05.is_file():
-                step(66, "Перерисовка видов участка...")
-                subprocess.run(
-                    [sys.executable, str(d05)],
-                    cwd=str(repo_root),
-                    env={**os.environ, "KARKAS_BLENDER_CMD": str(blender_cmd)},
-                    check=True,
-                    timeout=300,
-                )
+            summary["site_composite_built_at"] = _redraw_plot(repo_root, freecad_cmd, blender_cmd)
 
     step(72, "Пересчёт электрики и ведомости материалов...")
     calc_script = (

@@ -8,7 +8,9 @@ package standard («Приём»), the changes «было → стало» eleme
 of the table of sizes each change would rewrite. A returned file is kept with its
 difference in `02_WORK_IN_PROGRESS/base_returns/` (outside Git) and changes nothing by
 itself: `apply` writes its rows into the table and rebuilds the house in one transaction,
-a step of its own that needs the word of the one who leads the object.
+a step of its own that needs the word of the one who leads the object. What stands around
+the house (the other buildings, the yard, the fences) has no table of sizes: `compare_plot`
+pairs it object by object and `apply` puts the edited bodies into the site model.
 
 The file a person gets carries plain names (`scripts/base_export_worker.py`: `Дверь 03 ·
 Котельная — улица`, a floor per zone); `_as_base` brings them back to the base's own.
@@ -28,20 +30,28 @@ import subprocess
 import tempfile
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from karkas_ai.services import base_export, base_plan
-from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts
+from karkas_ai.services.eh_table_service import (
+    refresh_eh_derived_artifacts,
+    refresh_plot_artifacts,
+)
+from scripts.run_dh_engine import resolve_freecad_python
 
 RETURNS = Path("02_WORK_IN_PROGRESS/base_returns")
 BASE = Path("01_BASE_GEOMETRY/dream_home.ifc")
 TABLE = base_plan.ENGINE / "freecad" / "eh_table.csv"
 WORKER = Path(__file__).resolve().parents[3] / "scripts" / "base_return_worker.py"
+PLOT_WORKER = WORKER.with_name("plot_apply_worker.py")
 FLOOR = "уровень пола"  # a room's clean floor against the house's, mm
 MAX_BYTES = 64 * 1024 * 1024
 TOL = 2  # mm: below this two readings of one size are the same size
+SAME_COLOUR = 0.02  # SketchUp keeps a colour in 256 steps
 GAP_MIN = 30  # mm: a free strip of a hole thinner than this is a mounting gap
 #: Rebuilt from the table of sizes: an editor need not return them.
 DERIVED = {"IfcOpeningElement", "IfcSpace"}
@@ -66,6 +76,14 @@ class BaseReturnError(RuntimeError):
 
 def read(ifc: Path, cad_python: Path, timeout_s: int = 180) -> Reading:
     """One file as plain data: elements, holes, parts."""
+    content = hashlib.sha256(ifc.read_bytes()).hexdigest()
+    reading: Reading = json.loads(_reading(ifc, content, cad_python, timeout_s))
+    return reading
+
+
+@lru_cache(maxsize=8)
+def _reading(ifc: Path, content: str, cad_python: Path, timeout_s: int) -> str:
+    """The reading as text, kept while the file stays the same: the base is compared often."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "reading.json"
         try:
@@ -79,8 +97,7 @@ def read(ifc: Path, cad_python: Path, timeout_s: int = 180) -> Reading:
         except (OSError, subprocess.SubprocessError) as exc:
             detail = getattr(exc, "stderr", "") or str(exc)
             raise BaseReturnError(f"Файл не читается как IFC: {detail.strip()[-300:]}") from exc
-        reading: Reading = json.loads(out.read_text(encoding="utf-8"))
-    return reading
+        return out.read_text(encoding="utf-8")
 
 
 def table(repo_root: Path) -> dict[str, dict[str, str]]:
@@ -636,70 +653,244 @@ def compare(
 # --- the rest of the plot -------------------------------------------------------------
 
 
+def _whole(parts: list[Element], name: str) -> Element:
+    """Bodies nested in one object of an editor, as one object."""
+    if len(parts) == 1:
+        return {**parts[0], "name": name, "steps": [parts[0]["step"]]}
+    area = sum(p["area"] for p in parts) or 1.0
+    return {
+        **parts[0],
+        "name": name,
+        "steps": [p["step"] for p in parts],
+        "box": [min(p["box"][i] for p in parts) for i in range(3)]
+        + [max(p["box"][i] for p in parts) for i in range(3, 6)],
+        "area": round(area, 4),
+        "middle": [sum(p["middle"][i] * p["area"] for p in parts) / area for i in range(3)],
+        "colours": sorted({tuple(c) for p in parts for c in p["colours"]}),
+    }
+
+
+def _of_house(name: str) -> bool:
+    return bool(_base_name(name) or re.match(rf"^({'|'.join(_PIECES)}) \d\d\b", name))
+
+
 def _split_plot(
     returned: Reading, base: Reading, given: Reading
-) -> tuple[Reading, list[Element], list[Element]]:
-    """A returned file of the whole plot: the house; what stood around it; what stands now.
+) -> tuple[Reading, list[Element], list[Element], list[Element]]:
+    """A returned file of the whole plot as four: the house; what stood around it as it was
+    given out; what stands there now; objects the file was not given out with.
 
-    `given` is the plot as it was given out. An object is of the plot by its GlobalId, or by
-    a name only one object of the plot has.
+    An object is of the plot by its GlobalId or by its name. What an editor nested in it goes
+    with it: people draw inside a group, and the group is still the bench.
     """
     house = {e["gid"] for e in base["elements"] if e.get("gid")}
     around = [
-        e
+        _whole([e], e["name"])
         for e in given["elements"]
-        if "box" in e
-        and e["gid"] not in house
-        and not _base_name(e["name"])
-        and not re.match(rf"^({'|'.join(_PIECES)}) \d\d\b", e["name"])
+        if "box" in e and e["gid"] not in house and not _of_house(e["name"])
     ]
     ids = {e["gid"] for e in around}
-    names = {n for n, count in Counter(e["name"] for e in around).items() if count == 1}
-    mine: list[Element] = []
+    names = {e["name"] for e in around}
+    by_step = {e["step"]: e for e in returned["elements"]}
+
+    def known(e: Element) -> bool:
+        return e.get("gid") in ids or e["name"] in names
+
+    def up(e: Element) -> list[Element]:
+        line = [e]
+        while (whole := by_step.get(line[-1].get("whole", 0))) and len(line) < 50:
+            line.append(whole)
+        return line
+
+    mine: dict[int, list[Element]] = {}
+    strange: dict[int, list[Element]] = {}
     rest: list[Element] = []
     for e in returned["elements"]:
-        of_plot = "box" in e and (e.get("gid") in ids or e["name"] in names)
-        (mine if of_plot else rest).append(e)
-    return {**returned, "elements": rest}, around, mine
+        line = up(e)
+        top = next((x for x in line if known(x)), None)
+        if top is not None:
+            if "box" in e:
+                mine.setdefault(top["step"], []).append(e)
+        elif (
+            "box" not in e
+            or "area" not in e
+            or e["cls"] in DERIVED
+            or any(x.get("gid") in house or _of_house(x["name"]) for x in line)
+        ):
+            rest.append(e)
+        else:
+            # SketchUp puts a whole imported model under one object named as its file
+            inside = [x for x in line if not x["name"].endswith(".ifc")] or [e]
+            strange.setdefault(inside[-1]["step"], []).append(e)
+    if not mine:  # a file of the house alone: strange objects are told of as before
+        return returned, around, [], []
+    stands = [_whole(parts, by_step[step]["name"]) for step, parts in mine.items()]
+    new = [_whole(parts, by_step[step]["name"]) for step, parts in strange.items()]
+    for step, e in zip([*mine, *strange], [*stands, *new], strict=True):
+        e["gid"] = by_step[step]["gid"]
+    return {**returned, "elements": rest}, around, stands, new
 
 
-def compare_plot(given: list[Element], returned: list[Element]) -> dict[str, Any]:
-    """What was moved, resized, copied or taken away around the house, in words.
+def _far(a: Element, b: Element) -> int:
+    return sum(abs(x - y) for x, y in zip(a["box"], b["box"], strict=True))
+
+
+def _stem(name: str) -> str:
+    """A name without the number and the part the export adds."""
+    return re.sub(r"( \d\d)?(, часть \d+)?$", "", name)
+
+
+def _paired(
+    given: list[Element], returned: list[Element], new: list[Element]
+) -> tuple[list[tuple[Element, Element]], list[Element], list[Element], list[Element]]:
+    """Each given object with what it is now; the missing; the copies; the unknown.
+
+    By GlobalId first, then by name, then by standing in the same place with the same shape,
+    then by the name without its number: a copy a person made last time has a number in the
+    base now, and in their own file it still carries the name of its original.
+    """
+    left = list(given)
+    free = list(returned)
+    unknown = list(new)
+    pairs: list[tuple[Element, Element]] = []
+
+    def take(o: Element, n: Element, pool: list[Element]) -> None:
+        pairs.append((o, n))
+        left[:] = [e for e in left if e is not o]
+        pool[:] = [e for e in pool if e is not n]
+
+    def rounds(key: Callable[[Element], Any]) -> None:
+        close = sorted(
+            ((_far(o, n), i, k) for i, o in enumerate(left) for k, n in enumerate(free)
+             if key(o) == key(n)),
+        )  # fmt: skip
+        olds, news = list(left), list(free)
+        done: set[int] = set()
+        gone: set[int] = set()
+        for _, i, k in close:  # the nearest first: a copy may carry the id of its original
+            if i not in done and k not in gone:
+                done.add(i)
+                gone.add(k)
+                take(olds[i], news[k], free)
+
+    rounds(lambda e: e["gid"])
+    rounds(lambda e: e["name"])
+    for pool in (free, unknown):
+        for o in list(left):
+            n = next((e for e in pool if not _edits(o, e)), None)
+            if n is not None:
+                take(o, n, pool)
+    rounds(lambda e: _stem(e["name"]))
+    return pairs, left, free, unknown
+
+
+def _repainted(o: Element, n: Element) -> bool:
+    def within(a: list[Any], b: list[Any]) -> bool:
+        return all(
+            any(max(abs(x - y) for x, y in zip(c, d, strict=True)) <= SAME_COLOUR for d in b)
+            for c in a
+        )
+
+    return not (within(o["colours"], n["colours"]) and within(n["colours"], o["colours"]))
+
+
+def _edits(o: Element, n: Element) -> list[str]:
+    """What was done to an object, in words; nothing if it stands as it stood."""
+    lines = _moved(o["box"], n["box"])
+    if not lines:
+        reshaped = abs(o["area"] - n["area"]) > max(0.002, o["area"] * 0.001)
+        if reshaped or max(abs(a - b) for a, b in zip(o["middle"], n["middle"], strict=True)) > 3:
+            lines.append("Форма изменена, габариты прежние.")
+    if _repainted(o, n):
+        lines.append("Цвет изменён.")
+    return lines
+
+
+def compare_plot(
+    given: list[Element], returned: list[Element], new: list[Element]
+) -> dict[str, Any]:
+    """What was moved, reshaped, painted, copied or taken away around the house, in words.
 
     A file with none of the plot's objects is a file of the house alone: nothing is said of
-    the plot then, instead of calling all of it removed.
+    the plot then, instead of calling all of it removed. Every change carries what the site
+    model needs to take it over (`scripts/plot_apply_worker.py`).
     """
     if not returned:
-        return {"objects": 0, "changes": [], "missing": []}
-    by_gid: dict[str, list[Element]] = {}
-    by_name: dict[str, list[Element]] = {}
-    for e in returned:
-        by_gid.setdefault(e.get("gid", ""), []).append(e)
-        by_name.setdefault(e["name"], []).append(e)
-
-    def far(a: Element, b: Element) -> int:
-        return sum(abs(x - y) for x, y in zip(a["box"], b["box"], strict=True))
-
+        return {"objects": 0, "changes": [], "missing": [], "new": []}
+    pairs, gone, copies, unknown = _paired(given, returned, new)
+    order = {id(e): i for i, e in enumerate(given)}
     changes: list[dict[str, Any]] = []
-    missing: list[str] = []
-    used: set[int] = set()
-    for o in given:
-        found = by_gid.get(o["gid"]) or by_name.get(o["name"]) or []
-        found = [e for e in found if id(e) not in used]
-        if not found:
-            missing.append(o["name"])
-            continue
-        n = min(found, key=lambda e: far(o, e))  # a copy may carry the id of its original
-        used.add(id(n))
-        lines = _moved(o["box"], n["box"])
+    for o, n in sorted(pairs, key=lambda p: order[id(p[0])]):
+        lines = _edits(o, n)
         if lines:
-            changes.append({"name": o["name"], "lines": lines})
-    changes += [
-        {"name": e["name"], "lines": ["Новый предмет: копия стоящего на участке."]}
-        for e in returned
-        if id(e) not in used
-    ]
-    return {"objects": len(used), "changes": changes, "missing": missing}
+            edit = {
+                "do": "replace",
+                "tag": o["tag"],
+                "steps": n["steps"],
+                "paint": _repainted(o, n),
+            }
+            changes.append({"name": o["name"], "place": o["place"], "lines": lines, "edit": edit})
+    for n in copies:
+        same = [e for e in given if e["gid"] == n["gid"]] or [
+            e for e in given if _stem(e["name"]) == _stem(n["name"])
+        ]
+        like = min(same, key=lambda e: abs(e["area"] - n["area"]))
+        at = " × ".join(str(round((n["box"][i] + n["box"][i + 3]) / 2)) for i in (0, 1))
+        changes.append(
+            {
+                "name": n["name"],
+                "place": like["place"],
+                "lines": [f"Новый предмет: копия, середина в точке {at} мм."],
+                "edit": {"do": "add", "like": like["tag"], "name": "", "gid": n["gid"],
+                         "steps": n["steps"]},
+            }
+        )  # fmt: skip
+    return {
+        "objects": len(pairs) + len(copies),
+        "changes": changes,
+        "missing": [
+            {"name": o["name"], "place": o["place"], "edit": {"do": "remove", "tag": o["tag"]}}
+            for o in gone
+        ],
+        "new": [
+            {
+                "name": n["name"],
+                "size": [n["box"][i + 3] - n["box"][i] for i in range(3)],
+                "edit": {"do": "add", "like": "", "name": n["name"], "gid": n["gid"],
+                         "steps": n["steps"]},
+            }
+            for n in unknown
+        ],
+    }  # fmt: skip
+
+
+def plot_edits(plot: dict[str, Any], take: list[str], remove: list[str] | None) -> list[Element]:
+    """The edits to write: every change; the unknown and the missing only as they were named.
+
+    SketchUp puts its own things into a file (the figure of a person, the texts of the
+    dimensions) and leaves out what is hidden, so neither is taken for the owner's wish.
+    `remove` empty means everything the file does not have.
+    """
+    edits = [c["edit"] for c in plot["changes"]]
+    for name in take:
+        found = [n["edit"] for n in plot["new"] if n["name"] == name]
+        if not found:
+            raise BaseReturnError(f"Нового предмета «{name}» в файле нет.")
+        edits += found
+    if remove is not None:
+        for name in remove:
+            if not any(name in (m["name"], _label(m)) for m in plot["missing"]):
+                raise BaseReturnError(f"«{name}» в файле есть или такого предмета нет.")
+        edits += [
+            m["edit"]
+            for m in plot["missing"]
+            if not remove or m["name"] in remove or _label(m) in remove
+        ]
+    return edits
+
+
+def _label(thing: dict[str, Any]) -> str:
+    return f"{thing['place']}: {thing['name']}"
 
 
 def _moved(was: list[int], now: list[int]) -> list[str]:
@@ -822,6 +1013,23 @@ def _plan_of(engine: Path, cad_python: Path, timeout_s: int) -> dict[str, Any]:
 # --- accepting a file -----------------------------------------------------------------
 
 
+def is_current(repo_root: Path, record: dict[str, Any]) -> bool:
+    """Whether the difference is still against the base as it stands."""
+    base = repo_root / BASE
+    if not base.is_file():
+        return False
+    # a return kept before the plot was compared says nothing of the site model
+    return bool(
+        record["base_sha256"] == hashlib.sha256(base.read_bytes()).hexdigest()
+        and record.get("site_sha256") in (None, _site_hash(repo_root))
+    )
+
+
+def _site_hash(repo_root: Path) -> str:
+    site = repo_root / base_export.SITE
+    return hashlib.sha256(site.read_bytes()).hexdigest() if site.is_file() else ""
+
+
 def check(repo_root: Path, cad_python: Path, ifc: Path) -> dict[str, Any]:
     """A returned file against the base as it stands now; nothing is stored."""
     base = repo_root / BASE
@@ -832,20 +1040,24 @@ def check(repo_root: Path, cad_python: Path, ifc: Path) -> dict[str, Any]:
     except base_plan.BasePlanError:
         plan = None
     tbl = table(repo_root)
-    house, returned = read(base, cad_python), read(ifc, cad_python)
+    plot = repo_root / base_export.PLOT
+    files = [base, ifc, *([plot] if plot.is_file() else [])]
+    with ThreadPoolExecutor(len(files)) as pool:
+        house, returned, *given = pool.map(lambda path: read(path, cad_python), files)
     stood: list[Element] = []
     stands: list[Element] = []
-    plot = repo_root / base_export.PLOT
-    if plot.is_file():
-        returned, stood, stands = _split_plot(returned, house, read(plot, cad_python))
+    new: list[Element] = []
+    if given:
+        returned, stood, stands, new = _split_plot(returned, house, given[0])
     difference = compare(house, returned, tbl, plan)
-    difference["plot"] = compare_plot(stood, stands)
+    difference["plot"] = compare_plot(stood, stands, new)
     rows = [row for change in difference["changes"] for row in change["table"]]
     try:
         difference["rooms"], difference["table_note"] = rooms_after(repo_root, cad_python, rows)
     except BaseReturnError as exc:
         difference["rooms"], difference["table_note"] = [], str(exc)
     difference["base_sha256"] = hashlib.sha256(base.read_bytes()).hexdigest()
+    difference["site_sha256"] = _site_hash(repo_root)
     return difference
 
 
@@ -896,45 +1108,101 @@ def apply(
     by: str,
     *,
     with_new_openings: bool = False,
+    take: list[str] | None = None,
+    remove: list[str] | None = None,
     progress_cb: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Write a returned file's rows into the table of sizes and rebuild the house.
+    """Write a returned file's edits into the base and rebuild what they touch.
+
+    The house goes through its table of sizes, everything around it straight into the site
+    model. Unknown objects come in by name (`take`), missing ones go by name (`remove`, an
+    empty list for all of them). Without a change of the house its packages stay as issued.
 
     The base model is locked: call this only on the word of the one who leads the object.
     The edit and the rebuild are one transaction, a failed rebuild leaves the table as it was.
     """
     record = load(repo_root, number)
     if record.get("applied"):
-        raise BaseReturnError(f"Возврат {number} уже внесён в таблицу обмеров.")
+        raise BaseReturnError(f"Возврат {number} уже внесён в основу.")
     base = repo_root / BASE
-    if record["base_sha256"] != hashlib.sha256(base.read_bytes()).hexdigest():
+    if not is_current(repo_root, record):
         raise BaseReturnError(
             "Основа с тех пор изменилась: сравните файл с ней заново, прежде чем вносить."
         )
+    plot = record.get("plot") or {"changes": [], "missing": [], "new": []}
+    edits = plot_edits(plot, take or [], remove)
     rows = [r for change in record["changes"] for r in change["table"]]
     if with_new_openings:
         rows += [r for change in record["changes"] for r in change.get("new_opening", [])]
-    if not rows:
-        raise BaseReturnError("Вносить нечего: файл не меняет ни одной строки таблицы.")
+    if not rows and not edits:
+        raise BaseReturnError("Вносить нечего: файл ничего не меняет.")
     day = str(record["at"])[:10]
     source = f"Владелец, правка в SketchUp: возврат {number}, {record['file']}, {day}"
-    result = refresh_eh_derived_artifacts(
-        repo_root=repo_root,
-        freecad_cmd=freecad_cmd,
-        blender_cmd=blender_cmd,
-        status_base_url=status_base_url,
-        progress_cb=progress_cb,
-        before_rebuild=lambda: _rewrite(repo_root / TABLE, rows, source),
-        bump_versions=True,
-    )
+
+    def write() -> None:
+        if rows:
+            _rewrite(repo_root / TABLE, rows, source)
+        if edits:
+            write_plot(
+                repo_root, resolve_freecad_python(freecad_cmd), file_of(repo_root, number), edits
+            )
+
+    if rows:
+        result = refresh_eh_derived_artifacts(
+            repo_root=repo_root,
+            freecad_cmd=freecad_cmd,
+            blender_cmd=blender_cmd,
+            status_base_url=status_base_url,
+            progress_cb=progress_cb,
+            before_rebuild=write,
+            bump_versions=True,
+        )
+    else:
+        result = refresh_plot_artifacts(
+            repo_root, freecad_cmd, blender_cmd, before_rebuild=write, progress_cb=progress_cb
+        )
     record["applied"] = {
         "at": datetime.now(UTC).isoformat(timespec="seconds"),
         "by": by,
         "rows": rows,
+        "plot_edits": len(edits),
         "base_sha256": hashlib.sha256(base.read_bytes()).hexdigest(),
     }
     _store(repo_root, record)
     return result
+
+
+def write_plot(repo_root: Path, cad_python: Path, returned: Path, edits: list[Element]) -> None:
+    """The edits into the site model; the model as it was goes to the archive."""
+    site = repo_root / base_export.SITE
+    with tempfile.TemporaryDirectory() as tmp:
+        todo, out = Path(tmp) / "edits.json", Path(tmp) / "site.ifc"
+        todo.write_text(json.dumps(edits, ensure_ascii=False), encoding="utf-8")
+        try:
+            subprocess.run(  # noqa: S603 — our own worker, fixed arguments
+                [
+                    str(cad_python),
+                    str(PLOT_WORKER),
+                    str(site),
+                    str(returned),
+                    str(todo),
+                    str(out),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            detail = getattr(exc, "stderr", "") or str(exc)
+            raise BaseReturnError(
+                f"Правки участка не внеслись, модель прежняя: {detail.strip()[-300:]}"
+            ) from exc
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        kept = repo_root / "99_ARCHIVE/01_BASE_GEOMETRY" / f"{stamp}_plot_edit"
+        kept.mkdir(parents=True)
+        shutil.copy2(site, kept / site.name)
+        shutil.copyfile(out, site)
 
 
 def _store(repo_root: Path, record: dict[str, Any]) -> None:
@@ -1026,10 +1294,14 @@ def text(difference: dict[str, Any]) -> str:
     plot = difference.get("plot")
     if plot and plot["objects"]:
         lines += ["", f"Участок вокруг дома: узнано предметов {plot['objects']}."]
-        lines += [f"  {c['name']}: {' '.join(c['lines'])}" for c in plot["changes"]]
-        lines += [f"  {name}: в файле нет (убран или скрыт)." for name in plot["missing"]]
+        lines += [f"  {_label(c)}. {' '.join(c['lines'])}" for c in plot["changes"]]
+        lines += [f"  {_label(m)}. В файле нет: убран или скрыт." for m in plot["missing"]]
         if not plot["changes"] and not plot["missing"]:
             lines.append("  Отличий нет.")
+        if plot["new"]:
+            lines += ["", "Незнакомые предметы, вносятся только по названию:"]
+            seen = Counter(n["name"] for n in plot["new"])
+            lines += [f"  {name} × {count}" for name, count in seen.items()]
     if difference["outside"]:
         lines += ["", "Объекты не из основы, в сравнение не входят:"]
         lines += [f"  {o['name']} × {o['count']}" for o in difference["outside"]]

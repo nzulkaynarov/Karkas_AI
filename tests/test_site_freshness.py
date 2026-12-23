@@ -9,9 +9,11 @@ from pathlib import Path
 import pytest
 
 from karkas_ai.services.site_freshness import (
+    BASE_PLAN,
     D05_MANIFEST,
     INVENTORY_NAME,
     current_sources,
+    stale_packages,
     stale_site_artifacts,
 )
 
@@ -45,6 +47,24 @@ def test_house_model_change_marks_preview_and_renders_stale(tmp_path: Path) -> N
     assert len(stale) == 2
     assert "модель участка и её виды" in stale
     assert "виды участка" in stale
+
+
+def test_an_edit_of_the_yard_leaves_the_packages_and_the_plan_of_the_house(tmp_path: Path) -> None:
+    repo = _fake_repo(tmp_path)
+    base = repo / "01_BASE_GEOMETRY"
+    record = json.dumps({"sources": current_sources(base)})
+    meta = repo / "03_DELIVERABLES" / "PKG_01_Electrical" / "package_meta.json"
+    for path in (meta, repo / BASE_PLAN):
+        path.parent.mkdir(parents=True)
+        path.write_text(record, encoding="utf-8")
+    (base / "yangibazar.ifc").write_text("site v2, the bench moved", encoding="utf-8")
+    assert stale_packages(repo) == []
+    assert stale_site_artifacts(repo) == ["модель участка и её виды", "виды участка"]
+    (base / "dream_home.ifc").write_text("house v2", encoding="utf-8")
+    assert stale_packages(repo) == ["PKG_01_Electrical"]
+    assert "план дома для разделов" in stale_site_artifacts(repo)
+    meta.write_text("{}", encoding="utf-8")
+    assert stale_packages(repo) == ["PKG_01_Electrical"]
 
 
 def test_artifact_without_recorded_sources_is_stale(tmp_path: Path) -> None:

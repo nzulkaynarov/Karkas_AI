@@ -6,6 +6,7 @@ import copy
 import hashlib
 import re
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -280,50 +281,94 @@ def test_a_return_is_applied_once_and_only_to_the_base_it_was_compared_with(
         base_return.apply(*args)
 
 
+def _thing(name: str, gid: str, *box: int, step: int = 0, **more: Any) -> dict[str, Any]:
+    size = [box[i + 3] - box[i] for i in range(3)]
+    return {
+        "cls": "IfcBuildingElementProxy", "name": name, "gid": gid, "box": list(box),
+        "step": step, "whole": 0, "tag": f"ST_{gid}", "place": "Двор · Сад",
+        "area": 2 * (size[0] * size[1] + size[1] * size[2] + size[0] * size[2]) / 1e6,
+        "middle": [(box[i] + box[i + 3]) / 2 for i in range(3)],
+        "colours": [[0.5, 0.5, 0.5, 0.0]], **more,
+    }  # fmt: skip
+
+
 def test_the_plot_around_the_house_is_compared_object_by_object() -> None:
     base = {"elements": [{"cls": "IfcWall", "name": "EH_E1_Wall_01", "gid": "h", "box": [0] * 6}]}
-    wall = {"cls": "IfcWall", "name": "Стена 01 · наружная, юг", "gid": "h", "box": [0] * 6}
-    floor = {"cls": "IfcSlab", "name": "Пол 01 · Кухня", "gid": "f", "box": [0] * 6}
-
-    def thing(name: str, gid: str, *box: int) -> dict[str, Any]:
-        return {"cls": "IfcBuildingElementProxy", "name": name, "gid": gid, "box": list(box)}
-
+    wall = _thing("Стена 01 · наружная, юг", "h", 0, 0, 0, 1, 1, 1, step=1)
+    floor = _thing("Пол 01 · Кухня", "f", 0, 0, 0, 1, 1, 1, step=2)
     given = {
         "elements": [
             wall, floor,
-            thing("Дерево 01", "t1", 0, 0, 0, 100, 100, 300),
-            thing("Бассейн", "p", 0, 0, 0, 3500, 7000, 100),
-            thing("Скамья", "s", 0, 0, 0, 50, 50, 50),
-            thing("Балка", "b", 0, 0, 0, 10, 10, 10),
+            _thing("Дерево 01", "t1", 0, 0, 0, 100, 100, 300),
+            _thing("Бассейн", "p", 0, 0, 0, 3500, 7000, 100),
+            _thing("Скамья", "s", 0, 0, 0, 50, 50, 50),
+            _thing("Балка", "b", 0, 0, 0, 10, 10, 10),
+            _thing("Столб", "c", 0, 0, 0, 200, 200, 2000),
+            _thing("Стол", "d", 0, 0, 0, 900, 900, 700),
         ]
     }  # fmt: skip
     returned = {
         "elements": [
             wall, floor,
-            thing("Дерево 01", "t1", 500, 0, 0, 600, 100, 300),  # moved, and a copy of it beside
-            thing("Дерево 01", "t1", 5000, 0, 0, 5100, 100, 300),
-            thing("Бассейн", "new id", 0, 0, 0, 4000, 8000, 100),  # its id lost
-            thing("Балка", "b", 0, 0, 0, 10, 10, 10),
-            thing("Undefined", "u", 0, 0, 0, 1, 1, 1),
+            _thing("Дерево 01", "t1", 5000, 0, 0, 5100, 100, 300, step=10),
+            _thing("Дерево 01", "t1", 500, 0, 0, 600, 100, 300, step=11),  # the nearer: moved
+            _thing("Бассейн", "new id", 0, 0, 0, 4000, 8000, 100, step=12),  # its id lost
+            _thing("Балка", "b", 0, 0, 0, 10, 10, 10, step=13, colours=[[0.9, 0.1, 0.1, 0.0]]),
+            _thing("Столб", "c", 0, 0, 0, 200, 200, 2000, step=14, area=1.5),  # a hole cut in it
+            _thing("Стол", "d", 0, 0, 0, 900, 900, 700, step=15, colours=[[0.498, 0.5, 0.502, 0]]),
+            {"cls": "IfcElementAssembly", "name": "Качели", "gid": "k", "step": 20, "whole": 0},
+            _thing("Undefined", "u1", 0, 0, 0, 10, 10, 10, step=21, whole=20),
+            _thing("Undefined", "u2", 90, 0, 0, 100, 10, 10, step=22, whole=20),
         ]
     }  # fmt: skip
-    rest, stood, stands = base_return._split_plot(returned, base, given)
-    assert [e["name"] for e in rest["elements"]] == [wall["name"], floor["name"], "Undefined"]
-    plot = base_return.compare_plot(stood, stands)
-    assert plot == {
-        "objects": 3,
-        "changes": [
-            {"name": "Дерево 01", "lines": ["Сдвиг на 500 мм к востоку."]},
-            {
-                "name": "Бассейн",
-                "lines": ["Габариты были 3500 × 7000 × 100 мм, стали 4000 × 8000 × 100 мм."],
-            },
-            {"name": "Дерево 01", "lines": ["Новый предмет: копия стоящего на участке."]},
-        ],
-        "missing": ["Скамья"],
-    }
+    rest, stood, stands, new = base_return._split_plot(returned, base, given)
+    assert [e["name"] for e in rest["elements"]] == [wall["name"], floor["name"], "Качели"]
+    plot = base_return.compare_plot(stood, stands, new)
+    assert plot["objects"] == 6
+    assert [(c["name"], c["lines"][0], c["edit"]["do"]) for c in plot["changes"]] == [
+        ("Дерево 01", "Сдвиг на 500 мм к востоку.", "replace"),
+        ("Бассейн", "Габариты были 3500 × 7000 × 100 мм, стали 4000 × 8000 × 100 мм.", "replace"),
+        ("Балка", "Цвет изменён.", "replace"),
+        ("Столб", "Форма изменена, габариты прежние.", "replace"),
+        ("Дерево 01", "Новый предмет: копия, середина в точке 5050 × 50 мм.", "add"),
+    ]
+    assert [c["edit"]["steps"] for c in plot["changes"]] == [[11], [12], [13], [14], [10]]
+    assert [m["name"] for m in plot["missing"]] == ["Скамья"]
+    # what a person drew of several bodies is one object, under its own name
+    assert [(n["name"], n["size"], n["edit"]["steps"]) for n in plot["new"]] == [
+        ("Качели", [100, 10, 10], [21, 22])
+    ]
+    # the unknown and the missing go into the base only as they were named
+    assert len(base_return.plot_edits(plot, [], None)) == 5
+    assert base_return.plot_edits(plot, ["Качели"], None)[-1]["name"] == "Качели"
+    assert base_return.plot_edits(plot, [], [])[-1] == {"do": "remove", "tag": "ST_s"}
+    assert base_return.plot_edits(plot, [], ["Двор · Сад: Скамья"])[-1]["do"] == "remove"
+    with pytest.raises(base_return.BaseReturnError):
+        base_return.plot_edits(plot, ["Colin"], None)
+    with pytest.raises(base_return.BaseReturnError):
+        base_return.plot_edits(plot, [], ["Бассейн"])
     # a file of the house alone says nothing of the plot
-    assert base_return.compare_plot(stood, []) == {"objects": 0, "changes": [], "missing": []}
+    empty = {"objects": 0, "changes": [], "missing": [], "new": []}
+    assert base_return.compare_plot(stood, [], []) == empty
+
+
+def test_a_copy_taken_into_the_base_is_known_in_the_owners_own_file() -> None:
+    """The base numbers the copy, the owner's file still has two objects of one name."""
+    given = [
+        _thing("Скамья 01", "s", 0, 0, 0, 50, 50, 50, steps=[1]),
+        _thing("Скамья 02", "s2", 900, 0, 0, 950, 50, 50, steps=[2]),
+    ]
+    returned = [
+        _thing("Скамья", "s", 0, 0, 0, 50, 50, 50, steps=[1]),
+        _thing("Скамья", "s", 900, 0, 0, 950, 50, 50, steps=[2]),
+    ]
+    plot = base_return.compare_plot(given, returned, [])
+    assert plot["changes"] == [] and plot["missing"] == [] and plot["objects"] == 2
+    returned[1] = _thing("Скамья", "other", 1200, 0, 0, 1250, 50, 50, steps=[2])  # moved since
+    plot = base_return.compare_plot(given, returned, [])
+    assert [(c["name"], c["lines"]) for c in plot["changes"]] == [
+        ("Скамья 02", ["Сдвиг на 300 мм к востоку."])
+    ]
 
 
 @needs_cad
@@ -379,6 +424,7 @@ def test_the_whole_plot_is_given_out_and_reads_back_without_changes(tmp_path: Pa
     assert difference["outside"] == [] and all(c["ok"] for c in difference["checks"])
     assert difference["plot"]["objects"] > 400
     assert difference["plot"]["changes"] == [] and difference["plot"]["missing"] == []
+    assert difference["plot"]["new"] == []
     # no code names, no nameless parts, one id each; every whole object where it stood
     elements = base_return.read(plot, CAD_PYTHON)["elements"]
     assert not [e for e in elements if not e["name"] or re.search(r"[A-Z]{2}_[A-Z]", e["name"])]
@@ -488,3 +534,96 @@ def test_moved_walls_show_what_the_rooms_become(tmp_path: Path) -> None:
     assert "ниже самого низкого пола" in refused or "может быть только дверь" in refused
     # tried on a copy: the object's table is as it was
     assert base_return._table_of(tmp_path / base_return.TABLE) == rows
+
+
+#: What a person does in their editor, on the file they were given (CAD runtime Python).
+_EDIT = """
+import sys
+import ifcopenshell, ifcopenshell.guid
+import ifcopenshell.util.element as el
+f = ifcopenshell.open(sys.argv[1])
+by = {(el.get_container(e).Name, e.Name): e for e in f.by_type("IfcElement")}
+def shift(e, x, y, z=0.0):
+    e.ObjectPlacement = f.createIfcLocalPlacement(None, f.createIfcAxis2Placement3D(
+        f.createIfcCartesianPoint((x, y, z))))
+def copy(e, name, gid):
+    n = el.copy(f, e)
+    n.Name, n.GlobalId, n.Tag = name, gid, None
+    el.get_container(e).ContainsElements[0].RelatedElements += (n,)
+    return n
+bench = by["Озеленение", "Садовая скамья"]
+shift(bench, 0.5, 0.0)
+shift(copy(bench, bench.Name, ifcopenshell.guid.new()), 0.0, 1.5)
+roof = by["Крыша", "Вальмовая кровля, как на старом доме, свесы 0,6 м, часть 2"]
+shift(roof, 0.0, 0.0, 0.25)
+f.remove(by["Мощение", "Брусчатка 2"])
+bin_ = by["Уличное ограждение и ворота", "Мусорный бак 01"]
+shade = bin_.Representation.Representations[0].Items[0].StyledByItem[0].Styles[0]
+red = el.copy(f, shade)
+red.Styles = (f.createIfcSurfaceStyleShading(f.createIfcColourRgb(None, 0.8, 0.1, 0.1), 0.0),)
+bin_.Representation.Representations[0].Items[0].StyledByItem[0].Styles = (red,)
+hoop = by["Баскетбольное кольцо", "Щит 1,8 × 1,05 м"]
+shift(copy(hoop, "Качели", ifcopenshell.guid.new()), 3.0, 3.0)
+for e in f.by_type("IfcElement"):
+    e.Tag = None  # SketchUp drops it
+f.write(sys.argv[2])
+"""
+
+
+@needs_cad
+def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
+    """Edited, taken over, given out again: the new file and the owner's own agree."""
+    site = REPO / base_export.SITE
+    if not (REPO / base_return.BASE).is_file() or not site.is_file():
+        pytest.skip("no base models in this checkout")
+    (tmp_path / base_return.BASE).parent.mkdir(parents=True)
+    shutil.copy(REPO / base_return.BASE, tmp_path / base_return.BASE)
+    shutil.copy(site, tmp_path / base_export.SITE)
+    shutil.copytree(
+        REPO / base_plan.ENGINE,
+        tmp_path / base_plan.ENGINE,
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    base_plan.build(tmp_path, CAD_PYTHON)
+    base_export.build(tmp_path, CAD_PYTHON)
+    script, mine = tmp_path / "edit.py", tmp_path / "mine.ifc"
+    script.write_text(_EDIT, encoding="utf-8")
+    subprocess.run(
+        [str(CAD_PYTHON), str(script), str(tmp_path / base_export.PLOT), str(mine)], check=True
+    )
+    before = {e["gid"]: e for e in base_return.read(site, CAD_PYTHON)["elements"]}
+
+    difference = base_return.check(tmp_path, CAD_PYTHON, mine)
+    plot = difference["plot"]
+    assert difference["changes"] == [] and difference["outside"] == []
+    assert sorted((c["name"], c["lines"][0]) for c in plot["changes"]) == [
+        ("Вальмовая кровля, как на старом доме, свесы 0,6 м, часть 2", "Сдвиг на 250 мм вверх."),
+        ("Мусорный бак 01", "Цвет изменён."),
+        ("Садовая скамья", plot["changes"][-1]["lines"][0]),
+        ("Садовая скамья", "Сдвиг на 500 мм к востоку."),
+    ]
+    assert [m["name"] for m in plot["missing"]] == ["Брусчатка 2"]
+    assert [n["name"] for n in plot["new"]] == ["Качели"]
+    assert "Двор и ограда · Озеленение: Садовая скамья. Сдвиг" in base_return.text(difference)
+
+    edits = base_return.plot_edits(plot, ["Качели"], [])
+    base_return.write_plot(tmp_path, CAD_PYTHON, mine, edits)
+    assert len(list((tmp_path / "99_ARCHIVE/01_BASE_GEOMETRY").glob("*_plot_edit/*.ifc"))) == 1
+    after = {
+        e["gid"]: e for e in base_return.read(tmp_path / base_export.SITE, CAD_PYTHON)["elements"]
+    }
+    # one paving gone, a bench and the swing come; nothing else moved, reshaped or repainted
+    assert len(after) == len(before) - 1 + 2
+    keep = ("name", "box", "area", "middle", "colours")
+    touched = sorted(
+        before[g]["name"].rsplit("_", 1)[0]
+        for g in before.keys() & after.keys()
+        if any(before[g].get(k) != after[g].get(k) for k in keep)
+    )
+    assert touched == ["NH_R_Roof", "ST_GR_Furniture", "ST_GR_Proxy"]
+
+    base_export.build(tmp_path, CAD_PYTHON)
+    again = base_return.check(tmp_path, CAD_PYTHON, mine)["plot"]
+    assert again["changes"] == [] and again["missing"] == [] and again["new"] == []
+    fresh = base_return.check(tmp_path, CAD_PYTHON, tmp_path / base_export.PLOT)["plot"]
+    assert fresh["changes"] == [] and fresh["missing"] == [] and fresh["new"] == []

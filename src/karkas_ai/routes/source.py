@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from typing import Annotated, Any
 
@@ -192,11 +191,9 @@ def register(app: FastAPI, d: Deps) -> None:
         return api_get_geometry()
 
     def _base_return_view(record: dict[str, Any]) -> BaseReturnView:
-        base = cfg.repo_root / base_return.BASE
-        current = hashlib.sha256(base.read_bytes()).hexdigest() if base.is_file() else ""
         return BaseReturnView(
             **record,
-            base_current=record.get("base_sha256") == current,
+            base_current=base_return.is_current(cfg.repo_root, record),
             file_url=f"/api/base/returns/{record['number']}/file",
         )
 

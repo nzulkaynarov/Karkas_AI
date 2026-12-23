@@ -70,6 +70,11 @@ def rooms(plan: dict[str, Any]) -> list[dict[str, Any]]:
     return sorted(plan.get("rooms", []), key=lambda r: int(r["number"]))
 
 
+def room_height(plan: dict[str, Any], room: dict[str, Any]) -> float:
+    """From the room's own clean floor to the ceiling, mm: one floor may lie lower."""
+    return float(plan.get("ceiling") or 2700) - float(room.get("floor") or 0)
+
+
 def room_openings_m2(plan: dict[str, Any], room: dict[str, Any], tol: float = 5.0) -> float:
     """Area of the windows and doors in the walls around a room, m²."""
     x0, y0, x1, y1 = room["rect"]
@@ -93,14 +98,13 @@ _OPENING = {"window": "окно", "door": "дверь", "passage": "проём"}
 
 def rooms_text(plan: dict[str, Any]) -> str:
     """The rooms in words: clear size, area, height and the openings in the walls around."""
-    height = int(plan.get("ceiling") or 0)
     lines = []
     for room in rooms(plan):
         x0, y0, x1, y1 = room["rect"]
         area = f"{room['area_m2']:.2f}".replace(".", ",")
         lines.append(
             f"- {room['name']}: {round(x1 - x0)} × {round(y1 - y0)} мм (запад–восток × "
-            f"север–юг), {area} м², потолок {height} мм"
+            f"север–юг), {area} м², потолок {round(room_height(plan, room))} мм"
         )
         for wall in plan.get("walls", []):
             for o in wall["openings"]:

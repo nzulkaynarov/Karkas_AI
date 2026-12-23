@@ -353,7 +353,6 @@ def finishes(repo_root: Path) -> dict[str, dict[str, str]]:
 
 def materials(plan: dict[str, Any], chosen: dict[str, dict[str, str]]) -> DesignMaterials:
     """Floor, wall and ceiling finish of each room, summed by finish."""
-    height = float(plan.get("ceiling") or 2700) / 1000
     rooms = base_plan.rooms(plan)
     sums: dict[tuple[str, str], tuple[float, list[str]]] = {}
     bare: list[str] = []
@@ -369,6 +368,7 @@ def materials(plan: dict[str, Any], chosen: dict[str, dict[str, str]]) -> Design
             )
             / 1000
         )
+        height = base_plan.room_height(plan, room) / 1000
         walls = max(perimeter * height - base_plan.room_openings_m2(plan, room), 0.0)
         of_room = chosen.get(name, {})
         finishes_ = {

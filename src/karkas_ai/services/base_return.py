@@ -5,9 +5,13 @@ The owner edits the house in SketchUp and returns an IFC. `scripts/base_return_w
 name with their boxes, the holes of walls and footings, the parts of slabs. `compare`
 turns the two readings into what a person asked for: checks of the file against the
 package standard («Приём»), the changes «было → стало» element by element, and the rows
-of the table of sizes each change would rewrite. Nothing here changes the table or the
-base: a returned file is kept with its difference in `02_WORK_IN_PROGRESS/base_returns/`
-(outside Git), and the change of the base stays a step of its own.
+of the table of sizes each change would rewrite. A returned file is kept with its
+difference in `02_WORK_IN_PROGRESS/base_returns/` (outside Git) and changes nothing by
+itself: `apply` writes its rows into the table and rebuilds the house in one transaction,
+a step of its own that needs the word of the one who leads the object.
+
+The file a person gets carries plain names (`scripts/base_export_worker.py`: `Дверь 03 ·
+Котельная — улица`, a floor per zone); `_as_base` brings them back to the base's own.
 
 Frame: millimetres, x east, y north, zero where the base has it.
 """
@@ -16,21 +20,26 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import json
+import re
 import shutil
 import subprocess
 import tempfile
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from karkas_ai.services import base_plan
+from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts
 
 RETURNS = Path("02_WORK_IN_PROGRESS/base_returns")
 BASE = Path("01_BASE_GEOMETRY/dream_home.ifc")
 TABLE = base_plan.ENGINE / "freecad" / "eh_table.csv"
 WORKER = Path(__file__).resolve().parents[3] / "scripts" / "base_return_worker.py"
+FLOOR = "уровень пола"  # a room's clean floor against the house's, mm
 MAX_BYTES = 64 * 1024 * 1024
 TOL = 2  # mm: below this two readings of one size are the same size
 GAP_MIN = 30  # mm: a free strip of a hole thinner than this is a mounting gap
@@ -89,6 +98,84 @@ def _table_of(path: Path) -> dict[str, dict[str, str]]:
 
 
 # --- comparing two readings ----------------------------------------------------------
+
+
+#: First word of a plain name → the base's name before the number.
+_PLAIN = {
+    "Стена": "EH_E1_Wall_",
+    "Перегородка": "EH_E1_Partition_",
+    "Окно": "EH_E1_Window_",
+    "Дверь": "EH_E1_Door_",
+    "Фундамент": "EH_F0_Footing_",
+    "Стенка под кровлей": "EH_R_Wall_",
+}
+_WHOLE = {
+    "Перекрытие": "EH_E1_Slab_02",
+    "Кровля": "EH_R_Roof_01",
+    "Подшивка карниза": "EH_R_Soffit_01",
+}
+#: Given out in pieces (a floor per zone, a ceiling per room), one element in the base.
+_PIECES = {"Пол": "EH_E1_Slab_01", "Потолок": "EH_E1_Ceiling_01"}
+
+
+def _base_name(name: str) -> str | None:
+    """The base's name behind a plain one: by its first words and number."""
+    if name in _WHOLE:
+        return _WHOLE[name]
+    m = re.match(r"^(\D+?) (\d\d)\b", name)
+    return _PLAIN[m[1]] + m[2] if m and m[1] in _PLAIN else None
+
+
+def said(name: str) -> str:
+    """An element of the base as the person's file names it; its own name when it has none."""
+    for table in (_WHOLE, _PIECES):
+        for plain, code in table.items():
+            if name == code:
+                return plain
+    for plain, code in _PLAIN.items():
+        if name.startswith(code):
+            return f"{plain} {name[len(code) :]}"
+    return name
+
+
+def _quoted(name: str) -> str:
+    plain = said(name)
+    return name if plain == name else f"«{plain}»"
+
+
+def _as_base(returned: Reading, base: Reading) -> Reading:
+    """The returned file under the base's names: by GlobalId, else by the plain name.
+
+    The pieces of the floor and of the ceiling are put together into the one element they
+    are in the base. A file with the base's own names goes through unchanged.
+    """
+    by_gid = {e["gid"]: e["name"] for e in base["elements"] if e.get("gid")}
+    known = {e["name"] for e in base["elements"]}
+    out: list[Element] = []
+    pieces: dict[str, list[Element]] = {}
+    taken = {e["name"] for e in returned["elements"] if e["name"] in known}
+    for e in returned["elements"]:
+        m = re.match(r"^(\D+?) \d\d\b", e["name"])
+        if m and m[1] in _PIECES and "box" in e:
+            pieces.setdefault(_PIECES[m[1]], []).append(e)
+            continue
+        name = e["name"] if e["name"] in known else by_gid.get(e.get("gid", ""))
+        if name is None or (name != e["name"] and name in taken):  # a copy keeps its own name
+            name = _base_name(e["name"])
+        if name is None or (name != e["name"] and name in taken):
+            out.append(e)
+            continue
+        taken.add(name)
+        out.append({**e, "name": name})
+    for name, found in pieces.items():
+        boxes = [e["box"] for e in found]
+        whole = [min(b[i] for b in boxes) for i in range(3)]
+        whole += [max(b[i] for b in boxes) for i in range(3, 6)]
+        merged: Element = {"cls": found[0]["cls"], "name": name, "gid": "", "box": whole}
+        if found[0]["cls"] == "IfcSlab":
+            merged["parts"] = sorted(boxes)
+        out.append(merged)
+    return {**returned, "elements": out}
 
 
 def _named(reading: Reading) -> tuple[dict[str, Element], list[str]]:
@@ -152,8 +239,18 @@ class _Changes:
             if e["cls"] == "IfcWall" and "перегородка" in self.tbl.get(name, {}).get("тип", ""):
                 kind = "Перегородка"
             rooms = _rooms_near(self.plan, place)[:4] if place else []
-            title = f"{kind} {name}" + (f" — {', '.join(rooms)}" if rooms else "")
-            self.items[name] = {"name": name, "title": title, "lines": [], "table": [], "needs": []}
+            plain = said(name)
+            title = (f"{kind} {name}" if plain == name else plain) + (
+                f" — {', '.join(rooms)}" if rooms else ""
+            )
+            self.items[name] = {
+                "name": name,
+                "title": title,
+                "lines": [],
+                "table": [],
+                "new_opening": [],
+                "needs": [],
+            }
         return self.items[name]
 
     def row(self, e: Element, record: str | None, field: str, delta: int) -> None:
@@ -233,7 +330,7 @@ def _fills(ch: _Changes, old: dict[str, Element], new: dict[str, Element]) -> No
         )
         if out > TOL:
             ch.of(n)["lines"].append(
-                f"Выступает из стены {wall} на {_mm(out)}: поправьте в модели, "
+                f"Выступает из стены {_quoted(wall)} на {_mm(out)}: поправьте в модели, "
                 "на размеры в таблице это не влияет."
             )
         elif abs(across) > TOL and name in ch.items:
@@ -248,17 +345,17 @@ def _fills(ch: _Changes, old: dict[str, Element], new: dict[str, Element]) -> No
         touched = name in ch.items or not all(any(_same(h, w) for w in holes_was) for h in holes)
         if hole is None:
             if touched:
-                ch.of(n)["lines"].append(f"В стене {wall} под этим местом нет отверстия.")
+                ch.of(n)["lines"].append(f"В стене {_quoted(wall)} под этим местом нет отверстия.")
             continue
         fits = abs(hole[0] - nb[a]) <= TOL and abs(hole[1] - nb[a + 3]) <= TOL
         if not fits and touched:
             ch.of(n)["lines"].append(
-                f"Отверстие в стене {wall} шириной {_mm(hole[1] - hole[0])} не совпадает "
+                f"Отверстие в стене {_quoted(wall)} шириной {_mm(hole[1] - hole[0])} не совпадает "
                 f"с этим местом: разница {_mm(abs(hole[0] - nb[a]))} с одной стороны "
                 f"и {_mm(abs(hole[1] - nb[a + 3]))} с другой."
             )
         elif fits and (abs(along) > TOL or abs(width - width_was) > TOL):
-            ch.of(n)["lines"].append(f"Отверстие в стене {wall} перенесено туда же.")
+            ch.of(n)["lines"].append(f"Отверстие в стене {_quoted(wall)} перенесено туда же.")
         hole_was = _hole_at(holes_was, ob[a], ob[a + 3])
         free_was = hole_was[3] - ob[5] if hole_was else 0
         free = hole[3] - nb[5]
@@ -269,11 +366,40 @@ def _fills(ch: _Changes, old: dict[str, Element], new: dict[str, Element]) -> No
                 "окна или форточки в файле там нет."
             )
             low = _num(ch.tbl.get(record or "", {}).get("низ"))
+            offset = _num(ch.tbl.get(record or "", {}).get("привязка"))
             level = "" if low is None else f", низ {_mm(low + bottom + height)} от пола"
             entry["needs"].append(
                 "Если это форточка, в таблицу добавится новый проём: "
                 f"ширина {_mm(hole[1] - hole[0])}, высота {_mm(free)}{level}."
             )
+            if low is not None and offset is not None:
+                entry["new_opening"] = _window_rows(
+                    ch.tbl,
+                    wall,
+                    offset + along + hole[0] - nb[a],
+                    hole[1] - hole[0],
+                    free,
+                    low + bottom + height,
+                )
+
+
+def _window_rows(
+    tbl: dict[str, dict[str, str]], wall: str, offset: int, width: int, height: int, low: int
+) -> list[dict[str, str]]:
+    """Rows of a window the table does not have yet, under the next free numbers."""
+    openings = [int(r[-2:]) for r in tbl if r.startswith(wall + "_Opening_")]
+    windows = [int(f["элемент"][-2:]) for f in tbl.values() if "_Window_" in f.get("элемент", "")]
+    record = f"{wall}_Opening_{max(openings, default=0) + 1:02d}"
+    element = f"{wall.rsplit('_', 2)[0]}_Window_{max(windows, default=0) + 1:02d}"
+    values = {
+        "привязка": str(offset),
+        "ширина": str(width),
+        "высота": str(height),
+        "низ": str(low),
+        "заполнение": "окно",
+        "элемент": element,
+    }
+    return [{"record": record, "field": f, "was": "", "now": v} for f, v in values.items()]
 
 
 def _fills_over(new: dict[str, Element], e: Element, hole: list[int]) -> list[str]:
@@ -345,11 +471,23 @@ def _holes(ch: _Changes, o: Element, n: Element, new: dict[str, Element]) -> Non
         size = f"{hole[1] - hole[0]} × {hole[3] - hole[2]} мм"
         over = _fills_over(new, n, hole)
         if n["cls"] == "IfcFooting":
-            under = f" под {', '.join(over)}" if over else ""
+            under = f" под {', '.join(_quoted(f) for f in over)}" if over else ""
             ch.of(n)["lines"].append(f"Вырез {size} сверху{under}.")
-            ch.of(n)["needs"].append(
-                "В таблице обмеров вырезов в фундаменте нет: нужна доработка сборки дома."
-            )
+            fits = [
+                f
+                for f in over
+                if abs(new[f]["box"][2] - hole[2]) <= TOL
+                and abs(new[f]["box"][_axis(n)] - hole[0]) <= TOL
+                and abs(new[f]["box"][_axis(n) + 3] - hole[1]) <= TOL
+            ]
+            if fits:
+                ch.of(n)["lines"].append(
+                    "Вырез точно под дверью: сборка дома сделает его сама по низу двери."
+                )
+            else:
+                ch.of(n)["needs"].append(
+                    "Вырез не совпадает с дверью над ним, а в таблице своего места у него нет."
+                )
         elif not over:
             ch.of(n)["lines"].append(
                 f"Новое отверстие {size} без двери и окна, "
@@ -389,8 +527,17 @@ def _slab(ch: _Changes, o: Element, n: Element) -> bool:
             f"Пол {where}: верх {'ниже' if top < 0 else 'выше'} на {_mm(abs(top))}, "
             f"толщина была {_mm(part[5] - part[2])}, стала {_mm(now[5] - now[2])}."
         )
-        ch.of(n)["needs"].append(
-            "В таблице обмеров нет уровня пола по помещениям: нужна доработка сборки дома."
+        if len(rooms) != 1 or abs(top - low) > TOL:
+            ch.of(n)["needs"].append(
+                "Таблица знает один уровень пола на помещение и одну толщину на дом: "
+                "скажите словами, что здесь сделано."
+            )
+            continue
+        number = next(r["number"] for r in base_plan.rooms(ch.plan or {}) if r["name"] == rooms[0])
+        record = f"EH_E1_Space_{int(number):02d}"
+        was = _num(ch.tbl.get(record, {}).get(FLOOR)) or 0
+        ch.of(n)["table"].append(
+            {"record": record, "field": FLOOR, "was": str(was), "now": str(was + top)}
         )
     return matched and len(o["parts"]) == len(n["parts"])
 
@@ -402,6 +549,7 @@ def compare(
     plan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Checks of the returned file and its changes against the base, in plain words."""
+    returned = _as_base(returned, base)
     old, _ = _named(base)
     new, twice = _named(returned)
     kept = [name for name in old if name in new]
@@ -488,15 +636,31 @@ def compare(
 # --- what the rooms become ------------------------------------------------------------
 
 
-def _rewrite(path: Path, rows: list[dict[str, str]]) -> None:
+def _rewrite(path: Path, rows: list[dict[str, str]], source: str = "проба") -> None:
+    """Write the rows into a table of sizes; a record it does not have goes in after its kin.
+
+    A changed value becomes a decision with its source; the row's note spoke of the former
+    value, so that value takes its place. A new opening goes after the last one of its wall,
+    a room's floor level at the end.
+    """
     with path.open(newline="", encoding="utf-8") as fh:
         lines = list(csv.reader(fh, delimiter=";"))
     want = {(r["record"], r["field"]): r["now"] for r in rows}
     for line in lines:
-        if len(line) >= 3 and (line[0], line[1]) in want:
-            line[2] = want[line[0], line[1]]
-    with path.open("w", newline="", encoding="utf-8") as fh:
-        csv.writer(fh, delimiter=";", lineterminator="\n").writerows(lines)
+        if len(line) >= 5 and (line[0], line[1]) in want:
+            now = want.pop((line[0], line[1]))
+            line[2:6] = [now, "решение", source, f"было {line[2]}"]
+    fresh: dict[str, list[list[str]]] = {}
+    for (record, field), value in want.items():
+        fresh.setdefault(record, []).append([record, field, value, "решение", source, ""])
+    for record, new in fresh.items():
+        wall = record.split("_Opening_")[0] + "_Opening_"
+        kin = [i for i, line in enumerate(lines) if line and line[0].startswith(wall)]
+        at = kin[-1] + 1 if kin and "_Opening_" in record else len(lines)
+        lines[at:at] = [[], *new]
+    out = io.StringIO()
+    csv.writer(out, delimiter=";", lineterminator="\n").writerows(lines)
+    path.write_text(out.getvalue(), encoding="utf-8")
 
 
 def rooms_after(
@@ -626,10 +790,73 @@ def accept(
         at=datetime.now(UTC).isoformat(timespec="seconds"),
         sha256=hashlib.sha256(content).hexdigest(),
     )
-    (folder / "difference.json").write_text(
-        json.dumps(difference, ensure_ascii=False, indent=1), encoding="utf-8"
-    )
+    _store(repo_root, difference)
     return difference
+
+
+def apply(
+    repo_root: Path,
+    freecad_cmd: Path,
+    blender_cmd: Path,
+    status_base_url: str,
+    number: int,
+    by: str,
+    *,
+    with_new_openings: bool = False,
+    progress_cb: Callable[[int, str], None] | None = None,
+) -> dict[str, Any]:
+    """Write a returned file's rows into the table of sizes and rebuild the house.
+
+    The base model is locked: call this only on the word of the one who leads the object.
+    The edit and the rebuild are one transaction, a failed rebuild leaves the table as it was.
+    """
+    record = load(repo_root, number)
+    if record.get("applied"):
+        raise BaseReturnError(f"Возврат {number} уже внесён в таблицу обмеров.")
+    base = repo_root / BASE
+    if record["base_sha256"] != hashlib.sha256(base.read_bytes()).hexdigest():
+        raise BaseReturnError(
+            "Основа с тех пор изменилась: сравните файл с ней заново, прежде чем вносить."
+        )
+    rows = [r for change in record["changes"] for r in change["table"]]
+    if with_new_openings:
+        rows += [r for change in record["changes"] for r in change.get("new_opening", [])]
+    if not rows:
+        raise BaseReturnError("Вносить нечего: файл не меняет ни одной строки таблицы.")
+    day = str(record["at"])[:10]
+    source = f"Владелец, правка в SketchUp: возврат {number}, {record['file']}, {day}"
+    result = refresh_eh_derived_artifacts(
+        repo_root=repo_root,
+        freecad_cmd=freecad_cmd,
+        blender_cmd=blender_cmd,
+        status_base_url=status_base_url,
+        progress_cb=progress_cb,
+        before_rebuild=lambda: _rewrite(repo_root / TABLE, rows, source),
+        bump_versions=True,
+    )
+    record["applied"] = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "by": by,
+        "rows": rows,
+        "base_sha256": hashlib.sha256(base.read_bytes()).hexdigest(),
+    }
+    _store(repo_root, record)
+    return result
+
+
+def _store(repo_root: Path, record: dict[str, Any]) -> None:
+    path = repo_root / RETURNS / str(record["number"]) / "difference.json"
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def compare_again(repo_root: Path, cad_python: Path, number: int) -> dict[str, Any]:
+    """A kept file against the base and the table's rules as they stand now."""
+    record = load(repo_root, number)
+    if record.get("applied"):
+        return record
+    record.update(check(repo_root, cad_python, file_of(repo_root, number)))
+    _store(repo_root, record)
+    return record
 
 
 def load(repo_root: Path, number: int) -> dict[str, Any]:
@@ -675,6 +902,10 @@ def text(difference: dict[str, Any]) -> str:
             f"    таблица: {r['record']}; {r['field']}: {r['was']} → {r['now']}"
             for r in change["table"]
         ]
+        lines += [
+            f"    новый проём: {r['record']}; {r['field']}: {r['now']}"
+            for r in change.get("new_opening", [])
+        ]
         lines += [f"    нужно: {need}" for need in change["needs"]]
     if difference.get("rooms"):
         lines += ["", "Помещения в чистоте, когда стены встанут по-новому:"]
@@ -688,7 +919,9 @@ def text(difference: dict[str, Any]) -> str:
         lines += ["", difference["table_note"]]
     if difference["missing"]:
         lines += ["", "В файле нет элементов основы:"]
-        lines += [f"  {m['kind']} {m['name']}" for m in difference["missing"]]
+        for m in difference["missing"]:
+            plain = said(m["name"])
+            lines.append(f"  {m['kind']} {m['name']}" if plain == m["name"] else f"  {plain}")
     absent = difference["derived_absent"]
     if absent["openings"] or absent["spaces"]:
         lines += [

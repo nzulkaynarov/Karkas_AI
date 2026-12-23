@@ -82,7 +82,12 @@ def _through_a_file(doc: ezdxf.document.Drawing) -> ezdxf.document.Drawing:
 def test_every_point_is_a_block_named_by_its_number_on_its_layer() -> None:
     doc = _through_a_file(sf.section_dxf(PLAN, ROWS, CATALOG))
     assert doc.units == ezdxf.units.MM
-    refs = {r.dxf.name: r for r in doc.modelspace().query("INSERT")}
+    names = [r.dxf.name for r in doc.modelspace().query("INSERT")]
+    assert sorted(names)[:2] == [
+        "ЭО_001 Розетка мест 2 - Кухня",
+        "ЭО_002 Выключатель клавиш 1 - Кухня",
+    ]
+    refs = {r.dxf.name.split(" ")[0]: r for r in doc.modelspace().query("INSERT")}
     assert sorted(refs) == ["ЭО_001", "ЭО_002", "ЭО_003", "ЭО_004", "ЭО_005"]
     assert refs["ЭО_001"].dxf.layer == "ЭО_Розетки"
     assert refs["ЭО_002"].dxf.layer == "ЭО_Выключатели"
@@ -90,7 +95,7 @@ def test_every_point_is_a_block_named_by_its_number_on_its_layer() -> None:
     assert refs["ЭО_005"].dxf.layer == "ЭО_Слаботочка"  # by its line, whatever the device
     assert (refs["ЭО_002"].dxf.insert.x, refs["ЭО_002"].dxf.insert.y) == (0, 2500)
     # inside: the shared sign turned into the room, and the number as outlines (no text at all)
-    inside = doc.blocks.get("ЭО_002")
+    inside = doc.blocks.get(refs["ЭО_002"].dxf.name)
     sign = inside.query("INSERT").first
     assert sign.dxf.name == "ЭО_Выключатель"
     assert sign.dxf.rotation == -90  # from the west wall towards the east
@@ -98,7 +103,8 @@ def test_every_point_is_a_block_named_by_its_number_on_its_layer() -> None:
     assert not doc.modelspace().query("TEXT MTEXT") and not inside.query("TEXT MTEXT ATTDEF")
     # a track is a line of its own length, north to south
     line = max(
-        doc.blocks.get("ЭО_004").query("LINE"), key=lambda e: e.dxf.start.distance(e.dxf.end)
+        doc.blocks.get(refs["ЭО_004"].dxf.name).query("LINE"),
+        key=lambda e: e.dxf.start.distance(e.dxf.end),
     )
     assert (line.dxf.start.y, line.dxf.end.y) == (-1200, 1200)
     # the base under it: the walls cut at the opening, the opening, the room's name
@@ -110,7 +116,7 @@ def test_a_returned_drawing_tells_moved_repeated_and_added_points() -> None:
     doc = sf.section_dxf(PLAN, ROWS, CATALOG)
     msp = doc.modelspace()
     assert sf.read_dxf(doc).points == {r.number: (r.x, r.y) for r in ROWS}
-    moved = next(r for r in msp.query("INSERT") if r.dxf.name == "ЭО_001")
+    moved = next(r for r in msp.query("INSERT") if r.dxf.name.startswith("ЭО_001"))
     moved.dxf.insert = (750, 400)
     msp.add_blockref("ЭО_003", (3000, 2100))  # somebody copied point 3
     msp.add_blockref("ЭО_Розетка", (3500, 400))  # and stood a bare sign: a new point
@@ -132,3 +138,53 @@ def test_the_table_for_a_person_names_things_and_offers_lists() -> None:
     lists = {str(v.sqref)[0] for v in ws.data_validations.dataValidation}
     assert lists == {"C", "D", "H"}
     assert any("v95" in str(row[0].value) for row in wb["Как заполнять"].iter_rows())
+
+
+def _plan(north: int, door: int) -> dict:  # type: ignore[type-arg]
+    """A kitchen up to `north`, a door in its south wall from `door`."""
+    return {
+        "rooms": [{"name": "Кухня", "rect": [0, 400, 4000, north]}],
+        "walls": [
+            {
+                "axis": "x",
+                "rect": [0, 0, 4000, 400],
+                "openings": [
+                    {"name": "D1", "rect": [door, 0, door + 900, 400], "sill": 0, "height": 2100}
+                ],
+            }
+        ],
+    }
+
+
+def test_points_follow_their_wall_and_their_door() -> None:
+    rows = [
+        sf.Row(1, "Кухня", "socket_2", "север", along=500, height=300, x=500, y=3600),
+        sf.Row(2, "Кухня", "switch_1", "юг", along=850, height=900, x=850, y=400),
+        sf.Row(3, "Кухня", "socket_2", "юг", along=3000, height=300, x=3000, y=400),
+        sf.Row(4, "Кухня", "spot", sf.CEILING, along=2000, across=1600, x=2000, y=2000),
+        sf.Row(5, sf.OUTSIDE, "socket_2", "юг", along=10, height=300, x=7, y=8),
+    ]
+    before = _plan(3600, 1000)
+    assert sf.reseat(rows, before, before) == (rows, [])
+    moved, off = sf.reseat(rows, before, _plan(3400, 800))
+    at = {r.number: (r.along, r.across, r.x, r.y) for r in moved}
+    assert at[1] == (500, 0, 500, 3400)  # the north partition came 200 mm south
+    assert at[2] == (650, 0, 650, 400)  # the switch stays 150 mm from its door
+    assert at[3] == (3000, 0, 3000, 400)  # far from the door: where it was
+    assert at[4] == (2000, 1500, 2000, 1900)  # the lamp stays in the middle
+    assert at[5] == (10, 0, 7, 8)  # a point outside has no room to follow
+    assert off == []
+
+
+def test_a_point_a_door_lands_on_is_named() -> None:
+    rows = [
+        sf.Row(1, "Кухня", "socket_2", "юг", along=3000, height=300, x=3000, y=400),
+        sf.Row(2, "Кухня", "socket_2", "юг", along=3000, height=2200, x=3000, y=400),
+        sf.Row(3, "Кухня", "track", sf.CEILING, along=2000, across=1500, length=3100, turn=90,
+               x=2000, y=2000),
+    ]  # fmt: skip
+    _, off = sf.reseat(rows, _plan(3600, 1000), _plan(3400, 2500))
+    assert off == [
+        "№ 1, Кухня, юг: попадает в проём D1",
+        "№ 3, Кухня, потолок: выходит за край помещения",
+    ]

@@ -125,6 +125,8 @@ class BaseReturnChange(BaseModel):
     title: str
     lines: list[str]
     table: list[BaseReturnRow]
+    #: A window the table does not have yet, written only when the person confirms it.
+    new_opening: list[BaseReturnRow] = []
     needs: list[str]
 
 
@@ -156,9 +158,17 @@ class BaseReturnDerived(BaseModel):
     spaces: int
 
 
+class BaseReturnApplied(BaseModel):
+    at: str
+    by: str
+    rows: list[BaseReturnRow]
+
+
 class BaseReturnView(BaseModel):
     """A base file returned from a person's editor and its difference from the base."""
 
+    #: When and by whom its rows went into the table of sizes; None until then.
+    applied: BaseReturnApplied | None = None
     number: int
     file: str
     by: str

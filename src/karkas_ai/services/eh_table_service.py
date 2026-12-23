@@ -30,13 +30,13 @@ ROOM_OPENINGS_MAP: dict[int, list[str]] = {
     3: ["EH_E1_Window_04", "EH_E1_Window_12", "EH_E1_Door_06", "EH_E1_Door_07"],
     4: ["EH_E1_Door_05", "EH_E1_Door_07"],
     5: ["EH_E1_Window_02", "EH_E1_Window_11", "EH_E1_Window_05", "EH_E1_Door_01"],
-    6: ["EH_E1_Window_03", "EH_E1_Door_03"],
+    6: ["EH_E1_Window_03", "EH_E1_Window_13", "EH_E1_Door_03"],
     7: ["EH_E1_Window_07", "EH_E1_Door_04"],
     8: ["EH_E1_Window_08", "EH_E1_Window_09", "EH_E1_Door_02", "EH_E1_Door_04"],
 }
 
 MARK_TO_ELEMENT: dict[str, str] = {
-    **{f"О{i}": f"EH_E1_Window_{i:02d}" for i in range(1, 13)},
+    **{f"О{i}": f"EH_E1_Window_{i:02d}" for i in range(1, 14)},
     **{f"Д{i}": f"EH_E1_Door_{i:02d}" for i in range(1, 8)},
 }
 
@@ -519,6 +519,18 @@ def refresh_eh_derived_artifacts(
     return run_rebuild_transaction(repo_root, _run)
 
 
+def _reseat_points(repo_root: Path, before: dict[str, Any], plan: dict[str, Any]) -> list[str]:
+    """Electrical points follow the walls they stand on; returns the ones that need a look."""
+    from karkas_ai.services import section_files
+
+    path = repo_root / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation" / "eo_points.csv"
+    if not path.is_file():
+        return []
+    rows, off = section_files.reseat(section_files.parse_csv(path.read_text("utf-8")), before, plan)
+    path.write_text(section_files.rows_csv(rows), encoding="utf-8")
+    return off
+
+
 def _refresh_eh_derived_artifacts_unlocked(
     repo_root: Path,
     freecad_cmd: Path,
@@ -710,10 +722,17 @@ def _refresh_eh_derived_artifacts_unlocked(
 
     if not packages_only and resolve_freecad_python(freecad_cmd).is_file():
         step(99, "План дома для разделов...")
-        from karkas_ai.services import base_plan
+        from karkas_ai.services import base_export, base_plan
 
+        try:
+            before = base_plan.load(repo_root)
+        except base_plan.BasePlanError:
+            before = {}  # the first plan of this checkout: the points stay as they are
         plan = base_plan.build(repo_root, resolve_freecad_python(freecad_cmd))
         summary["base_plan"] = {"rooms": len(plan["rooms"]), "walls": len(plan["walls"])}
+        step(99, "Файл дома для 3D-программы и точки электрики на новых местах...")
+        base_export.build(repo_root, resolve_freecad_python(freecad_cmd))
+        summary["points_off"] = _reseat_points(repo_root, before, plan)
 
     step(100, "Пересборка завершена")
     return summary

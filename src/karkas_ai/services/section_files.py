@@ -1,10 +1,11 @@
 """A section's files by the package standard: the table of points and the drawing over the base.
 
 The data of a point lives in the table; the drawing carries the point's number. On the
-drawing every point is a block of its own whose name is the number (`ЭО_017`): the one thing
-every program keeps, where text and block attributes are lost on the way (SketchUp drops text
-and dimensions of a DXF, FreeCAD drops attributes). Inside it sit the device's sign (a shared
-block, `ЭО_Розетка`) and the number drawn as outlines, so it shows where text does not.
+drawing every point is a block of its own whose name starts with the number (`ЭО_017 Розетка
+двойная - Кухня`; a program reads the number alone): the one thing every program keeps, where
+text and block attributes are lost on the way (SketchUp drops text and dimensions of a DXF,
+FreeCAD drops attributes). Inside it sit the device's sign (a shared block, `ЭО_Розетка`) and
+the number drawn as outlines, so it shows where text does not.
 
 Frame of every file: millimetres, x east, y north, zero where the base has it.
 """
@@ -14,7 +15,7 @@ from __future__ import annotations
 import csv
 import io
 import re
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from typing import Any
 
 import ezdxf
@@ -159,8 +160,99 @@ def parse_csv(text: str) -> list[Row]:
     return rows
 
 
-def block_name(section: str, number: int) -> str:
-    return f"{section}_{number:03d}"
+#: A device this close to a door or a window belongs to it (a switch by the door), mm.
+BESIDE = 400
+
+
+def reseat(
+    rows: list[Row], before: dict[str, Any], plan: dict[str, Any]
+) -> tuple[list[Row], list[str]]:
+    """The points put on the walls of the plan as it stands now, and what is off.
+
+    A point on a wall keeps its distance from the room's corner; one beside a door or a
+    window that moved goes with it, so a switch stays by its door. A point on the ceiling
+    keeps its share of the room, so a lamp in the middle stays in the middle. A point that
+    lands in an opening or past its wall is named for the section's lead. The same plan
+    before and after changes nothing.
+    """
+    was = {str(r["name"]): r["rect"] for r in before.get("rooms", [])}
+    now = {str(r["name"]): r["rect"] for r in plan.get("rooms", [])}
+    out: list[Row] = []
+    off: list[str] = []
+    for r in rows:
+        if r.room not in was or r.room not in now:
+            out.append(r)
+            continue
+        ox0, oy0, ox1, oy1 = was[r.room]
+        x0, y0, x1, y1 = now[r.room]
+        along, across = float(r.along), float(r.across)
+        if r.place == CEILING:
+            along *= (x1 - x0) / (ox1 - ox0)
+            across *= (y1 - y0) / (oy1 - oy0)
+        else:
+            shift = _opening_shift(before, plan, r)
+            if shift and r.place in ("север", "юг"):
+                along += ox0 + shift - x0
+            elif shift:  # along an east or a west wall the distance runs from the north corner
+                along += y1 - oy1 - shift
+        x, y = {
+            "север": (x0 + along, y1),
+            "юг": (x0 + along, y0),
+            "запад": (x0, y1 - along),
+            "восток": (x1, y1 - along),
+            CEILING: (x0 + along, y1 - across),
+        }[r.place]
+        moved = replace(r, along=round(along), across=round(across), x=round(x), y=round(y))
+        out.append(moved)
+        name = f"№ {r.number}, {r.room}, {r.place}"
+        half = r.length / 2 if r.place == CEILING else 0.0
+        hx, hy = (0.0, half) if r.turn == 90 else (half, 0.0)
+        if not (x0 <= x - hx and x + hx <= x1 and y0 <= y - hy and y + hy <= y1):
+            off.append(f"{name}: выходит за край помещения")
+        elif r.place != CEILING:
+            hit = _opening_at(plan, moved)
+            if hit:
+                off.append(f"{name}: попадает в проём {hit}")
+    return out, off
+
+
+def _opening_shift(before: dict[str, Any], plan: dict[str, Any], row: Row) -> float:
+    """How far the opening a point stands beside has moved along its wall, mm."""
+    now = {o["name"]: o["rect"] for w in plan.get("walls", []) for o in w["openings"]}
+    near: list[tuple[float, float]] = []
+    for wall in before.get("walls", []):
+        x0, y0, x1, y1 = wall["rect"]
+        if not (x0 - 2 <= row.x <= x1 + 2 and y0 - 2 <= row.y <= y1 + 2):
+            continue
+        k = 0 if wall["axis"] == "x" else 1
+        if (k == 0) != (row.place in ("север", "юг")):
+            continue
+        at = (row.x, row.y)[k]
+        for o in wall["openings"]:
+            gap = max(o["rect"][k] - at, at - o["rect"][k + 2], 0)
+            if o["name"] in now and gap <= BESIDE:
+                near.append((gap, now[o["name"]][k] - o["rect"][k]))
+    return min(near)[1] if near else 0.0
+
+
+def _opening_at(plan: dict[str, Any], row: Row) -> str:
+    """The opening of the wall a point sits in, by place and height; empty when none."""
+    for wall in plan.get("walls", []):
+        for o in wall["openings"]:
+            x0, y0, x1, y1 = o["rect"]
+            inside = x0 - 1 <= row.x <= x1 + 1 and y0 - 1 <= row.y <= y1 + 1
+            if inside and o["sill"] <= row.height < o["sill"] + o["height"]:
+                return str(o["name"])
+    return ""
+
+
+def block_name(section: str, number: int, what: str = "") -> str:
+    """The point's block: its number, then what it is, for the person who reads the list.
+
+    A program knows the point by the number alone (`read_dxf`).
+    """
+    plain = re.sub(r"[^\w .×()\-]+", " ", what).strip()  # what a block's name may hold
+    return f"{section}_{number:03d}" + (f" {re.sub(r' +', ' ', plain)}" if plain else "")
 
 
 def _layer(section: str, row: Row, kind: str) -> str:
@@ -292,7 +384,8 @@ def section_dxf(
     for r in sorted(rows, key=lambda r: r.number):
         kind = str(catalog.get(r.key, {}).get("kind", "outlet"))
         layer = _layer(section, r, kind)
-        block = doc.blocks.new(block_name(section, r.number))
+        what = f"{catalog.get(r.key, {}).get('name', r.key)} - {r.room}"
+        block = doc.blocks.new(block_name(section, r.number, what))
         if r.length:  # a track or a strip: a line of its own length, the point is its middle
             along_y = r.turn == 90 if r.place == CEILING else r.place in ("запад", "восток")
             h = r.length / 2
@@ -333,7 +426,7 @@ class Drawn:
 
 def read_dxf(doc: Drawing, section: str = "ЭО") -> Drawn:
     """The points of a drawing somebody returned, whatever program it went through."""
-    numbered = re.compile(rf"^{re.escape(section)}_(\d+)$")
+    numbered = re.compile(rf"^{re.escape(section)}_(\d+)(?: .*)?$")
     signs = {f"{section}_{name}" for _, name in SIGNS.values()}
     found: dict[int, list[tuple[int, int]]] = {}
     added: list[tuple[str, int, int]] = []

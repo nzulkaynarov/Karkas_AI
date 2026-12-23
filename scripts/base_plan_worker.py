@@ -59,6 +59,7 @@ def cut_walls(walls) -> list[dict]:
 def plan() -> dict:
     walls = plan_table.walls_of("EH", eh_wall_types.wall_thickness)
     names = params.get("eh.room_names")
+    records, _ = plan_table.load("EH")
     out_walls = []
     for w in walls:
         half = w.t / 2.0
@@ -101,6 +102,8 @@ def plan() -> dict:
                 "rect": [round(v, 1) for v in (r.x0, r.y0, r.x1, r.y1)],
                 "label": [round(cx, 1), round(cy, 1)],
                 "area_m2": round(r.area / 1e6, 2),
+                # the room's clean floor against the house's: -400 is 400 mm lower
+                "floor": round(plan_table.floor_level(records, "EH", r.number), 1),
             }
         )
     return {

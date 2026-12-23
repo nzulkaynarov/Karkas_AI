@@ -170,6 +170,11 @@ def make_rows(walls, rooms):
     return rows, chains, bad
 
 
+def at_floor(w):
+    """Проёмы стены без тех, что стоят над другим: на плане у них одно место и одна надпись («Д3 + О13»)."""
+    return [o for o in w.openings if not T.over_another(o, w)]
+
+
 def spread(points, step):
     """Места надписей вдоль стены: каждая у своей засечки, а где засечки ближе шага step — раздвинуты поровну в обе стороны."""
     pos = list(points)
@@ -220,7 +225,7 @@ def draw_plan(walls, chains, rooms):
     for w in walls:
         rx0, ry0, rx1, ry1 = w.rect()
         ax.add_patch(Rectangle((rx0, ry0), rx1 - rx0, ry1 - ry0, fc=KIND_COLOR[w.kind], ec="black", lw=0.5, zorder=2))
-        for o in w.openings:
+        for o in at_floor(w):
             h = w.t / 2.0
             r = (o.a0, w.c - h, o.a1 - o.a0, w.t) if w.axis == "x" else (w.c - h, o.a0, w.t, o.a1 - o.a0)
             ax.add_patch(Rectangle(r[:2], r[2], r[3], fc=FILL_COLOR[o.fill], ec="black", lw=0.5, zorder=3))
@@ -256,10 +261,11 @@ def draw_plan(walls, chains, rooms):
         mid = (solid.a0 + solid.a1) / 2
         p = (mid, w.c) if w.axis == "x" else (w.c, mid)
         text(p[0], p[1], T.mark(w.name), fontsize=7.5, fontweight="bold", color="#7a1010", zorder=5, rotation=0 if w.axis == "x" else 90)
-        for o in w.openings:
+        for o in at_floor(w):
             mid = (o.a0 + o.a1) / 2
+            over = [q for q in w.openings if T.over_another(q, w) and q.a0 < o.a1 and o.a0 < q.a1]
             p = (mid, w.c) if w.axis == "x" else (w.c, mid)
-            text(p[0], p[1], opening_mark(o), fontsize=6.5, fontweight="bold", color="#003a7a", zorder=5, rotation=0 if w.axis == "x" else 90)
+            text(p[0], p[1], " + ".join(opening_mark(q) for q in [o] + over), fontsize=6.5, fontweight="bold", color="#003a7a", zorder=5, rotation=0 if w.axis == "x" else 90)
     # стрелки сторон в углу поля: по ним читаются «−X−Y», «+X+Y» в таблице
     corner, arm = (x0 - 0.8 * MARGIN, y0 - 0.8 * MARGIN), 0.3 * MARGIN
     for name, (dx, dy) in (("+X", (1, 0)), ("+Y", (0, 1))):

@@ -67,6 +67,7 @@ SIDE_OFF_MM = 7.0            # не размер: подпись стороны 
 SIDE_SHELF_MM = 10.5         # не размер: то же там, где за последней линией идёт ряд полок-выносок
 AXIS_MM = 10.0               # не размер: длина стрелок «+X», «+Y» в углу листа
 MARK_OFF_MM = 3.0            # не размер: марка окна или двери отстоит от грани стены
+MARK_OVER_MM = 6.0           # не размер: на листе марка проёма над другим проёмом отодвинута дальше от стены, мм бумаги
 LOW_OFF_MM = 3.0             # не размер: подпись «низ …» отстоит от марки своего окна
 ROOM_PAD_MM = 1.2            # не размер: запас вокруг номера помещения под кружок
 # не размер: доли ширины (глубины) помещения, на которых пробуется размерная линия внутри него, — по порядку
@@ -448,6 +449,8 @@ def draw_sheet(m, types, statuses, notes):
         bx0, by0, bx1, by1 = h.shape.bounds
         hx0, hy0, hx1, hy1 = m.rect[h.wall]
         off, low = MARK_OFF_MM * k, LOW_OFF_MM * k
+        if any(q.wall == h.wall and q.fill and q.z0 < h.z0 and q.shape.intersection(h.shape).area > 0 for q in m.holes):
+            off += MARK_OVER_MM * k      # форточка над дверью: её марка — дальше от стены, за маркой двери
         if hx1 - hx0 > hy1 - hy0:        # стена вдоль X
             inward = 1 if cy > hy1 else -1
             pos = ((bx0 + bx1) / 2.0, (hy1 if inward > 0 else hy0) + inward * off)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import shutil
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
-from karkas_ai.services import base_plan, base_return
+from karkas_ai.services import base_export, base_plan, base_return
 from tests.test_furnish_photos import GUEST_TOKEN, TOKENS
 from tests.test_proposals import FOREMAN_TOKEN
 
@@ -159,12 +160,154 @@ def test_a_lowered_door_a_notch_under_it_and_a_lowered_floor() -> None:
     ]
     assert "низ 2100 мм от пола" in lowered["needs"][0]
     notch = _change(difference, "F1")
-    assert notch["lines"] == ["Вырез 800 × 300 мм сверху под D2."] and notch["table"] == []
+    assert notch["lines"][0] == "Вырез 800 × 300 мм сверху под D2."
+    assert "сделает его сама" in notch["lines"][1]
+    assert notch["table"] == [] and notch["needs"] == []
     floor = _change(difference, "S1")
     assert floor["lines"] == [
         "Пол в помещении «Детская»: верх ниже на 400 мм, толщина была 300 мм, стала 300 мм."
     ]
-    assert "нет уровня пола" in floor["needs"][0]
+    assert floor["needs"] == [] and floor["table"] == [
+        {"record": "EH_E1_Space_01", "field": "уровень пола", "was": "0", "now": "-400"}
+    ]
+    # the free hole above the door is offered as a window of its own, written only on a yes
+    offered = {r["field"]: r["now"] for r in lowered["new_opening"]}
+    assert offered == {
+        "привязка": "500", "ширина": "800", "высота": "400", "низ": "2100",
+        "заполнение": "окно", "элемент": "W1_Window_01",
+    }  # fmt: skip
+    assert {r["record"] for r in lowered["new_opening"]} == {"W1_Opening_02"}
+
+
+def test_plain_names_are_read_back_as_the_base_s_own() -> None:
+    base = {
+        "elements": [
+            {"cls": "IfcWall", "name": "EH_E1_Wall_04", "gid": "a", "box": [0, 0, 0, 9, 1, 3]},
+            {"cls": "IfcDoor", "name": "EH_E1_Door_03", "gid": "b", "box": [1, 0, 0, 2, 1, 2]},
+            {"cls": "IfcSlab", "name": "EH_E1_Slab_01", "gid": "c", "box": [0, 0, 0, 9, 9, 1]},
+        ]
+    }
+    returned = {
+        "elements": [
+            # renamed by the person, known by its id; the id lost, known by the name
+            {"cls": "IfcWall", "name": "моя стена", "gid": "a", "box": [0, 0, 0, 9, 1, 3]},
+            {"cls": "IfcDoor", "name": "Дверь 03 · Котельная — улица", "box": [1, 0, 0, 2, 1, 2]},
+            # the floor comes in pieces, one lowered
+            {"cls": "IfcSlab", "name": "Пол 01 · Кухня", "gid": "x", "box": [0, 0, 0, 4, 9, 1]},
+            {"cls": "IfcSlab", "name": "Пол 02 · Холл", "gid": "y", "box": [5, 0, -2, 9, 9, 0]},
+            # a copy of the wall is not the wall
+            {"cls": "IfcWall", "name": "EH_E1_Wall_04 №2", "gid": "a", "box": [0, 5, 0, 9, 6, 3]},
+        ]
+    }  # fmt: skip
+    read = {e["name"]: e for e in base_return._as_base(returned, base)["elements"]}
+    assert set(read) == {
+        "EH_E1_Wall_04", "EH_E1_Door_03", "EH_E1_Slab_01", "EH_E1_Wall_04 №2",
+    }  # fmt: skip
+    assert read["EH_E1_Slab_01"]["box"] == [0, 0, -2, 9, 9, 1]
+    assert len(read["EH_E1_Slab_01"]["parts"]) == 2
+
+
+def test_an_element_is_called_as_in_the_file_the_person_has() -> None:
+    names = ["EH_E1_Door_03", "EH_R_Wall_02", "EH_E1_Slab_02", "EH_E1_Slab_01", "P1"]
+    assert [base_return.said(n) for n in names] == [
+        "Дверь 03", "Стенка под кровлей 02", "Перекрытие", "Пол", "P1",
+    ]  # fmt: skip
+
+
+def test_rows_go_into_the_table_beside_their_kin(tmp_path: Path) -> None:
+    path = tmp_path / "eh_table.csv"
+    path.write_text(
+        "запись;поле;значение;статус;источник;примечание\n"
+        "W1;координата;0;обмер;LiDAR;от угла\n\n"
+        "W1_Opening_01;низ;0;обмер;LiDAR;\n\n"
+        "W2;координата;900;обмер;LiDAR;\n",
+        "utf-8",
+    )
+    base_return._rewrite(
+        path,
+        [
+            {"record": "W1", "field": "координата", "was": "0", "now": "50"},
+            {"record": "W1_Opening_02", "field": "низ", "was": "", "now": "2100"},
+            {"record": "EH_E1_Space_06", "field": "уровень пола", "was": "0", "now": "-400"},
+        ],
+        "возврат 1",
+    )
+    assert path.read_text("utf-8").splitlines()[1:] == [
+        "W1;координата;50;решение;возврат 1;было 0", "",
+        "W1_Opening_01;низ;0;обмер;LiDAR;", "",
+        "W1_Opening_02;низ;2100;решение;возврат 1;", "",
+        "W2;координата;900;обмер;LiDAR;", "",
+        "EH_E1_Space_06;уровень пола;-400;решение;возврат 1;",
+    ]  # fmt: skip
+
+
+def test_a_return_is_applied_once_and_only_to_the_base_it_was_compared_with(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / base_return.BASE
+    base.parent.mkdir(parents=True)
+    base.write_text("ISO-10303-21; 1", "utf-8")
+    table = tmp_path / base_return.TABLE
+    table.parent.mkdir(parents=True)
+    table.write_text(
+        "запись;поле;значение;статус;источник;примечание\nP1;координата;1;;;\n", "utf-8"
+    )
+    row = {"record": "P1", "field": "координата", "was": "1", "now": "2"}
+    record = {
+        "number": 1, "file": "дом.ifc", "at": "2026-12-23T08:00:00+00:00",
+        "base_sha256": hashlib.sha256(base.read_bytes()).hexdigest(),
+        "changes": [{"table": [row], "new_opening": []}],
+    }  # fmt: skip
+    folder = tmp_path / base_return.RETURNS / "1"
+    folder.mkdir(parents=True)
+    base_return._store(tmp_path, record)
+
+    def rebuild(**kw: Any) -> dict[str, Any]:
+        kw["before_rebuild"]()
+        base.write_text("ISO-10303-21; 2", "utf-8")
+        return {"packages_rebuilt": []}
+
+    monkeypatch.setattr(base_return, "refresh_eh_derived_artifacts", rebuild)
+    args = (tmp_path, Path("fc"), Path("bl"), "http://localhost", 1, "ГИП")
+    base_return.apply(*args)
+    assert "P1;координата;2;решение;" in table.read_text("utf-8")
+    assert base_return.load(tmp_path, 1)["applied"]["rows"] == [row]
+    with pytest.raises(base_return.BaseReturnError, match="уже внесён"):
+        base_return.apply(*args)
+    base_return._store(tmp_path, record)  # not applied, and the base is another one by now
+    with pytest.raises(base_return.BaseReturnError, match="Основа с тех пор изменилась"):
+        base_return.apply(*args)
+
+
+@needs_cad
+def test_the_readable_file_has_plain_names_and_reads_back_without_changes(tmp_path: Path) -> None:
+    """What the author of the base gets: one body per element, no codes, the same house."""
+    base = REPO / base_return.BASE
+    if not base.is_file():
+        pytest.skip("no base model in this checkout")
+    shutil.copytree(
+        REPO / base_plan.ENGINE,
+        tmp_path / base_plan.ENGINE,
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    (tmp_path / base_return.BASE).parent.mkdir(parents=True)
+    shutil.copy(base, tmp_path / base_return.BASE)
+    plan = base_plan.build(tmp_path, CAD_PYTHON)
+    out = base_export.build(tmp_path, CAD_PYTHON)
+    first = out.read_bytes()
+    assert base_export.build(tmp_path, CAD_PYTHON).read_bytes() == first
+    reading = base_return.read(out, CAD_PYTHON)
+    names = [e["name"] for e in reading["elements"]]
+    assert len(names) == len(set(names)) and not [n for n in names if "EH_" in n or not n]
+    assert {e["cls"] for e in reading["elements"]}.isdisjoint({"IfcOpeningElement", "IfcSpace"})
+    difference = base_return.compare(
+        base_return.read(base, CAD_PYTHON),
+        reading,
+        base_return._table_of(REPO / base_return.TABLE),
+        plan,
+    )
+    assert difference["changes"] == [] and difference["missing"] == []
+    assert difference["outside"] == [] and all(c["ok"] for c in difference["checks"])
 
 
 def test_a_house_moved_as_a_whole_is_refused_instead_of_compared() -> None:
@@ -260,6 +403,6 @@ def test_moved_walls_show_what_the_rooms_become(tmp_path: Path) -> None:
     rooms, refused = base_return.rooms_after(tmp_path, CAD_PYTHON, changed)
     assert rooms and all(r["was"] != r["now"] for r in rooms)
     assert {abs(r["now"]["y"] - r["was"]["y"]) for r in rooms} == {50}
-    assert "не может быть меньше нуля" in refused
+    assert "ниже самого низкого пола" in refused or "может быть только дверь" in refused
     # tried on a copy: the object's table is as it was
     assert base_return._table_of(tmp_path / base_return.TABLE) == rows

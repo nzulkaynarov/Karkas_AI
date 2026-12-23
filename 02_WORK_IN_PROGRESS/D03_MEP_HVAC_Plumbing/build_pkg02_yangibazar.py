@@ -107,6 +107,7 @@ def build_eh_mep_plan_svg(summary: dict[str, Any]) -> str:
     ]
 
     opening_svg: list[str] = []
+    marks_at: list[tuple[float, float]] = []
     for op in openings:
         x0, y0, x1, y1 = op["bbox"]
         cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
@@ -131,6 +132,10 @@ def build_eh_mep_plan_svg(summary: dict[str, Any]) -> str:
             lx = cx + 380
         else:
             ly = -cy + 55
+        # a window above a door stands at the same place of the plan: its mark goes below
+        while any(abs(lx - mx) < 300 and abs(ly - my) < 200 for mx, my in marks_at):
+            ly += 210
+        marks_at.append((lx, ly))
         opening_svg.append(
             f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="middle" '
             f'font-family="DejaVu Sans" font-size="160" font-weight="bold" fill="{stroke}">'
@@ -489,7 +494,7 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
   <table>
     <thead><tr><th>Смежный раздел</th><th>Точка стыковки</th><th>Требование до начала работ</th></tr></thead>
     <tbody>
-      <tr><td><strong>Общестрой (обмер Старого дома)</strong></td><td>Отметка чистого пола, перепад пола пом. 6 (-750?), проёмы О8/О9</td><td>Согласовать высоту стяжки над ЭППС 50 мм и размер окна О8 под радиатор Р-5</td></tr>
+      <tr><td><strong>Общестрой (обмер Старого дома)</strong></td><td>Отметка чистого пола, перепад пола пом. 6 (−400 мм, проверить рулеткой), проёмы О8/О9</td><td>Согласовать высоту стяжки над ЭППС 50 мм и размер окна О8 под радиатор Р-5</td></tr>
       <tr><td><strong>Электрика</strong></td><td>Линии 2.01 (котёл/насосы через ИБП) и 2.02 (САКЗ), УЗО 10 мА</td><td>Не заводить трубы под щитом ВРУ (стена С6); розетки ИБП в сухой зоне пом. 6</td></tr>
       <tr><td><strong>Изделия и мебель (Мебель / Кухня)</strong></td><td>пом. 8 Кухня: зона без петель ТП (600 мм), вывод мойки/ПММ ВК-11/12</td><td>Подтвердить расположение гарнитура до укладки петли ТП-9</td></tr>
       <tr><td><strong>Участок и виды (Двор / Ландшафт)</strong></td><td>Выпуск К1 Ø110 к септику, ввод ХВС Ø32, гильза Оч.2 к SB</td><td>Уложить все подземные гильзы до заливки отмостки и брусчатки</td></tr>

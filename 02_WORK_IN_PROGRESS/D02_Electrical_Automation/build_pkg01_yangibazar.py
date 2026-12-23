@@ -93,6 +93,7 @@ def build_eh_ifc_plan_svg() -> str:
 
     # 2. Architectural opening symbols (windows & doors) expanded slightly for print clarity
     opening_svg: list[str] = []
+    marks_at: list[tuple[float, float]] = []
     for op in openings:
         x0, y0, x1, y1 = op["bbox"]
         w = x1 - x0
@@ -126,6 +127,10 @@ def build_eh_ifc_plan_svg() -> str:
             lx = cx + 380
         else:
             ly = -cy + 55
+        # a window above a door stands at the same place of the plan: its mark goes below
+        while any(abs(lx - mx) < 300 and abs(ly - my) < 200 for mx, my in marks_at):
+            ly += 210
+        marks_at.append((lx, ly))
         opening_svg.append(
             f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="middle" '
             f'font-family="DejaVu Sans" font-size="165" font-weight="bold" fill="{stroke}">'

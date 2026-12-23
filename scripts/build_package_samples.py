@@ -3,8 +3,8 @@
     uv run python scripts/build_package_samples.py [--points-from-pascal]
 
 Writes into 02_WORK_IN_PROGRESS/package_standard/ (outside Git):
-- `Основа_старый_дом.ifc`: the base as the portal holds it, with the types of walls,
-  openings and rooms, for the author to open in their own program;
+- `Старый_дом.ifc`: the house for the author's own 3D program: plain names, one body per
+  element (`services/base_export.py`);
 - `ЭО_план.dxf`: the electrical section's drawing over the base's plan;
 - `ЭО_точки.xlsx`: the same points as a table for a person;
 - `ЭО_точки.csv`: the table as the portal keeps it.
@@ -26,11 +26,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from karkas_ai.services import base_plan, section_files  # noqa: E402
+from karkas_ai.services import base_export, base_plan, section_files  # noqa: E402
 from karkas_ai.services.object_library import LIBRARY_DIR, library  # noqa: E402
 
 CAD_PYTHON = Path("/data/luna-cad/runtime/freecad/usr/bin/python")
-BASE_IFC = REPO_ROOT / "01_BASE_GEOMETRY" / "dream_home.ifc"
 POINTS = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation" / "eo_points.csv"
 OUT = REPO_ROOT / "02_WORK_IN_PROGRESS" / "package_standard"
 PASCAL_SCENE = "http://127.0.0.1:3211/api/scenes/yangibazar"
@@ -79,7 +78,7 @@ def main() -> int:
     doc.saveas(OUT / "ЭО_план.dxf")
     (OUT / "ЭО_точки.xlsx").write_bytes(section_files.points_xlsx(rows, library(), lines))
     shutil.copyfile(POINTS, OUT / "ЭО_точки.csv")
-    shutil.copyfile(BASE_IFC, OUT / "Основа_старый_дом.ifc")
+    base_export.build(REPO_ROOT, CAD_PYTHON)
     drawn = section_files.read_dxf(doc)
     print(
         f"{len(rows)} points in the table, {len(drawn.points)} on the drawing, "

@@ -28,9 +28,13 @@
     привязка    расстояние вдоль стены от её начала до ближнего края проёма
     ширина      ширина проёма вдоль стены
     высота      высота проёма
-    низ         высота низа проёма над чистым полом (у двери 0)
+    низ         высота низа проёма над чистым полом дома (у двери 0; у двери в помещение с полом ниже — меньше нуля)
     заполнение  окно | дверь межкомнатная | дверь наружная | входная группа | нет (арка без двери)
     элемент     имя окна или двери в IFC: EH_E1_Window_03, EH_E1_Door_02; у арки этого поля нет
+
+Запись-помещение нужна, только если пол в нём не на уровне чистого пола дома. Имя — как у помещения в IFC:
+EH_E1_Space_06 (номер — из plan_rooms.py). Поле одно:
+    уровень пола  отметка чистого пола помещения относительно чистого пола дома: -400 — на 400 мм ниже
 
 Знаки сторон пишутся обычным дефисом и плюсом: -Y, +X.
 
@@ -51,9 +55,10 @@ FILLS = {"окно": "Window", "дверь межкомнатная": "Door", "�
 SIDES = {"x": ("-Y", "+Y"), "y": ("-X", "+X")}                         # стороны стены по её направлению
 WALL_FIELDS = ("тип", "вдоль", "линия", "координата", "начало", "конец", "наружу")
 OPENING_FIELDS = ("привязка", "ширина", "высота", "низ", "заполнение")  # и «элемент», если заполнение не «нет»
-NOT_NEGATIVE = ("привязка", "низ")
+FLOOR_FIELD = "уровень пола"                                           # единственное поле записи-помещения
+NOT_NEGATIVE = ("привязка",)
 POSITIVE = ("ширина", "высота")
-NUMBERS = ("координата",) + NOT_NEGATIVE + POSITIVE
+NUMBERS = ("координата", "низ") + NOT_NEGATIVE + POSITIVE
 ENDS = ("начало", "конец")
 EPS = 0.01     # не размер: допуск сравнения положений вдоль стены, мм
 
@@ -90,7 +95,7 @@ class Record:
         if c.status == "неизвестно":
             raise ValueError("Поле '%s' записи '%s' неизвестно (%s). Спроси владельца или найди замер." % (
                 field, self.name, c.note))
-        if field in NUMBERS:
+        if field in NUMBERS or field == FLOOR_FIELD:
             return number(c.value)
         if field in ENDS and number(c.value) is not None:
             return number(c.value)
@@ -153,7 +158,7 @@ def load(building):
 
 
 def split(records, building):
-    """Делит записи по именам: ({стены}, {проёмы}, [имена не по стандарту])."""
+    """Делит записи по именам: ({стены}, {проёмы}, [имена не по стандарту]). Помещения — отдельно, spaces()."""
     wall_re = re.compile(r"%s_[A-Z]\d_(Wall|Partition)_\d\d" % re.escape(building))
     walls, openings, other = {}, {}, []
     for name, rec in records.items():
@@ -162,9 +167,26 @@ def split(records, building):
             walls[name] = rec
         elif m and wall_re.fullmatch(m.group(1)):
             openings[name] = rec
-        else:
+        elif name not in spaces(records, building):
             other.append(name)
     return walls, openings, other
+
+
+def spaces(records, building):
+    """Записи-помещения: {имя: Record}."""
+    space_re = re.compile(r"%s_[A-Z]\d_Space_\d\d" % re.escape(building))
+    return {name: rec for name, rec in records.items() if space_re.fullmatch(name)}
+
+
+def floor_records(records, building):
+    """Помещения с полом не на уровне пола дома: {номер помещения: Record}."""
+    return {int(name[-2:]): rec for name, rec in spaces(records, building).items()}      # не размер: номер — две последние цифры имени
+
+
+def floor_level(records, building, number):
+    """Чистый пол помещения относительно чистого пола дома, мм (0 — записи о нём в таблице нет)."""
+    rec = floor_records(records, building).get(number)
+    return rec.get(FLOOR_FIELD) if rec else 0.0
 
 
 def wall_of(opening_name):
@@ -258,6 +280,15 @@ def problems(records, building):
         if len(ends) == 2 and ends[0] >= ends[1]:
             bad.append("%s: начало %s не меньше конца %s" % (name, fmt(ends[0]), fmt(ends[1])))
 
+    levels = [0.0]
+    for name, rec in spaces(records, building).items():
+        fields(name, rec, (FLOOR_FIELD,))
+        v = _known(rec, FLOOR_FIELD)
+        if v is not None and number(v) is None:
+            bad.append("%s, «%s»: '%s' — не число (миллиметры)" % (name, FLOOR_FIELD, v))
+        elif v is not None:
+            levels.append(number(v))
+
     spans, elements = {}, {}
     for name, rec in openings.items():
         wall = wall_of(name)
@@ -266,8 +297,13 @@ def problems(records, building):
         fill = choice(name, rec, "заполнение", tuple(FILLS))
         fields(name, rec, OPENING_FIELDS + (("элемент",) if FILLS.get(fill) else ()))
         vals = {f: num(name, rec, f) for f in NUMBERS if f != "координата"}
-        if vals["привязка"] is not None and vals["ширина"] is not None:
-            spans.setdefault(wall, []).append((vals["привязка"], vals["привязка"] + vals["ширина"], name))
+        low = vals["низ"]
+        if low is not None and low < 0 and FILLS.get(fill) != "Door":
+            bad.append("%s, «низ»: %s — ниже пола дома может быть только дверь" % (name, fmt(low)))
+        elif low is not None and low < min(levels):
+            bad.append("%s, «низ»: %s — ниже самого низкого пола в таблице (%s)" % (name, fmt(low), fmt(min(levels))))
+        if None not in vals.values():
+            spans.setdefault(wall, []).append((vals["привязка"], vals["привязка"] + vals["ширина"], low, low + vals["высота"], name))
         el = _known(rec, "элемент")
         if el and FILLS.get(fill):
             storey = re.match(r"%s_[A-Z]\d" % re.escape(building), name).group(0)
@@ -278,12 +314,13 @@ def problems(records, building):
                 bad.append("%s, «элемент»: имя %s повторяется (уже у %s)" % (name, el, elements[el]))
             elements.setdefault(el, name)
 
-    # 3. Проёмы одной стены не перекрываются
+    # 3. Проёмы одной стены не перекрываются; один над другим (форточка над дверью) стоять может
     for wall, items in spans.items():
         items.sort()
-        for (a0, a1, n0), (b0, _, n1) in zip(items, items[1:]):
-            if b0 < a1:
-                bad.append("%s и %s: проёмы перекрываются (%s…%s и от %s)" % (n0, n1, fmt(a0), fmt(a1), fmt(b0)))
+        for i, (a0, a1, low, top, n0) in enumerate(items):
+            for b0, _, low1, top1, n1 in items[i + 1:]:
+                if b0 < a1 and low1 < top and low < top1:
+                    bad.append("%s и %s: проёмы перекрываются (%s…%s и от %s)" % (n0, n1, fmt(a0), fmt(a1), fmt(b0)))
     return bad
 
 
@@ -388,6 +425,11 @@ def mark(name):
     return "%s%d" % (MARK[m.group(1)], int(m.group(2)))
 
 
+def over_another(o, wall):
+    """Проём стоит над другим проёмом той же стены (форточка над дверью): в плане они на одном месте."""
+    return any(q is not o and q.a0 < o.a1 and o.a0 < q.a1 and q.z1 <= o.z0 + EPS for q in wall.openings)
+
+
 class Segment:
     """Отрезок размерной цепочки вдоль стены: kind — 'простенок' | 'проём' | 'стена' (примыкает поперечная)."""
 
@@ -399,9 +441,10 @@ def chain(w, walls):
     """Размерная цепочка вдоль стены w от её начала до конца: ([Segment], [нарушения]).
 
     В цепочку входят проёмы стены и поперечные стены, которые в неё упираются (их толщина); между
-    ними — простенки. Сумма отрезков равна длине стены.
+    ними — простенки. Сумма отрезков равна длине стены. Проём над другим проёмом в цепочку не входит:
+    его место вдоль стены уже занято нижним.
     """
-    events = [Segment("проём", o.a0, o.a1, o) for o in w.openings]
+    events = [Segment("проём", o.a0, o.a1, o) for o in w.openings if not over_another(o, w)]
     for q in walls:
         if w.name in (q.rec.get("начало"), q.rec.get("конец")):
             events.append(Segment("стена", max(q.c - q.t / 2.0, w.a0), min(q.c + q.t / 2.0, w.a1), q))

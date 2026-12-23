@@ -234,31 +234,78 @@ def footing_rects(walls):
     return placed, names
 
 
-def build_base(kit, walls, E_):
+def low_doors(walls):
+    """Двери с порогом ниже чистого пола дома: [(стена, проём)]. Под ними в ленте фундамента вырез."""
+    return [(w, o) for w in walls for o in w.openings if o.z0 < 0]
+
+
+def notched(kit, rect, w, doors, E_, z0, z1):
+    """Лента фундамента (мм) телами: целая, а под низкой дверью её стены — до порога двери."""
+    x0, y0, x1, y1 = rect
+    lo, hi = (x0, x1) if w.axis == "x" else (y0, y1)
+
+    def piece(a, b, top):
+        return kit.box(a, y0, z0, b, y1, top) if w.axis == "x" else kit.box(x0, a, z0, x1, b, top)
+
+    parts, at = [], lo
+    for o in sorted(doors, key=lambda o: o.a0):
+        if o.a0 > at:
+            parts.append(piece(at, o.a0, z1))
+        parts.append(piece(o.a0, o.a1, E_["floor"] + o.z0))
+        at = o.a1
+    if hi > at:
+        parts.append(piece(at, hi, z1))
+    return parts
+
+
+def floor_zones(walls, records):
+    """Участки пола между лентами фундамента: [(прямоугольник, уровень пола, мм, Record помещения или None)].
+
+    Участок может лежать под несколькими помещениями; пол у них тогда на одном уровне, иначе — ошибка таблицы.
+    """
+    recs = T.floor_records(records, BUILDING)
+    rooms = plan_rooms.rooms(walls, TOL_MM)
+    unknown = sorted(set(recs) - {r.number for r in rooms})
+    if unknown:
+        raise ValueError("уровень пола записан для помещений, которых по стенам нет: %s" % unknown)
+    out = []
+    for rect in rects.free_rects(inner_bounds(walls), list(footing_rects(walls)[0].values())):
+        zone = shapely.box(*rect)
+        over = [r for r in rooms if r.shape.intersection(zone).area > TOL_MM * zone.length]
+        levels = {T.floor_level(records, BUILDING, r.number) for r in over}
+        if len(levels) > 1:
+            raise ValueError("под помещениями %s один участок пола, а уровни в таблице разные: %s" % ([r.number for r in over], sorted(levels)))
+        out.append((rect, levels.pop() if levels else 0.0, next((recs[r.number] for r in over if r.number in recs), None)))
+    return out
+
+
+def build_base(kit, walls, E_, records):
     """Фундамент и пол по грунту. Возвращает внутренний контур (мм) и число элементов."""
     strips, strip_params = footing_rects(walls)
     for w in walls:
         if w.name not in strips:
             continue
-        x0, y0, x1, y1 = strips[w.name]
+        doors = [o for q, o in low_doors(walls) if q is w]
         with used() as u:
-            body = kit.box(x0, y0, E_["found_bottom"], x1, y1, E_["found_top"])
+            bodies = notched(kit, strips[w.name], w, doors, E_, E_["found_bottom"], E_["found_top"])
         kit.element("IfcFooting", kit.name_for("EH_F0", "Footing"),
                     "Ленточный фундамент из блоков ЖБИ под стеной (размеры предварительно)",
-                    [(body, "Бетон ЖБИ")], storey="F0", predefined="STRIP_FOOTING", layer=LAYER["struct"],
-                    sizes=rec_sizes(w.rec, foreign=True) + par_sizes(strip_params[w.name] + u.names))
+                    [(body, "Бетон ЖБИ") for body in bodies], storey="F0", predefined="STRIP_FOOTING", layer=LAYER["struct"],
+                    sizes=rec_sizes(w.rec, foreign=True) + par_sizes(strip_params[w.name] + u.names)
+                    + [x for o in doors for x in rec_sizes(o.rec, ("привязка", "ширина", "низ"), foreign=True)])
     with used() as u:
         inner = inner_bounds(walls)
-        between = rects.free_rects(inner, list(footing_rects(walls)[0].values()))      # пол лежит между лентами фундамента
+        zones = floor_zones(walls, records)      # пол лежит между лентами фундамента
         pie = floor_pie()
         z, parts = E_["pie_bottom"], []
         for name, th in pie:
-            parts += [(kit.box(r[0], r[1], z, r[2], r[3], z + th), name) for r in between]
+            parts += [(kit.box(r[0], r[1], z + level, r[2], r[3], z + level + th), name) for r, level, _ in zones]
             z += th
     kit.element("IfcSlab", "EH_E1_Slab_01",
                 "Пол по грунту между лентами фундамента: клинец, стяжка с сеткой, тёплый пол, стяжка (толщины предварительно)",
                 parts, storey="E1", predefined="BASESLAB", layer=LAYER["struct"],
-                sizes=outline_sizes(walls) + par_sizes(u.names), layer_set=pie)
+                sizes=outline_sizes(walls) + par_sizes(u.names)
+                + [x for _, _, rec in zones if rec for x in rec_sizes(rec, foreign=True)], layer_set=pie)
     return inner, len(strips) + 1
 
 
@@ -352,8 +399,9 @@ def space_name(room):
     return "EH_E1_Space_%02d" % room.number
 
 
-def build_spaces(kit, walls, E_, info):
-    """Помещения (IfcSpace): контур — по стенам таблицы плана (plan_rooms.py), высота — от чистого пола до потолка."""
+def build_spaces(kit, walls, E_, info, records):
+    """Помещения (IfcSpace): контур — по стенам таблицы плана (plan_rooms.py), высота — от своего чистого пола до потолка."""
+    levels = T.floor_records(records, BUILDING)
     rooms = plan_rooms.rooms(walls, TOL_MM)
     names = P("eh.room_names")
     dhlib.check(len(rooms) == len(names), "помещений по стенам %d, названий у владельца %d" % (len(rooms), len(names)))
@@ -363,8 +411,9 @@ def build_spaces(kit, walls, E_, info):
         sp = kit.space(space_name(room), names[room.number - 1],
                        "Помещение %d: %s. Контур — по стенам таблицы плана, название — %s" % (
                            room.number, names[room.number - 1], params.PARAMS["eh.room_names"].source),
-                       ring, E_["floor"], E_["ceiling"], "E1")
-        kit.put_sizes(sp, par_sizes(["eh.room_names", "eh.ceiling_height"]))
+                       ring, E_["floor"] + T.floor_level(records, BUILDING, room.number), E_["ceiling"], "E1")
+        own = rec_sizes(levels[room.number]) if room.number in levels else []
+        kit.put_sizes(sp, own + par_sizes(["eh.room_names", "eh.ceiling_height"]))
     info["rooms"] = rooms
 
 
@@ -447,10 +496,10 @@ def make_model():
     for name, (rgb, source) in MATERIALS.items():
         kit.material(name, rgb, GLASS_TRANSPARENCY if name == "Стеклопакет" else 0.0, source=source)
     info = {"windows": 0, "doors": 0, "passages": 0, "elements": 0}
-    inner, n = build_base(kit, walls, E_)
+    inner, n = build_base(kit, walls, E_, records)
     info["elements"] += n
     build_walls(kit, walls, E_, info)
-    build_spaces(kit, walls, E_, info)
+    build_spaces(kit, walls, E_, info, records)
     build_top(kit, walls, E_, info)
     roof = build_roof(kit, m, names, E_, info)
     info.update(inner=inner, roof=roof, E=E_, nwalls=len(walls), records=records, read=set(params.READ))
@@ -521,7 +570,7 @@ def verify(kit, walls, info):
         if abs(w.t - WT.wall_thickness(w.kind)) > TOL_SUM_MM or abs(sum(t for _, t in WT.wall_layers(w.kind)) - (hi - lo)[1 if w.axis == "x" else 0]) > TOL_MM:
             wrong.append("%s: толщина" % w.name)
         solid = (w.a1 - w.a0) * w.t * (slab0 - floor) / MM3_PER_M3
-        holes = sum((o.a1 - o.a0) * w.t * (o.z1 - o.z0) for o in w.openings) / MM3_PER_M3
+        holes = sum((o.a1 - o.a0) * w.t * (o.z1 - max(o.z0, 0)) for o in w.openings) / MM3_PER_M3      # ниже пола — уже не стена, а фундамент
         if abs(ush.get_volume(geo) - (solid - holes)) > TOL_VOLUME_M3:
             wrong.append("%s: объём %.3f м3, а по таблице %.3f − %.3f" % (w.name, ush.get_volume(geo), solid, holes))
     dhlib.check(not wrong, "габарит, толщина и объём каждой стены — как по таблице, проёмы вычтены (стен %d, расхождений %d: %s)" % (
@@ -581,7 +630,26 @@ def verify(kit, walls, info):
     info["sizes"] = check_sizes(g, walls, info)
     check_bodies(g, real)
     check_volumes(g, st, by_name, walls, E_)
+    check_low_doors(st, by_name, walls, info, E_)
     return g
+
+
+def check_low_doors(st, by_name, walls, info, E_):
+    """Дверь ниже пола дома: порог не ниже пола помещения за ней и под ней в фундаменте вырез до порога."""
+    wrong = []
+    for w, o in low_doors(walls):
+        near = [r for r in info["rooms"] if shapely.box(*opening_plan(w, o)).buffer(TOL_MM).intersects(r.shape)]
+        floors = [T.floor_level(info["records"], BUILDING, r.number) for r in near]
+        if not floors or o.z0 < min(floors) - TOL_MM:
+            wrong.append("%s: порог %s, пол за дверью %s" % (o.name, T.fmt(o.z0), floors))
+    names = [w.name + ": " + T.fmt(o.z0) for w, o in low_doors(walls)]
+    dhlib.check(not wrong, "двери ниже пола дома: порог не ниже пола помещения за дверью (дверей %d, нарушений %d: %s)" % (len(names), len(wrong), wrong[:2] or names or "—"))
+
+
+def opening_plan(w, o):
+    """Просвет проёма в плане на всю толщину стены, мм: (x0, y0, x1, y1)."""
+    h = w.t / 2.0
+    return (o.a0, w.c - h, o.a1, w.c + h) if w.axis == "x" else (w.c - h, o.a0, w.c + h, o.a1)
 
 
 def check_axes_and_layers(by_name, walls):
@@ -627,7 +695,8 @@ def check_spaces(g, st, info, E_):
             wrong.append("%s: название %s" % (sp.Name, sp.LongName))
         if abs(area - room.area) > TOL_MM * room.shape.length:
             wrong.append("%s: площадь %.0f, а по плану %.0f мм2" % (sp.Name, area, room.area))
-        if abs(lo[2] - E_["floor"]) > TOL_MM or abs(hi[2] - E_["ceiling"]) > TOL_MM:
+        level = T.floor_level(info["records"], BUILDING, room.number)
+        if abs(lo[2] - E_["floor"] - level) > TOL_MM or abs(hi[2] - E_["ceiling"]) > TOL_MM:
             wrong.append("%s: высота" % sp.Name)
         if not sp.Decomposes or sp.Decomposes[0].RelatingObject.Name != "EH_E1":
             wrong.append("%s: не в этаже EH_E1" % sp.Name)
@@ -647,8 +716,13 @@ def check_volumes(g, st, by_name, walls, E_):
     inner = inner_bounds(walls)
     grown = list(footing_grown(walls)[0].values())
     strips_m3 = rects.union_area(grown) * (E_["found_top"] - E_["found_bottom"]) / MM3_PER_M3
+    by_wall = footing_grown(walls)[0]
+    for w, o in low_doors(walls):      # вырезы под низкими дверями: ширина двери × ширина ленты × от порога до верха ленты
+        x0, y0, x1, y1 = by_wall[w.name]
+        wide = (y1 - y0) if w.axis == "x" else (x1 - x0)
+        strips_m3 -= (o.a1 - o.a0) * wide * (E_["found_top"] - E_["floor"] - o.z0) / MM3_PER_M3
     dhlib.check_close(sum(volume(p) for p in g.by_type("IfcFooting")), strips_m3, TOL_VOLUME_M3,
-                      "объём лент фундамента = площадь лент без двойного счёта в узлах × высота, м3")
+                      "объём лент фундамента = площадь лент без двойного счёта в узлах × высота − вырезы под низкими дверями, м3")
     pie = sum(th for _, th in floor_pie())
     floor_m3 = (rects.area(inner) - rects.union_area([c for c in (rects.clip(r, inner) for r in grown) if c])) * pie / MM3_PER_M3
     dhlib.check_close(volume(by_name["EH_E1_Slab_01"]), floor_m3, TOL_VOLUME_M3, "объём пола по грунту = (внутренний контур − ленты) × толщина пирога, м3")
@@ -782,6 +856,7 @@ def check_sizes(g, walls, info):
     own = {w.name: w.rec for w in walls}                     # элемент IFC → его запись в таблице плана
     own.update({o.name: o.rec for o in openings})
     own.update({o.element: o.rec for o in openings if o.element})
+    own.update(T.spaces(records, BUILDING))
     sizes = {e.Name: ifc_sizes(e) for e in g.by_type("IfcElement") + g.by_type("IfcSpace")}
     none = [n for n, v in sizes.items() if v is None]
     dhlib.check(not none, "у каждого элемента, проёма и помещения в IFC записаны размеры — статус и источник парами (элементов %d, без записи %d: %s)" % (

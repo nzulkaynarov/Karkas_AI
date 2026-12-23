@@ -491,6 +491,7 @@ def refresh_eh_derived_artifacts(
     blender_cmd: Path,
     status_base_url: str,
     packages_only: bool = False,
+    electrics_only: bool = False,
     progress_cb: Callable[[int, str], None] | None = None,
     before_rebuild: Callable[[], object] | None = None,
     bump_versions: bool = False,
@@ -500,7 +501,8 @@ def refresh_eh_derived_artifacts(
     `before_rebuild` runs inside the same transaction (e.g. an eh_table.csv edit), so a
     failed rebuild also undoes that edit. `bump_versions` issues the rebuilt packages as
     the next draft (v1.3 -> v1.4) because their content changed: QR codes on sheets
-    printed earlier then report the old version as no longer current.
+    printed earlier then report the old version as no longer current. `electrics_only`
+    rebuilds one package, «Электрика»: a change of its table touches no other.
     """
 
     def _run() -> dict[str, Any]:
@@ -511,7 +513,8 @@ def refresh_eh_derived_artifacts(
             freecad_cmd=freecad_cmd,
             blender_cmd=blender_cmd,
             status_base_url=status_base_url,
-            packages_only=packages_only,
+            packages_only=packages_only or electrics_only,
+            electrics_only=electrics_only,
             progress_cb=progress_cb,
             bump_versions=bump_versions,
         )
@@ -584,6 +587,7 @@ def _refresh_eh_derived_artifacts_unlocked(
     blender_cmd: Path,
     status_base_url: str,
     packages_only: bool = False,
+    electrics_only: bool = False,
     progress_cb: Callable[[int, str], None] | None = None,
     bump_versions: bool = False,
 ) -> dict[str, Any]:
@@ -597,13 +601,17 @@ def _refresh_eh_derived_artifacts_unlocked(
     wip = repo_root / "02_WORK_IN_PROGRESS"
     rebuilt = [] if packages_only else ["PKG_04_General_Works"]
     rebuilt.append("PKG_01_Electrical")
-    if (wip / "D03_MEP_HVAC_Plumbing" / "calc_mep_yangibazar.py").is_file() and (
-        wip / "D03_MEP_HVAC_Plumbing" / "build_pkg02_yangibazar.py"
-    ).is_file():
+    if (
+        not electrics_only
+        and (wip / "D03_MEP_HVAC_Plumbing" / "calc_mep_yangibazar.py").is_file()
+        and (wip / "D03_MEP_HVAC_Plumbing" / "build_pkg02_yangibazar.py").is_file()
+    ):
         rebuilt.append("PKG_02_MEP_HVAC")
-    if (wip / "D04_Custom_Fabrication" / "calc_fabrication_yangibazar.py").is_file() and (
-        wip / "D04_Custom_Fabrication" / "build_pkg03_yangibazar.py"
-    ).is_file():
+    if (
+        not electrics_only
+        and (wip / "D04_Custom_Fabrication" / "calc_fabrication_yangibazar.py").is_file()
+        and (wip / "D04_Custom_Fabrication" / "build_pkg03_yangibazar.py").is_file()
+    ):
         rebuilt.append("PKG_03_Fabrication")
     if bump_versions:
         _bump_draft_versions(repo_root, rebuilt)
@@ -626,6 +634,21 @@ def _refresh_eh_derived_artifacts_unlocked(
             rep = json.loads(report_path.read_text(encoding="utf-8"))
             rep["eh_status_summary"] = compute_eh_status_summary(repo_root)
             report_path.write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        if fc_py.is_file():
+            # before the packages: the electrical one is counted from this plan and table
+            step(50, "План дома для разделов и точки электрики на новых местах...")
+            from karkas_ai.services import base_plan, section_return
+
+            try:
+                before = base_plan.load(repo_root)
+            except base_plan.BasePlanError:
+                before = {}  # the first plan of this checkout: the points stay as they are
+            plan = base_plan.build(repo_root, fc_py)
+            summary["base_plan"] = {"rooms": len(plan["rooms"]), "walls": len(plan["walls"])}
+            summary["points_off"] = _reseat_points(repo_root, before, plan)
+            if (repo_root / section_return.TABLE).is_file():
+                section_return.issue(repo_root)
 
         step(58, "Пересборка 3D Draco-превью Старого дома (preview_eh.glb)...")
         summary["preview_eh_glb_refreshed"] = _refresh_preview_eh_glb(
@@ -694,7 +717,7 @@ def _refresh_eh_derived_artifacts_unlocked(
     d03_build = (
         repo_root / "02_WORK_IN_PROGRESS" / "D03_MEP_HVAC_Plumbing" / "build_pkg02_yangibazar.py"
     )
-    if d03_calc.is_file() and d03_build.is_file():
+    if not electrics_only and d03_calc.is_file() and d03_build.is_file():
         step(95, "Пересборка пакета «Отопление и вода»...")
         subprocess.run([sys.executable, str(d03_calc)], cwd=str(repo_root), check=True, timeout=60)
         subprocess.run(
@@ -722,7 +745,7 @@ def _refresh_eh_derived_artifacts_unlocked(
     d04_build = (
         repo_root / "02_WORK_IN_PROGRESS" / "D04_Custom_Fabrication" / "build_pkg03_yangibazar.py"
     )
-    if d04_calc.is_file() and d04_build.is_file():
+    if not electrics_only and d04_calc.is_file() and d04_build.is_file():
         step(97, "Пересборка пакета «Изделия и мебель» и файлов для цеха...")
         subprocess.run([sys.executable, str(d04_calc)], cwd=str(repo_root), check=True, timeout=60)
         if d04_cad.is_file() and freecad_cmd.is_file() and blender_cmd.is_file():
@@ -752,18 +775,10 @@ def _refresh_eh_derived_artifacts_unlocked(
         build_master_budget(repo_root)
 
     if not packages_only and resolve_freecad_python(freecad_cmd).is_file():
-        step(99, "План дома для разделов...")
-        from karkas_ai.services import base_export, base_plan
+        step(99, "Файл дома для 3D-программы...")
+        from karkas_ai.services import base_export
 
-        try:
-            before = base_plan.load(repo_root)
-        except base_plan.BasePlanError:
-            before = {}  # the first plan of this checkout: the points stay as they are
-        plan = base_plan.build(repo_root, resolve_freecad_python(freecad_cmd))
-        summary["base_plan"] = {"rooms": len(plan["rooms"]), "walls": len(plan["walls"])}
-        step(99, "Файл дома для 3D-программы и точки электрики на новых местах...")
         base_export.build(repo_root, resolve_freecad_python(freecad_cmd))
-        summary["points_off"] = _reseat_points(repo_root, before, plan)
 
     step(100, "Пересборка завершена")
     return summary

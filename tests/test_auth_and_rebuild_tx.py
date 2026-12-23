@@ -139,6 +139,7 @@ def test_rebuild_transaction_rolls_back_on_failure(tmp_path: Path) -> None:
     _seed_tx_repo(tmp_path)
     pkg = tmp_path / "03_DELIVERABLES" / "PKG_01_Electrical"
     scans = tmp_path / "02_WORK_IN_PROGRESS" / "D01_Architecture_Layout" / "lidar_scans"
+    records = ("tasks", "signatures", "stage_packages", "base_returns", "section_returns")
 
     def failing_rebuild() -> None:
         (tmp_path / "01_BASE_GEOMETRY" / "dream_home.ifc").write_text("IFC-NEW", encoding="utf-8")
@@ -148,11 +149,16 @@ def test_rebuild_transaction_rolls_back_on_failure(tmp_path: Path) -> None:
         (tmp_path / "99_ARCHIVE" / "PKG_01_Electrical" / "20261220T000000Z").mkdir()
         # Concurrent user upload during the rebuild must survive the rollback.
         (scans / "lidar-new.json").write_text("{}", encoding="utf-8")
+        for name in records:
+            (tmp_path / "02_WORK_IN_PROGRESS" / name / "7").mkdir(parents=True)
+            (tmp_path / "02_WORK_IN_PROGRESS" / name / "7" / "file").write_text("x", "utf-8")
         raise RuntimeError("blender crashed")
 
     with pytest.raises(RebuildRolledBackError, match="blender crashed"):
         run_rebuild_transaction(tmp_path, failing_rebuild)
 
+    for name in records:
+        assert (tmp_path / "02_WORK_IN_PROGRESS" / name / "7" / "file").is_file(), name
     assert (tmp_path / "01_BASE_GEOMETRY" / "dream_home.ifc").read_text() == "IFC-OLD"
     assert (pkg / "02_Drawings_v1.1.pdf").read_text() == "PDF-v1.1"
     assert not (pkg / "02_Drawings_v1.2.pdf").exists()

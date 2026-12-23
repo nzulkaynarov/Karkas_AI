@@ -43,6 +43,12 @@ EXCLUDED_PREFIXES: tuple[str, ...] = (
     "02_WORK_IN_PROGRESS/rfc_attachments",
     "02_WORK_IN_PROGRESS/rfc_register.json",
     "02_WORK_IN_PROGRESS/issues",
+    # records people add while a rebuild runs: a rollback must not take them away
+    "02_WORK_IN_PROGRESS/tasks",
+    "02_WORK_IN_PROGRESS/signatures",
+    "02_WORK_IN_PROGRESS/stage_packages",
+    "02_WORK_IN_PROGRESS/base_returns",
+    "02_WORK_IN_PROGRESS/section_returns",
 )
 EXCLUDED_DIR_NAMES: frozenset[str] = frozenset({"__pycache__"})
 

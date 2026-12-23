@@ -117,8 +117,9 @@ def rows_csv(rows: list[Row]) -> str:
     return out.getvalue()
 
 
-def parse_csv(text: str) -> list[Row]:
-    """The table back from text. A row that cannot be read is named by its line."""
+def parse_csv(text: str, new_points: bool = False) -> list[Row]:
+    """The table back from text. A row that cannot be read is named by its line. A returned
+    table may hold `new_points`: rows without a number (0)."""
     reader = csv.reader(io.StringIO(text.lstrip("\ufeff")), delimiter=";")
     head = next(reader, None)
     if head is None or [h.strip().lower() for h in head] != [c for c, _ in COLUMNS]:
@@ -145,9 +146,9 @@ def parse_csv(text: str) -> list[Row]:
             else:
                 values[field] = cell
         row = Row(**values)
-        if row.number <= 0:
+        if row.number < 0 or (row.number == 0 and not new_points):
             raise SectionFileError(f"Строка {n}: у точки нет номера.")
-        if row.number in seen:
+        if row.number and row.number in seen:
             raise SectionFileError(
                 f"Строка {n}: номер {row.number} уже стоит в строке {seen[row.number]}."
             )
@@ -210,7 +211,7 @@ def reseat(
         if not (x0 <= x - hx and x + hx <= x1 and y0 <= y - hy and y + hy <= y1):
             off.append(f"{name}: выходит за край помещения")
         elif r.place != CEILING:
-            hit = _opening_at(plan, moved)
+            hit = opening_at(plan, moved)
             if hit:
                 off.append(f"{name}: попадает в проём {hit}")
     return out, off
@@ -235,7 +236,7 @@ def _opening_shift(before: dict[str, Any], plan: dict[str, Any], row: Row) -> fl
     return min(near)[1] if near else 0.0
 
 
-def _opening_at(plan: dict[str, Any], row: Row) -> str:
+def opening_at(plan: dict[str, Any], row: Row) -> str:
     """The opening of the wall a point sits in, by place and height; empty when none."""
     for wall in plan.get("walls", []):
         for o in wall["openings"]:

@@ -19,22 +19,16 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import sys
 import urllib.request
 from pathlib import Path
 
+import ezdxf
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from karkas_ai.services import (  # noqa: E402
-    base_export,
-    base_plan,
-    electrical,
-    electrical_sheets,
-    section_files,
-)
-from karkas_ai.services.object_library import LIBRARY_DIR, library  # noqa: E402
+from karkas_ai.services import base_export, base_plan, section_files, section_return  # noqa: E402
 
 CAD_PYTHON = Path("/data/luna-cad/runtime/freecad/usr/bin/python")
 POINTS = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation" / "eo_points.csv"
@@ -76,19 +70,10 @@ def main() -> int:
     if args.points_from_pascal:
         POINTS.write_text(section_files.rows_csv(rows_from_pascal()), encoding="utf-8")
         print("table written:", POINTS.relative_to(REPO_ROOT))
-    rows = section_files.parse_csv(POINTS.read_text(encoding="utf-8"))
-    rules = json.loads((LIBRARY_DIR / "electrical_rules.json").read_text(encoding="utf-8"))
-    lines = {key: str(group["name"]) for key, group in rules["groups"].items()}
     plan = base_plan.build(REPO_ROOT, CAD_PYTHON)
-    OUT.mkdir(parents=True, exist_ok=True)
-    doc = section_files.section_dxf(plan, rows, library())
-    doc.saveas(OUT / "ЭО_план.dxf")
-    (OUT / "ЭО_точки.xlsx").write_bytes(section_files.points_xlsx(rows, library(), lines))
-    shutil.copyfile(POINTS, OUT / "ЭО_точки.csv")
-    eo = electrical.of_table(plan, rows)
-    (OUT / "ЭО_листы.pdf").write_bytes(electrical_sheets.sheets_pdf(eo, "Старый дом"))
+    rows = section_return.issue(REPO_ROOT)
     base_export.build(REPO_ROOT, CAD_PYTHON)
-    drawn = section_files.read_dxf(doc)
+    drawn = section_files.read_dxf(ezdxf.readfile(OUT / "ЭО_план.dxf"))
     print(
         f"{len(rows)} points in the table, {len(drawn.points)} on the drawing, "
         f"{len(plan['walls'])} walls, {len(plan['rooms'])} rooms -> {OUT.relative_to(REPO_ROOT)}"

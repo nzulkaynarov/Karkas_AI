@@ -34,7 +34,9 @@ def test_no_instruction_admits_or_signs(tmp_path: Path, model: FakeModel) -> Non
             assert made.status_code == 200, (item.key, made.text)
             task = _wait_done(client, made.json()["id"], GIP)
             # Handed in and waiting for a person: never admitted or signed by the ИИ-ГИП.
-            assert task["state"] == "approval", item.key
+            # (What is told from a release waits for the first release.)
+            about_release = any(i["kind"] == "release" for i in item.inputs)
+            assert task["state"] == ("inputs" if about_release else "approval"), item.key
             assert task["signed_by"] == "none" and task["can_sign"] is False
             assert task["template_key"] == f"ai:{item.key}"
         ctx = task_store.TaskContext(
@@ -44,7 +46,11 @@ def test_no_instruction_admits_or_signs(tmp_path: Path, model: FakeModel) -> Non
             deliverables_dir=cfg.deliverables_dir,
             template=template,
         )
-        some = task["id"]
+        some = next(
+            t["id"]
+            for t in client.get("/api/tasks", headers=GIP).json()
+            if t["state"] == "approval"
+        )
         with pytest.raises(task_store.TaskForbiddenError):
             task_store.approve(ctx, some, ai_desk.AI_PRINCIPAL, 1)
         with transaction() as conn:

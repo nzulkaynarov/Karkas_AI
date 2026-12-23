@@ -15,6 +15,7 @@ import asyncio
 import logging
 import threading
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -153,6 +154,79 @@ def _model_layout(cfg: Settings) -> str:
     return f"{title}\n{text or 'нет данных: план дома сейчас не читается'}"
 
 
+def _release_text(cfg: Settings) -> str:
+    """The latest release and what it changed against the one before, by the kept files."""
+    from karkas_ai.services import release
+
+    made = release.listing(cfg.repo_root)
+    if not made:
+        return "выпусков ещё нет"
+    now = made[0]
+    names = release.PACKAGE_TITLES
+    lines = [
+        f"Выпуск {now['number']}, допустил {now['by']}"
+        + (f", зачем: {now['note']}" if now.get("note") else ""),
+        "Версии пакетов: "
+        + ", ".join(f"{names.get(k, k)} {v}" for k, v in now["packages"].items()),
+        f"Пересечения разделов, записанные в выпуске ({len(now['clashes'])}):",
+        *(f"- {c}" for c in now["clashes"]),
+    ]
+    seen = release.shown(cfg.repo_root) or {}
+    if isinstance(seen.get("total_usd"), int | float):
+        lines.insert(
+            2,
+            f"Смета выпуска: {round(seen['total_usd'])} USD"
+            + (f" с запасом {seen['contingency_pct']} %" if seen.get("contingency_pct") else "")
+            + "; в ней материалы и изделия по ведомостям пакетов.",
+        )
+    if len(made) > 1:
+        was = int(made[1]["number"])
+        says = release.compare(cfg.repo_root, was, int(now["number"]))
+        lines += [
+            f"Что изменилось с выпуска {was}: файлов {len(says['files'])}, "
+            f"смета по строкам ведомостей {says['money']:+} USD.",
+            *(
+                f"- {names.get(x['package'], x['package'])}: {x['name']} — "
+                f"{x['was']} → {x['now']}, {x['money']:+} USD"
+                for x in says["lines"]
+            ),
+            "Изменённые файлы: " + ", ".join(Path(f["path"]).name for f in says["files"][:40]),
+        ]
+    else:
+        lines.append("Это первый выпуск: сравнивать не с чем.")
+    return "\n".join(lines)
+
+
+def _returns_text(cfg: Settings) -> str:
+    """Every returned file that waits for a decision, with the difference code found."""
+    from karkas_ai.services import section_return, sections
+
+    waiting = task_store.waiting_returns(cfg.repo_root)
+    if not waiting:
+        return "ни один возвращённый файл не ждёт решения"
+    out = []
+    for r in waiting:
+        name = sections.by_key(r["section"]).name
+        files = ", ".join(str(f) for f in r.get("files", []))
+        says = r["difference"]
+        checked = [
+            "Портал уже проверил этот файл сам:",
+            "- каждая изменённая или новая точка стоит в своём помещении на своей стене"
+            if not says.get("refused")
+            else "- часть правок портал не принимает, они в части «Не принято»",
+            "- новых пересечений с другими разделами, проёмами и потолком правка не приносит"
+            if not says.get("clashes")
+            else "- правка приносит новые пересечения, они перечислены",
+        ]
+        out.append(
+            f"### Возврат № {r['number']}, раздел «{name}», вернул {r['by']}; файлы: {files}\n"
+            + section_return.text(says)
+            + "\n"
+            + "\n".join(checked)
+        )
+    return "\n\n".join(out)
+
+
 def build_context(
     cfg: Settings, detail: TaskDetail, ctx: task_store.TaskContext | None = None
 ) -> str:
@@ -187,6 +261,10 @@ def build_context(
             )
         elif i.kind == "task":
             parts.append(f"## {i.label} (версия {i.version})")
+        elif i.kind == "release":
+            parts.append(f"## {i.label}\n{_release_text(cfg)}")
+        elif i.kind == "returns":
+            parts.append(f"## {i.label}\n{_returns_text(cfg)}")
     issues = [x for x in issue_store.list_issues(cfg.wip_dir) if x.status in ACTIVE_ISSUE_STATUSES]
     if issues:
         parts.append(

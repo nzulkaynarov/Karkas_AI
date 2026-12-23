@@ -236,7 +236,9 @@ def _report_part(ctx: task_store.TaskContext, stage: str) -> list[dict[str, Any]
     reports = [
         t
         for t in task_store.list_tasks(ctx, None, stage=stage)
-        if t.template_key == f"{AI_KEY_PREFIX}{STAGE_REPORT}" and t.state in task_store.DONE_STATES
+        # given again, an earlier report keeps the key with its own number after «#»
+        if (t.template_key or "").split("#")[0] == f"{AI_KEY_PREFIX}{STAGE_REPORT}"
+        and t.state in task_store.DONE_STATES
     ]
     if not reports:
         return []

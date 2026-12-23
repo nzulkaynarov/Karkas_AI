@@ -27,7 +27,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Connection, RowMapping, func, insert, select, update
+from sqlalchemy import Connection, RowMapping, String, cast, func, insert, select, update
 
 from karkas_ai.db import transaction
 from karkas_ai.db.schema import signatures, task_events, task_results, tasks
@@ -242,7 +242,16 @@ def _who(principal: Principal) -> str:
 
 # --- Inputs --------------------------------------------------------------------------
 
-INPUT_KINDS = ("passport", "house_model", "package", "task")
+INPUT_KINDS = ("passport", "house_model", "package", "task", "release", "returns")
+
+
+def waiting_returns(repo_root: Path) -> list[dict[str, Any]]:
+    """The returned files of the sections nobody has written in or left yet, the latest first."""
+    from karkas_ai.services import section_return
+
+    return [
+        r for r in section_return.listing(repo_root) if not (r.get("applied") or r.get("dismissed"))
+    ]
 
 
 def _file_version(path: Path) -> str | None:
@@ -309,6 +318,26 @@ def _resolve_input(ctx: TaskContext, conn: Connection, spec: dict[str, Any]) -> 
             label=f"Результат задания «{title}»",
             version=version,
             link=f"/tasks/{source['id']}" if source else None,
+        )
+    if kind == "release":
+        from karkas_ai.services import release
+
+        made = release.listing(ctx.base_geometry_dir.parent)
+        return TaskInputState(
+            key=key,
+            kind=kind,
+            label="Последний выпуск",
+            version=f"выпуск {made[0]['number']}" if made else None,
+            link="/documents",
+        )
+    if kind == "returns":
+        waiting = waiting_returns(ctx.base_geometry_dir.parent)
+        return TaskInputState(
+            key=key,
+            kind=kind,
+            label="Возвращённые файлы, которые ждут решения",
+            version=", ".join(f"№ {r['number']}" for r in waiting) or "нет",
+            link="/model?tab=files",
         )
     raise TaskError(f"Неизвестный вид исходных: {key}.")
 
@@ -1569,6 +1598,14 @@ def issue_to_ai(
     checks = ["result_files", "inputs_current"]
     stage = _validate_common(ctx, domain, stage, [AI_PARTY, approver], checks)
     with transaction() as conn:
+        if template_key:
+            # A frequent instruction is given again and again: the key stays with the latest,
+            # an earlier one keeps it with its own number (one key, one row in the index).
+            conn.execute(
+                update(tasks)
+                .where(tasks.c.template_key == template_key)
+                .values(template_key=tasks.c.template_key + "#" + cast(tasks.c.id, String))
+            )
         task_id = _insert_task(
             conn,
             principal,

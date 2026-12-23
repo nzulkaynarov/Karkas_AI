@@ -252,3 +252,67 @@ def test_an_answer_cut_off_by_the_limit_is_not_handed_in(tmp_path: Path, model: 
         client.post(f"/api/ai/assignments/{task['id']}/retry", headers=GIP)
         task = _wait_done(client, task["id"], GIP)
         assert task["state"] == "approval" and len(task["results"]) == 1
+
+
+def test_the_returned_files_and_the_latest_release_are_inputs_of_an_instruction(
+    tmp_path: Path, model: FakeModel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from karkas_ai.services import release, section_return
+
+    cfg = _object(tmp_path)
+    folder = tmp_path / section_return.RETURNS / "3"
+    folder.mkdir(parents=True)
+    said = {"changed": ["№ 17 Розетка, Кухня: от угла 400 → 900"], "clashes": ["№ 17: у мойки"]}
+    record = {
+        "number": 3, "section": "electrics", "by": "Электрик", "at": "2026-12-20T09:00:00+00:00",
+        "files": ["ЭО_точки.xlsx"], "difference": said, "applied": None,
+    }  # fmt: skip
+    section_return._save(folder, record)
+    with TestClient(create_app(cfg)) as client:
+        quick = {q["key"] for q in client.get("/api/ai/desk", headers=GIP).json()["quick"]}
+        assert {"return_check", "release_diff", "album_text"} <= quick
+
+        made = client.post("/api/ai/assignments", json={"key": "return_check"}, headers=GIP)
+        task = _wait_done(client, made.json()["id"], GIP)
+        waits = next(i for i in task["inputs"] if i["kind"] == "returns")
+        assert waits["version"] == "№ 3" and task["state"] == "approval"
+        asked = model.calls[0]["messages"][1]["content"]
+        assert "Возврат № 3, раздел «Электрика», вернул Электрик" in asked
+        assert "№ 17 Розетка, Кухня: от угла 400 → 900" in asked and "№ 17: у мойки" in asked
+        assert "правка приносит новые пересечения" in asked and "на своей стене" in asked
+
+        # the difference of releases waits for the first release, then is told from its files
+        made = client.post("/api/ai/assignments", json={"key": "release_diff"}, headers=GIP)
+        task = _wait_done(client, made.json()["id"], GIP)
+        assert task["state"] != "approval" and len(model.calls) == 1
+        two = [
+            {"number": 2, "by": "ГИП", "note": "После правок", "clashes": ["№ 17: у мойки"],
+             "packages": {"PKG_01_Electrical": "v1.8"}},
+            {"number": 1, "by": "ГИП", "note": "", "clashes": [], "packages": {}},
+        ]  # fmt: skip
+        line = {
+            "package": "PKG_01_Electrical",
+            "name": "Розетка",
+            "was": 17,
+            "now": 18,
+            "money": 12,
+        }
+        files = [{"path": "03_DELIVERABLES/PKG_01_Electrical/04_BOM_Spec.xlsx"}]
+        monkeypatch.setattr(release, "listing", lambda root: two)
+        monkeypatch.setattr(
+            release, "shown", lambda root: {"total_usd": 46622.55, "contingency_pct": 15}
+        )
+        monkeypatch.setattr(
+            release, "compare", lambda root, a, b: {"files": files, "lines": [line], "money": 12}
+        )
+        made = client.post("/api/ai/assignments", json={"key": "release_diff"}, headers=GIP)
+        task = _wait_done(client, made.json()["id"], GIP)
+        assert task["state"] == "approval"
+        assert next(i for i in task["inputs"] if i["kind"] == "release")["version"] == "выпуск 2"
+        # given a second time, the instruction is a new assignment; the earlier one is kept
+        keys = [t["template_key"] for t in client.get("/api/tasks", headers=GIP).json()]
+        assert keys.count("ai:release_diff") == 1 and f"ai:release_diff#{task['id'] - 1}" in keys
+        asked = model.calls[-1]["messages"][1]["content"]
+        assert "Выпуск 2, допустил ГИП, зачем: После правок" in asked
+        assert "Электрика: Розетка — 17 → 18, +12 USD" in asked and "04_BOM_Spec.xlsx" in asked
+        assert "Смета выпуска: 46623 USD с запасом 15 %" in asked

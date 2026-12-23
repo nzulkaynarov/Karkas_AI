@@ -28,7 +28,7 @@ from karkas_ai.models import (
     WorkSection,
 )
 from karkas_ai.routes.deps import BASE_GEOMETRY_CONFIRM_DETAIL, Deps, _file_response, _principal
-from karkas_ai.services import base_return, section_return, sections
+from karkas_ai.services import base_return, issue_store, section_return, sections
 from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts
 from karkas_ai.services.rebuild_tx import run_rebuild_transaction
 from karkas_ai.services.section_files import SectionFileError
@@ -243,7 +243,8 @@ def register(app: FastAPI, d: Deps) -> None:
         section = sections.by_key(record["section"])
         if record["applied"]:
             raise HTTPException(status_code=409, detail="Эта правка уже внесена.")
-        by = _principal(request).name
+        principal = _principal(request)
+        by = principal.name
 
         def alone(before: Callable[[], object]) -> dict[str, Any]:
             """A part no package is counted from: its table and files, nothing else."""
@@ -269,6 +270,16 @@ def register(app: FastAPI, d: Deps) -> None:
                 ),
                 remove=payload.remove_missing,
             )
+            meets = result["record"]["difference"].get("clashes", [])
+            if meets:  # the edit is in; what it ran into is the ГИП's to decide
+                issue_store.create_issue(
+                    cfg.wip_dir,
+                    principal,
+                    title=f"Пересечения после правки раздела «{section.name}»",
+                    description="\n".join(meets)
+                    + f"\n\nВозврат {number}, вернул: {record['by']}. Правка внесена.",
+                    client_id=f"clash-return-{number}",
+                )
             return {"packages_rebuilt": result["packages_rebuilt"]}
 
         return job_queue.enqueue(

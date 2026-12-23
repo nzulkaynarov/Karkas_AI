@@ -54,6 +54,21 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def test_a_return_made_over_an_earlier_house_is_told_so(repo: Path) -> None:
+    def edit(ws: Any) -> None:
+        ws["G2"] = 1100
+
+    back = _table(repo, edit)
+    assert section_return.receive(repo, [back], "Электрик")["difference"]["look"] == []
+    house = {**HOUSE, "sources": {"dream_home.ifc": "another"}}
+    (repo / PLAN).write_text(json.dumps(house), encoding="utf-8")
+    says = section_return.receive(repo, [back], "Электрик")["difference"]
+    assert says["look"] == [
+        "Дом изменился после того, как файл был взят: точки сверены с нынешними стенами"
+    ]
+    assert says["changed"] == ["№ 1 Розетка, мест 2, Кухня: высота 300 → 1100"]
+
+
 def _table(repo: Path, edit: Callable[[Any], None]) -> Path:
     """The table given out, edited the way a person does it in a spreadsheet."""
     book: Workbook = load_workbook(repo / section_return.OUT / "ЭО_точки.xlsx")

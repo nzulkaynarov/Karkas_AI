@@ -299,6 +299,10 @@ class WorkFilesView(BaseModel):
     sections: list[WorkSection]
 
 
+class ReleaseRequest(BaseModel):
+    note: str = Field(default="", max_length=300)
+
+
 class SectionApplyRequest(BaseModel):
     remove_missing: bool = False
 

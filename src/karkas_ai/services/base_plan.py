@@ -75,6 +75,26 @@ def room_height(plan: dict[str, Any], room: dict[str, Any]) -> float:
     return float(plan.get("ceiling") or 2700) - float(room.get("floor") or 0)
 
 
+def room_openings(
+    plan: dict[str, Any], room: dict[str, Any], tol: float = 5.0
+) -> list[dict[str, Any]]:
+    """The windows and doors in the walls around a room."""
+    x0, y0, x1, y1 = room["rect"]
+    out = []
+    for wall in plan.get("walls", []):
+        for o in wall["openings"]:
+            ox0, oy0, ox1, oy1 = o["rect"]
+            if wall["axis"] == "x":
+                beside = abs(oy1 - y0) <= tol or abs(oy0 - y1) <= tol
+                within = ox0 >= x0 - tol and ox1 <= x1 + tol
+            else:
+                beside = abs(ox1 - x0) <= tol or abs(ox0 - x1) <= tol
+                within = oy0 >= y0 - tol and oy1 <= y1 + tol
+            if beside and within:
+                out.append(o)
+    return out
+
+
 def room_openings_m2(plan: dict[str, Any], room: dict[str, Any], tol: float = 5.0) -> float:
     """Area of the windows and doors in the walls around a room, m²."""
     x0, y0, x1, y1 = room["rect"]

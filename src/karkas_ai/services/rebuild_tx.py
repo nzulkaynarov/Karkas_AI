@@ -49,6 +49,7 @@ EXCLUDED_PREFIXES: tuple[str, ...] = (
     "02_WORK_IN_PROGRESS/stage_packages",
     "02_WORK_IN_PROGRESS/base_returns",
     "02_WORK_IN_PROGRESS/section_returns",
+    "02_WORK_IN_PROGRESS/releases",
 )
 EXCLUDED_DIR_NAMES: frozenset[str] = frozenset({"__pycache__"})
 

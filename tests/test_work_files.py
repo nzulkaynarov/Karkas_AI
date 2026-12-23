@@ -13,8 +13,15 @@ from fastapi.testclient import TestClient
 from karkas_ai.app import create_app
 from karkas_ai.config import Settings
 from karkas_ai.routes import work_files
-from karkas_ai.services import base_return, ceilings, section_return
+from karkas_ai.services import (
+    base_return,
+    ceilings,
+    section_files,
+    section_return,
+    sections,
+)
 from karkas_ai.services.ceilings import Ceiling
+from karkas_ai.services.section_files import Row
 from tests.test_furnish_photos import GUEST_TOKEN, TOKENS
 from tests.test_proposals import FOREMAN_TOKEN, GIP_TOKEN
 from tests.test_section_return import ROOM, _now, _table, repo  # noqa: F401
@@ -144,6 +151,43 @@ def test_ceilings_are_taken_and_returned_in_the_same_place(repo: Path) -> None: 
         assert ceilings.load(repo).rows[0].level == 2550
         part = client.get("/api/work-files", headers=FOREMAN).json()["sections"][3]
         assert part["last_applied"]["applied"]["by"] == "ГИП"
+
+
+def test_an_edit_that_runs_into_another_part_opens_an_issue_for_the_gip(
+    repo: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def rebuild(before_rebuild: Callable[[], object], **_: Any) -> dict[str, Any]:
+        before_rebuild()
+        return {"packages_rebuilt": []}
+
+    monkeypatch.setattr(work_files, "refresh_eh_derived_artifacts", rebuild)
+    socket = _now(repo)[1]  # the plumber sets a radiator over the electrician's socket
+    over = Row(
+        0, socket.room, "radiator", socket.place, socket.along, length=1000, x=socket.x, y=socket.y
+    )
+    water = repo / sections.WATER.table
+    water.parent.mkdir(parents=True, exist_ok=True)
+    water.write_text(section_files.rows_csv([]), encoding="utf-8")
+    with _client(repo) as client:
+        came = client.post(
+            "/api/section/returns",
+            headers=FOREMAN,
+            data={"section": "water"},
+            files=[("files", ("ВК_точки.csv", section_files.rows_csv([over]).encode()))],
+        )
+        assert came.status_code == 200, came.text
+        met = came.json()["parts"][-1]
+        assert met["title"] == "Пересечения с другими разделами и домом"
+        assert len(met["lines"]) == 1 and "закрыт прибором" in met["lines"][0]
+        before = len(client.get("/api/issues", headers=GIP).json())
+        job = _done(
+            client, client.post("/api/section/returns/1/apply", headers=GIP, json={}).json()
+        )
+        assert job["status"] == "succeeded", job
+        issues = client.get("/api/issues", headers=GIP).json()
+        assert len(issues) == before + 1
+        assert issues[0]["title"] == "Пересечения после правки раздела «Вода и отопление»"
 
 
 def test_a_return_the_gip_does_not_take_stays_kept(repo: Path) -> None:  # noqa: F811

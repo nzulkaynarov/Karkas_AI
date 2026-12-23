@@ -166,6 +166,8 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     # The files people take into their own programs, and what came back.
     ("GET", re.compile(r"^/api/work-files(/file/[^/]+)?$")),
     ("GET", re.compile(r"^/api/section/returns/\d+(/file/[^/]+)?$")),
+    # The releases the ГИП approved: the team reads them, only the ГИП makes one.
+    ("GET", re.compile(r"^/api/releases(/\d+(/file/.+|/compare/\d+)?)?$")),
     # Finishes and their quantities are the team's work until the client is shown them.
     ("GET", re.compile(r"^/api/design/materials$")),
 )

@@ -1,0 +1,107 @@
+"""A release: the object's files frozen with their fingerprints, checked and compared."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import Workbook
+
+from karkas_ai.services import release, section_files, sections
+from tests.test_clashes import WATER, WIRES, _repo
+from tests.test_work_files import FOREMAN, GIP, GUEST, _client
+
+BOM = Path("03_DELIVERABLES/PKG_02_MEP_HVAC/04_BOM_Spec.xlsx")
+
+
+def _bom(root: Path, radiators: int) -> None:
+    book = Workbook()
+    sheet = book.worksheets[0]
+    sheet.append(["Артикул", "Наименование позиции", "Ед. изм.", "Количество (Qty)", "Цена, USD"])
+    sheet.append(["R", "Радиатор", "шт", radiators, 120])
+    sheet.append(["P", "Труба", "м", 40, 2])
+    (root / BOM).parent.mkdir(parents=True, exist_ok=True)
+    book.save(root / BOM)
+    meta = json.dumps({"current_version": f"v1.{radiators}"})
+    (root / BOM.parent / "package_meta.json").write_text(meta, encoding="utf-8")
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    root = _repo(tmp_path)
+    for path in release.BASE[:2]:
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text("ISO-10303-21;", encoding="utf-8")
+    _bom(root, 5)
+    return root
+
+
+def test_a_release_keeps_the_files_with_their_fingerprints(repo: Path) -> None:
+    record = release.make(repo, "ГИП", " Перед электромонтажом ")
+    assert (record["number"], record["by"], record["note"]) == (1, "ГИП", "Перед электромонтажом")
+    assert record["packages"] == {"PKG_02_MEP_HVAC": "v1.5"} and record["clashes"] == []
+    kept = {f["path"]: f for f in record["files"]}
+    assert kept[sections.WATER.table.as_posix()]["group"] == "Таблицы"
+    assert kept[BOM.as_posix()]["group"] == "Пакеты" and len(kept[BOM.as_posix()]["sha256"]) == 64
+    assert release.verify(repo, 1) == []
+    # the object goes on; the release stays as it was
+    (repo / sections.WATER.table).write_text(section_files.rows_csv(WATER[:1]), encoding="utf-8")
+    assert release.verify(repo, 1) == []
+    copy = release.file_of(repo, 1, sections.WATER.table.as_posix())
+    assert len(section_files.parse_csv(copy.read_text("utf-8"))) == 2
+    # a copy somebody rewrote is named
+    copy.write_text("x", encoding="utf-8")
+    assert release.verify(repo, 1) == [f"{sections.WATER.table.as_posix()}: изменён после выпуска"]
+    with pytest.raises(release.ReleaseError, match="Такого файла"):
+        release.file_of(repo, 1, "../../.env")
+
+
+def test_the_standing_clashes_are_written_into_the_release(repo: Path) -> None:
+    table = repo / sections.ELECTRICS.table
+    table.write_text(section_files.rows_csv(WIRES[3:5]), encoding="utf-8")
+    record = release.make(repo, "ГИП")
+    assert len(record["clashes"]) == 1 and "закрыт прибором" in record["clashes"][0]
+
+
+def test_no_release_without_the_base(tmp_path: Path) -> None:
+    with pytest.raises(release.ReleaseError, match="Нет файлов основы"):
+        release.make(_repo(tmp_path), "ГИП")
+    assert release.listing(tmp_path) == []
+
+
+def test_two_releases_are_compared_by_files_and_by_money(repo: Path) -> None:
+    release.make(repo, "ГИП")
+    _bom(repo, 8)
+    release.make(repo, "ГИП")
+    says = release.compare(repo, 1, 2)
+    assert [f["path"] for f in says["files"]] == [
+        BOM.as_posix(),
+        (BOM.parent / "package_meta.json").as_posix(),
+    ]
+    assert says["lines"] == [
+        {"package": "PKG_02_MEP_HVAC", "name": "Радиатор", "was": 5.0, "now": 8.0, "money": 360.0}
+    ]
+    assert says["money"] == 360.0 and says["packages"] == {"PKG_02_MEP_HVAC": ["v1.5", "v1.8"]}
+    assert [r["number"] for r in release.listing(repo)] == [2, 1]
+
+
+def test_only_the_gip_makes_a_release_and_the_team_reads_it(repo: Path) -> None:
+    with _client(repo) as client:
+        client_: TestClient = client
+        assert client_.post("/api/releases", headers=FOREMAN, json={}).status_code == 403
+        made = client_.post("/api/releases", headers=GIP, json={"note": "Первый"})
+        assert made.status_code == 200, made.text
+        assert made.json()["number"] == 1
+        listed = client_.get("/api/releases", headers=FOREMAN).json()
+        assert listed[0]["note"] == "Первый" and isinstance(listed[0]["files"], int)
+        one = client_.get("/api/releases/1", headers=FOREMAN).json()
+        assert one["broken"] == [] and one["files"][0]["group"] == "Основа"
+        sent = client_.get(f"/api/releases/1/file/{BOM.as_posix()}", headers=FOREMAN)
+        assert sent.status_code == 200 and sent.content[:2] == b"PK"
+        assert client_.get("/api/releases/1/file/.env", headers=FOREMAN).status_code == 404
+        assert client_.get("/api/releases/7", headers=FOREMAN).status_code == 404
+        assert client_.get("/api/releases", headers=GUEST).status_code == 403
+        client_.post("/api/releases", headers=GIP, json={})
+        assert client_.get("/api/releases/1/compare/2", headers=FOREMAN).json()["files"] == []

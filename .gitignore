@@ -63,6 +63,8 @@ Thumbs.db
 02_WORK_IN_PROGRESS/base_returns/
 # The same for a section: files the specialist returned and the versions given out
 02_WORK_IN_PROGRESS/section_returns/
+# The releases the ГИП approved: copies of the object's files with their fingerprints
+02_WORK_IN_PROGRESS/releases/
 # Photos of the Pascal model rendered on request (scene, camera, PNG): live service data
 02_WORK_IN_PROGRESS/D05_Visuals_Landscape/furnish_photos/
 # Bundled RoomPlan demo, re-parsed on every "load demo" (incl. E2E runs)

@@ -25,7 +25,7 @@ from ezdxf import recover
 from ezdxf.lldxf.const import DXFError
 from openpyxl import load_workbook
 
-from karkas_ai.services import base_plan, section_files
+from karkas_ai.services import base_plan, clashes, section_files
 from karkas_ai.services.section_files import CEILING, FLAT, FLOOR, OUTSIDE, Row, SectionFileError
 from karkas_ai.services.sections import ELECTRICS, TABLES, RoomTable, Section, by_key
 
@@ -60,6 +60,9 @@ def issue(repo_root: Path, section: Section = ELECTRICS) -> list[Row]:
     out.mkdir(parents=True, exist_ok=True)
     kept.mkdir(parents=True, exist_ok=True)
     (kept / f"{_mark(text)}.csv").write_text(text, encoding="utf-8")
+    # the house the files were made over: a return made over an earlier one is told so
+    house = json.dumps(plan.get("sources") or {}, sort_keys=True)
+    (kept / f"{_mark(text)}.base.json").write_text(house, encoding="utf-8")
     catalog, standard = section.catalog(), section.standard
     section_files.section_dxf(plan, rows, catalog, standard).saveas(out / section.file("план.dxf"))
     (out / section.file("точки.xlsx")).write_bytes(
@@ -358,7 +361,8 @@ def _compare_files(
 ) -> tuple[str, dict[str, Any]]:
     """The table's text to write and what the returned files change."""
     if isinstance(section, RoomTable):
-        return section.compare(repo_root, files)
+        text, says = section.compare(repo_root, files)
+        return text, {**says, "clashes": clashes.added(repo_root, section.table, text)}
     plan, now = base_plan.load(repo_root), _read(repo_root / section.table)
     table, drawn, mark = None, None, ""
     for path in files:
@@ -376,8 +380,15 @@ def _compare_files(
     rows, says = compare(plan, now, _read(taken) if known else now, table, drawn, remove, section)
     if mark and not known:
         says["look"].insert(0, "Версия, с которой сделана таблица, не найдена: сравнено с нынешней")
+    house = taken.with_suffix(".base.json")
+    made_over = json.loads(house.read_text(encoding="utf-8")) if known and house.is_file() else None
+    if made_over is not None and made_over != (plan.get("sources") or {}):
+        note = "Дом изменился после того, как файл был взят: точки сверены с нынешними стенами"
+        says["look"].insert(0, note)
     says["effect"] = section.effect(plan, now, rows) if rows != now else []
-    return section_files.rows_csv(rows), {"points": len(rows), **says}
+    text = section_files.rows_csv(rows)
+    says["clashes"] = clashes.added(repo_root, section.table, text) if rows != now else []
+    return text, {"points": len(rows), **says}
 
 
 # --- keeping and applying
@@ -503,6 +514,7 @@ _PARTS = (
     ("changed", "Изменено"), ("new", "Новые точки"), ("removed", "Убрано"),
     ("refused", "Не принято"), ("look", "Посмотреть"),
     ("effect", "Что изменится в ведомости"),
+    ("clashes", "Пересечения с другими разделами и домом"),
 )  # fmt: skip
 
 

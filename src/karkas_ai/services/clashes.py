@@ -1,0 +1,170 @@
+"""Where the parts of the package run into each other and into the house.
+
+Every part is checked by itself when it is counted. Here they are laid over one another:
+a point in an opening, a socket where a pipe comes out of the wall or behind a radiator, a
+socket without splash protection beside water, a point above the ceiling, a ceiling lower
+than the top of a window. The distances are data (`templates/sections/checks.json`).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from karkas_ai.services import base_plan, ceilings, object_library, plumbing, section_files
+from karkas_ai.services.ceilings import Ceiling
+from karkas_ai.services.section_files import FLAT, OUTSIDE, Row
+from karkas_ai.services.sections import CEILINGS, ELECTRICS, WATER
+
+RULES = Path(__file__).resolve().parents[3] / "templates" / "sections" / "checks.json"
+
+
+@dataclass(frozen=True)
+class Clash:
+    parts: tuple[str, ...]  # the names of the parts that meet
+    text: str
+
+
+def rules() -> dict[str, Any]:
+    return dict(json.loads(RULES.read_text(encoding="utf-8")))
+
+
+def _what(row: Row, catalog: dict[str, dict[str, Any]]) -> str:
+    return f"№ {row.number} {catalog.get(row.key, {}).get('name', row.key)}"
+
+
+def _in_openings(
+    plan: dict[str, Any], rows: list[Row], catalog: dict[str, dict[str, Any]], part: str
+) -> list[Clash]:
+    out = []
+    for row in rows:
+        if row.place in FLAT:
+            continue
+        opening = section_files.opening_at(plan, row)
+        if opening:
+            text = f"{part}, {_what(row, catalog)}, {row.room}: попадает в проём {opening}"
+            out.append(Clash((part, "Дом"), text))
+    return out
+
+
+def _wires_and_water(plan: dict[str, Any], wires: list[Row], water: list[Row]) -> list[Clash]:
+    r = rules()
+    devices, fixtures = object_library.library(), plumbing.catalog()
+    count = plumbing.of_table(plan, water)
+    both = (ELECTRICS.name, WATER.name)
+    out = []
+    on_walls = [w for w in wires if w.place not in FLAT and w.room != OUTSIDE]
+    names = {f.number: str(fixtures[f.key]["name"]) for f in water}
+    near = r["same_place_mm"]
+    for end in plumbing.outlets(count):
+        for w in on_walls:
+            same = w.room == end.room and w.place == end.side
+            if same and abs(w.along - end.along) < near and abs(w.height - end.height) < near:
+                gap = abs(w.along - end.along)
+                text = (
+                    f"{_what(w, devices)} и вывод {end.label} ({names[end.number]}), {w.room}: "
+                    f"на одном месте стены, {gap} мм друг от друга"
+                )
+                out.append(Clash(both, text))
+    for fixture in water:
+        if fixture.place in FLAT or fixture.room == OUTSIDE:
+            continue
+        half = plumbing.length_of(count, fixture) / 2
+        name = fixtures[fixture.key]["name"]
+        for w in on_walls:
+            if w.room != fixture.room or w.place != fixture.place:
+                continue
+            kind = devices.get(w.key, {}).get("kind", "")
+            off = abs(w.along - fixture.along)
+            top = r["behind_top_mm"].get(fixture.key, 0)
+            low = r["behind_bottom_mm"].get(fixture.key, 0)
+            if (
+                fixture.key in r["behind"]
+                and kind in r["behind_kinds"]
+                and off < half
+                and low <= w.height < top
+            ):
+                covered = f"закрыт прибором «{name}» (№ {fixture.number})"
+                out.append(Clash(both, f"{_what(w, devices)}, {w.room}: {covered}"))
+            elif fixture.key in r["splash_from"] and kind in r["splash_kinds"]:
+                gap = round(off - half)
+                if gap < r["splash_mm"]:
+                    out.append(
+                        Clash(
+                            both,
+                            f"{_what(w, devices)}, {w.room}: {max(gap, 0)} мм от прибора «{name}» "
+                            f"(№ {fixture.number}); ближе {r['splash_mm']} мм ставят "
+                            "с защитой от брызг",
+                        )
+                    )
+    return out
+
+
+def _under_ceilings(
+    plan: dict[str, Any], rows: list[Ceiling], wires: list[Row], water: list[Row]
+) -> list[Clash]:
+    devices, fixtures = object_library.library(), plumbing.catalog()
+    count = ceilings.of_table(plan, rows, wires)
+    out = []
+    for row in count.rows:
+        if not ceilings.drop(count, row):
+            continue
+        room = count.room(row.room)
+        for part, table, catalog in ((ELECTRICS, wires, devices), (WATER, water, fixtures)):
+            for p in table:
+                if p.room == row.room and p.place not in FLAT and p.height >= row.level:
+                    out.append(
+                        Clash(
+                            (CEILINGS.name, part.name),
+                            f"{part.name}, {_what(p, catalog)}, {row.room}: высота {p.height} — "
+                            f"выше лица потолка {row.level}",
+                        )
+                    )
+        for o in base_plan.room_openings(plan, room):
+            top = round(float(o["sill"]) + float(o["height"]) - float(room.get("floor") or 0))
+            if top > row.level:
+                text = f"{row.room}: верх проёма {o['name']} на {top}, лицо потолка на {row.level}"
+                out.append(Clash((CEILINGS.name, "Дом"), text))
+    return out
+
+
+def of(
+    plan: dict[str, Any], wires: list[Row], water: list[Row], rows: list[Ceiling]
+) -> list[Clash]:
+    """Every place where the parts meet, as they are in these tables."""
+    return [
+        *_in_openings(plan, wires, object_library.library(), ELECTRICS.name),
+        *_in_openings(plan, water, plumbing.catalog(), WATER.name),
+        *_wires_and_water(plan, wires, water),
+        *_under_ceilings(plan, rows, wires, water),
+    ]
+
+
+def _text(repo_root: Path, path: Path, given: dict[str, str]) -> str:
+    table = repo_root / path
+    return given.get(path.as_posix(), table.read_text(encoding="utf-8") if table.is_file() else "")
+
+
+def find(repo_root: Path, given: dict[str, str] | None = None) -> list[Clash]:
+    """The clashes of the object's tables; `given` puts a table's new text in place of the kept."""
+    texts = {
+        part.key: _text(repo_root, part.table, given or {}) for part in (ELECTRICS, WATER, CEILINGS)
+    }
+    return of(
+        base_plan.load(repo_root),
+        section_files.parse_csv(texts["electrics"]) if texts["electrics"] else [],
+        section_files.parse_csv(texts["water"]) if texts["water"] else [],
+        ceilings.parse_csv(texts["ceilings"]) if texts["ceilings"] else [],
+    )
+
+
+def added(repo_root: Path, table: Path, text: str) -> list[str]:
+    """The clashes a new text of one table would bring, in words; the standing ones are left out."""
+    try:
+        before = {c.text for c in find(repo_root)}
+        after = find(repo_root, {table.as_posix(): text})
+    except (ValueError, KeyError, StopIteration):
+        return []  # a table that does not count is named by its own check
+    return [c.text for c in after if c.text not in before]

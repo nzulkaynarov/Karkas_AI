@@ -5,8 +5,9 @@ Records live in PostgreSQL (plan package 2.2), their files on disk: issue attach
 02_WORK_IN_PROGRESS/issues/attachments/, assignment results in 02_WORK_IN_PROGRESS/tasks/,
 the proof of outside signatures in 02_WORK_IN_PROGRESS/signatures/ and the inventories of
 stage packages in 02_WORK_IN_PROGRESS/stage_packages/, returned base files in
-02_WORK_IN_PROGRESS/base_returns/ and section_returns/; all are outside Git and outside the
-rebuild rollback, so they need their own copy. The 3D model goes with them: Pascal keeps its
+02_WORK_IN_PROGRESS/base_returns/, section_returns/ and the releases in releases/; all are
+outside Git and outside the rebuild rollback, so they need their own copy. The 3D model goes
+with them: Pascal keeps its
 projects in one SQLite file, with the models of authored objects (lamps, basins) and the
 viewer links beside it; without the objects' folder a restored project opens without them.
 The database is dumped with pg_dump in its custom format (consistent snapshot while the
@@ -104,6 +105,7 @@ def backup_record_store(
     base_return_files: Path | None = None,
     pascal_data: Path | None = None,
     section_return_files: Path | None = None,
+    release_files: Path | None = None,
 ) -> Path:
     """Dump the database and copy record files into dest_root/records-<UTC stamp>/."""
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
@@ -124,6 +126,8 @@ def backup_record_store(
             shutil.copytree(base_return_files, tmp / "base_returns")
         if section_return_files is not None and section_return_files.is_dir():
             shutil.copytree(section_return_files, tmp / "section_returns")
+        if release_files is not None and release_files.is_dir():
+            shutil.copytree(release_files, tmp / "releases")
         if pascal_data is not None and (pascal_data / PASCAL_DB).is_file():
             copy_pascal(pascal_data, tmp / "pascal")
         tmp.rename(target)  # a backup folder is either complete or absent
@@ -166,6 +170,7 @@ def main() -> int:
         stage_package_files=cfg.wip_dir / "stage_packages",
         base_return_files=cfg.wip_dir / "base_returns",
         section_return_files=cfg.wip_dir / "section_returns",
+        release_files=cfg.wip_dir / "releases",
         pascal_data=PASCAL_DATA,
     )
     if not (result / "pascal" / PASCAL_DB).is_file():

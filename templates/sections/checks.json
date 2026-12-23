@@ -1,0 +1,11 @@
+{
+  "$comment": "Что портал считает пересечением разделов. Расстояния — практика монтажа, не норма; 600 мм от воды до розетки или выключателя без защиты от брызг — граница зоны 2 по МЭК 60364-7-701. Это данные, не код.",
+  "same_place_mm": 150,
+  "splash_mm": 600,
+  "splash_from": ["sink", "kitchen_sink", "bath", "shower_mixer", "shower_trap"],
+  "splash_kinds": ["socket", "switch"],
+  "behind": ["radiator", "towel_rail", "boiler", "tank", "ufh_manifold", "water_manifold"],
+  "behind_kinds": ["socket", "socket_wet", "switch", "outlet"],
+  "behind_top_mm": {"radiator": 700, "towel_rail": 1500, "boiler": 2000, "tank": 1800, "ufh_manifold": 900, "water_manifold": 1000},
+  "behind_bottom_mm": {"towel_rail": 700, "boiler": 1100, "ufh_manifold": 200, "water_manifold": 400}
+}

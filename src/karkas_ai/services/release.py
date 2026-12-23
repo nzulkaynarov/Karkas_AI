@@ -1,0 +1,244 @@
+"""A release: the set of versions the ГИП approved, kept as files with their fingerprints.
+
+A release copies what the object is made of at that moment — the base, the tables of the
+parts, the files given out, the contractors' packages, the budget, the views — into
+`02_WORK_IN_PROGRESS/releases/<N>/` (outside Git, in the daily records backup) and writes
+`release.json` with the SHA-256 of every file. Nothing rewrites a release: `verify` reads the
+copies again and names a file that no longer matches. Two releases are compared file by
+file and by the lines of the packages' lists of materials.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from openpyxl import load_workbook
+
+from karkas_ai.services import clashes, sections
+
+RELEASES = Path("02_WORK_IN_PROGRESS/releases")
+GIVEN = Path("02_WORK_IN_PROGRESS/package_standard")
+PACKAGES = Path("03_DELIVERABLES")
+BASE = (
+    Path("01_BASE_GEOMETRY/dream_home.ifc"),
+    Path("01_BASE_GEOMETRY/yangibazar.ifc"),
+    Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/base_plan.json"),
+)
+VIEWS = (
+    Path("01_BASE_GEOMETRY/preview.glb"),
+    Path("01_BASE_GEOMETRY/preview_eh.glb"),
+    *(Path(f"01_BASE_GEOMETRY/views/{name}.png") for name in ("front", "top", "side", "iso")),
+)
+BUDGET = (
+    Path("04_BUDGET_AND_PROCUREMENT/Master_Budget_KRK001.xlsx"),
+    Path("04_BUDGET_AND_PROCUREMENT/budget_summary.json"),
+)
+FINISHES = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/room_finishes.csv")
+RENDERS = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/renders")
+
+
+class ReleaseError(ValueError):
+    """The release cannot be made or read; the text is for the person at the screen."""
+
+
+def _sha(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def contents(repo_root: Path) -> list[tuple[str, Path]]:
+    """What a release holds now: the group each file belongs to and its place in the object."""
+    out: list[tuple[str, Path]] = [("Основа", p) for p in BASE]
+    out += [("Таблицы", part.table) for part in sections.PARTS]
+    out.append(("Таблицы", FINISHES))
+    out += [("Файлы для работы", GIVEN / name) for name in ("Старый_дом.ifc", "Весь_участок.ifc")]
+    out += [("Файлы для работы", GIVEN / n) for part in sections.PARTS for n in part.files]
+    for folder in sorted((repo_root / PACKAGES).glob("PKG_*")):
+        out += [
+            ("Пакеты", p.relative_to(repo_root))
+            for p in sorted(folder.iterdir())
+            if p.is_file() and p.suffix.lower() in (".pdf", ".xlsx", ".json")
+        ]
+    out += [("Смета", p) for p in BUDGET]
+    out += [("Виды", p) for p in VIEWS]
+    renders = repo_root / RENDERS
+    if renders.is_dir():
+        out += [("Виды", p.relative_to(repo_root)) for p in sorted(renders.glob("*.png"))]
+    return [(group, path) for group, path in out if (repo_root / path).is_file()]
+
+
+def versions(repo_root: Path) -> dict[str, str]:
+    """The version of every contractor's package as its record names it."""
+    out = {}
+    for meta in sorted((repo_root / PACKAGES).glob("PKG_*/package_meta.json")):
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        out[meta.parent.name] = str(data.get("current_version") or data.get("draft_version") or "")
+    return out
+
+
+def _folder(repo_root: Path, number: int) -> Path:
+    folder = repo_root / RELEASES / str(number)
+    if not (folder / "release.json").is_file():
+        raise ReleaseError(f"Выпуска {number} нет.")
+    return folder
+
+
+def load(repo_root: Path, number: int) -> dict[str, Any]:
+    text = (_folder(repo_root, number) / "release.json").read_text(encoding="utf-8")
+    return dict(json.loads(text))
+
+
+def listing(repo_root: Path) -> list[dict[str, Any]]:
+    """The releases, the latest first."""
+    root = repo_root / RELEASES
+    if not root.is_dir():
+        return []
+    numbers = sorted((int(p.name) for p in root.iterdir() if p.name.isdigit()), reverse=True)
+    return [load(repo_root, n) for n in numbers]
+
+
+def make(repo_root: Path, by: str, note: str = "") -> dict[str, Any]:
+    """Freeze the object as it is now; the clashes standing at that moment are written down."""
+    files = contents(repo_root)
+    missing = [str(p) for p in BASE if not (repo_root / p).is_file()]
+    if missing:
+        raise ReleaseError("Нет файлов основы: " + ", ".join(missing) + ".")
+    try:
+        meets = [c.text for c in clashes.find(repo_root)]
+    except (ValueError, KeyError, StopIteration) as exc:
+        raise ReleaseError(f"Таблицы разделов не считаются: {exc}") from exc
+    root = repo_root / RELEASES
+    root.mkdir(parents=True, exist_ok=True)
+    number = max((int(p.name) for p in root.iterdir() if p.name.isdigit()), default=0) + 1
+    folder = root / str(number)
+    kept = []
+    try:
+        for group, path in files:
+            target = folder / "files" / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(repo_root / path, target)
+            kept.append(
+                {
+                    "group": group,
+                    "path": path.as_posix(),
+                    "sha256": _sha(target),
+                    "size": target.stat().st_size,
+                }  # fmt: skip
+            )
+        record = {
+            "number": number, "by": by, "at": datetime.now(UTC).isoformat(),
+            "note": note.strip(), "packages": versions(repo_root),
+            "clashes": meets, "files": kept,
+        }  # fmt: skip
+        text = json.dumps(record, ensure_ascii=False, indent=1)
+        (folder / "release.json").write_text(text, encoding="utf-8")
+    except Exception:
+        shutil.rmtree(folder, ignore_errors=True)  # half a release is no release
+        raise
+    return record
+
+
+def file_of(repo_root: Path, number: int, path: str) -> Path:
+    record = load(repo_root, number)
+    if path not in {f["path"] for f in record["files"]}:
+        raise ReleaseError("Такого файла в выпуске нет.")
+    return _folder(repo_root, number) / "files" / path
+
+
+def verify(repo_root: Path, number: int) -> list[str]:
+    """The files of a release that are gone or no longer match their fingerprint."""
+    folder = _folder(repo_root, number) / "files"
+    out = []
+    for f in load(repo_root, number)["files"]:
+        kept = folder / f["path"]
+        if not kept.is_file():
+            out.append(f"{f['path']}: файла нет")
+        elif _sha(kept) != f["sha256"]:
+            out.append(f"{f['path']}: изменён после выпуска")
+    return out
+
+
+def _column(words: list[str], *marks: str) -> int:
+    return next((i for i, w in enumerate(words) if any(m in w for m in marks)), -1)
+
+
+def _bom(path: Path) -> dict[str, tuple[float, float]]:
+    """The lines of a package's list of materials: name → quantity and its money.
+
+    The sums in the file are live formulas with no kept value, so the money is counted
+    here the way the formula does: quantity by price.
+    """
+    out: dict[str, tuple[float, float]] = {}
+    if not path.is_file():
+        return out
+    book = load_workbook(path, read_only=True)
+    for sheet in book.worksheets[:1]:  # the list itself; the other sheets explain it
+        name_at = qty_at = price_at = -1
+        for line in sheet.iter_rows(values_only=True):
+            cells = ["" if v is None else v for v in line]
+            if name_at < 0:
+                words = [str(c).strip().lower() for c in cells]
+                name_at = _column(words, "наименование", "материал")
+                qty_at, price_at = _column(words, "кол"), _column(words, "цена")
+                continue
+            if max(name_at, qty_at) >= len(cells) or qty_at < 0:
+                continue
+            name, qty = str(cells[name_at]).strip(), cells[qty_at]
+            price = cells[price_at] if 0 <= price_at < len(cells) else 0
+            if name and isinstance(qty, (int, float)):
+                was = out.get(name, (0.0, 0.0))
+                money = float(qty) * float(price) if isinstance(price, (int, float)) else 0.0
+                out[name] = (was[0] + float(qty), was[1] + money)
+    book.close()
+    return out
+
+
+def compare(repo_root: Path, a: int, b: int) -> dict[str, Any]:
+    """Release `a` against the later `b`: the files that differ and the money by lines."""
+    first, second = load(repo_root, a), load(repo_root, b)
+    was = {f["path"]: f for f in first["files"]}
+    now = {f["path"]: f for f in second["files"]}
+    files = [
+        {
+            "path": path,
+            "group": (now.get(path) or was[path])["group"],
+            "change": "новый" if path not in was else "убран" if path not in now else "изменён",
+        }
+        for path in sorted({*was, *now})
+        if was.get(path, {}).get("sha256") != now.get(path, {}).get("sha256")
+    ]
+    lines, total = [], 0.0
+    boms = sorted(p for p in {*was, *now} if p.endswith("04_BOM_Spec.xlsx"))
+    for path in boms:
+        old = _bom(_folder(repo_root, a) / "files" / path) if path in was else {}
+        new = _bom(_folder(repo_root, b) / "files" / path) if path in now else {}
+        for name in sorted({*old, *new}):
+            q0, s0 = old.get(name, (0.0, 0.0))
+            q1, s1 = new.get(name, (0.0, 0.0))
+            if (q0, s0) != (q1, s1):
+                total += s1 - s0
+                lines.append(
+                    {
+                        "package": Path(path).parent.name,
+                        "name": name,
+                        "was": q0,
+                        "now": q1,
+                        "money": round(s1 - s0, 2),
+                    }  # fmt: skip
+                )
+    return {
+        "a": a, "b": b, "files": files, "lines": lines, "money": round(total, 2),
+        "packages": {
+            pkg: [first["packages"].get(pkg, ""), second["packages"].get(pkg, "")]
+            for pkg in sorted({*first["packages"], *second["packages"]})
+            if first["packages"].get(pkg) != second["packages"].get(pkg)
+        },
+    }  # fmt: skip

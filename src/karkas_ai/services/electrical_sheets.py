@@ -19,7 +19,7 @@ from karkas_ai.services.electrical import CEILING, OUTSIDE, Electrics, House, Po
 SCALE = 20.0  # mm on paper per metre: 1:50
 PAD = 1.0  # m of paper above and below the house: room for the points of the facades
 PAD_X = 1.6  # and at its sides
-ROWS = 30  # lines of the points table on one sheet
+ROWS = 33  # lines of the points table on one sheet
 INK, WARN = "#1b1a17", "#9a5b00"
 WALL, GLASS = "#c9c6bf", "#7fa8c9"
 
@@ -43,6 +43,7 @@ table + h1, p + h1, ul + h1 { margin-top: 4mm }
 .legend svg { vertical-align: middle; margin: 0 1mm 0 4mm }
 h2 { font-size: 10.5pt; margin: 3mm 0 1mm }
 .cols { column-count: 2; column-gap: 10mm }
+.pts td:nth-child(2), .pts td:nth-child(3), .pts th { white-space: nowrap }
 .two, .two td { border: 0; text-align: center }
 .cols h2 { break-after: avoid }
 .cols ul { break-inside: avoid }
@@ -496,7 +497,7 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
         + (f", версия {version}" if version else "")
         + f" · {made}"
     )
-    group_name = {g.key: f"Гр. {i}" for i, g in enumerate(lines, 1)}
+    group_name = {g.key: g.number for g in lines}
 
     def sheet(n: int, name: str, body: str, sub: str = "") -> str:
         return (
@@ -527,7 +528,7 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
             f'<td class="n">{p.height if p.side != CEILING else "—"}</td>'
             f"<td>{group_name.get(p.group, '') if p.kind not in boxes else ''}</td>"
             f"<td>{_e(purpose(p))}</td></tr>",
-            2 if max(len(_place(p)), len(_name(p)), len(purpose(p))) > 48 else 1,
+            2 if max(len(_place(p)), len(_name(p)), len(purpose(p))) > 52 else 1,
         )
         for p in all_points
     ]
@@ -537,13 +538,13 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
     inp = r.get("input") or {}
     many = int(inp.get("phases", 3)) > 1
     panel = "".join(
-        f"<tr><td>Гр. {i}</td><td>{_e(g.name)}"
+        f"<tr><td>{g.number}</td><td>{_e(g.name)}"
         + ('<div class="warn">Проверяет инженер</div>' if g.red_zone else "")
         + f'</td><td class="n">{len(g.points)}</td><td class="n">{g.watts or "—"}</td>'
         + (f"<td>{g.phase}</td>" if many else "")
         + f"<td>{_e(g.breaker)}</td><td>{_e(g.rcd)}</td><td>{_e(g.cable)}</td>"
         f'<td class="n">{g.cable_m}</td></tr>'
-        for i, g in enumerate(lines, 1)
+        for g in lines
     )
     total = sum(g.watts for g in lines)
     names = sorted({g.phase for g in lines if g.watts})
@@ -670,8 +671,8 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
             sheet(
                 3,
                 "Привязки точек" + (f", лист {k} из {len(parts)}" if len(parts) > 1 else ""),
-                "<table><tr><th>№</th><th>Помещение</th><th>Прибор</th><th>Место, мм</th>"
-                "<th>Низ от пола, мм</th><th>Группа</th><th>Для чего</th></tr>"
+                '<table class="pts"><tr><th>№</th><th>Помещение</th><th>Прибор</th>'
+                "<th>Место, мм</th><th>Низ от пола, мм</th><th>Линия</th><th>Для чего</th></tr>"
                 + "".join(part)
                 + "</table>",
             )
@@ -680,7 +681,7 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
         sheet(
             4,
             "Щит",
-            "<table><tr><th>Группа</th><th>Что питает</th><th>Точек</th><th>Мощность, Вт</th>"
+            "<table><tr><th>Линия</th><th>Что питает</th><th>Точек</th><th>Мощность, Вт</th>"
             + ("<th>Фаза</th>" if many else "")
             + "<th>Автомат</th><th>Защита</th><th>Кабель</th><th>Кабель, м</th></tr>"
             f"{panel}</table><p>{load}. Кабель — по потолку и вниз к точкам, запас 15 %.</p>"

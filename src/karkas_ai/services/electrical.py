@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from karkas_ai.services import object_library
@@ -259,13 +259,17 @@ class Electrics:
 
     house: House
     points: tuple[Point, ...]
+    #: Power of a line set by a person instead of the typical one: its number → W.
+    power: dict[str, int] = field(default_factory=dict)
 
 
 def of_scene(scene: dict[str, Any]) -> Electrics:
     return Electrics(House(scene), tuple(points(scene)))
 
 
-def of_table(plan: dict[str, Any], rows: list[Row]) -> Electrics:
+def of_table(
+    plan: dict[str, Any], rows: list[Row], power: dict[str, int] | None = None
+) -> Electrics:
     """The points of the table over the plan of the house, under the table's own numbers."""
     items = object_library.library()
     known = {str(room["name"]) for room in plan["rooms"]} | {OUTSIDE}
@@ -282,6 +286,7 @@ def of_table(plan: dict[str, Any], rows: list[Row]) -> Electrics:
             )
             for r in sorted(rows, key=lambda r: r.number)
         ),
+        power or {},
     )  # fmt: skip
 
 
@@ -781,6 +786,10 @@ class Group:
     cable_m: int
     phase: str
     red_zone: bool
+    #: The line's number in the panel's schedule: 2.01, 2.02 (2 is this house).
+    number: str = ""
+    demand: float = 1.0  # the share of its power that works at once, typical
+    start: str = "panel"  # the box the line starts at
 
 
 def _ceiling_m(house: House) -> float:
@@ -795,15 +804,16 @@ def groups(eo: Electrics) -> list[Group]:
     all_points = eo.points
     out: list[Group] = []
     load = {f"L{k}": 0 for k in range(1, int(r.get("input", {}).get("phases", 3)) + 1)}
-    rows = []
+    rows: list[tuple[str, dict[str, Any], list[Point], int, str]] = []
     for key, spec in r["groups"].items():
         mine = [p for p in all_points if p.group == key and p.kind not in BOXES]
         if not mine:
             continue
+        number = f"2.{len(rows) + 1:02d}"
         each = int(spec.get("watts_each", 0))
         lit = sum(output(p)[1] or each for p in mine if p.kind in {"light", "outlet"})
-        rows.append((key, spec, mine, int(spec.get("watts", lit))))
-    for key, spec, mine, watts in sorted(rows, key=lambda x: -x[3]):
+        rows.append((key, spec, mine, eo.power.get(number, int(spec.get("watts", lit))), number))
+    for key, spec, mine, watts, number in sorted(rows, key=lambda x: -x[3]):
         # A line starts at the house panel, or at the cabinet its rule names.
         feed = next(
             (p for p in all_points if p.key == spec["from"])
@@ -837,6 +847,9 @@ def groups(eo: Electrics) -> list[Group]:
                 math.ceil(length * (1 + r["cable_reserve"])),
                 phase,
                 bool(spec.get("red_zone")),
+                number,
+                float(spec.get("demand", 1)),
+                str(spec.get("from", "panel")),
             )
         )
     keys = list(r["groups"])

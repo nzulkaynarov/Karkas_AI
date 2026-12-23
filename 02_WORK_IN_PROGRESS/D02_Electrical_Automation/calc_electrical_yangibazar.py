@@ -1,10 +1,10 @@
-"""Reproducible electrical load, phase balance, cable sizing, and phased BOM generator for KRK-001.
+"""Electrical load, lines and priced materials of the object: the old house and the later stage.
 
-Phasing (verified against 00_MASTER_CONTEXT/inputs_measurements/facts/brief.md):
-  - Phase 1 (Active construction now): Existing House EH (пом. 1..8, 13.0 x 10.3 m)
-    + Boiler Room 28 kW + Veranda 27.3 m2 + Main VRU + PND sleeves for Phase 2.
-  - Phase 2 (Future conceptual stage): New House NH (Кухня-гостиная 39.9 m2, Tech 4.3 m2,
-    Heat Pump, Solar 3 kWp) + Sauna/Pool/BBQ SB.
+The old house (stage 1, built now) is counted from the section's table of points
+(`eo_points.csv`) over the plan of the house, by `karkas_ai.services.electrical`: the same
+numbers as on the fitter's sheets. One phase, by the owner's word of 2026-12-22. The new house,
+the sauna and the pool (stage 2) are an early estimate kept for the budget only: it was made
+for three phases and is to be redone when their design starts.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 import shutil
+import sys
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
@@ -20,6 +21,11 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "src"))
+
+from karkas_ai.services import base_plan, electrical, section_files  # noqa: E402
+
 WIP_D02 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation"
 DELIV_PKG01 = REPO_ROOT / "03_DELIVERABLES" / "PKG_01_Electrical"
 
@@ -31,7 +37,7 @@ class Circuit:
     panel: str
     zone: str
     name: str
-    phase: str  # "L1", "L2", "L3", "3F", "2F(L1+L3)"
+    phase: str  # "1Ф" (one-phase input), "L1", "L2", "L3", "3F", "2F(L1+L3)"
     power_w: float
     demand_factor: float
     cos_phi: float
@@ -55,134 +61,50 @@ class Circuit:
         return round(self.power_w / (230.0 * self.cos_phi), 1)
 
 
+STAGE_1, STAGE_2 = "Очередь 1 (Старый дом)", "Очередь 2 (План)"
+HOUSE_PANEL, MAIN_PANEL = "Щит дома (зал)", "Основной щит участка (котельная)"
+LOW_PANEL = "Слаботочный щит (зал)"
+_PANELS = {"panel": HOUSE_PANEL, "panel_input": MAIN_PANEL, "panel_low": LOW_PANEL}
+INPUT_M = 10  # the meter hangs on the facade beside the boiler room; to be measured on site
+
+
+def read_section() -> electrical.Electrics:
+    """The section as its table holds it; a line's power may be set by a person."""
+    rows = section_files.parse_csv((WIP_D02 / "eo_points.csv").read_text(encoding="utf-8"))
+    power = {
+        cid: int(float(patch["power_w"]))
+        for cid, patch in _overrides().items()
+        if "power_w" in patch
+    }
+    return electrical.of_table(base_plan.load(REPO_ROOT), rows, power)
+
+
+def house_circuits(eo: electrical.Electrics) -> list[Circuit]:
+    """The lines of the old house: what each feeds and where, its cable by walls and ceiling."""
+    return [
+        Circuit(
+            g.number,
+            STAGE_1,
+            _PANELS.get(g.start, HOUSE_PANEL),
+            ", ".join(dict.fromkeys(p.room for p in g.points)),
+            g.name,
+            "1Ф" if g.watts else "—",
+            g.watts,
+            g.demand,
+            0.95,
+            g.breaker,
+            g.rcd,
+            g.cable,
+            g.cable_m,
+            red_zone=g.red_zone,
+            note="[Нужна подпись инженера]" if g.red_zone else "",
+        )
+        for g in electrical.groups(eo)
+    ]
+
+
+#: The later stage only; the lines of the old house are added from the table in `main`.
 CIRCUITS: list[Circuit] = [
-    # --- ОЧЕРЕДЬ 1: ЩР-2 + ВРУ (Старый дом EH, пом. 1..8 + Веранда 27.3 м²) ---
-    Circuit(
-        "2.01",
-        "Очередь 1 (EH)",
-        "ВРУ + ЩР-2 (EH, строит.)",
-        "пом. 6 Котельная 4.47 м²",
-        "Газовый котёл 28 кВт + насосы + БКН 150 л (через ИБП 1.5 кВА)",
-        "L1",
-        900,
-        0.90,
-        0.92,
-        "B10A 1P",
-        "Дифавтомат B10 30мА (Тип A)",
-        "ВВГнг(А)-LS 3×1.5",
-        10,
-        red_zone=True,
-        note="ВРУ вынесен в пом. 5 (стена С6); приёмка котельной газовой службой [Нужна подпись инженера]",
-    ),
-    Circuit(
-        "2.02",
-        "Очередь 1 (EH)",
-        "ВРУ + ЩР-2 (EH, строит.)",
-        "пом. 6 Котельная 4.47 м²",
-        "САКЗ: датчик CH4 + датчик CO + клапан-отсекатель газа",
-        "L1",
-        100,
-        1.00,
-        0.95,
-        "B6A 1P",
-        "Неотключаемая линия от ИБП",
-        "ВВГнг(А)-LS 3×1.5",
-        8,
-        red_zone=True,
-        note="Обязательная автоматика безопасности газа [Нужна подпись инженера]",
-    ),
-    Circuit(
-        "2.03",
-        "Очередь 1 (EH)",
-        "ВРУ + ЩР-2 (EH, строит.)",
-        "пом. 8 Кухня 13.32 м²",
-        "Колонна духовой шкаф + СВЧ",
-        "L2",
-        3500,
-        0.70,
-        0.98,
-        "C16A 1P",
-        "Дифавтомат C16 30мА (Тип A)",
-        "ВВГнг(А)-LS 3×2.5",
-        16,
-    ),
-    Circuit(
-        "2.04",
-        "Очередь 1 (EH)",
-        "ВРУ + ЩР-2 (EH, строит.)",
-        "пом. 8 Кухня 13.32 м²",
-        "Посудомоечная машина + холодильник + вытяжка + розетки фартука",
-        "L3",
-        3400,
-        0.70,
-        0.95,
-        "2× C16A 1P",
-        "УЗО 2P 40A 30мА (Тип A)",
-        "ВВГнг(А)-LS 3×2.5",
-        28,
-        note="Привязки уточнить после замера окон О8/О9 (пакет «Общестрой»)",
-    ),
-    Circuit(
-        "2.05",
-        "Очередь 1 (EH)",
-        "ВРУ + ЩР-2 (EH, строит.)",
-        "пом. 7 Душевая + пом. 2 Ванная",
-        "Стиральная машина (пом. 7) + розетки санузлов + полотенцесушители",
-        "L1",
-        2600,
-        0.75,
-        0.95,
-        "2× C16A 1P",
-        "УЗО 2P 25A 10мА (Тип A)",
-        "ВВГнг(А)-LS 3×2.5",
-        32,
-        note="Мокрая зона — строго УЗО 10мА",
-    ),
-    Circuit(
-        "2.06",
-        "Очередь 1 (EH)",
-        "ВРУ + ЩР-2 (EH, строит.)",
-        "пом. 5 Гостиная-столовая 42 м²",
-        "Розетки гостиной, столовой, прихожей (у Д1/Д2)",
-        "L3",
-        2400,
-        0.60,
-        0.95,
-        "C16A 1P",
-        "УЗО 2P 40A 30мА",
-        "ВВГнг(А)-LS 3×2.5",
-        38,
-    ),
-    Circuit(
-        "2.07",
-        "Очередь 1 (EH)",
-        "ВРУ + ЩР-2 (EH, строит.)",
-        "пом. 1 Детская + пом. 3 Спальня + пом. 4 Холл",
-        "Розетки жилой зоны (2 шлейфа: Детская 17.89 м², Спальня 14.28 м²)",
-        "L2",
-        2400,
-        0.60,
-        0.95,
-        "2× C16A 1P",
-        "УЗО 2P 40A 30мА",
-        "ВВГнг(А)-LS 3×2.5",
-        48,
-    ),
-    Circuit(
-        "2.08",
-        "Очередь 1 (EH)",
-        "ВРУ + ЩР-2 (EH, строит.)",
-        "EH (пом. 1–8) + Веранда 27.3 м² + Въезд",
-        "Освещение EH, веранды, привод ворот 2.8 м и видеодомофон",
-        "L1",
-        2000,
-        0.65,
-        0.95,
-        "2× B10A + C10A",
-        "УЗО 2P 25A 30мА",
-        "ВВГнг(А)-LS 3×1.5 / ВБШвнг 3×2.5",
-        95,
-    ),
     # --- ОЧЕРЕДЬ 2 (ПЛАН): ЩР-1 Новый дом NH (Кухня-гостиная 39.9 м², Тех. 4.3 м², СЭС) ---
     Circuit(
         "1.01",
@@ -375,180 +297,89 @@ CIRCUITS: list[Circuit] = [
 ]
 
 
-FEEDERS: list[dict[str, object]] = [
-    {
-        "id": "F-00",
-        "stage": "Очередь 1 (EH)",
-        "from": "Опора РЭС / ЩУЭ (граница въезда)",
-        "to": "ВРУ + ЩР-2 (пом. 5 Старого дома, стена С6)",
-        "cable": "ВБШвнг(А)-LS 5×10",
-        "length_m": 25,
-        "breaker": "Рубильник 63А 4P + C40A 4P [ASSUMPTION: ТУ 25кВт]",
-    },
-    {
-        "id": "F-01",
-        "stage": "Очередь 1 (гильза ПНД) -> Очередь 2",
-        "from": "ВРУ (пом. 5 Старого дома)",
-        "to": "ЩР-1 (Новый дом NH, тех. 4.3 м²)",
-        "cable": "ПНД Ø50 сейчас / ВБШвнг(А)-LS 5×6.0 в Очередь 2",
-        "length_m": 22,
-        "breaker": "C32A 4P (резервное место во ВРУ)",
-    },
-    {
-        "id": "F-02",
-        "stage": "Очередь 1 (гильза ПНД) -> Очередь 2",
-        "from": "ВРУ (пом. 5 Старого дома)",
-        "to": "ЩР-3 (Хозблок сауны/бассейна SB)",
-        "cable": "ПНД Ø50 сейчас / ВБШвнг(А)-LS 5×6.0 в Очередь 2",
-        "length_m": 28,
-        "breaker": "C32A 4P (резервное место во ВРУ)",
-    },
-]
+def feeders(eo: electrical.Electrics) -> list[dict[str, object]]:
+    cable = "3×10 — предварительно, выбрать по выделенной мощности"
+    return [
+        {
+            "id": "F-00",
+            "stage": STAGE_1,
+            "from": "Счётчик на фасаде у форточки котельной",
+            "to": MAIN_PANEL,
+            "cable": cable,
+            "length_m": INPUT_M,
+            "breaker": "Вводной 2P: 40, 50 или 63 А — по выделенной мощности",
+        },
+        {
+            "id": "F-01",
+            "stage": STAGE_1,
+            "from": MAIN_PANEL,
+            "to": HOUSE_PANEL,
+            "cable": "ВВГнг(А)-LS " + cable,
+            "length_m": electrical.feeder_m(eo) or 0,
+            "breaker": "2P, на ступень меньше вводного",
+        },
+        {
+            "id": "F-02",
+            "stage": "Труба сейчас, кабель — Очередь 2",
+            "from": MAIN_PANEL,
+            "to": "ЩР-1 (новый дом)",
+            "cable": "Труба ПНД Ø50 с протяжкой до отмостки",
+            "length_m": 22,
+            "breaker": "Место в щите",
+        },
+        {
+            "id": "F-03",
+            "stage": "Труба сейчас, кабель — Очередь 2",
+            "from": MAIN_PANEL,
+            "to": "ЩР-3 (сауна и бассейн)",
+            "cable": "Труба ПНД Ø50 с протяжкой до отмостки",
+            "length_m": 28,
+            "breaker": "Место в щите",
+        },
+    ]
 
 
 # Format: (sku, name, brand, stage, unit, qty, est_price_usd, note)
-BOM_ITEMS: list[tuple[str, str, str, str, str, float, float, str]] = [
-    # --- ОЧЕРЕДЬ 1 (Закупка и монтаж сейчас: EH + ВРУ + Закладные гильзы) ---
-    (
-        "ENCL-VRU-54",
-        "Щит общий ВРУ + ЩР-2 на 54 мод. (пом. 5, стена С6 вне котельной)",
-        "ABB / Schneider / IEK",
-        "Очередь 1 (EH + ВРУ)",
-        "шт",
-        1,
-        135.0,
-        "Главный щит участка + линии EH",
-    ),
-    (
-        "PROT-IN-C40-4P",
-        "Вводной рубильник 63А 4P + автомат C40A 4P 6кА + кросс-модуль",
-        "IEC 60898",
-        "Очередь 1 (EH + ВРУ)",
-        "компл",
-        1,
-        82.0,
-        "Ввод с запасом под Очередь 2",
-    ),
-    (
-        "PROT-SPD-T12",
-        "УЗИП Тип 1+2 3P+N (грозозащита ввода 40кА)",
-        "OBO / Phoenix / IEK",
-        "Очередь 1 (EH + ВРУ)",
-        "шт",
-        1,
-        185.0,
-        "Обязательно во ВРУ",
-    ),
-    (
-        "PROT-REL-3F",
-        "Реле контроля напряжения 63А (3 шт. на L1/L2/L3)",
-        "ZUBR / Новатек",
-        "Очередь 1 (EH + ВРУ)",
-        "компл",
-        3,
-        38.0,
-        "Защита котла и техники EH",
-    ),
-    (
-        "PROT-EH-MCB",
-        "Автоматы для EH: B10A (3 шт.), B6A (1 шт.), C16A (7 шт.), C10A (1 шт.)",
-        "IEC 60898",
-        "Очередь 1 (EH + ВРУ)",
-        "шт",
-        12,
-        6.8,
-        "Линии 2.01–2.08",
-    ),
-    (
-        "PROT-EH-RCD",
-        "УЗО 2P 40A 30мА (2 шт.) + УЗО 2P 25A 10мА (1 шт.) + Диф B10 30мА + Диф C16 30мА",
-        "IEC 61008/61009",
-        "Очередь 1 (EH + ВРУ)",
-        "шт",
-        5,
-        42.0,
-        "Дифзащита EH + мокрые зоны 10мА",
-    ),
-    (
-        "UPS-BOILER-1500",
-        "ИБП онлайн 1.5 кВА + АКБ 100 А·ч для котла 28 кВт и САКЗ (пом. 6)",
-        "APC / Stark / Mustang",
-        "Очередь 1 (EH + ВРУ)",
-        "компл",
-        1,
-        340.0,
-        "Резерв котельной >= 4 ч [Нужна подпись инженера]",
-    ),
-    (
-        "EARTH-KIT-EH",
-        "Комплект модульного заземления ВРУ (R <= 4 Ом) + ДСУП пом. 2/6/7",
-        "Galmar / Zandz",
-        "Очередь 1 (EH + ВРУ)",
-        "компл",
-        1,
-        165.0,
-        "Контур ВРУ + акт замера [Нужна подпись инженера]",
-    ),
-    (
-        "CBL-VBSHV-5X10",
-        "Кабель бронированный ВБШвнг(А)-LS 5×10 мм² (ЩУЭ -> ВРУ)",
-        "ГОСТ 31996",
-        "Очередь 1 (EH + ВРУ)",
-        "м",
-        30,
-        11.5,
-        "Траншея ввода 700 мм",
-    ),
-    (
-        "CBL-EH-VVG3X25",
-        "Кабель ВВГнг(А)-LS 3×2.5 мм² (розетки, кухня, санузлы EH)",
-        "ГОСТ 31996",
-        "Очередь 1 (EH + ВРУ)",
-        "м",
-        210,
-        1.45,
-        "Линии 2.03–2.07 с запасом 15%",
-    ),
-    (
-        "CBL-EH-VVG3X15",
-        "Кабель ВВГнг(А)-LS 3×1.5 мм² (свет EH, веранда, котёл, САКЗ)",
-        "ГОСТ 31996",
-        "Очередь 1 (EH + ВРУ)",
-        "м",
-        140,
-        0.95,
-        "Линии 2.01, 2.02, 2.08",
-    ),
-    (
-        "CBL-EH-GATE",
-        "Кабель ВБШвнг(А)-LS 3×2.5 мм² (ворота 2.8м и домофон от EH)",
-        "ГОСТ 31996",
-        "Очередь 1 (EH + ВРУ)",
-        "м",
-        35,
-        2.4,
-        "Вывод ко въезду",
-    ),
-    (
-        "CONS-PND-SLEEVES",
-        "Закладные гильзы ПНД Ø50 мм в плите/отмостке EH под Очередь 2 + лента",
-        "ПНД тех.",
-        "Очередь 1 (EH + ВРУ)",
-        "м",
-        65,
-        1.6,
-        "Трассы резерва к NH и SB до заливки отмостки",
-    ),
-    (
-        "CONS-EH-MOUNT",
-        "Гофра, подрозетники, шины N/PE, клеммы WAGO, маркировка для EH",
-        "DKC / Schneider",
-        "Очередь 1 (EH + ВРУ)",
-        "компл",
-        1,
-        130.0,
-        "Монтажный комплект EH",
-    ),
+Item = tuple[str, str, str, str, str, float, float, str]
+
+
+def house_items(eo: electrical.Electrics) -> list[Item]:
+    """What to buy for the old house: the sheets' own list, priced, and what it leaves out."""
+    prices = json.loads((WIP_D02 / "eo_prices.json").read_text(encoding="utf-8"))
+    listed = electrical.materials(eo)
+    unknown = [name for name, _, _ in listed if name not in prices]
+    if unknown:
+        raise SystemExit("Нет цены в eo_prices.json: " + "; ".join(unknown))
+    items: list[Item] = [
+        (f"EO-{n:02d}", name, "", STAGE_1, unit, quantity, float(prices[name]), "Ведомость ЭО-5")
+        for n, (name, unit, quantity) in enumerate(listed, 1)
+    ]
+    more: list[tuple[str, str, float, float, str]] = [
+        ("Вводной автомат 2P и рубильник", "компл", 1, 45, "Номинал — по выделенной мощности"),
+        ("Автомат 2P линии к щиту дома", "шт", 1, 18, ""),
+        ("УЗИП тип 1+2, 1P+N", "шт", 1, 90, "[Нужна подпись инженера]"),
+        ("Реле контроля напряжения 63 А", "шт", 1, 38, ""),
+        ("Реле приоритета нагрузки", "шт", 1, 45, "При одной фазе всё сразу не включить"),
+        ("Кабель ввода и линии к щиту дома, 3×10", "м",
+         INPUT_M + (electrical.feeder_m(eo) or 0), 5.5, "Сечение — по выделенной мощности"),
+        ("ИБП 1,5 кВА с аккумулятором для котла и датчиков газа", "компл", 1, 340,
+         "[Нужна подпись инженера]"),
+        ("Заземление: контур, шины, уравнивание потенциалов санузлов и котельной", "компл", 1,
+         165, "[Нужна подпись инженера], протокол замера"),
+        ("Кабель ВБШвнг(А)-LS 3×2,5 к воротам и калитке", "м", 35, 2.4, "Длина — по месту"),
+        ("Труба ПНД Ø50 с протяжкой, сигнальная лента", "м", 65, 1.6,
+         "К новому дому и сауне, до отмостки"),
+        ("Гофра, шины N и PE, зажимы, маркировка", "компл", 1, 105, ""),
+    ]  # fmt: skip
+    start = len(items) + 1
+    return items + [
+        (f"EO-{n:02d}", name, "", STAGE_1, unit, quantity, price, note)
+        for n, (name, unit, quantity, price, note) in enumerate(more, start)
+    ]
+
+
+#: The later stage only; what the old house needs is added from the table in `main`.
+BOM_ITEMS: list[Item] = [
     # --- ОЧЕРЕДЬ 2 (План — закупка при строительстве NH, Сауны и Бассейна) ---
     (
         "ENCL-SH1-54",
@@ -623,44 +454,15 @@ BOM_ITEMS: list[tuple[str, str, str, str, str, float, float, str]] = [
 ]
 
 
-def _phase_breakdown(circuits: list[Circuit]) -> tuple[dict[str, float], dict[str, float], float]:
-    ph_inst = {"L1": 0.0, "L2": 0.0, "L3": 0.0}
-    ph_des = {"L1": 0.0, "L2": 0.0, "L3": 0.0}
-    for c in circuits:
-        if c.phase == "3F":
-            for ph in ("L1", "L2", "L3"):
-                ph_inst[ph] += c.power_w / 3.0
-                ph_des[ph] += c.design_power_w / 3.0
-        elif c.phase in {"2F(L1+L2)", "2F(L1+L3)", "2F(L2+L3)"}:
-            pair = (
-                ("L1", "L3")
-                if "L1+L3" in c.phase
-                else ("L1", "L2")
-                if "L1+L2" in c.phase
-                else ("L2", "L3")
-            )
-            for ph in pair:
-                ph_inst[ph] += c.power_w / 2.0
-                ph_des[ph] += c.design_power_w / 2.0
-        elif c.phase in ph_inst:
-            ph_inst[c.phase] += c.power_w
-            ph_des[c.phase] += c.design_power_w
+def compute_summary(eo: electrical.Electrics) -> dict[str, object]:
+    """Totals of the old house, of the later stage, and the lines and feeders themselves."""
+    house = [c for c in CIRCUITS if c.stage == STAGE_1]
+    later = [c for c in CIRCUITS if c.stage == STAGE_2]
+    inp = electrical.rules()["input"]
 
-    max_ph = max(ph_des.values()) if ph_des else 0.0
-    min_ph = min(ph_des.values()) if ph_des else 0.0
-    unbalance = round(((max_ph - min_ph) / max_ph) * 100.0, 1) if max_ph else 0.0
-    return ph_inst, ph_des, unbalance
-
-
-def compute_summary() -> dict[str, object]:
-    """Compute Phase 1 (EH), Phase 2 (NH/SB), and site-wide electrical totals."""
-    eh_circuits = [c for c in CIRCUITS if c.stage.startswith("Очередь 1")]
-    eh_inst, eh_des, eh_unbalance = _phase_breakdown(eh_circuits)
-    all_inst, all_des, all_unbalance = _phase_breakdown(CIRCUITS)
-
-    eh_installed_kw = round(sum(c.power_w for c in eh_circuits) / 1000.0, 2)
-    eh_design_kw = round(sum(c.design_power_w for c in eh_circuits) / 1000.0, 2)
-    eh_simultaneous_kw = round(eh_design_kw * 0.78, 2)
+    eh_installed_kw = round(sum(c.power_w for c in house) / 1000.0, 2)
+    eh_design_kw = round(sum(c.design_power_w for c in house) / 1000.0, 2)
+    eh_simultaneous_kw = round(eh_design_kw * float(inp["together"]), 2)
 
     total_installed_kw = round(sum(c.power_w for c in CIRCUITS) / 1000.0, 2)
     sum_panel_design_kw = round(sum(c.design_power_w for c in CIRCUITS) / 1000.0, 2)
@@ -676,27 +478,24 @@ def compute_summary() -> dict[str, object]:
         bucket["installed_kw"] = round(float(bucket["installed_kw"]) + c.power_w / 1000.0, 2)
         bucket["design_kw"] = round(float(bucket["design_kw"]) + c.design_power_w / 1000.0, 2)
 
-    bom_p1 = round(sum(q * p for _, _, _, st, _, q, p, _ in BOM_ITEMS if "Очередь 1" in st), 2)
-    bom_p2 = round(sum(q * p for _, _, _, st, _, q, p, _ in BOM_ITEMS if "Очередь 2" in st), 2)
+    bom_p1 = round(sum(q * p for _, _, _, st, _, q, p, _ in BOM_ITEMS if st == STAGE_1), 2)
+    bom_p2 = round(sum(q * p for _, _, _, st, _, q, p, _ in BOM_ITEMS if st != STAGE_1), 2)
 
     return {
         "object_name": "Дом мечты в Янгибазаре (KRK-001)",
+        "phases": int(inp["phases"]),
         "total_circuits": len(CIRCUITS),
-        "eh_circuits_count": len(eh_circuits),
+        "eh_points": len(eo.points),
+        "eh_circuits_count": len(house),
         "eh_installed_kw": eh_installed_kw,
         "eh_design_kw": eh_design_kw,
         "eh_simultaneous_kw": eh_simultaneous_kw,
-        "eh_phase_design_w": {k: round(v, 1) for k, v in eh_des.items()},
-        "eh_unbalance_pct": eh_unbalance,
+        "eh_simultaneous_a": round(eh_simultaneous_kw * 1000 / float(inp["volts"])),
+        "later_circuits_count": len(later),
         "total_installed_kw": total_installed_kw,
         "sum_panel_design_kw": sum_panel_design_kw,
         "site_simultaneous_kw": site_simultaneous_kw,
         "solar_generation_kwp": 3.0,
-        "recommended_grid_tu_kw": 25.0,
-        "assumed_grid_tu_kw": 15.0,
-        "phase_installed_w": {k: round(v, 1) for k, v in all_inst.items()},
-        "phase_design_w": {k: round(v, 1) for k, v in all_des.items()},
-        "phase_unbalance_pct": all_unbalance,
         "panel_totals": panel_totals,
         "circuits": [
             {
@@ -706,7 +505,7 @@ def compute_summary() -> dict[str, object]:
             }
             for c in CIRCUITS
         ],
-        "feeders": FEEDERS,
+        "feeders": feeders(eo),
         "bom_phase1_usd": bom_p1,
         "bom_phase2_usd": bom_p2,
         "bom_estimated_usd": round(bom_p1 + bom_p2, 2),
@@ -723,7 +522,7 @@ def _style_header(ws: openpyxl.worksheet.worksheet.Worksheet, row_idx: int, col_
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
 
-def write_bom_xlsx(target_path: Path) -> None:
+def write_bom_xlsx(target_path: Path, lines_between: list[dict[str, object]]) -> None:
     """Create multi-sheet XLSX with Phase 1 / Phase 2 separation and live SUM/SUMIF formulas."""
     wb = openpyxl.Workbook()
 
@@ -756,27 +555,27 @@ def write_bom_xlsx(target_path: Path) -> None:
     ws_bom.append(
         [
             "",
-            "ИТОГО ОЧЕРЕДЬ 1 (Старый дом EH + ВРУ + Закладные ПНД — ЗАКУПКА СЕЙЧАС)",
+            "ИТОГО ОЧЕРЕДЬ 1 (Старый дом — закупка сейчас)",
             "",
             "",
             "",
             f'=SUMIF(D2:D{last_item_row},"Очередь 1*",F2:F{last_item_row})',
             "",
             f'=SUMIF(D2:D{last_item_row},"Очередь 1*",H2:H{last_item_row})',
-            "Активная стройка EH",
+            "По таблице точек и листам ЭО",
         ]
     )
     ws_bom.append(
         [
             "",
-            "ИТОГО ОЧЕРЕДЬ 2 (Новый дом NH + Сауна/Бассейн — ПЛАН)",
+            "ИТОГО ОЧЕРЕДЬ 2 (новый дом, сауна, бассейн — план)",
             "",
             "",
             "",
             f'=SUMIF(D2:D{last_item_row},"Очередь 2*",F2:F{last_item_row})',
             "",
             f'=SUMIF(D2:D{last_item_row},"Очередь 2*",H2:H{last_item_row})',
-            "Отложенная закупка",
+            "Ранняя оценка, пересчитать при проекте этих построек",
         ]
     )
     ws_bom.append(
@@ -846,10 +645,10 @@ def write_bom_xlsx(target_path: Path) -> None:
         [
             "",
             "",
-            "ИТОГО ПО УЧАСТКУ",
+            "ИТОГО",
             "",
             "Сумма установленных и расчётных нагрузок",
-            "3Ф 380В",
+            "",
             f"=SUM(G2:G{loads_total - 1})",
             "",
             f"=SUM(I2:I{loads_total - 1})",
@@ -858,7 +657,7 @@ def write_bom_xlsx(target_path: Path) -> None:
             "",
             "Сумма трасс:",
             f"=SUM(N2:N{loads_total - 1})",
-            "С учётом Кс участка 0.72 — см. ТЗ",
+            "",
         ]
     )
     for col in range(1, len(headers_loads) + 1):
@@ -869,11 +668,11 @@ def write_bom_xlsx(target_path: Path) -> None:
     headers_feed = ["ID", "Очередь", "Откуда", "Куда", "Кабель", "Длина (Length), м", "Защита"]
     ws_feed.append(headers_feed)
     _style_header(ws_feed, 1, len(headers_feed))
-    for f in FEEDERS:
+    for f in lines_between:
         ws_feed.append(
             [f["id"], f["stage"], f["from"], f["to"], f["cable"], f["length_m"], f["breaker"]]
         )
-    feed_total = len(FEEDERS) + 2
+    feed_total = len(lines_between) + 2
     ws_feed.append(["", "", "Итого длина магистралей", "", "", f"=SUM(F2:F{feed_total - 1})", ""])
     for col in range(1, len(headers_feed) + 1):
         ws_feed.cell(row=feed_total, column=col).font = Font(bold=True)
@@ -893,27 +692,27 @@ def write_bom_xlsx(target_path: Path) -> None:
     wb.close()
 
 
-def _apply_circuit_overrides() -> None:
-    ov_path = WIP_D02 / "circuit_overrides.json"
-    if not ov_path.is_file():
-        return
+def _overrides() -> dict[str, dict[str, object]]:
+    path = WIP_D02 / "circuit_overrides.json"
     try:
-        overrides = json.loads(ov_path.read_text(encoding="utf-8"))
+        found = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     except ValueError:
-        return
-    if not isinstance(overrides, dict):
-        return
+        return {}
+    if not isinstance(found, dict):
+        return {}
+    return {str(cid): patch for cid, patch in found.items() if isinstance(patch, dict)}
+
+
+def _apply_overrides_to_later_stage() -> None:
+    overrides = _overrides()
     for idx, circuit in enumerate(CIRCUITS):
-        patch = overrides.get(circuit.cid)
-        if not isinstance(patch, dict):
-            continue
+        patch = overrides.get(circuit.cid, {})
         updates: dict[str, object] = {}
         if "power_w" in patch:
-            updates["power_w"] = float(patch["power_w"])
-        if "phase" in patch:
-            updates["phase"] = str(patch["phase"])
-        if "note" in patch:
-            updates["note"] = str(patch["note"])
+            updates["power_w"] = float(str(patch["power_w"]))
+        for key in ("phase", "note"):
+            if key in patch:
+                updates[key] = str(patch[key])
         if updates:
             CIRCUITS[idx] = replace(circuit, **updates)
 
@@ -922,20 +721,21 @@ def main() -> None:
     WIP_D02.mkdir(parents=True, exist_ok=True)
     DELIV_PKG01.mkdir(parents=True, exist_ok=True)
 
-    _apply_circuit_overrides()
-    summary = compute_summary()
+    eo = read_section()
+    _apply_overrides_to_later_stage()
+    CIRCUITS[:0] = house_circuits(eo)
+    BOM_ITEMS[:0] = house_items(eo)
+    summary = compute_summary(eo)
     summary_path = WIP_D02 / "electrical_summary.json"
     summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
 
     wip_bom = WIP_D02 / "04_BOM_Spec.xlsx"
-    write_bom_xlsx(wip_bom)
+    write_bom_xlsx(wip_bom, feeders(eo))
     shutil.copy2(wip_bom, DELIV_PKG01 / "04_BOM_Spec.xlsx")
 
     print(
-        f"[CALC OK] EH={summary['eh_circuits_count']} lines "
-        f"({summary['eh_simultaneous_kw']}kW, unbalance={summary['eh_unbalance_pct']}%) | "
-        f"Full={summary['total_circuits']} lines ({summary['site_simultaneous_kw']}kW, "
-        f"unbalance={summary['phase_unbalance_pct']}%) | "
+        f"[CALC OK] house: {summary['eh_points']} points, {summary['eh_circuits_count']} lines, "
+        f"{summary['eh_simultaneous_kw']} kW at once | "
         f"BOM P1=${summary['bom_phase1_usd']} P2=${summary['bom_phase2_usd']}"
     )
 

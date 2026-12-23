@@ -236,7 +236,7 @@ def compute_summary(openings: list[Any] | None = None) -> dict[str, Any]:
             "height_mm": 2220,
             "qty": 1,
             "mass_kg": 72,
-            "binding": "Линия 2.05 (холодильник)",
+            "binding": "Розетка холодильника",
         },
         {
             "code": "КХ-Н1",
@@ -256,7 +256,7 @@ def compute_summary(openings: list[Any] | None = None) -> dict[str, Any]:
             "height_mm": 762,
             "qty": 1,
             "mass_kg": 18,
-            "binding": "ВК-12 + Линия 2.05",
+            "binding": "ВК-12 + розетка машины",
         },
         {
             "code": "КХ-Н3",
@@ -266,7 +266,7 @@ def compute_summary(openings: list[Any] | None = None) -> dict[str, Any]:
             "height_mm": 762,
             "qty": 1,
             "mass_kg": 44,
-            "binding": "Фартук: розетки 2.04 (H=1100)",
+            "binding": "Фартук: розетки (H=1100)",
         },
         {
             "code": "КХ-Н4",
@@ -276,7 +276,7 @@ def compute_summary(openings: list[Any] | None = None) -> dict[str, Any]:
             "height_mm": 762,
             "qty": 1,
             "mass_kg": 38,
-            "binding": "Линия 2.03 (варка/духовка)",
+            "binding": "Варка и духовка",
         },
         {
             "code": "КХ-Н5",
@@ -306,7 +306,7 @@ def compute_summary(openings: list[Any] | None = None) -> dict[str, Any]:
             "height_mm": 820,
             "qty": 1,
             "mass_kg": 68,
-            "binding": "Вытяжка H=2050 мм · 2.04",
+            "binding": "Вытяжка H=2050 мм",
         },
         {
             "code": "КМ-1",
@@ -382,7 +382,7 @@ def compute_summary(openings: list[Any] | None = None) -> dict[str, Any]:
             "unit": "п.м.",
             "qty": round(countertop_length_mm / 1000.0, 2),
             "price_usd": 290.0,
-            "note": "Вырезы мойка ВК-11, смеситель Ø35, варка 2.03 (DXF 1:1)",
+            "note": "Вырезы мойка ВК-11, смеситель Ø35, варка (DXF 1:1)",
         },
         {
             "phase": "Оч.1 EH",

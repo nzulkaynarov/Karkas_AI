@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import copy
+import json
 import math
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from karkas_ai.services import electrical, electrical_sheets, object_library
 from karkas_ai.services.object_library import ObjectLibraryError, Piece
-from karkas_ai.services.section_files import Row
+from karkas_ai.services.section_files import Row, rows_csv
+from karkas_ai.services.site_freshness import package_sources, stale_packages
 
 
 def _wall(a: list[float], b: list[float]) -> dict[str, Any]:
@@ -451,3 +457,62 @@ def test_a_row_of_an_unknown_room_or_device_is_named() -> None:
         electrical.of_table(plan, odd)
     assert "№ 20: нет помещения «Чердак»" in str(error.value)
     assert "№ 21: нет прибора «lamp_x»" in str(error.value)
+
+
+ROOT = Path(__file__).resolve().parent.parent
+D02 = Path("02_WORK_IN_PROGRESS/D02_Electrical_Automation")
+
+
+def test_the_contractors_package_is_counted_from_the_table(tmp_path: Path) -> None:
+    plan, rows = _table()
+    room = rows[0].room
+    rows += [Row(13, room, "panel", "запад", 1000, 0, 1400, x=0, y=1000)]
+    (tmp_path / D02).mkdir(parents=True)
+    (tmp_path / "scripts").mkdir()
+    house = tmp_path / "02_WORK_IN_PROGRESS/D01_Architecture_Layout"
+    house.mkdir(parents=True)
+    shutil.copy2(ROOT / "scripts/build_deliverable.py", tmp_path / "scripts")
+    for name in (
+        "calc_electrical_yangibazar.py", "build_pkg01_yangibazar.py", "eo_prices.json"
+    ):  # fmt: skip
+        shutil.copy2(ROOT / D02 / name, tmp_path / D02)
+    (house / "base_plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    table = tmp_path / D02 / "eo_points.csv"
+    table.write_text(rows_csv(rows), encoding="utf-8")
+    (tmp_path / D02 / "circuit_overrides.json").write_text('{"2.02": {"power_w": 1200}}', "utf-8")
+    for script in ("calc_electrical_yangibazar.py", "build_pkg01_yangibazar.py"):
+        done = subprocess.run(
+            [sys.executable, str(tmp_path / D02 / script)], capture_output=True, text=True
+        )
+        assert done.returncode == 0, done.stderr[-800:]
+    summary = json.loads((tmp_path / D02 / "electrical_summary.json").read_text("utf-8"))
+    lines = [c for c in summary["circuits"] if c["stage"].startswith("Очередь 1")]
+    # one phase, the lines the points name, a power set by a person instead of the typical one
+    assert summary["phases"] == 1
+    assert [(c["cid"], c["phase"], c["power_w"]) for c in lines] == [
+        ("2.01", "1Ф", 7), ("2.02", "1Ф", 1200)
+    ]  # fmt: skip
+    pkg = tmp_path / "03_DELIVERABLES/PKG_01_Electrical"
+    assert {p.name for p in pkg.iterdir()} == {
+        "01_TZ_and_RFQ.pdf", "02_Drawings.pdf", "03_Schematics_Bindings.pdf", "04_BOM_Spec.xlsx"
+    }  # fmt: skip
+    # a change of the table makes the package stale, as a change of the house does
+    meta = {"sources": package_sources(tmp_path, "PKG_01_Electrical")}
+    (pkg / "package_meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    assert stale_packages(tmp_path) == []
+    table.write_text(rows_csv(rows[:-1]), encoding="utf-8")
+    assert stale_packages(tmp_path) == ["PKG_01_Electrical"]
+
+
+def test_every_electrical_device_has_a_price() -> None:
+    prices = json.loads((ROOT / D02 / "eo_prices.json").read_text(encoding="utf-8"))
+    r = electrical.rules()
+    placed = {
+        row.split(";")[2]
+        for row in (ROOT / D02 / "eo_points.csv").read_text(encoding="utf-8").splitlines()[1:]
+    }
+    items = object_library.library()
+    names = {items[key]["name"] for key in placed}
+    names |= {more["name"] for key in placed for more in items[key].get("extra", [])}
+    names |= {f"Кабель {g['cable']}" for g in r["groups"].values()}
+    assert names <= set(prices)

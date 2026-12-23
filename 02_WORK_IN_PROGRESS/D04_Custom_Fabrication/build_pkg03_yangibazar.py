@@ -267,7 +267,7 @@ def _render_kitchen_elevation_svg(summary: dict[str, Any]) -> str:
         (600, 800, "Мойка", "ВК-11", "#dbeafe"),
         (1400, 600, "ПММ", "ВК-12", "#e0f2fe"),
         (2000, 600, "Ящики", "Blum", "#f1f5f9"),
-        (2600, 600, "Духовка", "2.03", "#fef3c7"),
+        (2600, 600, "Духовка", "ЭО", "#fef3c7"),
         (3200, cargo_w, "Добор", f"{cargo_w}", "#f8fafc"),
     ]
     for mx, mw, label, sub, fill in modules:
@@ -294,7 +294,7 @@ def _render_kitchen_elevation_svg(summary: dict[str, Any]) -> str:
             parts.append(
                 f'<circle cx="{sx}" cy="-1100" r="34" fill="#ffffff" stroke="#1d4ed8" stroke-width="8"/>'
                 f'<text x="{sx}" y="-1165" font-family="DejaVu Sans,sans-serif" font-size="58" '
-                'fill="#1d4ed8" text-anchor="middle">2.04</text>'
+                'fill="#1d4ed8" text-anchor="middle">ЭО</text>'
             )
 
     # Upper wall cabinets
@@ -374,7 +374,7 @@ def build_tz_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_path: Pat
       </tr>
       <tr>
         <td><strong>Лот Б</strong></td>
-        <td>Кухонный гарнитур <strong>КХ-1</strong> ({summary["kitchen_length_mm"]}×600×2220 мм, МДФ эмаль / Egger E1, Blum), столешница кварц/HPL ({summary["countertop_length_mm"]}×600×38 мм) с ЧПУ-вырезами под ВК-11 и 2.03; тумба и зеркало <strong>МВ-1</strong> (пом. 2).</td>
+        <td>Кухонный гарнитур <strong>КХ-1</strong> ({summary["kitchen_length_mm"]}×600×2220 мм, МДФ эмаль / Egger E1, Blum), столешница кварц/HPL ({summary["countertop_length_mm"]}×600×38 мм) с ЧПУ-вырезами под ВК-11 и варочную; тумба и зеркало <strong>МВ-1</strong> (пом. 2).</td>
         <td><code>KH1_Kitchen_Assembly.step</code><br/><code>KH1_Countertop_Cutouts_1to1.dxf</code></td>
         <td class="r">по запросу цены</td>
       </tr>
@@ -393,7 +393,7 @@ def build_tz_pdf(summary: dict[str, Any], cad_ver: dict[str, Any], out_path: Pat
     <tbody>
       <tr><td>Лазерный раскрой и ЧПУ столешницы (DXF 1:1)</td><td>±1.0 мм по внешнему контуру и вырезам</td><td>Рулетка / штангенциркуль, AutoCAD R2018 ($INSUNITS=4 мм)</td></tr>
       <tr><td>Монтаж окон и дверей ({summary["window_marks"]}; {summary["door_marks"]})</td><td>±2.0 мм по уровню и диагоналям; паро-/гидроленты</td><td>Лазерный нивелир, акт скрытых работ монтажного шва</td></tr>
-      <tr><td>Стыки кухни КХ-1 с инженерными сетями</td><td>Отступ ТП-9 = 600 мм; ВК-11 / ВК-12 / линии 2.03–2.05</td><td>Сверка по КД-2 перед навеской и заказом столешницы</td></tr>
+      <tr><td>Стыки кухни КХ-1 с инженерными сетями</td><td>Отступ ТП-9 = 600 мм; ВК-11 / ВК-12 / линии кухни по листам ЭО</td><td>Сверка по КД-2 перед навеской и заказом столешницы</td></tr>
     </tbody>
   </table>
 

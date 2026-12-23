@@ -151,7 +151,7 @@ def build_master_budget(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
     specs: list[tuple[str, str, float, float, str]] = [
         (
             "PKG_01_Electrical",
-            "Электрика, ВРУ, резерв СЭС/Оч.2 и кабели",
+            "Электрика: щиты, кабель, розетки, свет",
             float(el.get("bom_phase1_usd", 0.0)),
             float(el.get("bom_phase2_usd", 0.0)),
             "Нужна подпись инженера: заземление R≤4 Ом, УЗО 10 мА, СЭС",

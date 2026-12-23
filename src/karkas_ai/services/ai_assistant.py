@@ -219,7 +219,7 @@ class AiAssistantService:
                     proposals.append(self._store_proposal(prop))
 
         # Pattern 2: Update electrical circuit power or phase (e.g., "линия 2.03 мощность 3800 Вт")
-        cid_match = re.search(r"\b([123]\.0[1-9])\b", text)
+        cid_match = re.search(r"\b([123]\.(?:0[1-9]|1\d))\b", text)
         if cid_match and any(kw in lower for kw in ("лини", "мощност", "вт", "квт", "фаз")):
             cid = cid_match.group(1)
             summary = self._load_electrical_summary()

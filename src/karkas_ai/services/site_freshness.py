@@ -22,6 +22,10 @@ INVENTORY_NAME = "scene_inventory.json"
 D05_MANIFEST = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/visuals_manifest.json")
 #: The plan of the house the sections, the views and the finishes read (services/base_plan.py).
 BASE_PLAN = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/base_plan.json")
+#: Packages made from a section's table of points: a change of the table makes them stale too.
+SECTION_TABLES = {
+    "PKG_01_Electrical": Path("02_WORK_IN_PROGRESS/D02_Electrical_Automation/eo_points.csv")
+}
 
 
 def sha256_file(path: Path) -> str:
@@ -37,6 +41,15 @@ def current_sources(base_dir: Path) -> dict[str, str]:
     return {
         name: sha256_file(base_dir / name) for name in SITE_SOURCES if (base_dir / name).is_file()
     }
+
+
+def package_sources(repo_root: Path, pkg: str) -> dict[str, str]:
+    """What a package is built from now: the base models and its section's table of points."""
+    sources = current_sources(repo_root / "01_BASE_GEOMETRY")
+    table = SECTION_TABLES.get(pkg)
+    if table is not None and (repo_root / table).is_file():
+        sources[table.name] = sha256_file(repo_root / table)
+    return sources
 
 
 def _recorded(path: Path) -> dict[str, str] | None:
@@ -75,11 +88,13 @@ def stale_site_artifacts(repo_root: Path) -> list[str]:
 
 
 def stale_packages(repo_root: Path) -> list[str]:
-    """Package codes whose release was built from another model of the house (or does not say)."""
-    base = current_sources(repo_root / "01_BASE_GEOMETRY")
+    """Package codes whose release was built from another model of the house, or from another
+    table of its section (or does not say)."""
     stale = []
     for meta in sorted((repo_root / "03_DELIVERABLES").glob("PKG_*/package_meta.json")):
         recorded = _recorded(meta)
-        if recorded is None or _house(recorded) != _house(base):
+        now = package_sources(repo_root, meta.parent.name)
+        now.pop(SITE_SOURCES[0], None)  # the plot is not what a package is made from
+        if recorded is None or any(recorded.get(name) != now[name] for name in now):
             stale.append(meta.parent.name)
     return stale

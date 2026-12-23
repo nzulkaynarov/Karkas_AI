@@ -1,8 +1,8 @@
 Id	Description	Qty	Unit	Designators
-1	Cable, ВВГнг(А)-LS 3x1.5, 3 x 1.5 mm²	18	m	W_201_IN, W_201_OUT, W_202_SAKZ
+1	Cable, ВВГнг(А)-LS 3x1.5, 3 x 1.5 mm²	43	m	W_201_IN, W_201_OUT, W_202_SAKZ
 2	Cable, КВВГнг(А)-LS 2x0.75, 2 x 0.75 mm²	3	m	W_VALVE
 3	Connector, Блок САКЗ (CH4 + CO), Автоматика газа [RED ZONE], 5 pins	1		SAKZ_CTRL
 4	Connector, ИБП онлайн 1.5 кВА, АКБ 100 А·ч (≥4 ч резерв), 6 pins	1		UPS_1500
 5	Connector, Клапан-отсекатель газа, Нормально закрытый DN20 [RED ZONE], 2 pins	1		GAS_VALVE
-6	Connector, Клеммник DIN (пом. 5, стена С6), ВРУ + ЩР-2 (вне котельной), 4 pins	1		XT_VRU
+6	Connector, Клеммник DIN (щит дома, зал), Щит дома, 4 pins	1		XT_VRU
 7	Connector, Котёл газовый 28 кВт + БКН, пом. 6 Котельная [RED ZONE], 3 pins	1		BOILER_28KW

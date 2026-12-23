@@ -430,7 +430,7 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 180" style="width:100%;height:41mm;border:1px solid #cbd5e1;background:#ffffff;">
     <rect x="20" y="14" width="215" height="48" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
     <text x="127" y="34" text-anchor="middle" fill="#991b1b" font-size="9.5" font-weight="bold" font-family="DejaVu Sans">Газ + Клапан САКЗ [RED]</text>
-    <text x="127" y="50" text-anchor="middle" fill="#991b1b" font-size="8.2" font-family="DejaVu Sans">Датчики CH4/CO · линия 2.02</text>
+    <text x="127" y="50" text-anchor="middle" fill="#991b1b" font-size="8.2" font-family="DejaVu Sans">Датчики CH4/CO · своя линия</text>
     <line x1="235" y1="38" x2="295" y2="38" stroke="#dc2626" stroke-width="2.5"/>
 
     <rect x="295" y="10" width="290" height="54" rx="6" fill="#dc2626"/>
@@ -443,7 +443,7 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
     <line x1="585" y1="37" x2="650" y2="37" stroke="#dc2626" stroke-width="2.5"/>
 
     <rect x="915" y="14" width="185" height="46" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
-    <text x="1007" y="33" text-anchor="middle" fill="#065f46" font-size="9.2" font-weight="bold" font-family="DejaVu Sans">ИБП 1.5 кВА (2.01)</text>
+    <text x="1007" y="33" text-anchor="middle" fill="#065f46" font-size="9.2" font-weight="bold" font-family="DejaVu Sans">ИБП 1.5 кВА</text>
     <text x="1007" y="49" text-anchor="middle" fill="#065f46" font-size="8.0" font-family="DejaVu Sans">Стена С6, пом. 5</text>
 
     <line x1="762" y1="60" x2="762" y2="86" stroke="#0f172a" stroke-width="2"/>
@@ -495,7 +495,7 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
     <thead><tr><th>Смежный раздел</th><th>Точка стыковки</th><th>Требование до начала работ</th></tr></thead>
     <tbody>
       <tr><td><strong>Общестрой (обмер Старого дома)</strong></td><td>Отметка чистого пола, перепад пола пом. 6 (−400 мм, проверить рулеткой), проёмы О8/О9</td><td>Согласовать высоту стяжки над ЭППС 50 мм и размер окна О8 под радиатор Р-5</td></tr>
-      <tr><td><strong>Электрика</strong></td><td>Линии 2.01 (котёл/насосы через ИБП) и 2.02 (САКЗ), УЗО 10 мА</td><td>Не заводить трубы под щитом ВРУ (стена С6); розетки ИБП в сухой зоне пом. 6</td></tr>
+      <tr><td><strong>Электрика</strong></td><td>Линия котла и насосов через ИБП, линия датчиков газа и клапана, розетки санузлов с УЗО 10 мА</td><td>Не вести трубы над и под основным щитом участка: он в котельной за дверью; розетка ИБП — в сухом месте</td></tr>
       <tr><td><strong>Изделия и мебель (Мебель / Кухня)</strong></td><td>пом. 8 Кухня: зона без петель ТП (600 мм), вывод мойки/ПММ ВК-11/12</td><td>Подтвердить расположение гарнитура до укладки петли ТП-9</td></tr>
       <tr><td><strong>Участок и виды (Двор / Ландшафт)</strong></td><td>Выпуск К1 Ø110 к септику, ввод ХВС Ø32, гильза Оч.2 к SB</td><td>Уложить все подземные гильзы до заливки отмостки и брусчатки</td></tr>
     </tbody>

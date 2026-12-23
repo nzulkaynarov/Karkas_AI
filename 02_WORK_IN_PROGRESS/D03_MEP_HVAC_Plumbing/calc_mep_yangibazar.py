@@ -310,7 +310,7 @@ BOM_ITEMS: list[tuple[str, str, str, str, str, float, float, str]] = [
         "компл",
         1,
         590.0,
-        "Питание от ИБП 1.5 кВА (линия 2.01)",
+        "Питание от ИБП 1.5 кВА (линия котла)",
     ),
     (
         "EXP-TANK-KIT",

@@ -19,7 +19,7 @@ from karkas_ai.models import (
     QrStatusResponse,
     SignoffRecord,
 )
-from karkas_ai.services.site_freshness import current_sources
+from karkas_ai.services.site_freshness import package_sources
 from scripts.build_deliverable import (
     archive_existing_files,
     build_status_url,
@@ -365,7 +365,7 @@ def build_package_pdfs(
         existing_meta["draft_version"] = version
     existing_meta["updated_at"] = datetime.now(UTC).isoformat()
     # The base models this release was built from: the stage gate «пакеты свежие» checks them.
-    existing_meta["sources"] = current_sources(deliverables_dir.parent / "01_BASE_GEOMETRY")
+    existing_meta["sources"] = package_sources(deliverables_dir.parent, pkg)
     _write_meta(deliverables_dir, pkg, existing_meta)
 
     return get_package_summary(

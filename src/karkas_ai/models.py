@@ -165,6 +165,17 @@ class BaseReturnPlotChange(BaseModel):
     lines: list[str] = Field(default_factory=list)
 
 
+class BaseReturnPlotNames(BaseModel):
+    """The owner's words for an object; empty where the former ones stay."""
+
+    name: str
+    place: str
+
+
+class BaseReturnPlotName(BaseReturnPlotChange):
+    edit: BaseReturnPlotNames
+
+
 class BaseReturnPlotNew(BaseModel):
     """An object the file was not given out with; comes into the base only by its name."""
 
@@ -177,6 +188,8 @@ class BaseReturnPlot(BaseModel):
 
     objects: int
     changes: list[BaseReturnPlotChange]
+    #: Objects the owner renamed or moved to another group.
+    names: list[BaseReturnPlotName] = Field(default_factory=list)
     missing: list[BaseReturnPlotChange]
     new: list[BaseReturnPlotNew]
 

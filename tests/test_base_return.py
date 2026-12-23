@@ -293,9 +293,14 @@ def _thing(name: str, gid: str, *box: int, step: int = 0, **more: Any) -> dict[s
 
 
 def test_the_plot_around_the_house_is_compared_object_by_object() -> None:
-    base = {"elements": [{"cls": "IfcWall", "name": "EH_E1_Wall_01", "gid": "h", "box": [0] * 6}]}
+    base = {
+        "elements": [
+            {"cls": "IfcWall", "name": "EH_E1_Wall_01", "gid": "h", "box": [0] * 6},
+            {"cls": "IfcSlab", "name": "EH_E1_Slab_01", "gid": "fs", "box": [0] * 6},
+        ]
+    }
     wall = _thing("Стена 01 · наружная, юг", "h", 0, 0, 0, 1, 1, 1, step=1)
-    floor = _thing("Пол 01 · Кухня", "f", 0, 0, 0, 1, 1, 1, step=2)
+    floor = _thing("Пол 01 · Кухня", "f", 0, 0, 0, 1, 1, 1, step=2, tag="EH_E1_Slab_01/01")
     given = {
         "elements": [
             wall, floor,
@@ -348,8 +353,39 @@ def test_the_plot_around_the_house_is_compared_object_by_object() -> None:
     with pytest.raises(base_return.BaseReturnError):
         base_return.plot_edits(plot, [], ["Бассейн"])
     # a file of the house alone says nothing of the plot
-    empty = {"objects": 0, "changes": [], "missing": [], "new": []}
+    empty = {"objects": 0, "changes": [], "names": [], "missing": [], "new": []}
     assert base_return.compare_plot(stood, [], []) == empty
+
+
+def test_the_owners_names_and_groups_are_told_apart_from_the_numbers_of_the_export() -> None:
+    given = [
+        _thing(f"Куст {n:02d}", f"k{n}", n * 100, 0, 0, n * 100 + 50, 50, 50, steps=[n], step=n)
+        for n in range(1, 4)
+    ]
+    file = [{**e, "whole": 90, "tag": ""} for e in given]
+    file[0]["name"] = "Роза у крыльца"
+    file[1]["name"] = "Куст#1"
+    file[2] |= {"name": "Куст 07", "whole": 0}  # another number is not another name
+    group = {"cls": "IfcElementAssembly", "name": "Цветник", "gid": "g", "step": 90, "whole": 0,
+             "place": "Двор · Сад"}  # fmt: skip
+    base: dict[str, Any] = {"elements": []}
+    _, stood, stands, new = base_return._split_plot(
+        {"elements": [*file, group]}, base, {"elements": given}
+    )
+    plot = base_return.compare_plot(stood, stands, new)
+    assert plot["changes"] == [] and plot["missing"] == [] and plot["new"] == []
+    assert [n["edit"] for n in plot["names"]] == [
+        {"do": "name", "tag": "ST_k1", "name": "Роза у крыльца", "place": "Двор · Цветник"},
+        {"do": "name", "tag": "ST_k2", "name": "", "place": "Двор · Цветник"},
+    ]
+    assert base_return._names_text(plot["names"]) == [
+        "  Двор · Сад: Куст 01 → Роза у крыльца",
+        "  группа Двор · Сад → Двор · Цветник: предметов 2",
+    ]
+    # a group that is not in the file at all is one line, not one per object
+    assert base_return._missing_text(
+        [{"name": e["name"], "place": e["place"]} for e in given], plot["groups"]
+    ) == ["  Двор · Сад: нет всей группы, предметов 3."]
 
 
 def test_a_copy_taken_into_the_base_is_known_in_the_owners_own_file() -> None:
@@ -424,7 +460,7 @@ def test_the_whole_plot_is_given_out_and_reads_back_without_changes(tmp_path: Pa
     assert difference["outside"] == [] and all(c["ok"] for c in difference["checks"])
     assert difference["plot"]["objects"] > 400
     assert difference["plot"]["changes"] == [] and difference["plot"]["missing"] == []
-    assert difference["plot"]["new"] == []
+    assert difference["plot"]["new"] == [] and difference["plot"]["names"] == []
     # no code names, no nameless parts, one id each; every whole object where it stood
     elements = base_return.read(plot, CAD_PYTHON)["elements"]
     assert not [e for e in elements if not e["name"] or re.search(r"[A-Z]{2}_[A-Z]", e["name"])]
@@ -540,6 +576,7 @@ def test_moved_walls_show_what_the_rooms_become(tmp_path: Path) -> None:
 _EDIT = """
 import sys
 import ifcopenshell, ifcopenshell.guid
+import ifcopenshell.api.aggregate, ifcopenshell.api.root, ifcopenshell.api.spatial
 import ifcopenshell.util.element as el
 f = ifcopenshell.open(sys.argv[1])
 by = {(el.get_container(e).Name, e.Name): e for e in f.by_type("IfcElement")}
@@ -564,6 +601,15 @@ red.Styles = (f.createIfcSurfaceStyleShading(f.createIfcColourRgb(None, 0.8, 0.1
 bin_.Representation.Representations[0].Items[0].StyledByItem[0].Styles = (red,)
 hoop = by["Баскетбольное кольцо", "Щит 1,8 × 1,05 м"]
 shift(copy(hoop, "Качели", ifcopenshell.guid.new()), 3.0, 3.0)
+by["Уличное ограждение и ворота", "Мусорный бак 02"].Name = "Бак для стекла"
+lamps = [e for (group, name), e in by.items() if group == "Освещение"]
+yard = el.get_container(lamps[0])
+box = ifcopenshell.api.root.create_entity(f, ifc_class="IfcElementAssembly", name="Свет в саду")
+ifcopenshell.api.aggregate.assign_object(f, products=lamps, relating_object=box)
+ifcopenshell.api.spatial.assign_container(f, products=[box], relating_structure=yard)
+next(e for e in lamps if e.Name == "Столбик 01").Name = "Столбик у калитки"
+next(e for e in f.by_type("IfcDoor") if e.Name.startswith("Дверь 03")).Name = "Дверь котельной"
+next(e for e in f.by_type("IfcSlab") if e.Name.startswith("Пол 02")).Name = "Пол тут"
 for e in f.by_type("IfcElement"):
     e.Tag = None  # SketchUp drops it
 f.write(sys.argv[2])
@@ -606,6 +652,13 @@ def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
     assert [n["name"] for n in plot["new"]] == ["Качели"]
     assert "Двор и ограда · Озеленение: Садовая скамья. Сдвиг" in base_return.text(difference)
 
+    named = {n["name"]: n["edit"] for n in plot["names"]}
+    assert named.pop("Мусорный бак 02")["name"] == "Бак для стекла"
+    assert named.pop("Столбик 01")["name"] == "Столбик у калитки"
+    assert len(named) == 33 and {n["place"] for n in named.values()} == {
+        "Двор и ограда · Свет в саду"
+    }
+
     edits = base_return.plot_edits(plot, ["Качели"], [])
     base_return.write_plot(tmp_path, CAD_PYTHON, mine, edits)
     assert len(list((tmp_path / "99_ARCHIVE/01_BASE_GEOMETRY").glob("*_plot_edit/*.ifc"))) == 1
@@ -625,5 +678,7 @@ def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
     base_export.build(tmp_path, CAD_PYTHON)
     again = base_return.check(tmp_path, CAD_PYTHON, mine)["plot"]
     assert again["changes"] == [] and again["missing"] == [] and again["new"] == []
+    assert again["names"] == []
     fresh = base_return.check(tmp_path, CAD_PYTHON, tmp_path / base_export.PLOT)["plot"]
     assert fresh["changes"] == [] and fresh["missing"] == [] and fresh["new"] == []
+    assert fresh["names"] == [] and fresh["groups"]["Двор и ограда · Свет в саду"] == 34

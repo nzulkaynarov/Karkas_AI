@@ -63,8 +63,23 @@ def group_said(group: str) -> str:
     return next((short for start, short in SHORT.items() if group.startswith(start)), said(group))
 
 
-def place_of(e) -> tuple[str, str, str]:
+def given(e, part: int = 1) -> tuple[str, str]:
+    """Place and name the owner gave an element (its part) in their own editor, if any."""
+    said_so = el.get_psets(e)["DH_Source"]
+    n = f" {part}" if part > 1 else ""
+    return said_so.get(f"OwnerPlace{n}") or "", said_so.get(f"OwnerName{n}") or ""
+
+
+def place_of(e, part: int = 1) -> tuple[str, str, str]:
     """Building, group and name of an element, in the owner's own words."""
+    building, group, name = imported_place(e)
+    place, own = given(e, part)
+    if place:
+        building, _, group = place.partition(" · ")
+    return building, group, own or name
+
+
+def imported_place(e) -> tuple[str, str, str]:
     storey = el.get_container(e).Name
     group, *rest = el.get_psets(e)["DH_Source"]["SketchUpPath"].split(" / ")
     code = storey.split("_")[0]
@@ -116,32 +131,50 @@ def add_plot(out, site_path: str) -> None:
     settings = ifcopenshell.geom.settings()
     settings.set("use-world-coords", True)
     elements = sorted((e for e in site.by_type("IfcElement") if on_plot(e)), key=lambda e: e.Name)
-    places = {e.id(): place_of(e) for e in elements}
-    of_name = collections.Counter(places.values())
+    shapes = {}
+    for e in elements:
+        g = ifcopenshell.geom.create_shape(settings, e).geometry
+        shapes[e.id()] = g, sorted(set(np.array(g.material_ids).tolist()))
+
+    def places(e) -> list[tuple[str, str, str]]:
+        """One place for an element, or one per part when the owner named the parts apart."""
+        parts = range(1, len(shapes[e.id()][1]) + 1)
+        return [place_of(e, n) for n in parts]
+
+    # an element counts once under a name, its parts are told apart by «часть»
+    of_name = collections.Counter(p for e in elements for p in dict.fromkeys(places(e)))
     taken: collections.Counter = collections.Counter()
     buildings = {"Старый дом": out.building}
     colours: dict = {}
     for e in elements:
-        building, group, name = places[e.id()]
-        if building not in buildings:
-            buildings[building] = out.part("IfcBuilding", building, out.site)
-        key = f"{building}/{group}"
-        if key not in out.storeys:
-            out.storeys[key] = out.part("IfcBuildingStorey", group, buildings[building])
-        if of_name[building, group, name] > 1:
-            taken[key, name] += 1
-            name = f"{name} {taken[key, name]:02d}"
-        g = ifcopenshell.geom.create_shape(settings, e).geometry
+        g, used = shapes[e.id()]
         verts, faces = np.array(g.verts).reshape(-1, 3), np.array(g.faces).reshape(-1, 3)
         of_face = np.array(g.material_ids)
-        used = sorted(set(of_face.tolist()))
+        mine = places(e)
+        numbered = {}
+        for place in dict.fromkeys(mine):
+            building, group, name = place
+            if of_name[place] > 1:
+                taken[place] += 1
+                name = f"{name} {taken[place]:02d}"
+            numbered[place] = name
         for i, m in enumerate(used):
             # an element of several materials comes as a body for each: in one element an
             # editor would show them as nameless components
+            building, group, _ = mine[i]
+            if building not in buildings:
+                buildings[building] = out.part("IfcBuilding", building, out.site)
+            # a group of the measured house is one with the owner's group of that name
+            key = group if building == "Старый дом" and group in out.storeys else None
+            key = key or f"{building}/{group}"
+            if key not in out.storeys:
+                out.storeys[key] = out.part("IfcBuildingStorey", group, buildings[building])
             f = faces[of_face == m]
             ids, index = np.unique(f, return_inverse=True)
             item = out.mesh(verts[ids], index.reshape(-1, 3))
             colour = style_of(out, site, g.materials[m], colours) if m >= 0 else "Стена несущая"
-            part = name if len(used) == 1 else f"{name}, часть {i + 1}"
+            name = numbered[mine[i]]
+            if mine.count(mine[i]) > 1:
+                name = f"{name}, часть {i + 1}"
             source = e if i == 0 else f"{e.Name}/{i + 1:02d}"
-            out.add(e.is_a(), part, key, item, colour, source)
+            out.add(e.is_a(), name, key, item, colour, source)

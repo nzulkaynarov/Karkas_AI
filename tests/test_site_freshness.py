@@ -94,7 +94,6 @@ def test_composite_worker_swaps_the_house(tmp_path: Path) -> None:
                 "site_ifc": str(base / "yangibazar.ifc"),
                 "house_ifc": str(base / "dream_home.ifc"),
                 "house_building": "EH",
-                "footprint_tolerance_m": 0.2,
                 "out_glb": str(tmp_path / "c.glb"),
                 "out_inventory": str(tmp_path / "inv.json"),
             }
@@ -111,5 +110,9 @@ def test_composite_worker_swaps_the_house(tmp_path: Path) -> None:
     kept_eh = inv["from_site_model"].get("EH", {})
     # Inside the measured footprint nothing of the old EH is kept: no second set of walls.
     assert "IfcWall" not in kept_eh
+    # Nor its doors, which stood open beside the measured ones (the two are the veranda's); the
+    # gutters and their pipes stay.
+    assert kept_eh["IfcDoor"] == 2
+    assert kept_eh["IfcPipeSegment"] == 8
     assert inv["from_house_model"]["EH"]["IfcWall"] >= 4
     assert "NH" in inv["from_site_model"]

@@ -7,9 +7,10 @@ Runs in the CAD runtime Python:
 `services/base_return.py` decides what is an edit (`compare_plot`); here the bodies go over.
 An edit is one of
     {"do": "replace", "tag": <code>[/<part>], "steps": [...], "paint": bool}
-    {"do": "add", "like": <code>, "name": "", "gid": ..., "steps": [...]}
-    {"do": "add", "like": "", "name": <name>, "gid": ..., "steps": [...]}
+    {"do": "add", "like": <code> or "", "name": <name>, "place": <building · group> or "",
+     "gid": ..., "steps": [...]}
     {"do": "remove", "tag": <code>[/<part>]}
+    {"do": "name", "tag": <code>[/<part>], "name": <name> or "", "place": <building · group> or ""}
 where `steps` are the numbers of the elements of the returned file the body comes from. An
 element nobody edited keeps its body, its colours and its GlobalId untouched.
 """
@@ -160,7 +161,24 @@ class Site:
 
     # --- new objects ---
 
-    def add(self, like: str, name: str, gid: str, steps: list[int]) -> None:
+    def name(self, tag: str, name: str, place: str) -> None:
+        """The owner's own words for an element or a part; the import's stay beside them."""
+        code, _, number = tag.partition("/")
+        n = f" {int(number)}" if int(number or 1) > 1 else ""
+        e = self.by_code[code]
+        words = {f"OwnerName{n}": name, f"OwnerPlace{n}": place}
+        self.say(e, {k: v for k, v in words.items() if v})
+
+    def say(self, e, properties: dict) -> None:
+        pset = next(
+            (r.RelatingPropertyDefinition for r in e.IsDefinedBy
+             if r.RelatingPropertyDefinition.Name == "DH_Source"),
+            None,
+        )  # fmt: skip
+        pset = pset or ifcopenshell.api.pset.add_pset(self.f, product=e, name="DH_Source")
+        ifcopenshell.api.pset.edit_pset(self.f, pset=pset, properties=properties)
+
+    def add(self, like: str, name: str, place: str, gid: str, steps: list[int]) -> None:
         f = self.f
         if like:
             code, _, _ = like.partition("/")
@@ -190,8 +208,8 @@ class Site:
         )
         e.Representation = f.createIfcProductDefinitionShape(None, None, [body])
         ifcopenshell.api.spatial.assign_container(f, products=[e], relating_structure=where)
-        pset = ifcopenshell.api.pset.add_pset(f, product=e, name="DH_Source")
-        ifcopenshell.api.pset.edit_pset(f, pset=pset, properties={"SketchUpPath": path})
+        words = {"SketchUpPath": path, "OwnerName": name, "OwnerPlace": place}
+        self.say(e, {k: v for k, v in words.items() if v})
         self.by_code[e.Name] = e
         self.material(e)
 
@@ -205,10 +223,13 @@ def main(site_path: str, returned: str, edits_path: str, target_path: str) -> No
     with open(edits_path, encoding="utf-8") as f:
         edits = json.load(f)
     # a new or a missing item renumbers the parts of its element: find them all first
-    targets = [site.part(e["tag"]) if e["do"] != "add" else None for e in edits]
+    bodies = ("replace", "remove")
+    targets = [site.part(e["tag"]) if e["do"] in bodies else None for e in edits]
     for e in edits:
         if e["do"] == "add":
-            site.add(e["like"], e["name"], e["gid"], e["steps"])
+            site.add(e["like"], e["name"], e["place"], e["gid"], e["steps"])
+        if e["do"] == "name":
+            site.name(e["tag"], e["name"], e["place"])
     for e, target in zip(edits, targets, strict=True):
         if e["do"] == "replace":
             site.replace(target, e["steps"], e["paint"])

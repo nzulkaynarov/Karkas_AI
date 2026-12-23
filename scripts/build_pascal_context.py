@@ -81,7 +81,6 @@ def build_parts(tmp: Path) -> tuple[list[tuple[str, bytes]], dict[str, int]]:
                 "site_ifc": str(base / "yangibazar.ifc"),
                 "house_ifc": str(base / "dream_home.ifc"),
                 "house_building": HOUSE_BUILDING,
-                "footprint_tolerance_m": FOOTPRINT_TOLERANCE_M,
                 "include_house": False,
                 "groups": groups,
                 "groups_dir": str(raw),

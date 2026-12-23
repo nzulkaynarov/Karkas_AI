@@ -52,6 +52,8 @@ FLOOR = "уровень пола"  # a room's clean floor against the house's, m
 MAX_BYTES = 64 * 1024 * 1024
 TOL = 2  # mm: below this two readings of one size are the same size
 SAME_COLOUR = 0.02  # SketchUp keeps a colour in 256 steps
+UNNAMED = "Undefined"  # what SketchUp calls an object nobody named
+YARD = "Двор и ограда"  # where a new object goes when the file does not say the building
 GAP_MIN = 30  # mm: a free strip of a hole thinner than this is a mounting gap
 #: Rebuilt from the table of sizes: an editor need not return them.
 DERIVED = {"IfcOpeningElement", "IfcSpace"}
@@ -683,14 +685,19 @@ def _split_plot(
     An object is of the plot by its GlobalId or by its name. What an editor nested in it goes
     with it: people draw inside a group, and the group is still the bench.
     """
+    codes = {e["name"] for e in base["elements"]}
     house = {e["gid"] for e in base["elements"] if e.get("gid")}
-    around = [
-        _whole([e], e["name"])
-        for e in given["elements"]
-        if "box" in e and e["gid"] not in house and not _of_house(e["name"])
-    ]
+    around: list[Element] = []
+    called: dict[str, str] = {}  # the plain names of the house as they were given out
+    for e in given["elements"]:
+        code, slash, _ = e.get("tag", "").partition("/")
+        if e["gid"] in house or (slash and code in codes and _of_house(e["name"])):
+            called[e["gid"]] = e["name"]
+        elif "box" in e:
+            around.append(_whole([e], e["name"]))
     ids = {e["gid"] for e in around}
-    names = {e["name"] for e in around}
+    names = {e["name"] for e in around if not _of_house(e["name"])}
+    present = {e["name"] for e in returned["elements"]}
     by_step = {e["step"]: e for e in returned["elements"]}
 
     def known(e: Element) -> bool:
@@ -715,9 +722,12 @@ def _split_plot(
             "box" not in e
             or "area" not in e
             or e["cls"] in DERIVED
-            or any(x.get("gid") in house or _of_house(x["name"]) for x in line)
+            or any(x.get("gid") in called or _of_house(x["name"]) for x in line)
         ):
-            rest.append(e)
+            # a part of the house under a new name is still that part: the portal names them
+            plain = called.get(e.get("gid", ""))
+            renamed = plain and plain not in present and not _of_house(e["name"])
+            rest.append({**e, "name": plain} if renamed else e)
         else:
             # SketchUp puts a whole imported model under one object named as its file
             inside = [x for x in line if not x["name"].endswith(".ifc")] or [e]
@@ -728,7 +738,23 @@ def _split_plot(
     new = [_whole(parts, by_step[step]["name"]) for step, parts in strange.items()]
     for step, e in zip([*mine, *strange], [*stands, *new], strict=True):
         e["gid"] = by_step[step]["gid"]
+        e["place"] = _place(up(by_step[step]))
     return {**returned, "elements": rest}, around, stands, new
+
+
+def _place(line: list[Element]) -> str:
+    """Building and group of an object: the owner's own group wins over the file's storey."""
+    building, _, group = line[-1].get("place", "").partition(" · ")
+    for x in line[1:]:
+        if x["name"] and x["name"] != UNNAMED and not x["name"].endswith(".ifc"):
+            group = _bare(x["name"])
+            break
+    return f"{building} · {group}" if building and group else group
+
+
+def _bare(name: str) -> str:
+    """A name without the «#1» SketchUp adds to a repeated component."""
+    return re.sub(r"#\d+$", "", name).strip()
 
 
 def _far(a: Element, b: Element) -> int:
@@ -816,7 +842,7 @@ def compare_plot(
     model needs to take it over (`scripts/plot_apply_worker.py`).
     """
     if not returned:
-        return {"objects": 0, "changes": [], "missing": [], "new": []}
+        return {"objects": 0, "changes": [], "names": [], "missing": [], "new": []}
     pairs, gone, copies, unknown = _paired(given, returned, new)
     order = {id(e): i for i, e in enumerate(given)}
     changes: list[dict[str, Any]] = []
@@ -841,13 +867,15 @@ def compare_plot(
                 "name": n["name"],
                 "place": like["place"],
                 "lines": [f"Новый предмет: копия, середина в точке {at} мм."],
-                "edit": {"do": "add", "like": like["tag"], "name": "", "gid": n["gid"],
-                         "steps": n["steps"]},
+                "edit": {"do": "add", "like": like["tag"], "gid": n["gid"], "steps": n["steps"],
+                         "name": _new_name(like, n), "place": _new_place(like, n)},
             }
         )  # fmt: skip
     return {
         "objects": len(pairs) + len(copies),
         "changes": changes,
+        "names": _names(pairs, order),
+        "groups": dict(Counter(e["place"] for e in given)),
         "missing": [
             {"name": o["name"], "place": o["place"], "edit": {"do": "remove", "tag": o["tag"]}}
             for o in gone
@@ -856,12 +884,58 @@ def compare_plot(
             {
                 "name": n["name"],
                 "size": [n["box"][i + 3] - n["box"][i] for i in range(3)],
-                "edit": {"do": "add", "like": "", "name": n["name"], "gid": n["gid"],
-                         "steps": n["steps"]},
+                "edit": {"do": "add", "like": "", "gid": n["gid"], "steps": n["steps"],
+                         "name": _bare(n["name"]), "place": _full(n["place"], YARD)},
             }
             for n in unknown
         ],
     }  # fmt: skip
+
+
+def _full(place: str, building: str) -> str:
+    """A place with its building; a group outside every building goes to the given one."""
+    return place if " · " in place or not place else f"{building} · {place}"
+
+
+def _new_place(o: Element, n: Element) -> str:
+    """The group the owner moved an object to; empty if it stays (or the file does not say)."""
+    place = _full(n["place"], o["place"].partition(" · ")[0])
+    return "" if place == o["place"] else place
+
+
+def _new_name(o: Element, n: Element) -> str:
+    """The name the owner gave; empty if it is the same but for the number of the export."""
+    name = _bare(n["name"])
+    same = not name or name == UNNAMED or _stem(name) == _stem(o["name"])
+    return "" if same or _of_house(name) else name
+
+
+def _names(pairs: list[tuple[Element, Element]], order: dict[int, int]) -> list[dict[str, Any]]:
+    """What the owner called and grouped in their own way."""
+    out = []
+    for o, n in sorted(pairs, key=lambda p: order[id(p[0])]):
+        name, place = _new_name(o, n), _new_place(o, n)
+        if name or place:
+            edit = {"do": "name", "tag": o["tag"], "name": name, "place": place}
+            out.append({"name": o["name"], "place": o["place"], "edit": edit})
+    return out
+
+
+def _names_text(names: list[dict[str, Any]]) -> list[str]:
+    """New names one by one, moves between groups counted: a tidied file has hundreds."""
+    lines = [f"  {_label(n)} → {n['edit']['name']}" for n in names if n["edit"]["name"]]
+    moves = Counter((n["place"], n["edit"]["place"]) for n in names if n["edit"]["place"])
+    lines += [f"  группа {was} → {now}: предметов {k}" for (was, now), k in moves.items()]
+    return lines
+
+
+def _missing_text(missing: list[dict[str, Any]], groups: dict[str, int]) -> list[str]:
+    """What the file does not have; a group gone whole in one line."""
+    gone = Counter(m["place"] for m in missing)
+    whole = {place for place, k in gone.items() if k > 1 and k == groups.get(place)}
+    lines = [f"  {place}: нет всей группы, предметов {gone[place]}." for place in sorted(whole)]
+    lines += [f"  {_label(m)}. В файле нет." for m in missing if m["place"] not in whole]
+    return lines
 
 
 def plot_edits(plot: dict[str, Any], take: list[str], remove: list[str] | None) -> list[Element]:
@@ -871,7 +945,7 @@ def plot_edits(plot: dict[str, Any], take: list[str], remove: list[str] | None) 
     dimensions) and leaves out what is hidden, so neither is taken for the owner's wish.
     `remove` empty means everything the file does not have.
     """
-    edits = [c["edit"] for c in plot["changes"]]
+    edits = [c["edit"] for c in [*plot["changes"], *plot.get("names", [])]]
     for name in take:
         found = [n["edit"] for n in plot["new"] if n["name"] == name]
         if not found:
@@ -1295,9 +1369,13 @@ def text(difference: dict[str, Any]) -> str:
     if plot and plot["objects"]:
         lines += ["", f"Участок вокруг дома: узнано предметов {plot['objects']}."]
         lines += [f"  {_label(c)}. {' '.join(c['lines'])}" for c in plot["changes"]]
-        lines += [f"  {_label(m)}. В файле нет: убран или скрыт." for m in plot["missing"]]
-        if not plot["changes"] and not plot["missing"]:
+        if not plot["changes"] and not plot["missing"] and not plot.get("names"):
             lines.append("  Отличий нет.")
+        if plot.get("names"):
+            lines += ["", "Новые названия и группы:", *_names_text(plot["names"])]
+        if plot["missing"]:
+            lines += ["", "Чего в файле нет (убрано или скрыто):"]
+            lines += _missing_text(plot["missing"], plot.get("groups", {}))
         if plot["new"]:
             lines += ["", "Незнакомые предметы, вносятся только по названию:"]
             seen = Counter(n["name"] for n in plot["new"])

@@ -5,10 +5,9 @@
 Writes one GLB of the whole plot and an inventory JSON. The plot is the site model with the
 EH shell replaced by the LiDAR-checked house model:
 - from dream_home.ifc: every element of the house (walls, slabs, roof, openings, ceilings);
-- from yangibazar.ifc: everything else. Inside the LiDAR footprint all of the site model's EH
-  is left out: its shell is the old, unmeasured one, and its furniture and equipment stand
-  where that old shell had its walls (furnishing comes from the «Обставить» variants).
-  Whatever EH has outside the footprint (the veranda) stays.
+- from yangibazar.ifc: everything else. Of the site model's EH only what stands around the
+  measured house stays (the veranda, the gutters: `plot_export_worker.on_plot`): its shell is
+  the old, unmeasured one, and its furniture and equipment stand where that shell had walls.
 
 With "include_house": false in the config the house itself is left out: the plot around it,
 for a scene that builds the house natively (scripts/build_pascal_context.py). With "groups"
@@ -27,6 +26,7 @@ import ifcopenshell
 import ifcopenshell.geom as geom
 import ifcopenshell.util.element as uel
 import numpy as np
+from plot_export_worker import on_plot
 
 #: Never drawn: room volumes, voids, helper volumes.
 SKIP_CLASSES = ("IfcSpace", "IfcOpeningElement", "IfcVirtualElement")
@@ -105,31 +105,21 @@ def main(config_path: str) -> None:
     site = ifcopenshell.open(cfg["site_ifc"])
     house = ifcopenshell.open(cfg["house_ifc"])
     house_building = cfg["house_building"]
-    tolerance = float(cfg["footprint_tolerance_m"])
 
     settings = geom.settings()
     house_elements = drawable(house)
-    house_walls = [e for e in house_elements if e.is_a("IfcWall")]
-    wall_boxes = world_boxes(settings, house, house_walls)
-    if not wall_boxes:
+    if not any(e.is_a("IfcWall") for e in house_elements):
         raise SystemExit("No walls in the house model: cannot place it on the site.")
-    lo = np.min([b[0] for b in wall_boxes.values()], axis=0)
-    hi = np.max([b[1] for b in wall_boxes.values()], axis=0)
-    footprint = [lo[0] - tolerance, lo[1] - tolerance, hi[0] + tolerance, hi[1] + tolerance]
 
     site_elements = drawable(site)
     site_boxes = world_boxes(settings, site, site_elements)
     kept, replaced = [], []
     for e in site_elements:
-        box = site_boxes.get(e.id())
-        if box is None:
+        if e.id() not in site_boxes:
             continue
-        cx, cy = (box[0][:2] + box[1][:2]) / 2
-        inside = footprint[0] <= cx <= footprint[2] and footprint[1] <= cy <= footprint[3]
-        if building_of(e) == house_building and inside:
-            replaced.append(e)
-        else:
-            kept.append(e)
+        # what of the old house stays around the measured one is told in one place, so the
+        # views and the file given out show the same plot
+        (replaced if building_of(e) == house_building and not on_plot(e) else kept).append(e)
 
     groups = cfg.get("groups")
     ungrouped: list[str] = []
@@ -158,7 +148,6 @@ def main(config_path: str) -> None:
         return {b: dict(sorted(c.items())) for b, c in sorted(out.items())}
 
     inventory = {
-        "footprint_m": [round(v, 3) for v in footprint],
         "written": written,
         "ungrouped": ungrouped,
         "from_site_model": count(kept),

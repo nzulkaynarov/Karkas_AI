@@ -35,9 +35,6 @@ from scripts.run_dh_engine import resolve_freecad_python  # noqa: E402
 WORKER = Path(__file__).resolve().parent / "site_composite_worker.py"
 #: The building of the site model that dream_home.ifc replaces.
 HOUSE_BUILDING = "EH"
-#: Elements of the old EH whose centre lies this far outside the measured walls still count as
-#: the house (plaster, sills); the veranda lies well beyond it.
-FOOTPRINT_TOLERANCE_M = 0.2
 VIEW_NAMES = ("front.png", "top.png", "side.png", "iso.png")
 
 
@@ -83,7 +80,6 @@ def build_site_composite(
                     "site_ifc": str(site_ifc),
                     "house_ifc": str(house_ifc),
                     "house_building": HOUSE_BUILDING,
-                    "footprint_tolerance_m": FOOTPRINT_TOLERANCE_M,
                     "out_glb": str(composite),
                     "out_inventory": str(inventory_tmp),
                 }

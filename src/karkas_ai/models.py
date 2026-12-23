@@ -227,6 +227,88 @@ class BaseReturnView(BaseModel):
     file_url: str
 
 
+class WorkFile(BaseModel):
+    name: str
+    url: str
+    #: Opens in the browser (a PDF to look at) instead of going into a person's program.
+    view: bool = False
+
+
+class ReturnPart(BaseModel):
+    """One part of a difference: its title and its lines in plain words."""
+
+    key: str
+    title: str
+    lines: list[str]
+
+
+class ReturnDecision(BaseModel):
+    by: str
+    at: str
+
+
+class ReturnChoices(BaseModel):
+    """What may be added to the edit, each only on the word of the one who leads the object."""
+
+    #: Electrics: the drawing lacks points the table has; they go only when asked.
+    remove_missing: bool = False
+    #: Base: windows proposed for holes nothing fills.
+    windows: bool = False
+    #: Base: unknown objects, taken by name.
+    new: list[str] = Field(default_factory=list)
+    #: Base: how many objects of the plot the file does not have.
+    missing: int = 0
+
+
+class WorkReturn(BaseModel):
+    """Files a person returned for a section, with what they change; nothing is written yet."""
+
+    section: str
+    number: int
+    by: str
+    at: str
+    files: list[WorkFile]
+    parts: list[ReturnPart]
+    choices: ReturnChoices
+    #: Empty when the edit can be written in; otherwise why not, in plain words.
+    blocked: str = ""
+    applied: ReturnDecision | None = None
+    dismissed: ReturnDecision | None = None
+
+
+class WorkSection(BaseModel):
+    """A part of the object's package: the files to work with and what came back."""
+
+    key: str
+    title: str
+    note: str
+    files: list[WorkFile]
+    #: File types a return is made of; empty while the section has no files yet.
+    accepts: list[str] = Field(default_factory=list)
+    #: Whether a return may hold several files (a table and a drawing).
+    several: bool = False
+    #: The latest return nobody has decided on yet.
+    waiting: WorkReturn | None = None
+    #: The latest return written in.
+    last_applied: WorkReturn | None = None
+
+
+class WorkFilesView(BaseModel):
+    sections: list[WorkSection]
+
+
+class SectionApplyRequest(BaseModel):
+    remove_missing: bool = False
+
+
+class BaseApplyRequest(BaseModel):
+    # Base Geometry Lock: the edit rewrites 01_BASE_GEOMETRY.
+    confirm_base_geometry: bool = False
+    windows: bool = False
+    new: list[str] = Field(default_factory=list)
+    remove_missing: bool = False
+
+
 class GeometryImportRequest(BaseModel):
     filename: str = Field(..., min_length=1)
     force: bool = False

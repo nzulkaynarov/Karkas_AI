@@ -164,6 +164,7 @@ const DATA_QUERIES = [
   "task-board",
   "task-results",
   "ai-desk",
+  "work-files",
 ];
 
 function ShellLayout() {

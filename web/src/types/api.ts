@@ -1250,3 +1250,60 @@ export interface TemplateRefusal {
 export interface TemplateStatus {
   refused: TemplateRefusal | null;
 }
+
+/** A file a person takes into their own program, or one they returned. */
+export interface WorkFile {
+  name: string;
+  url: string;
+  /** Opens in the browser (a PDF to look at). */
+  view: boolean;
+}
+
+export interface ReturnPart {
+  key: string;
+  title: string;
+  lines: string[];
+}
+
+export interface ReturnDecision {
+  by: string;
+  at: string;
+}
+
+/** What may be added to the edit, each only on the word of the one who leads the object. */
+export interface ReturnChoices {
+  remove_missing: boolean;
+  windows: boolean;
+  new: string[];
+  missing: number;
+}
+
+/** Files returned for a section with what they change; nothing is written until decided. */
+export interface WorkReturn {
+  section: string;
+  number: number;
+  by: string;
+  at: string;
+  files: WorkFile[];
+  parts: ReturnPart[];
+  choices: ReturnChoices;
+  /** Empty when the edit can be written in; otherwise why not. */
+  blocked: string;
+  applied: ReturnDecision | null;
+  dismissed: ReturnDecision | null;
+}
+
+export interface WorkSection {
+  key: string;
+  title: string;
+  note: string;
+  files: WorkFile[];
+  accepts: string[];
+  several: boolean;
+  waiting: WorkReturn | null;
+  last_applied: WorkReturn | null;
+}
+
+export interface WorkFilesView {
+  sections: WorkSection[];
+}

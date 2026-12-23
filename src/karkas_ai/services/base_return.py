@@ -1246,6 +1246,16 @@ def apply(
     return result
 
 
+def dismiss(repo_root: Path, number: int, by: str) -> dict[str, Any]:
+    """The one who leads the object decided not to write it in; the file stays kept."""
+    record = load(repo_root, number)
+    if record.get("applied"):
+        raise BaseReturnError(f"Возврат {number} уже внесён в основу.")
+    record["dismissed"] = {"at": datetime.now(UTC).isoformat(timespec="seconds"), "by": by}
+    _store(repo_root, record)
+    return record
+
+
 def write_plot(repo_root: Path, cad_python: Path, returned: Path, edits: list[Element]) -> None:
     """The edits into the site model; the model as it was goes to the archive."""
     site = repo_root / base_export.SITE
@@ -1322,6 +1332,91 @@ def listing(repo_root: Path) -> list[dict[str, Any]]:
 def file_of(repo_root: Path, number: int) -> Path:
     record = load(repo_root, number)
     return repo_root / RETURNS / str(number) / str(record["file"])
+
+
+def sections(difference: dict[str, Any]) -> list[dict[str, Any]]:
+    """The difference by its parts, each a title and its lines, for a screen."""
+    out: list[dict[str, Any]] = []
+
+    def part(key: str, title: str, lines: list[str]) -> None:
+        if lines:
+            out.append({"key": key, "title": title, "lines": [line.strip() for line in lines]})
+
+    part("failed", "Файл не прошёл приём", [c["text"] for c in difference["checks"] if not c["ok"]])
+    lines = []
+    for change in difference["changes"]:
+        lines.append(" ".join([change["title"] + ".", *change["lines"]]))
+        lines += [f"Нужно: {need}" for need in change["needs"]]
+    part("changed", "Дом: было → стало", lines)
+    part(
+        "rooms",
+        "Помещения в чистоте после правки",
+        [
+            f"{r['number']}. {r['name']}: {r['was']['x']} × {r['was']['y']} мм, "
+            f"{r['was']['area_m2']} м² → {r['now']['x']} × {r['now']['y']} мм, "
+            f"{r['now']['area_m2']} м²"
+            for r in difference.get("rooms", [])
+        ],
+    )
+    part(
+        "windows",
+        "Новые окна в свободных отверстиях",
+        [
+            f"{change['title']}: {r['field']} {r['now']}"
+            for change in difference["changes"]
+            for r in change.get("new_opening", [])
+        ],
+    )
+    part(
+        "note",
+        "Таблица размеров",
+        [difference["table_note"]] if difference.get("table_note") else [],
+    )
+    part(
+        "house_missing",
+        "В файле нет частей дома",
+        [
+            m["name"] if said(m["name"]) == m["name"] else said(m["name"])
+            for m in difference["missing"]
+        ],
+    )
+    plot = difference.get("plot") or {}
+    part(
+        "plot",
+        "Участок: было → стало",
+        [f"{_label(c)}. {' '.join(c['lines'])}" for c in plot.get("changes", [])],
+    )
+    part("names", "Новые названия и группы", _names_text(plot.get("names", [])))
+    part(
+        "missing",
+        "Чего в файле нет: убрано или скрыто",
+        _missing_text(plot.get("missing", []), plot.get("groups", {})),
+    )
+    seen = Counter(n["name"] for n in plot.get("new", []))
+    part("new", "Незнакомые предметы", [f"{name} × {count}" for name, count in seen.items()])
+    part(
+        "outside",
+        "Не из основы, в сравнение не входят",
+        [f"{o['name']} × {o['count']}" for o in difference["outside"]],
+    )
+    return out
+
+
+def choices(difference: dict[str, Any]) -> dict[str, Any]:
+    """What the one who leads the object may add to the edit: each only on their word."""
+    plot = difference.get("plot") or {}
+    return {
+        "windows": any(change.get("new_opening") for change in difference["changes"]),
+        "new": list(dict.fromkeys(n["name"] for n in plot.get("new", []))),
+        "missing": len(plot.get("missing", [])),
+    }
+
+
+def writes_anything(difference: dict[str, Any]) -> bool:
+    """Whether the file changes the base without anything added by choice."""
+    plot = difference.get("plot") or {}
+    rows = any(change["table"] for change in difference["changes"])
+    return bool(rows or plot.get("changes") or plot.get("names"))
 
 
 def text(difference: dict[str, Any]) -> str:

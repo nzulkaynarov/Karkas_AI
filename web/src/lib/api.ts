@@ -55,6 +55,8 @@ import type {
   RoomPlanPuzzleReport,
   VisualRenderItem,
   WireVizDiagramItem,
+  WorkFilesView,
+  WorkReturn,
 } from "@/types/api";
 
 export const UNAUTHORIZED_EVENT = "karkas:unauthorized";
@@ -119,6 +121,43 @@ export const api = {
     });
   },
   getGeometry: () => apiFetch<GeometryStatusResponse>("/api/geometry"),
+  getWorkFiles: () => apiFetch<WorkFilesView>("/api/work-files"),
+  /** A section's files back from the specialist: kept and compared, nothing is changed. */
+  returnWorkFiles: (section: string, files: File[]) => {
+    const form = new FormData();
+    if (section === "base") {
+      form.append("file", files[0]);
+      return apiFetch<{ number: number }>("/api/base/returns", { method: "POST", body: form }).then(
+        (kept) => apiFetch<WorkReturn>(`/api/base/returns/${kept.number}/view`),
+      );
+    }
+    for (const file of files) form.append("files", file);
+    return apiFetch<WorkReturn>("/api/section/returns", { method: "POST", body: form });
+  },
+  dismissWorkReturn: (section: string, number: number) =>
+    apiFetch<WorkReturn>(
+      `/api/${section === "base" ? "base" : "section"}/returns/${number}/dismiss`,
+      { method: "POST" },
+    ),
+  applyWorkReturn: (
+    section: string,
+    number: number,
+    choice: { removeMissing: boolean; windows: boolean; taken: string[] },
+  ) =>
+    apiFetch<JobRecord>(`/api/${section === "base" ? "base" : "section"}/returns/${number}/apply`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        section === "base"
+          ? {
+              confirm_base_geometry: true,
+              windows: choice.windows,
+              new: choice.taken,
+              remove_missing: choice.removeMissing,
+            }
+          : { remove_missing: choice.removeMissing },
+      ),
+    }),
   importGeometry: (filename: string, force: boolean) =>
     apiFetch<GeometryStatusResponse>("/api/geometry/import", {
       method: "POST",

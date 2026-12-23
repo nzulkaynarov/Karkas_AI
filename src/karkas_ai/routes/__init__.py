@@ -17,12 +17,14 @@ from karkas_ai.routes import (
     source,
     tasks,
     team,
+    work_files,
     workspace,
 )
 
 AREAS = (
     ops,
     source,
+    work_files,
     workspace,
     model_views,
     packages,

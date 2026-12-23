@@ -7,6 +7,7 @@ import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialo
 import { PageHeader } from "@/components/layout";
 import { ModelPlan } from "@/components/ModelPlan";
 import { MaterialsBoard, ViewsBoard } from "@/components/RoomViews";
+import { WorkFiles } from "@/components/WorkFiles";
 import {
   Badge,
   Button,
@@ -23,7 +24,10 @@ const TABS = [
   ["plan", "План"],
   ["views", "Виды"],
   ["materials", "Материалы"],
+  ["files", "Файлы для работы"],
 ] as const;
+/** The team's tabs: the client sees the plan and the approved views only. */
+const TEAM_TABS: readonly string[] = ["materials", "files"];
 type ModelTab = (typeof TABS)[number][0];
 
 function isTab(value: string | null): value is ModelTab {
@@ -32,7 +36,7 @@ function isTab(value: string | null): value is ModelTab {
 
 /**
  * «Модель»: the house in one place — the plan with issues and element cards, the room views and
- * the finishes. `?tab=` picks the view; `?issue=` and `?element=` open the plan on that issue or
+ * the finishes, and the files people take into their own programs and return. `?tab=` picks the view; `?issue=` and `?element=` open the plan on that issue or
  * opening. The 3D editor left the portal on 2026-12-23 (work plan, step 0): its former tabs
  * (`3d`, `photos`, `takeoff`, `own`) open the plan.
  */
@@ -44,7 +48,7 @@ export function ModelPage() {
   const requested = params.get("tab");
   // `?step=2` is the former wizard's scene step, which held the plan.
   // «Материалы» is the team's: the client's link to it opens the model itself.
-  const allowed = isTab(requested) && (requested !== "materials" || hasRole(user, "foreman"));
+  const allowed = isTab(requested) && (!TEAM_TABS.includes(requested) || hasRole(user, "foreman"));
   const tab: ModelTab = allowed ? requested : "plan";
 
   const geometryQ = useQuery({ queryKey: ["geometry"], queryFn: api.getGeometry });
@@ -111,7 +115,7 @@ export function ModelPage() {
       >
         <TabsList aria-label="Виды модели">
           {/* Finishes are the team's work: the client sees only the approved views. */}
-          {TABS.filter(([id]) => id !== "materials" || hasRole(user, "foreman")).map(([id, label]) => (
+          {TABS.filter(([id]) => !TEAM_TABS.includes(id) || hasRole(user, "foreman")).map(([id, label]) => (
             <TabsTrigger key={id} value={id}>
               {label}
             </TabsTrigger>
@@ -125,6 +129,9 @@ export function ModelPage() {
         </TabsContent>
         <TabsContent value="materials" className="pt-6">
           <MaterialsBoard />
+        </TabsContent>
+        <TabsContent value="files" className="pt-6">
+          <WorkFiles />
         </TabsContent>
       </Tabs>
 

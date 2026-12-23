@@ -414,6 +414,47 @@ def receive(repo_root: Path, files: list[Path], by: str) -> dict[str, Any]:
     return record
 
 
+def load(repo_root: Path, number: int) -> dict[str, Any]:
+    record: dict[str, Any] = json.loads(
+        (_folder(repo_root, number) / "record.json").read_text(encoding="utf-8")
+    )
+    return record
+
+
+def listing(repo_root: Path) -> list[dict[str, Any]]:
+    """What came back, the latest first."""
+    root = repo_root / RETURNS
+    numbers = (
+        sorted((int(p.name) for p in root.iterdir() if p.name.isdigit()), reverse=True)
+        if root.is_dir()
+        else []
+    )
+    out = []
+    for number in numbers:
+        try:
+            out.append(load(repo_root, number))
+        except (SectionFileError, ValueError):
+            continue
+    return out
+
+
+def file_of(repo_root: Path, number: int, name: str) -> Path:
+    record = load(repo_root, number)
+    if name not in record["files"]:
+        raise SectionFileError("Такого файла в возврате нет.")
+    return _folder(repo_root, number) / name
+
+
+def dismiss(repo_root: Path, number: int, by: str) -> dict[str, Any]:
+    """The one who leads the object decided not to write it in; the files stay kept."""
+    record = load(repo_root, number)
+    if record["applied"]:
+        raise SectionFileError(f"Возврат {number} уже внесён: {record['applied']['at']}.")
+    record["dismissed"] = {"by": by, "at": datetime.now(UTC).isoformat()}
+    _save(_folder(repo_root, number), record)
+    return record
+
+
 def apply(
     repo_root: Path,
     number: int,
@@ -445,14 +486,25 @@ def apply(
     return {**result, "record": record}
 
 
+_PARTS = (
+    ("changed", "Изменено"), ("new", "Новые точки"), ("removed", "Убрано"),
+    ("refused", "Не принято"), ("look", "Посмотреть"),
+    ("effect", "Что изменится в ведомости"),
+)  # fmt: skip
+
+
+def sections(says: dict[str, Any]) -> list[dict[str, Any]]:
+    """The difference by its parts, each a title and its lines, for a screen."""
+    return [
+        {"key": key, "title": title, "lines": list(says[key])}
+        for key, title in _PARTS
+        if says.get(key)
+    ]
+
+
 def text(says: dict[str, Any]) -> str:
     """The difference for a person, by its parts."""
     out = []
-    for key, title in (
-        ("changed", "Изменено"), ("new", "Новые точки"), ("removed", "Убрано"),
-        ("refused", "Не принято"), ("look", "Посмотреть"),
-        ("effect", "Что изменится в ведомости"),
-    ):  # fmt: skip
-        if says[key]:
-            out += [f"{title} ({len(says[key])}):", *(f"  {x}" for x in says[key])]
+    for part in sections(says):
+        out += [f"{part['title']} ({len(part['lines'])}):", *(f"  {x}" for x in part["lines"])]
     return "\n".join(out) or "Разницы нет."

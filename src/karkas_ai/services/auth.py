@@ -122,6 +122,8 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/intake/upload$")),
     # A base file returned from a person's editor: kept and compared, the base unchanged.
     ("POST", re.compile(r"^/api/base/returns$")),
+    # A section back from its specialist: kept and compared, the table unchanged.
+    ("POST", re.compile(r"^/api/section/returns$")),
     ("POST", re.compile(r"^/api/lidar/upload$")),
     ("POST", re.compile(r"^/api/lidar/demo$")),
     ("POST", re.compile(r"^/api/ai/chat$")),
@@ -160,7 +162,10 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/object/(stage|awaiting-signature)$")),
     ("GET", re.compile(r"^/api/object/gates/[a-z_]+(/packages/\d+/(inventory|files/\d+/\d+))?$")),
     ("GET", re.compile(r"^/api/team$")),
-    ("GET", re.compile(r"^/api/base/returns(/\d+(/file)?)?$")),
+    ("GET", re.compile(r"^/api/base/returns(/\d+(/file|/view)?)?$")),
+    # The files people take into their own programs, and what came back.
+    ("GET", re.compile(r"^/api/work-files(/file/[^/]+)?$")),
+    ("GET", re.compile(r"^/api/section/returns/\d+(/file/[^/]+)?$")),
     # Finishes and their quantities are the team's work until the client is shown them.
     ("GET", re.compile(r"^/api/design/materials$")),
 )

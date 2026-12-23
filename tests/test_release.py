@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
+from pypdf import PdfReader
 
 from karkas_ai.services import release, section_files, sections
 from tests.test_clashes import WATER, WIRES, _repo
@@ -103,5 +105,13 @@ def test_only_the_gip_makes_a_release_and_the_team_reads_it(repo: Path) -> None:
         assert client_.get("/api/releases/1/file/.env", headers=FOREMAN).status_code == 404
         assert client_.get("/api/releases/7", headers=FOREMAN).status_code == 404
         assert client_.get("/api/releases", headers=GUEST).status_code == 403
+        # the album of a release is made from its kept files, once
+        first = client_.get("/api/releases/1/album/client", headers=FOREMAN)
+        assert first.status_code == 200 and first.content[:4] == b"%PDF"
+        text = "".join(p.extract_text() for p in PdfReader(io.BytesIO(first.content)).pages)
+        assert "Альбом для заказчика" in text and "Выпуск 1 от" in text and "1. Кухня" in text
+        assert client_.get("/api/releases/1/album/client", headers=FOREMAN).content == first.content
+        assert client_.get("/api/releases/1/album/PKG_09", headers=FOREMAN).status_code == 404
+        assert client_.get("/api/releases/1/album/client", headers=GUEST).status_code == 403
         client_.post("/api/releases", headers=GIP, json={})
         assert client_.get("/api/releases/1/compare/2", headers=FOREMAN).json()["files"] == []

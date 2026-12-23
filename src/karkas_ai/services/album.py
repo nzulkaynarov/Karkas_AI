@@ -1,0 +1,170 @@
+"""The album of a release in one PDF: for the client, and for a contractor.
+
+Both are made from the files a release keeps (`services/release.py`), so an album shows
+what the ГИП approved and not what the object has become since. The client's album: the
+views, the plan of the house with the rooms and their areas, the finishes, the estimate
+by packages. A contractor's album: the sheets of their package and nothing else, each
+already carrying its version and code.
+"""
+
+from __future__ import annotations
+
+import base64
+import csv
+import io
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from pypdf import PdfReader, PdfWriter
+
+from karkas_ai.services import release
+from karkas_ai.services.electrical_sheets import _e, _label
+from karkas_ai.services.plumbing_sheets import CSS, _house, _n, _svg
+from karkas_ai.services.plumbing_sheets import _table as table
+from karkas_ai.services.release import ReleaseError
+
+PLAN = "02_WORK_IN_PROGRESS/D01_Architecture_Layout/base_plan.json"
+BUDGET = "04_BUDGET_AND_PROCUREMENT/budget_summary.json"
+FINISHES = "02_WORK_IN_PROGRESS/D05_Visuals_Landscape/room_finishes.csv"
+_STYLE = """
+.cover { padding-top: 70mm }
+.cover h1 { font-size: 30pt; margin: 0 0 4mm }
+.cover p { font-size: 12pt; margin: 0 0 2mm; max-width: none }
+.shot { width: 100%; max-height: 235mm; object-fit: contain }
+.total td { font-weight: bold; border-top: .5mm solid #1b1a17 }
+"""
+
+
+def _kept(repo_root: Path, record: dict[str, Any], path: str) -> Path | None:
+    if path not in {f["path"] for f in record["files"]}:
+        return None
+    return release.file_of(repo_root, int(record["number"]), path)
+
+
+def _plan(plan: dict[str, Any]) -> str:
+    k = 0.02
+    walls, at, wide, high = _house(plan, k)
+    out = [walls]
+    for room in plan["rooms"]:
+        x, y = at(*room["label"])
+        out.append(_label(x, y, f"{room['number']}. {room['name']}", 2.7, "#1b1a17", bold=True))
+        out.append(_label(x, y + 3.6, f"{_n(room['area_m2'])} м²", 2.6, "#55524b"))
+    return _svg("".join(out), wide, high)
+
+
+def _money(value: object) -> str:
+    return f"{float(value or 0):,.0f}".replace(",", " ")  # type: ignore[arg-type]
+
+
+def client_html(repo_root: Path, number: int, accuracy: str = "") -> str:
+    record = release.load(repo_root, number)
+    plan_file = _kept(repo_root, record, PLAN)
+    if plan_file is None:
+        raise ReleaseError(f"В выпуске {number} нет плана дома.")
+    plan = json.loads(plan_file.read_text(encoding="utf-8"))
+    budget_file = _kept(repo_root, record, BUDGET)
+    budget = json.loads(budget_file.read_text(encoding="utf-8")) if budget_file else {}
+    name = str(budget.get("object_name") or "Объект")
+    made = ".".join(reversed(str(record["at"])[:10].split("-")))
+    foot = f"{name} · выпуск {number} от {made}"
+    count = 0
+
+    def sheet(title: str, body: str, sub: str = "") -> str:
+        nonlocal count
+        count += 1
+        return (
+            f"<section><h1>{count}. {_e(title)}</h1>"
+            f'<p class="sub">{_e(foot)}{_e(sub)}</p>{body}</section>'
+        )
+
+    pages = [
+        '<section class="cover">'
+        f"<h1>{_e(name)}</h1><p>Альбом для заказчика</p>"
+        f"<p>Выпуск {number} от {made}. Утвердил: {_e(record['by'])}.</p>"
+        + (f"<p>{_e(record['note'])}</p>" if record["note"] else "")
+        + "</section>"
+    ]
+    for f in record["files"]:
+        if f["group"] == "Виды" and f["path"].endswith(".png") and "/renders/" in f["path"]:
+            data = base64.b64encode((_kept(repo_root, record, f["path"]) or Path()).read_bytes())
+            pages.append(
+                sheet("Вид", f'<img class="shot" src="data:image/png;base64,{data.decode()}"/>')
+            )
+    rooms = sorted(plan["rooms"], key=lambda r: int(r["number"]))
+    finishes: dict[str, dict[str, str]] = {}
+    kept = _kept(repo_root, record, FINISHES)
+    if kept is not None:
+        for line in csv.DictReader(io.StringIO(kept.read_text(encoding="utf-8")), delimiter=";"):
+            finishes[str(line.get("помещение", "")).strip()] = line
+    listed = []
+    for r in rooms:
+        chosen = finishes.get(str(r["name"]), {})
+        surfaces = [chosen.get(k) or "не выбрано" for k in ("пол", "стены", "потолок")]
+        listed.append([r["number"], r["name"], _n(r["area_m2"]), *surfaces])
+    total = _n(round(sum(float(r["area_m2"]) for r in rooms), 1))
+    pages.append(
+        sheet(
+            "План дома и помещения",
+            f'<div class="side"><div>{_plan(plan)}</div><div class="small">'
+            + table(["№", "Помещение", "Площадь, м²", "Пол", "Стены", "Потолок"], listed, {0, 2})
+            + f"<p>Всего в чистоте: {total} м².</p></div></div>",
+            " · север вверху, 1:50",
+        )
+    )
+    packages = [
+        [p.get("title") or p.get("pkg"), p.get("version", ""), _money(p.get("total_usd"))]
+        for p in budget.get("packages", [])
+    ]
+    if packages:
+        reserve = f"Запас {budget.get('contingency_pct', 0)} %"
+        packages += [
+            ["Итого по пакетам", "", _money(budget.get("subtotal_usd"))],
+            [reserve, "", _money(budget.get("reserve_usd"))],
+            ["Всего с запасом", "", _money(budget.get("grand_total_usd"))],
+        ]
+        note = (
+            f"<p>Точность оценки: {_e(accuracy)}.</p>" if accuracy else ""
+        ) + "<p>Цены — ориентировочные, до предложений подрядчиков.</p>"
+        pages.append(
+            sheet(
+                "Смета по пакетам работ",
+                '<div class="small">'
+                + table(["Пакет работ", "Версия", "Сумма, USD"], packages, {2})
+                + f"</div>{note}",
+            )
+        )
+    return f'<!doctype html><meta charset="utf-8"><style>{CSS}{_STYLE}</style>{"".join(pages)}'
+
+
+def client_pdf(repo_root: Path, number: int, accuracy: str = "") -> bytes:
+    from weasyprint import HTML
+
+    return bytes(HTML(string=client_html(repo_root, number, accuracy)).write_pdf())
+
+
+def kept_pdf(repo_root: Path, number: int, name: str, make: Callable[[], bytes]) -> Path:
+    """An album of a release is made once and kept beside it: the release does not change."""
+    folder = release.file_of(repo_root, number, PLAN).parents[3] / "albums"
+    path = folder / f"{name}.pdf"
+    if not path.is_file():
+        folder.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(make())
+    return path
+
+
+def contractor_pdf(repo_root: Path, number: int, pkg: str) -> bytes:
+    """The sheets of one package of the release in one file, in their order."""
+    record = release.load(repo_root, number)
+    sheets = [f["path"] for f in record["files"] if f["group"] == "Пакеты"]
+    paths = sorted(p for p in sheets if Path(p).parent.name == pkg and p.endswith(".pdf"))
+    if not paths:
+        raise ReleaseError(f"В выпуске {number} нет листов пакета «{pkg}».")
+    out = PdfWriter()
+    for path in paths:
+        for page in PdfReader(release.file_of(repo_root, number, path)).pages:
+            out.add_page(page)
+    data = io.BytesIO()
+    out.write(data)
+    return data.getvalue()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
@@ -10,8 +11,10 @@ from fastapi.responses import FileResponse
 
 from karkas_ai.models import ReleaseRequest
 from karkas_ai.routes.deps import Deps, _file_response, _principal
-from karkas_ai.services import release
+from karkas_ai.services import album, object_stage, release
 from karkas_ai.services.release import ReleaseError
+
+logger = logging.getLogger(__name__)
 
 
 def register(app: FastAPI, d: Deps) -> None:
@@ -45,6 +48,37 @@ def register(app: FastAPI, d: Deps) -> None:
     def api_release_file(number: int, path: str) -> FileResponse:
         try:
             return _file_response(release.file_of(cfg.repo_root, number, path))
+        except ReleaseError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    def _accuracy() -> str:
+        try:
+            return object_stage.estimate(d.task_ctx()).label
+        except Exception:  # the record store or the template is unreadable: the album goes without
+            logger.exception("Estimate accuracy failed")
+            return ""
+
+    @app.get("/api/releases/{number}/album/{name}")
+    def api_release_album(number: int, name: str) -> FileResponse:
+        """One PDF of the release: `client` for the client, a package's key for its contractor."""
+        try:
+            if name == "client":
+                path = album.kept_pdf(
+                    cfg.repo_root,
+                    number,
+                    "client",
+                    lambda: album.client_pdf(cfg.repo_root, number, _accuracy()),
+                )
+                return _file_response(path, f"Альбом_выпуск_{number}.pdf")
+            if name not in release.load(cfg.repo_root, number)["packages"]:
+                raise ReleaseError(f"В выпуске {number} нет пакета «{name}».")
+            path = album.kept_pdf(
+                cfg.repo_root,
+                number,
+                name,
+                lambda: album.contractor_pdf(cfg.repo_root, number, name),
+            )
+            return _file_response(path, f"{name}_выпуск_{number}.pdf")
         except ReleaseError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 

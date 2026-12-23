@@ -73,3 +73,6 @@ reports/
 
 # Unstamped sheets of each package slot, kept so a signed release is stamped from them
 03_DELIVERABLES/*/.sources/
+
+# Sample files of the package standard: built by scripts/build_package_samples.py
+02_WORK_IN_PROGRESS/package_standard/

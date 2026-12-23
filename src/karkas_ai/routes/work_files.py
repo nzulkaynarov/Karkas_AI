@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
@@ -28,14 +28,15 @@ from karkas_ai.models import (
     WorkSection,
 )
 from karkas_ai.routes.deps import BASE_GEOMETRY_CONFIRM_DETAIL, Deps, _file_response, _principal
-from karkas_ai.services import base_return, section_return
+from karkas_ai.services import base_return, section_return, sections
 from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts
 from karkas_ai.services.section_files import SectionFileError, parse_csv
 from scripts.run_dh_engine import resolve_freecad_python
 
 MAX_BYTES = 32 * 1024 * 1024
 BASE_FILES = ("Весь_участок.ifc", "Старый_дом.ifc")
-ELECTRICS_FILES = ("ЭО_точки.xlsx", "ЭО_план.dxf", "ЭО_листы.pdf")
+ELECTRICS_FILES = sections.ELECTRICS.files
+SECTION_FILES = tuple(name for section in sections.ALL for name in section.files)
 
 
 def plural(n: int, one: str, few: str, many: str) -> str:
@@ -97,7 +98,7 @@ def register(app: FastAPI, d: Deps) -> None:
         writes = says["changed"] or says["new"] or says["removed"]
         lost = any("нет на чертеже" in line for line in says["look"])
         return WorkReturn(
-            section="electrics",
+            section=record["section"],
             number=number,
             by=record["by"],
             at=record["at"],
@@ -122,11 +123,36 @@ def register(app: FastAPI, d: Deps) -> None:
     @app.get("/api/work-files", response_model=WorkFilesView)
     def api_work_files() -> WorkFilesView:
         base = [_base_view(r) for r in base_return.listing(cfg.repo_root)]
-        electrics = [_section_view(r) for r in section_return.listing(cfg.repo_root)]
-        table = cfg.repo_root / section_return.TABLE
-        points = len(parse_csv(table.read_text(encoding="utf-8"))) if table.is_file() else 0
         base_waiting, base_last = _waiting(base)
-        el_waiting, el_last = _waiting(electrics)
+        parts = []
+        for section in sections.ALL:
+            table = cfg.repo_root / section.table
+            if not table.is_file():
+                parts.append(
+                    WorkSection(
+                        key=section.key,
+                        title=section.name,
+                        note="Таблицы раздела ещё нет: файлы появятся вместе с ней.",
+                        files=[],
+                    )
+                )
+                continue
+            returns = section_return.listing(cfg.repo_root, section)
+            waiting, last = _waiting([_section_view(r) for r in returns])
+            count = len(parse_csv(table.read_text(encoding="utf-8")))
+            parts.append(
+                WorkSection(
+                    key=section.key,
+                    title=section.name,
+                    note=f"{plural(count, *section.words)}. {section.about} "
+                    "Возвращается таблица, чертёж или оба.",
+                    files=_files(section.files),
+                    accepts=[".xlsx", ".csv", ".dxf"],
+                    several=True,
+                    waiting=waiting,
+                    last_applied=last,
+                )
+            )
         return WorkFilesView(
             sections=[
                 WorkSection(
@@ -139,29 +165,13 @@ def register(app: FastAPI, d: Deps) -> None:
                     waiting=base_waiting,
                     last_applied=base_last,
                 ),
-                WorkSection(
-                    key="electrics",
-                    title="Электрика",
-                    note=f"{plural(points, 'точка', 'точки', 'точек')}. Место, прибор, высота, "
-                    "линия щита. Возвращается таблица, чертёж или оба.",
-                    files=_files(ELECTRICS_FILES),
-                    accepts=[".xlsx", ".csv", ".dxf"],
-                    several=True,
-                    waiting=el_waiting,
-                    last_applied=el_last,
-                ),
-                WorkSection(
-                    key="water",
-                    title="Вода и отопление",
-                    note="Файлы появятся, когда дойдём до этого раздела.",
-                    files=[],
-                ),
+                *parts,
             ]
         )
 
     @app.get("/api/work-files/file/{name}")
     def api_work_file(name: str) -> FileResponse:
-        if name not in (*BASE_FILES, *ELECTRICS_FILES) or not (out / name).is_file():
+        if name not in (*BASE_FILES, *SECTION_FILES) or not (out / name).is_file():
             raise HTTPException(status_code=404, detail="Такого файла нет.")
         return _file_response(out / name)
 
@@ -169,10 +179,16 @@ def register(app: FastAPI, d: Deps) -> None:
 
     @app.post("/api/section/returns", response_model=WorkReturn)
     async def api_receive_section_return(
-        request: Request, files: Annotated[list[UploadFile], File()]
+        request: Request,
+        files: Annotated[list[UploadFile], File()],
+        section: Annotated[str, Form()] = sections.ELECTRICS.key,
     ) -> WorkReturn:
         """Keep the returned table and drawing with their difference; the table is not changed."""
         by = _principal(request).name
+        try:
+            of = sections.by_key(section)
+        except SectionFileError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         with tempfile.TemporaryDirectory() as tmp:
             paths: list[Path] = []
             for upload in files:
@@ -185,7 +201,9 @@ def register(app: FastAPI, d: Deps) -> None:
                 (Path(tmp) / name).write_bytes(content)
                 paths.append(Path(tmp) / name)
             try:
-                record = await run_in_threadpool(section_return.receive, cfg.repo_root, paths, by)
+                record = await run_in_threadpool(
+                    section_return.receive, cfg.repo_root, paths, by, of
+                )
             except SectionFileError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
         return _section_view(record)
@@ -219,8 +237,9 @@ def register(app: FastAPI, d: Deps) -> None:
     async def api_apply_section_return(
         number: int, payload: SectionApplyRequest, request: Request
     ) -> JobRecord:
-        """Write the edit into the table and rebuild «Электрика» alone, as one job."""
+        """Write the edit into the table and rebuild the section's package alone, as one job."""
         record = _section_record(number)
+        section = sections.by_key(record["section"])
         if record["applied"]:
             raise HTTPException(status_code=409, detail="Эта правка уже внесена.")
         by = _principal(request).name
@@ -235,7 +254,7 @@ def register(app: FastAPI, d: Deps) -> None:
                     freecad_cmd=cfg.freecad_cmd,
                     blender_cmd=cfg.blender_cmd,
                     status_base_url=cfg.status_base_url,
-                    electrics_only=True,
+                    only_package=section.package,
                     before_rebuild=before,
                     bump_versions=True,
                     progress_cb=cb,
@@ -246,7 +265,7 @@ def register(app: FastAPI, d: Deps) -> None:
 
         return job_queue.enqueue(
             kind="apply_section_return",
-            title="Электрика: внести правку и пересобрать листы и пакет",
+            title=f"{section.name}: внести правку и пересобрать листы и пакет",
             resource="cpu",
             fn=run,
         )

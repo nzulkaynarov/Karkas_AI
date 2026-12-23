@@ -131,6 +131,7 @@ export const api = {
         (kept) => apiFetch<WorkReturn>(`/api/base/returns/${kept.number}/view`),
       );
     }
+    form.append("section", section);
     for (const file of files) form.append("files", file);
     return apiFetch<WorkReturn>("/api/section/returns", { method: "POST", body: form });
   },

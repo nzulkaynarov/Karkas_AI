@@ -15,6 +15,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields, replace
 from typing import Any
 
@@ -33,8 +34,11 @@ from openpyxl.styles import Alignment, Font
 from openpyxl.worksheet.datavalidation import DataValidation
 
 CEILING = "потолок"
+FLOOR = "пол"
+#: Places tied by two distances, from the west and from the north wall of the room.
+FLAT = (CEILING, FLOOR)
 OUTSIDE = "Снаружи"
-SIDES = ("север", "юг", "запад", "восток", CEILING)
+SIDES = ("север", "юг", "запад", "восток", CEILING, FLOOR)
 
 #: Column of the table → field of a row. The order is the table's.
 COLUMNS: tuple[tuple[str, str], ...] = (
@@ -187,7 +191,7 @@ def reseat(
         ox0, oy0, ox1, oy1 = was[r.room]
         x0, y0, x1, y1 = now[r.room]
         along, across = float(r.along), float(r.across)
-        if r.place == CEILING:
+        if r.place in FLAT:
             along *= (x1 - x0) / (ox1 - ox0)
             across *= (y1 - y0) / (oy1 - oy0)
         else:
@@ -202,15 +206,16 @@ def reseat(
             "запад": (x0, y1 - along),
             "восток": (x1, y1 - along),
             CEILING: (x0 + along, y1 - across),
+            FLOOR: (x0 + along, y1 - across),
         }[r.place]
         moved = replace(r, along=round(along), across=round(across), x=round(x), y=round(y))
         out.append(moved)
         name = f"№ {r.number}, {r.room}, {r.place}"
-        half = r.length / 2 if r.place == CEILING else 0.0
+        half = r.length / 2 if r.place in FLAT else 0.0
         hx, hy = (0.0, half) if r.turn == 90 else (half, 0.0)
         if not (x0 <= x - hx and x + hx <= x1 and y0 <= y - hy and y + hy <= y1):
             off.append(f"{name}: выходит за край помещения")
-        elif r.place != CEILING:
+        elif r.place not in FLAT:
             hit = opening_at(plan, moved)
             if hit:
                 off.append(f"{name}: попадает в проём {hit}")
@@ -256,9 +261,10 @@ def block_name(section: str, number: int, what: str = "") -> str:
     return f"{section}_{number:03d}" + (f" {re.sub(r' +', ' ', plain)}" if plain else "")
 
 
-def _layer(section: str, row: Row, kind: str) -> str:
-    name = "Слаботочка" if row.line == LOW_CURRENT else SIGNS.get(kind, SIGNS["outlet"])[0]
-    return f"{section}_{name}"
+def _layer(standard: Standard, row: Row, kind: str) -> str:
+    if standard.low and row.line == LOW_CURRENT:
+        return standard.low
+    return standard.signs.get(kind, standard.signs[standard.default])[0]
 
 
 def _inward(row: Row) -> tuple[float, float]:
@@ -325,13 +331,97 @@ def _signs(doc: Drawing, section: str) -> None:
     b.add_line((-200, 0), (200, 120))
 
 
+def _water_signs(doc: Drawing, section: str) -> None:
+    """The signs of water, sewer and heating, drawn from the wall towards +y."""
+
+    def new(name: str) -> BlockLayout:
+        return doc.blocks.new(f"{section}_{name}")
+
+    b = new("Прибор")  # a fixture: its axis and a bowl
+    b.add_line((0, 0), (0, 80))
+    b.add_lwpolyline([(-200, 80), (200, 80), (200, 380), (-200, 380)], close=True)
+    b.add_circle((0, 230), 60)
+    b = new("Вывод_воды")  # a single outlet: a tap, a machine
+    b.add_line((0, 0), (0, 80))
+    b.add_circle((0, 140), 60)
+    b.add_line((-60, 140), (60, 140))
+    b = new("Канализация")  # a drain or the pipe that leaves the house
+    b.add_circle((0, 0), 110)
+    b.add_circle((0, 0), 40)
+    b = new("Отопление")  # a boiler, a tank
+    b.add_line((0, 0), (0, 60))
+    b.add_lwpolyline([(-220, 60), (220, 60), (220, 460), (-220, 460)], close=True)
+    b.add_line((-220, 60), (220, 460))
+    b.add_line((-220, 460), (220, 60))
+    b = new("Коллектор")  # a manifold in its cabinet
+    b.add_lwpolyline([(-300, 0), (300, 0), (300, 120), (-300, 120)], close=True)
+    for x in (-200, -100, 0, 100, 200):
+        b.add_line((x, 120), (x, 200))
+    b = new("Ввод")  # where a pipe enters the house
+    b.add_lwpolyline([(0, 0), (-90, 160), (90, 160)], close=True)
+
+
+@dataclass(frozen=True)
+class Standard:
+    """What a section's files are made of: its letters, layers and signs."""
+
+    code: str  # the letters before every block and file of the section
+    #: Kind of a device in the catalog → (layer, the shared block of its sign without letters).
+    signs: dict[str, tuple[str, str]]
+    layers: tuple[tuple[str, int], ...]  # the section's layers with their colours
+    draw: Callable[[Drawing, str], None]  # draws the shared signs into a drawing
+    default: str  # the kind taken for a device the catalog does not name
+    low: str = ""  # layer of the points on the low-current line, where the section has one
+    line_title: str = "Линия щита"
+    height_note: str = "Размеры в миллиметрах. Высота — от чистого пола до низа прибора."
+    how: tuple[str, ...] = ()  # the section's own lines of «Как заполнять»
+
+
+ELECTRICS = Standard(
+    code="ЭО",
+    signs={kind: (f"ЭО_{layer}", sign) for kind, (layer, sign) in SIGNS.items()},
+    layers=tuple((f"ЭО_{name}", colour) for name, colour in SECTION_LAYERS),
+    draw=_signs,
+    default="outlet",
+    low="ЭО_Слаботочка",
+    how=(
+        "Трек или лента: точка — их середина, «Длина» — вся длина, "
+        "«Поворот» 0 — с запада на восток, 90 — с севера на юг.",
+    ),
+)
+WATER = Standard(
+    code="ВК",
+    signs={
+        "fixture": ("ВК_Вода", "Прибор"),
+        "tap": ("ВК_Вода", "Вывод_воды"),
+        "input": ("ВК_Вода", "Ввод"),
+        "drain": ("ВК_Канализация", "Канализация"),
+        "heater": ("ОВ_Отопление", "Отопление"),
+        "radiator": ("ОВ_Отопление", "Отопление"),
+        "manifold": ("ОВ_Отопление", "Коллектор"),
+    },
+    layers=(("ВК_Вода", 5), ("ВК_Канализация", 30), ("ОВ_Отопление", 1)),
+    draw=_water_signs,
+    default="fixture",
+    line_title="Линия",
+    height_note=(
+        "Размеры в миллиметрах. «Вдоль стены» — до оси прибора. «Высота» — от чистого пола "
+        "до выводов воды; пусто — высота по каталогу для этого прибора."
+    ),
+    how=(
+        "Ванна, радиатор, полотенцесушитель: «Длина» — длина прибора вдоль стены.",
+        "Модель прибора пишите в «Примечание»: по ней сантехник сверит высоты выводов.",
+    ),
+)
+
+
 def _number_places(rows: list[Row]) -> dict[int, tuple[float, float]]:
     """Where each number stands relative to its point: stepped away where points crowd."""
     first, wide = 330.0, 260.0
     out: dict[int, tuple[float, float]] = {}
     taken: dict[tuple[str, str], list[tuple[float, int]]] = {}
     for r in sorted(rows, key=lambda r: (r.room, r.place, r.along, r.number)):
-        if r.place == CEILING:
+        if r.place in FLAT:
             out[r.number] = (0.0, -(NUMBER_MM + (60.0 if r.length else 110.0)))
             continue
         vx, vy = _inward(r)
@@ -348,16 +438,21 @@ def _number_places(rows: list[Row]) -> dict[int, tuple[float, float]]:
 
 
 def section_dxf(
-    plan: dict[str, Any], rows: list[Row], catalog: dict[str, dict[str, Any]], section: str = "ЭО"
+    plan: dict[str, Any],
+    rows: list[Row],
+    catalog: dict[str, dict[str, Any]],
+    standard: Standard | None = None,
 ) -> Drawing:
     """The section's drawing over the base's plan."""
+    standard = standard or ELECTRICS
+    section = standard.code
     doc = new_drawing("R2010", setup=True)
     doc.units = ezdxf.units.MM
     doc.header["$MEASUREMENT"] = 1
     for name, colour in BASE_LAYERS:
         doc.layers.add(name, color=colour)
-    for name, colour in SECTION_LAYERS:
-        doc.layers.add(f"{section}_{name}", color=colour)
+    for name, colour in standard.layers:
+        doc.layers.add(name, color=colour)
     msp = doc.modelspace()
     for body in plan.get("wall_section", []):
         for ring in [body["outer"], *body["holes"]]:
@@ -380,15 +475,15 @@ def section_dxf(
         area = f"{room['area_m2']:.2f}".replace(".", ",") + " м²"
         _outlines(msp, area, (x, y - ROOM_MM * 0.8), ROOM_MM * 0.7, "АР_Помещения")
 
-    _signs(doc, section)
+    standard.draw(doc, section)
     places = _number_places(rows)
     for r in sorted(rows, key=lambda r: r.number):
-        kind = str(catalog.get(r.key, {}).get("kind", "outlet"))
-        layer = _layer(section, r, kind)
+        kind = str(catalog.get(r.key, {}).get("kind", standard.default))
+        layer = _layer(standard, r, kind)
         what = f"{catalog.get(r.key, {}).get('name', r.key)} - {r.room}"
         block = doc.blocks.new(block_name(section, r.number, what))
         if r.length:  # a track or a strip: a line of its own length, the point is its middle
-            along_y = r.turn == 90 if r.place == CEILING else r.place in ("запад", "восток")
+            along_y = r.turn == 90 if r.place in FLAT else r.place in ("запад", "восток")
             h = r.length / 2
             a, b = ((0, -h), (0, h)) if along_y else ((-h, 0), (h, 0))
             dashed = "strip" in r.key
@@ -399,8 +494,8 @@ def section_dxf(
                     (end[0] - tick[0], end[1] - tick[1]), (end[0] + tick[0], end[1] + tick[1])
                 )
         else:
-            sign = f"{section}_{SIGNS.get(kind, SIGNS['outlet'])[1]}"
-            turn = 0.0 if r.place == CEILING else _turn_of(_inward(r))
+            sign = f"{section}_{standard.signs.get(kind, standard.signs[standard.default])[1]}"
+            turn = 0.0 if r.place in FLAT else _turn_of(_inward(r))
             block.add_blockref(sign, (0, 0), dxfattribs={"rotation": turn})
         _outlines(block, str(r.number), places[r.number], NUMBER_MM, "0")
         msp.add_blockref(block.name, (r.x, r.y), dxfattribs={"layer": layer})
@@ -425,10 +520,12 @@ class Drawn:
     added: list[tuple[str, int, int]]
 
 
-def read_dxf(doc: Drawing, section: str = "ЭО") -> Drawn:
+def read_dxf(doc: Drawing, standard: Standard | None = None) -> Drawn:
     """The points of a drawing somebody returned, whatever program it went through."""
+    standard = standard or ELECTRICS
+    section = standard.code
     numbered = re.compile(rf"^{re.escape(section)}_(\d+)(?: .*)?$")
-    signs = {f"{section}_{name}" for _, name in SIGNS.values()}
+    signs = {f"{section}_{name}" for _, name in standard.signs.values()}
     found: dict[int, list[tuple[int, int]]] = {}
     added: list[tuple[str, int, int]] = []
     for ref in doc.modelspace().query("INSERT"):
@@ -450,8 +547,10 @@ def points_xlsx(
     catalog: dict[str, dict[str, Any]],
     lines: dict[str, str],
     base_version: str = "",
+    standard: Standard | None = None,
 ) -> bytes:
     """The table for a person: names in place of keys, lists to choose from, how to fill it."""
+    standard = standard or ELECTRICS
     wb = Workbook()
     wb.remove(wb.worksheets[0])
     ws = wb.create_sheet("Точки")
@@ -463,7 +562,7 @@ def points_xlsx(
         "Вдоль стены, мм",
         "От северной стены, мм",
         "Высота от пола, мм",
-        "Линия щита",
+        standard.line_title,
         "Клавиша",
         "Длина, мм",
         "Поворот",
@@ -476,7 +575,7 @@ def points_xlsx(
         cell.font = Font(bold=True)
         cell.alignment = Alignment(wrap_text=True, vertical="top")
     devices = sorted(
-        (str(v.get("name", k)) for k, v in catalog.items() if v.get("kind") in SIGNS),
+        (str(v.get("name", k)) for k, v in catalog.items() if v.get("kind") in standard.signs),
     )
     for r in sorted(rows, key=lambda r: r.number):
         ws.append(
@@ -510,7 +609,7 @@ def points_xlsx(
     cat.column_dimensions["A"].width = 52
     cat.column_dimensions["B"].width = 18
     ln = wb.create_sheet("Линии")
-    ln.append(["Линия щита", "Ключ"])
+    ln.append([standard.line_title, "Ключ"])
     for key, name in lines.items():
         ln.append([name, key])
     ln.column_dimensions["A"].width = 44
@@ -520,8 +619,10 @@ def points_xlsx(
     for column, formula in (
         ("C", f"=Каталог!$A$2:$A${len(devices) + 1}"),
         ("D", '"' + ",".join(SIDES) + '"'),
-        ("H", f"=Линии!$A$2:$A${len(lines) + 1}"),
+        ("H", f"=Линии!$A$2:$A${len(lines) + 1}" if lines else ""),
     ):
+        if not formula:
+            continue
         check = DataValidation(type="list", formula1=formula, allow_blank=True)
         ws.add_data_validation(check)
         check.add(f"{column}2:{column}{last}")
@@ -529,18 +630,19 @@ def points_xlsx(
     how = wb.create_sheet("Как заполнять")
     for line in (
         "Одна строка — одна точка. Номер точки один и тот же здесь и на чертеже.",
-        "Размеры в миллиметрах. Высота — от чистого пола до низа прибора.",
-        "«Где»: стена комнаты по сторонам света (север вверху чертежа) или потолок.",
+        standard.height_note,
+        "«Где»: стена комнаты по сторонам света (север вверху чертежа), потолок или пол.",
         "«Вдоль стены»: от западного угла комнаты для северной и южной стены, "
         "от северного угла для западной и восточной.",
-        "На потолке: «Вдоль стены» — от западной стены, «От северной стены» — от северной.",
-        "Трек или лента: точка — их середина, «Длина» — вся длина, "
-        "«Поворот» 0 — с запада на восток, 90 — с севера на юг.",
+        "На потолке и на полу: «Вдоль стены» — от западной стены, "
+        "«От северной стены» — от северной.",
+        *standard.how,
         "X и Y — место точки на чертеже. Если передвинули точку на чертеже, "
         "их можно не править: портал возьмёт место с чертежа.",
         "Новая точка: добавьте строку без номера. Номер даст портал.",
         "Убрать точку: удалите строку. Номера остальных не меняйте.",
-        "«Прибор» и «Линия щита» выбираются из списков на листах «Каталог» и «Линии».",
+        "«Прибор» выбирается из списка на листе «Каталог»"
+        + (f", «{standard.line_title}» — на листе «Линии»." if lines else "."),
         f"Сделано на основе версии: {base_version}." if base_version else "",
     ):
         if line:

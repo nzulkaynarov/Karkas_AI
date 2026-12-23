@@ -1,0 +1,354 @@
+{
+  "$comment": "Справочная таблица раздела «Вода, канализация, отопление». Высоты выводов типовые, от чистого пола, мм. left — смещение вывода от оси прибора влево, если стоять лицом к стене (горячая слева). Когда владелец назовёт модель прибора, строку правят по её паспорту. Это данные, не код.",
+  "devices": {
+    "sink": {
+      "name": "Раковина",
+      "kind": "fixture",
+      "width": 600,
+      "outlets": [
+        {
+          "what": "hot",
+          "left": 75,
+          "height": 550,
+          "d": 16
+        },
+        {
+          "what": "cold",
+          "left": -75,
+          "height": 550,
+          "d": 16
+        },
+        {
+          "what": "drain",
+          "left": 0,
+          "height": 500,
+          "d": 40
+        }
+      ]
+    },
+    "kitchen_sink": {
+      "name": "Мойка кухни",
+      "kind": "fixture",
+      "width": 800,
+      "outlets": [
+        {
+          "what": "hot",
+          "left": 75,
+          "height": 450,
+          "d": 16
+        },
+        {
+          "what": "cold",
+          "left": -75,
+          "height": 450,
+          "d": 16
+        },
+        {
+          "what": "drain",
+          "left": 0,
+          "height": 400,
+          "d": 50
+        }
+      ]
+    },
+    "toilet_frame": {
+      "name": "Унитаз подвесной на раме",
+      "kind": "fixture",
+      "width": 500,
+      "outlets": [
+        {
+          "what": "cold",
+          "left": 0,
+          "height": 1100,
+          "d": 16,
+          "note": "внутри рамы, место по паспорту рамы"
+        },
+        {
+          "what": "drain",
+          "left": 0,
+          "height": 230,
+          "d": 110,
+          "note": "центр отвода рамы"
+        }
+      ],
+      "wet": true
+    },
+    "toilet_floor": {
+      "name": "Унитаз напольный",
+      "kind": "fixture",
+      "width": 400,
+      "outlets": [
+        {
+          "what": "cold",
+          "left": 200,
+          "height": 200,
+          "d": 16
+        },
+        {
+          "what": "drain",
+          "left": 0,
+          "height": 180,
+          "d": 110,
+          "note": "горизонтальный выпуск, центр"
+        }
+      ],
+      "wet": true
+    },
+    "hygienic_shower": {
+      "name": "Гигиенический душ, смеситель в стене",
+      "kind": "tap",
+      "width": 200,
+      "outlets": [
+        {
+          "what": "hot",
+          "left": 75,
+          "height": 800,
+          "d": 16
+        },
+        {
+          "what": "cold",
+          "left": -75,
+          "height": 800,
+          "d": 16
+        }
+      ]
+    },
+    "bath": {
+      "name": "Ванна, смеситель на стене",
+      "kind": "fixture",
+      "width": 700,
+      "outlets": [
+        {
+          "what": "hot",
+          "left": 75,
+          "height": 750,
+          "d": 16
+        },
+        {
+          "what": "cold",
+          "left": -75,
+          "height": 750,
+          "d": 16
+        },
+        {
+          "what": "drain",
+          "from_end": 250,
+          "height": 60,
+          "d": 50,
+          "note": "сифон под ванной, не выше 100"
+        }
+      ],
+      "wet": true
+    },
+    "shower_mixer": {
+      "name": "Смеситель душа",
+      "kind": "tap",
+      "width": 200,
+      "outlets": [
+        {
+          "what": "hot",
+          "left": 75,
+          "height": 1100,
+          "d": 16
+        },
+        {
+          "what": "cold",
+          "left": -75,
+          "height": 1100,
+          "d": 16
+        }
+      ]
+    },
+    "shower_trap": {
+      "name": "Трап душа в полу",
+      "kind": "drain",
+      "width": 150,
+      "outlets": [
+        {
+          "what": "drain",
+          "left": 0,
+          "height": 0,
+          "d": 50,
+          "note": "сухой затвор"
+        }
+      ],
+      "wet": true
+    },
+    "washer": {
+      "name": "Стиральная машина",
+      "kind": "tap",
+      "width": 600,
+      "outlets": [
+        {
+          "what": "cold",
+          "left": -75,
+          "height": 600,
+          "d": 16,
+          "note": "кран с защитой от протечки"
+        },
+        {
+          "what": "drain",
+          "left": 75,
+          "height": 600,
+          "d": 50
+        }
+      ]
+    },
+    "dishwasher": {
+      "name": "Посудомоечная машина",
+      "kind": "tap",
+      "width": 600,
+      "outlets": [
+        {
+          "what": "cold",
+          "left": -75,
+          "height": 500,
+          "d": 16,
+          "note": "кран с защитой от протечки"
+        },
+        {
+          "what": "drain",
+          "left": 75,
+          "height": 500,
+          "d": 40
+        }
+      ]
+    },
+    "outdoor_tap": {
+      "name": "Кран уличный незамерзающий",
+      "kind": "tap",
+      "width": 100,
+      "outlets": [
+        {
+          "what": "cold",
+          "left": 0,
+          "height": 600,
+          "d": 20
+        }
+      ]
+    },
+    "towel_rail": {
+      "name": "Полотенцесушитель водяной",
+      "kind": "radiator",
+      "width": 500,
+      "system": "dhw",
+      "outlets": [
+        {
+          "what": "supply",
+          "left": 250,
+          "height": 900,
+          "d": 20,
+          "note": "по межосевому размеру модели"
+        },
+        {
+          "what": "return",
+          "left": -250,
+          "height": 900,
+          "d": 20
+        }
+      ]
+    },
+    "radiator": {
+      "name": "Радиатор стальной панельный, подключение снизу",
+      "kind": "radiator",
+      "w_per_m": 1000,
+      "system": "heating",
+      "outlets": [
+        {
+          "what": "supply",
+          "from_end": 80,
+          "height": 80,
+          "d": 16,
+          "note": "из стены под радиатором"
+        },
+        {
+          "what": "return",
+          "from_end": 30,
+          "height": 80,
+          "d": 16
+        }
+      ]
+    },
+    "boiler": {
+      "name": "Котёл газовый настенный",
+      "kind": "heater",
+      "width": 450,
+      "outlets": []
+    },
+    "tank": {
+      "name": "Бойлер косвенного нагрева",
+      "kind": "heater",
+      "width": 550,
+      "outlets": []
+    },
+    "ufh_manifold": {
+      "name": "Коллектор тёплого пола в шкафу",
+      "kind": "manifold",
+      "width": 700,
+      "outlets": []
+    },
+    "water_manifold": {
+      "name": "Коллектор воды",
+      "kind": "manifold",
+      "width": 500,
+      "outlets": []
+    },
+    "water_input": {
+      "name": "Ввод холодной воды",
+      "kind": "input",
+      "width": 100,
+      "outlets": []
+    },
+    "gas_input": {
+      "name": "Ввод газа",
+      "kind": "input",
+      "width": 100,
+      "red_zone": true,
+      "outlets": []
+    },
+    "sewer_outlet": {
+      "name": "Выпуск канализации из дома",
+      "kind": "drain",
+      "width": 110,
+      "outlets": []
+    }
+  },
+  "what": {
+    "hot": "горячая вода",
+    "cold": "холодная вода",
+    "drain": "канализация",
+    "supply": "подача",
+    "return": "обратка"
+  },
+  "rules": {
+    "reserve": 1.1,
+    "slope_mm_per_m": {
+      "110": 20,
+      "50": 30,
+      "40": 30
+    },
+    "floor_heating": {
+      "pitch_mm": 150,
+      "loop_max_m": 80,
+      "supply_c": 38,
+      "return_c": 31,
+      "w_per_m2": 75,
+      "w_per_m2_wet": 100,
+      "manifold_max": 12
+    },
+    "heat_loss_w_per_m2": 100,
+    "boiler_kw": 28,
+    "heat_short_ignored_w": 100,
+    "hot_run_max_m": 10
+  },
+  "materials": {
+    "pipe_16": "Труба PE-Xa 16×2,2 в защитной гофре",
+    "pipe_20": "Труба PE-Xa 20×2,8 в теплоизоляции",
+    "pipe_floor": "Труба тёплого пола PE-Xa/EVOH 16×2,0",
+    "sewer_110": "Труба канализации 110",
+    "sewer_50": "Труба канализации 50",
+    "sewer_40": "Труба канализации 40",
+    "wall_plate": "Водорозетка 16×1/2\" на монтажной планке",
+    "manifold_outlet": "Выход коллектора тёплого пола с расходомером"
+  }
+}

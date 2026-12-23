@@ -2,7 +2,9 @@
 
 Generates:
   1. 03_DELIVERABLES/PKG_02_MEP_HVAC/01_TZ_and_RFQ.pdf
-  2. 03_DELIVERABLES/PKG_02_MEP_HVAC/02_Drawings.pdf (1:50 UFH/rad/plumbing plan, A3 landscape)
+  2. 03_DELIVERABLES/PKG_02_MEP_HVAC/02_Drawings.pdf: the plumber's sheets ВК counted from the
+     section's table (`services/plumbing_sheets.py`); the plan drawn here before the table
+     stays for a checkout that has none
   3. 03_DELIVERABLES/PKG_02_MEP_HVAC/03_Schematics_Bindings.pdf
 """
 
@@ -21,12 +23,18 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from karkas_ai.services import plumbing_sheets  # noqa: E402
 from scripts.build_deliverable import (  # noqa: E402
     archive_existing_files,
     read_draft_version,
 )
 
 WIP_D03 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D03_MEP_HVAC_Plumbing"
+if str(WIP_D03) not in sys.path:
+    sys.path.insert(0, str(WIP_D03))
+
+from calc_mep_yangibazar import read_section  # noqa: E402
+
 WIP_D02 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation"
 DELIV_PKG02 = REPO_ROOT / "03_DELIVERABLES" / "PKG_02_MEP_HVAC"
 ARCHIVE_PKG02 = REPO_ROOT / "99_ARCHIVE" / "PKG_02_MEP_HVAC"
@@ -270,6 +278,26 @@ def build_eh_mep_plan_svg(summary: dict[str, Any]) -> str:
     )
 
 
+def _count(summary: dict[str, Any], prefix: str) -> int:
+    return sum(str(r["rad_id"]).startswith(prefix) for r in summary["radiators"])
+
+
+def _remarks(summary: dict[str, Any]) -> str:
+    """What the count of the table says a person should look at."""
+    notes = summary.get("remarks") or []
+    if not notes:
+        return ""
+    return (
+        "<br/><strong>Проверить по расчёту:</strong> "
+        + "; ".join(html.escape(str(x)) for x in notes)
+        + "."
+    )
+
+
+def _heated_m2(summary: dict[str, Any]) -> int:
+    return round(sum(float(lp["area_m2"]) for lp in summary["ufh_loops"]))
+
+
 def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
     """Render 01_TZ_and_RFQ.pdf for PKG_02_MEP_HVAC."""
     doc_html = f"""<!DOCTYPE html>
@@ -305,8 +333,8 @@ def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
     <strong>Очередь 1 — Старый дом EH (активный этап до заливки чистовой стяжки):</strong>
     <ul>
       <li><strong>Котельная пом. 6:</strong> одноконтурный газовый котёл {summary["boiler_kw"]:g} кВт, БКН {summary["bkn_liters"]} л, гидрострелка на 3 контура, расширительные баки (24 л + 18 л), естественная вытяжка Ø150 и подпитка через редуктор 3 бар.</li>
-      <li><strong>Отопление ({summary["ufh_supply_return_c"]} °C ТП / {summary["rad_supply_return_c"]} °C Рад.):</strong> 9 петель ТП PE-Xa 16×2.0 от шкафа ШК-1 (пом. 7) по ЭППС 50 мм + 5 стальных панельных радиаторов Т22 под окнами О1, О4, О2, О5, О8 + 2 водяных полотенцесушителя.</li>
-      <li><strong>ХВС / ГВС / К1:</strong> ввод ПНД Ø32 (глубина ≥1.0 м), 14 точек водоразбора/слива с рециркуляцией ГВС, магистраль К1 Ø110 с уклоном i=0.02 к южному септику.</li>
+      <li><strong>Отопление ({summary["ufh_supply_return_c"]} °C ТП / {summary["rad_supply_return_c"]} °C Рад.):</strong> {summary["total_ufh_loops"]} контуров ТП PE-Xa 16×2.0 от шкафа коллектора по ЭППС 50 мм + {_count(summary, "Р-")} стальных панельных радиаторов Т22 под окнами + {_count(summary, "ПС-")} водяных полотенцесушителя. Места — в файле 02.</li>
+      <li><strong>ХВС / ГВС / К1:</strong> ввод ПНД Ø32 (глубина ≥1.0 м), {summary["water_sewer_points_count"]} приборов с выводами воды и канализации, рециркуляция ГВС, магистраль К1 Ø110 с уклоном i=0.02 к южному септику.</li>
     </ul>
   </div>
 
@@ -319,7 +347,9 @@ def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
     <strong>Допущения ([ASSUMPTION]), подлежащие проверке до закупки:</strong>
     1) Расчётная зимняя температура t<sub>нар</sub> = −14 °C (Ташкентская обл.).
     2) Давление в сети ХВС принято 2.8–3.5 бар; требуется фактический замер на вводе и выбор места септика/ЛОС.
-    3) Высота радиатора Р-5 под окном кухни <strong>О8</strong> проверяется после обмера проёма (скан, пакет «Общестрой»).
+    3) Места и модели приборов — черновик по таблице приборов: высоты выводов типовые, до названных моделей.
+    4) Потери тепла взяты по площади; расчёт по стенам и окнам не сделан.
+    {_remarks(summary)}
   </div>
 
   <div class="alert">
@@ -333,9 +363,9 @@ def build_tz_and_rfq_pdf(summary: dict[str, Any], out_pdf: Path) -> None:
       <tr><th>№</th><th>Очередь / Этап работ</th><th>Ед.</th><th>Объём</th><th>Цена работ, USD</th><th>Срок, дн.</th></tr>
     </thead>
     <tbody>
-      <tr><td>1</td><td><strong>[Оч. 1]</strong> Укладка ЭППС 50 мм + 9 петель ТП ({summary["total_ufh_pipe_m"]} м) + шкаф ШК-1 + акт опрессовки 6 бар</td><td>м²</td><td>102</td><td></td><td></td></tr>
-      <tr><td>2</td><td><strong>[Оч. 1]</strong> Разводка ХВС/ГВС (PEX) и канализации К1 (Ø110/50/40) — 14 точек + уличный кран</td><td>точек</td><td>14</td><td></td><td></td></tr>
-      <tr><td>3</td><td><strong>[Оч. 1]</strong> Монтаж 5 радиаторов Т22 и 2 полотенцесушителей с термоголовками и опрессовкой</td><td>шт</td><td>7</td><td></td><td></td></tr>
+      <tr><td>1</td><td><strong>[Оч. 1]</strong> Укладка ЭППС 50 мм + {summary["total_ufh_loops"]} контуров ТП ({summary["total_ufh_pipe_m"]:g} м) + шкаф коллектора + акт опрессовки 6 бар</td><td>м²</td><td>{_heated_m2(summary)}</td><td></td><td></td></tr>
+      <tr><td>2</td><td><strong>[Оч. 1]</strong> Разводка ХВС/ГВС (PEX) и канализации К1 (Ø110/50/40) — по листам ВК файла 02</td><td>приборов</td><td>{summary["water_sewer_points_count"]}</td><td></td><td></td></tr>
+      <tr><td>3</td><td><strong>[Оч. 1]</strong> Монтаж {_count(summary, "Р-")} радиаторов Т22 и {_count(summary, "ПС-")} полотенцесушителей с термоголовками и опрессовкой</td><td>шт</td><td>{len(summary["radiators"])}</td><td></td><td></td></tr>
       <tr><td>4</td><td><strong>[Оч. 1]</strong> Обвязка котельной пом. 6 (котёл {summary["boiler_kw"]:g} кВт, БКН {summary["bkn_liters"]} л, гидрострелка, дымоход, вентиляция Ø150)</td><td>компл</td><td>1</td><td></td><td></td></tr>
       <tr><td>5</td><td><strong>[Оч. 2 закл.]</strong> Закладные гильзы теплотрассы 2×25 и ХВС ПНД Ø32 на север к SB до отмостки</td><td>м</td><td>30</td><td></td><td></td></tr>
     </tbody>
@@ -460,12 +490,12 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out_pdf: Path) -> Non
 
     <rect x="300" y="108" width="250" height="58" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
     <text x="425" y="126" text-anchor="middle" fill="#92400e" font-size="9.6" font-weight="bold" font-family="DejaVu Sans">Радиаторы ({summary["rad_supply_return_c"]} °C)</text>
-    <text x="425" y="142" text-anchor="middle" fill="#92400e" font-size="8.2" font-family="DejaVu Sans">Р-1..Р-5 ({summary["total_radiators_kw"]} кВт с ПС)</text>
+    <text x="425" y="142" text-anchor="middle" fill="#92400e" font-size="8.2" font-family="DejaVu Sans">{_count(summary, "Р-")} шт. ({summary["total_radiators_kw"]} кВт с ПС)</text>
     <text x="425" y="156" text-anchor="middle" fill="#334155" font-size="8.0" font-family="DejaVu Sans">Стальные панельные Т22</text>
 
     <rect x="575" y="108" width="250" height="58" rx="6" fill="#ffedd5" stroke="#ea580c" stroke-width="2"/>
     <text x="700" y="126" text-anchor="middle" fill="#9a3412" font-size="9.6" font-weight="bold" font-family="DejaVu Sans">Тёплый пол ({summary["ufh_supply_return_c"]} °C)</text>
-    <text x="700" y="142" text-anchor="middle" fill="#9a3412" font-size="8.2" font-family="DejaVu Sans">ШК-1: {summary["total_ufh_loops"]} пет. · {summary["total_ufh_pipe_m"]} м</text>
+    <text x="700" y="142" text-anchor="middle" fill="#9a3412" font-size="8.2" font-family="DejaVu Sans">Коллектор: {summary["total_ufh_loops"]} конт. · {summary["total_ufh_pipe_m"]:g} м</text>
     <text x="700" y="156" text-anchor="middle" fill="#334155" font-size="8.0" font-family="DejaVu Sans">Опрессовка 6 бар до стяжки</text>
 
     <rect x="850" y="108" width="245" height="58" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
@@ -520,7 +550,13 @@ def main() -> None:
     shutil.copy2(WIP_D03 / "04_BOM_Spec.xlsx", DELIV_PKG02 / "04_BOM_Spec.xlsx")
 
     build_tz_and_rfq_pdf(summary, DELIV_PKG02 / "01_TZ_and_RFQ.pdf")
-    build_drawings_pdf(summary, DELIV_PKG02 / "02_Drawings.pdf")
+    section = read_section()
+    if section is None:
+        build_drawings_pdf(summary, DELIV_PKG02 / "02_Drawings.pdf")
+    else:
+        (DELIV_PKG02 / "02_Drawings.pdf").write_bytes(
+            plumbing_sheets.sheets_pdf(section, "Старый дом", PKG_VERSION)
+        )
     build_schematics_bindings_pdf(summary, DELIV_PKG02 / "03_Schematics_Bindings.pdf")
     print("[PKG_02 ARTIFACTS OK] 3 PDFs + XLSX ready for stamping")
 

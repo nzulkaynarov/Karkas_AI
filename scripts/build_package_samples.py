@@ -28,7 +28,13 @@ import ezdxf
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from karkas_ai.services import base_export, base_plan, section_files, section_return  # noqa: E402
+from karkas_ai.services import (  # noqa: E402
+    base_export,
+    base_plan,
+    section_files,
+    section_return,
+    sections,
+)
 
 CAD_PYTHON = Path("/data/luna-cad/runtime/freecad/usr/bin/python")
 POINTS = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation" / "eo_points.csv"
@@ -72,6 +78,8 @@ def main() -> int:
         print("table written:", POINTS.relative_to(REPO_ROOT))
     plan = base_plan.build(REPO_ROOT, CAD_PYTHON)
     rows = section_return.issue(REPO_ROOT)
+    if (REPO_ROOT / sections.WATER.table).is_file():
+        section_return.issue(REPO_ROOT, sections.WATER)
     base_export.build(REPO_ROOT, CAD_PYTHON)
     drawn = section_files.read_dxf(ezdxf.readfile(OUT / "ЭО_план.dxf"))
     print(

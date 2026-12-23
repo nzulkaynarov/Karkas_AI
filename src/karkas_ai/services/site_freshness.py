@@ -24,7 +24,8 @@ D05_MANIFEST = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/visuals_manifest.
 BASE_PLAN = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/base_plan.json")
 #: Packages made from a section's table of points: a change of the table makes them stale too.
 SECTION_TABLES = {
-    "PKG_01_Electrical": Path("02_WORK_IN_PROGRESS/D02_Electrical_Automation/eo_points.csv")
+    "PKG_01_Electrical": Path("02_WORK_IN_PROGRESS/D02_Electrical_Automation/eo_points.csv"),
+    "PKG_02_MEP_HVAC": Path("02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/vk_points.csv"),
 }
 
 

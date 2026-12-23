@@ -1,5 +1,10 @@
 """Deterministic heating (UFH + radiators), DHW, cold water, and sewer calculation for KRK-001.
 
+Rooms, loops of the heated floor, radiators and fixtures come from the section's table
+(`vk_points.csv`) and the plan of the house through `services/plumbing.py`, the same count
+the plumber's sheets are drawn from; the lists below are what was assumed before the table
+and stay for a checkout that has none.
+
 Phase 1 scope: Old House EH (пом. 1–8, 104.97 m² net, 28 kW gas boiler in пом. 6).
 Phase 2 reserve: Insulated heat-trace sleeve PEX 2x25 + cold water PND Ø32 toward Sauna/Pool (SB).
 
@@ -20,6 +25,8 @@ from pathlib import Path
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+
+from karkas_ai.services import base_plan, plumbing, section_files
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 WIP_D03 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D03_MEP_HVAC_Plumbing"
@@ -436,6 +443,114 @@ BOM_ITEMS: list[tuple[str, str, str, str, str, float, float, str]] = [
 ]
 
 
+TABLE = WIP_D03 / "vk_points.csv"
+
+
+def read_section() -> plumbing.Plumbing | None:
+    """The section counted from its table; none where the table or the plan is not there."""
+    if not TABLE.is_file() or not (REPO_ROOT / base_plan.PLAN).is_file():
+        return None
+    rows = section_files.parse_csv(TABLE.read_text(encoding="utf-8"))
+    return plumbing.of_table(base_plan.load(REPO_ROOT), rows)
+
+
+def _apply_table(p: plumbing.Plumbing) -> None:
+    """Rooms, loops, radiators, fixtures and the quantities of the list: from the table."""
+    number = {str(r["name"]): int(r["number"]) for r in p.plan["rooms"]}
+    area = {str(r["name"]): float(r["area_m2"]) for r in p.plan["rooms"]}
+    warm = {r.room_num: r.t_in_c for r in ROOMS_HEATING}
+    ROOMS_HEATING[:] = [
+        RoomHeating(
+            number[h.room], h.room, area[h.room], warm.get(number[h.room], 22.0),
+            h.loss_w, h.floor_w, "Радиаторы" if h.radiators_w else "—", h.radiators_w,
+        )
+        for h in plumbing.heat(p)
+    ]  # fmt: skip
+    laid = plumbing.loops(p)
+    UFH_LOOPS[:] = [
+        UfhLoop(
+            x.name, number[x.room], x.room, "PE-Xa/EVOH 16×2.0", str(x.pitch_mm),
+            x.area_m2, x.length_m, x.power_w,
+        )
+        for x in laid
+    ]  # fmt: skip
+    radiators, rails = p.of("radiator"), p.of("towel_rail")
+    per_m = float(p.item(radiators[0]).get("w_per_m", 1000)) if radiators else 0.0
+    RADIATORS[:] = [
+        RadiatorUnit(
+            f"Р-{i}", number.get(r.room, 0), f"№ {r.number}: {r.place}, {r.along} от угла",
+            f"{p.name(r)} {r.length} мм", round(r.length / 1000 * per_m), "Нижнее",
+        )
+        for i, r in enumerate(radiators, 1)
+    ] + [
+        RadiatorUnit(
+            f"ПС-{i}", number.get(r.room, 0), f"№ {r.number}: {r.place}, {r.along} от угла",
+            f"{p.name(r)} {r.note}".strip(), 500, "ГВС рецирк.",
+        )
+        for i, r in enumerate(rails, 1)
+    ]  # fmt: skip
+    ends: dict[int, dict[str, int]] = {}
+    for o in plumbing.outlets(p):
+        ends.setdefault(o.number, {})[o.what] = o.d
+    WATER_SEWER_POINTS[:] = [
+        WaterSewerPoint(
+            f"ВК-{r.number:02d}", number.get(r.room, 0), p.name(r),
+            f"PEX Ø{ends[r.number]['cold']}" if "cold" in ends[r.number] else "—",
+            f"PEX Ø{ends[r.number]['hot']}" if "hot" in ends[r.number] else "—",
+            ends[r.number].get("drain", 0), "hot" in ends[r.number], r.note,
+        )
+        for r in p.rows
+        if {"cold", "hot", "drain"} & set(ends.get(r.number, {}))
+    ]  # fmt: skip
+    pipes: dict[int, float] = {}
+    for run in plumbing.runs(p):
+        pipes[run.d] = pipes.get(run.d, 0) + run.length_m
+    drains: dict[int, float] = {}
+    for stretch in plumbing.sewer(p):
+        drains[stretch.d] = drains.get(stretch.d, 0) + stretch.length_m
+    floor_m = math.ceil(sum(x.length_m for x in laid) * 1.1)
+    heated = round(sum(area[room] for room in {x.room for x in laid}))
+    change: dict[str, dict[int, object]] = {  # position in a line of the list → its new value
+        "UFH-MAN-9": {
+            1: f"Коллектор ТП на {len(laid)} выходов с расходомерами + шкаф встраиваемый",
+            7: "Место — по таблице приборов",
+        },
+        "UFH-PEXA-16": {
+            1: f"Труба тёплого пола PE-Xa/EVOH 16×2.0 мм ({len(laid)} контуров + запас 10%)",
+            5: floor_m,
+        },
+        "UFH-INSUL-XPS": {5: heated},
+        "RAD-T22-SET": {
+            1: "Стальные панельные радиаторы Тип 22 с термоголовками",
+            5: len(radiators),
+            7: "Длины — по таблице приборов",
+        },
+        "TWL-SS-800": {
+            1: "Полотенцесушители водяные нерж. 500×800 мм",
+            5: len(rails),
+            7: "По таблице приборов",
+        },
+        "PIPE-RAD-PEX": {
+            7: ", ".join(f"Ø{d} — {math.ceil(m)} м" for d, m in sorted(pipes.items()))
+            + " по таблице приборов",
+        },
+        "SEW-PP-110": {
+            7: ", ".join(f"Ø{d} — {math.ceil(m)} м" for d, m in sorted(drains.items()))
+            + "; уклон 20 мм на метр для Ø110, 30 для Ø50",
+        },
+    }
+    for i, item in enumerate(BOM_ITEMS):
+        new = list(item)
+        for at, value in change.get(item[0], {}).items():
+            new[at] = value
+        BOM_ITEMS[i] = tuple(new)  # type: ignore[assignment]
+
+
+SECTION = read_section()
+if SECTION is not None:
+    _apply_table(SECTION)
+
+
 def _load_mep_overrides() -> dict[str, object]:
     ov_path = WIP_D03 / "mep_overrides.json"
     if not ov_path.is_file():
@@ -519,6 +634,8 @@ def compute_summary() -> dict[str, object]:
         ],
         "radiators": [asdict(rd) for rd in RADIATORS],
         "water_sewer_points": [asdict(pt) for pt in WATER_SEWER_POINTS],
+        "from_table": SECTION is not None,
+        "remarks": plumbing.remarks(SECTION) if SECTION is not None else [],
         "_bom_items": bom_items,
     }
 

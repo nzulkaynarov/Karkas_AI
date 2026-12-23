@@ -495,15 +495,18 @@ def refresh_eh_derived_artifacts(
     progress_cb: Callable[[int, str], None] | None = None,
     before_rebuild: Callable[[], object] | None = None,
     bump_versions: bool = False,
+    only_package: str = "",
 ) -> dict[str, Any]:
     """Rebuild all derived artifacts atomically: restore the previous state on any failure.
 
     `before_rebuild` runs inside the same transaction (e.g. an eh_table.csv edit), so a
     failed rebuild also undoes that edit. `bump_versions` issues the rebuilt packages as
     the next draft (v1.3 -> v1.4) because their content changed: QR codes on sheets
-    printed earlier then report the old version as no longer current. `electrics_only`
-    rebuilds one package, «Электрика»: a change of its table touches no other.
+    printed earlier then report the old version as no longer current. `only_package`
+    rebuilds one package: a change of a section's table touches no other (`electrics_only`
+    is the same for «Электрика»).
     """
+    only = only_package or ("PKG_01_Electrical" if electrics_only else "")
 
     def _run() -> dict[str, Any]:
         if before_rebuild is not None:
@@ -513,8 +516,8 @@ def refresh_eh_derived_artifacts(
             freecad_cmd=freecad_cmd,
             blender_cmd=blender_cmd,
             status_base_url=status_base_url,
-            packages_only=packages_only or electrics_only,
-            electrics_only=electrics_only,
+            packages_only=packages_only or bool(only),
+            only_package=only,
             progress_cb=progress_cb,
             bump_versions=bump_versions,
         )
@@ -570,14 +573,18 @@ def _redraw_plot(repo_root: Path, freecad_cmd: Path, blender_cmd: Path) -> str:
 
 
 def _reseat_points(repo_root: Path, before: dict[str, Any], plan: dict[str, Any]) -> list[str]:
-    """Electrical points follow the walls they stand on; returns the ones that need a look."""
-    from karkas_ai.services import section_files
+    """The points of every section follow their walls; returns the ones that need a look."""
+    from karkas_ai.services import section_files, sections
 
-    path = repo_root / "02_WORK_IN_PROGRESS" / "D02_Electrical_Automation" / "eo_points.csv"
-    if not path.is_file():
-        return []
-    rows, off = section_files.reseat(section_files.parse_csv(path.read_text("utf-8")), before, plan)
-    path.write_text(section_files.rows_csv(rows), encoding="utf-8")
+    off: list[str] = []
+    for section in sections.ALL:
+        path = repo_root / section.table
+        if not path.is_file():
+            continue
+        was = section_files.parse_csv(path.read_text("utf-8"))
+        rows, away = section_files.reseat(was, before, plan)
+        path.write_text(section_files.rows_csv(rows), encoding="utf-8")
+        off += away if section is sections.ELECTRICS else [f"{section.name}: {x}" for x in away]
     return off
 
 
@@ -587,7 +594,7 @@ def _refresh_eh_derived_artifacts_unlocked(
     blender_cmd: Path,
     status_base_url: str,
     packages_only: bool = False,
-    electrics_only: bool = False,
+    only_package: str = "",
     progress_cb: Callable[[int, str], None] | None = None,
     bump_versions: bool = False,
 ) -> dict[str, Any]:
@@ -599,22 +606,23 @@ def _refresh_eh_derived_artifacts_unlocked(
 
     summary: dict[str, Any] = {"packages_rebuilt": []}
     wip = repo_root / "02_WORK_IN_PROGRESS"
+    only = only_package
     rebuilt = [] if packages_only else ["PKG_04_General_Works"]
     rebuilt.append("PKG_01_Electrical")
     if (
-        not electrics_only
+        not only
         and (wip / "D03_MEP_HVAC_Plumbing" / "calc_mep_yangibazar.py").is_file()
         and (wip / "D03_MEP_HVAC_Plumbing" / "build_pkg02_yangibazar.py").is_file()
     ):
         rebuilt.append("PKG_02_MEP_HVAC")
     if (
-        not electrics_only
+        not only
         and (wip / "D04_Custom_Fabrication" / "calc_fabrication_yangibazar.py").is_file()
         and (wip / "D04_Custom_Fabrication" / "build_pkg03_yangibazar.py").is_file()
     ):
         rebuilt.append("PKG_03_Fabrication")
     if bump_versions:
-        _bump_draft_versions(repo_root, rebuilt)
+        _bump_draft_versions(repo_root, [only] if only else rebuilt)
 
     if not packages_only:
         step(15, "Сборка dream_home.ifc и листов обмера через dh_engine...")
@@ -638,7 +646,7 @@ def _refresh_eh_derived_artifacts_unlocked(
         if fc_py.is_file():
             # before the packages: the electrical one is counted from this plan and table
             step(50, "План дома для разделов и точки электрики на новых местах...")
-            from karkas_ai.services import base_plan, section_return
+            from karkas_ai.services import base_plan, section_return, sections
 
             try:
                 before = base_plan.load(repo_root)
@@ -647,8 +655,9 @@ def _refresh_eh_derived_artifacts_unlocked(
             plan = base_plan.build(repo_root, fc_py)
             summary["base_plan"] = {"rooms": len(plan["rooms"]), "walls": len(plan["walls"])}
             summary["points_off"] = _reseat_points(repo_root, before, plan)
-            if (repo_root / section_return.TABLE).is_file():
-                section_return.issue(repo_root)
+            for section in sections.ALL:
+                if (repo_root / section.table).is_file():
+                    section_return.issue(repo_root, section)
 
         step(58, "Пересборка 3D Draco-превью Старого дома (preview_eh.glb)...")
         summary["preview_eh_glb_refreshed"] = _refresh_preview_eh_glb(
@@ -659,14 +668,18 @@ def _refresh_eh_derived_artifacts_unlocked(
             step(62, "Модель участка со Старым домом по обмеру и виды...")
             summary["site_composite_built_at"] = _redraw_plot(repo_root, freecad_cmd, blender_cmd)
 
-    step(72, "Пересчёт электрики и ведомости материалов...")
-    calc_script = (
-        repo_root
-        / "02_WORK_IN_PROGRESS"
-        / "D02_Electrical_Automation"
-        / "calc_electrical_yangibazar.py"
-    )
-    subprocess.run([sys.executable, str(calc_script)], cwd=str(repo_root), check=True, timeout=60)
+    electrics = only in ("", "PKG_01_Electrical")
+    if electrics:
+        step(72, "Пересчёт электрики и ведомости материалов...")
+        calc_script = (
+            repo_root
+            / "02_WORK_IN_PROGRESS"
+            / "D02_Electrical_Automation"
+            / "calc_electrical_yangibazar.py"
+        )
+        subprocess.run(
+            [sys.executable, str(calc_script)], cwd=str(repo_root), check=True, timeout=60
+        )
 
     if not packages_only:
         step(82, "Пересборка пакета «Общестрой»...")
@@ -691,25 +704,28 @@ def _refresh_eh_derived_artifacts_unlocked(
         )
         summary["packages_rebuilt"].append(f"PKG_04_General_Works ({ver04})")
 
-    step(92, "Пересборка пакета «Электрика»...")
-    pkg01_script = (
-        repo_root
-        / "02_WORK_IN_PROGRESS"
-        / "D02_Electrical_Automation"
-        / "build_pkg01_yangibazar.py"
-    )
-    subprocess.run([sys.executable, str(pkg01_script)], cwd=str(repo_root), check=True, timeout=120)
-    ver01 = _current_draft_version(repo_root, "PKG_01_Electrical", "v1.1")
-    build_package_pdfs(
-        deliverables_dir=repo_root / "03_DELIVERABLES",
-        archive_dir=repo_root / "99_ARCHIVE",
-        master_context_dir=repo_root / "00_MASTER_CONTEXT",
-        status_base_url=status_base_url,
-        pkg="PKG_01_Electrical",
-        version=ver01,
-        approved=False,
-    )
-    summary["packages_rebuilt"].append(f"PKG_01_Electrical ({ver01})")
+    if electrics:
+        step(92, "Пересборка пакета «Электрика»...")
+        pkg01_script = (
+            repo_root
+            / "02_WORK_IN_PROGRESS"
+            / "D02_Electrical_Automation"
+            / "build_pkg01_yangibazar.py"
+        )
+        subprocess.run(
+            [sys.executable, str(pkg01_script)], cwd=str(repo_root), check=True, timeout=120
+        )
+        ver01 = _current_draft_version(repo_root, "PKG_01_Electrical", "v1.1")
+        build_package_pdfs(
+            deliverables_dir=repo_root / "03_DELIVERABLES",
+            archive_dir=repo_root / "99_ARCHIVE",
+            master_context_dir=repo_root / "00_MASTER_CONTEXT",
+            status_base_url=status_base_url,
+            pkg="PKG_01_Electrical",
+            version=ver01,
+            approved=False,
+        )
+        summary["packages_rebuilt"].append(f"PKG_01_Electrical ({ver01})")
 
     d03_calc = (
         repo_root / "02_WORK_IN_PROGRESS" / "D03_MEP_HVAC_Plumbing" / "calc_mep_yangibazar.py"
@@ -717,7 +733,7 @@ def _refresh_eh_derived_artifacts_unlocked(
     d03_build = (
         repo_root / "02_WORK_IN_PROGRESS" / "D03_MEP_HVAC_Plumbing" / "build_pkg02_yangibazar.py"
     )
-    if not electrics_only and d03_calc.is_file() and d03_build.is_file():
+    if only in ("", "PKG_02_MEP_HVAC") and d03_calc.is_file() and d03_build.is_file():
         step(95, "Пересборка пакета «Отопление и вода»...")
         subprocess.run([sys.executable, str(d03_calc)], cwd=str(repo_root), check=True, timeout=60)
         subprocess.run(
@@ -745,7 +761,7 @@ def _refresh_eh_derived_artifacts_unlocked(
     d04_build = (
         repo_root / "02_WORK_IN_PROGRESS" / "D04_Custom_Fabrication" / "build_pkg03_yangibazar.py"
     )
-    if not electrics_only and d04_calc.is_file() and d04_build.is_file():
+    if not only and d04_calc.is_file() and d04_build.is_file():
         step(97, "Пересборка пакета «Изделия и мебель» и файлов для цеха...")
         subprocess.run([sys.executable, str(d04_calc)], cwd=str(repo_root), check=True, timeout=60)
         if d04_cad.is_file() and freecad_cmd.is_file() and blender_cmd.is_file():

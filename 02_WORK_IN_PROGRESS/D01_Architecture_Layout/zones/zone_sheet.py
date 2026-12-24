@@ -226,6 +226,10 @@ for p in parts:
         )
 for p in parts:
     x0, x1, y0, y1, z0, z1 = span(p)
+    if p["group"] == "Фасад":
+        ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fc="#b98d5e", ec="none"))
+for p in parts:
+    x0, x1, y0, y1, z0, z1 = span(p)
     if p["group"] == "Окна и двери" and p["mat"].startswith("glass"):
         along_y = (y1 - y0) > (x1 - x0)
         line = ([(x0 + x1) / 2] * 2, [y0, y1]) if along_y else ([x0, x1], [(y0 + y1) / 2] * 2)
@@ -288,7 +292,7 @@ if len(sys.argv) > 4 and sys.argv[4] == "plan":  # the plan alone, to talk the l
 roof = zone["roof"]
 north = fence["north"][1]
 TONE = {
-    "stone_dark": "#3d3d3d", "concrete_dark": "#2b2b2b", "dark_metal": "#1f1f1f", "deck": "#e9d7bf",
+    "stone_dark": "#3d3d3d", "concrete_dark": "#4a4a4a", "plaster": "#ece7db", "roof": "#2b2d30", "dark_metal": "#1f1f1f", "deck": "#e9d7bf",
     "wood_light": "#d9b98f", "door_wood": "#b98d5e", "tile": "#bdbdbd", "membrane": "#555555",
     "plaster_in": "#8a8a8a", "stove": "#1f1f1f", "white": "#f2f2f2",
 }  # fmt: skip
@@ -309,7 +313,7 @@ ax = view(
 ax.add_patch(
     Rectangle((0, 0), fence["north"][1] - fence["north"][0], 2500, fc="#9a9a9a", ec=INK, lw=0.3)
 )
-outside = ("Стены", "Крыша", "Фундамент", "Вокруг", "Терраса")
+outside = ("Стены", "Крыша", "Фундамент", "Вокруг", "Терраса", "Фасад")
 shown = [
     p
     for p in parts
@@ -329,30 +333,45 @@ for p in parts:
         b[:] = [min(b[0], y0), max(b[1], y1), min(b[2], z0), max(b[3], z1)]
 for y0, y1, z0, z1 in seen.values():
     ax.add_patch(Rectangle((fx(y1), z0), y1 - y0, z1 - z0, fc="#cfe6ee", ec="#1f1f1f", lw=0.9))
+for p in shown:  # the wooden screen stands before its windows, the slab before everything
+    x0, x1, y0, y1, z0, z1 = span(p)
+    if p["group"] == "Фасад" or (p["group"] == "Крыша" and x0 < 0):
+        ax.add_patch(
+            Rectangle(
+                (fx(y1), z0), y1 - y0, z1 - z0, fc=TONE.get(p["mat"], "#999999"), ec=INK, lw=0.2
+            )
+        )
 ax.plot([-200, north + 900], [0, 0], color=INK, lw=1.0)
 for z in (0.0, FLOOR, roof["canopy"][1], TOP):
     ax.plot([north + 150, north + 800], [z, z], color=INK, lw=0.4)
     ax.text(north + 820, z + 50, level(z), fontsize=6, ha="right", va="bottom", color=INK)
 dim(ax, (fx(L), 0), (fx(0), 0), -300)
 dim(ax, (fx(fence["north"][0]), 0), (fx(L), 0), -300)
-ax.text(fx(L + 1550), roof["canopy"][2] + 120, "навес", fontsize=5.5, ha="center", color=INK)
-ax.text(fx(L / 2), TOP + 120, "парапет плоской кровли", fontsize=5.5, ha="center", color=INK)
+ax.text(
+    fx(2600),
+    TOP + 120,
+    "одна плита кровли: над блоком, входом и террасой",
+    fontsize=5.5,
+    ha="center",
+    color=INK,
+)
 
 # --- section across the steam room, seen from the south
 steam = next(r for r in zone["rooms"] if r["name"] == "Парная")
 ys = Y0 + (steam["y"][0] + steam["y"][1]) / 2
 ax = view(180, 100, (-1700, W + 1500), (-300, TOP + 500), "Разрез 1–1 по парной (вид с юга) · 1:50")
 for p in parts:
-    if p.get("axis") == "z" or p.get("render_only") or p["group"] == "Окна и двери":
+    if p.get("axis") == "z" or p.get("render_only") or p["mat"] == "frame":
         continue
     if p["y0"] <= ys <= p["y1"]:
+        glass = p["group"] == "Окна и двери"
         ax.add_patch(
             Polygon(
                 [(q[0] - X0, q[1]) for q in p["poly"]],
                 closed=True,
-                fc=TONE.get(p["mat"], "#999999"),
-                ec=INK,
-                lw=0.4,
+                fc="#cfe6ee" if glass else TONE.get(p["mat"], "#999999"),
+                ec="#2f7f9f" if glass else INK,
+                lw=0.6 if glass else 0.4,
             )
         )
 ax.plot([-1700, W + 1500], [0, 0], color=INK, lw=1.0)
@@ -407,16 +426,22 @@ t = ax.table(
 t.auto_set_font_size(False)
 t.set_fontsize(6)
 t.scale(1, 1.2)
-canopy = "Навес над входом и террасой"
+slab = sum(
+    (span(p)[1] - span(p)[0]) * (span(p)[3] - span(p)[2]) / 1e6
+    for p in parts
+    if p["element"].startswith("Плита кровли и навеса")
+    and not p.get("render_only")
+    and span(p)[1] - span(p)[0] > 100
+)
 counts = [
     ("Площадь застройки", f"{num(W * L / 1e6, 1)} м²"),
-    ("Наружные стены 300 с парапетом", f"{num(total('Стены') / 0.3, 1)} м²"),
+    ("Наружные стены 300 до верха плиты", f"{num(total('Стены') / 0.3, 1)} м²"),
     ("Перегородки 100", f"{num(total('Перегородки') / 0.1, 1)} м²"),
     (
         "Плоская кровля в парапете",
         f"{num(total('Крыша', 'membrane') / (roof['surface'] - FLOOR - zone['ceiling']) * 1000, 1)} м²",
     ),
-    ("Навес над входом и террасой", f"{num(total('Крыша', element=canopy) / 0.16, 1)} м²"),
+    ("Плита навеса: вход и терраса", f"{num(slab, 1)} м²"),
     ("Потолок", f"{num(total('Потолок') / 0.02, 1)} м²"),
     (
         "Полы: плитка / доска",
@@ -437,16 +462,17 @@ t.auto_set_font_size(False)
 t.set_fontsize(5.6)
 t.scale(1, 1.25)
 notes = [
-    "Принято без вашего слова — поправьте, что не так:",
-    "1. Пол на уровне пола старого дома (0,000), земля −0,500.",
-    "2. Высота в пределах вашего объёма: верх парапета +3,254,",
-    "    потолок 2,60 м.",
-    "3. Навес — одна плоскость над входом и всей террасой,",
-    "    низ +2,600, на четырёх стойках.",
-    "4. Материал стен, печь и бочка не выбраны. Труба показана",
-    "    на случай дровяной печи.",
-    "5. Терраса и настил доведены до заборов; от стены сауны",
-    "    до восточного забора 860 мм.",
+    "Правило фасада:",
+    "1. Одна плита кровли над блоком, входом и террасой;",
+    "    край 400, верх +3,000, низ +2,600.",
+    "2. Все проёмы от пола до плиты: ни одного окна",
+    "    на своей высоте.",
+    "3. К бассейну: где отдыхают — стекло, где служебное —",
+    "    деревянная рейка; окна хозблока и санузла за ней.",
+    "4. Цвета старого дома: светлая штукатурка, графит кровли,",
+    "    тёплое дерево.",
+    "Принято без вашего слова: материалы, печь и бочка не выбраны;",
+    "труба — на случай дровяной печи.",
     "Несущие конструкции, навес, печь с дымоходом и электрику",
     "парной проверяет инженер: лист их не удостоверяет.",
 ]

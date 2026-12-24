@@ -16,7 +16,11 @@ from typing import Any
 X0, Y0 = 24940.0, 16800.0  # south-west outer corner of the owner's zone
 W, L = 4000.0, 8000.0  # the owner's zone in plan
 GROUND, FLOOR = 0.0, 500.0
-TOP = 3754.0  # top of the owner's volume
+TOP = (
+    3500.0  # top of the roof slab: floor + ceiling 2600 + edge 400 (the owner's volume allows 3754)
+)
+HEAD = 2600.0  # one head line for every opening of the facade: the underside of the roof slab
+SLAT, PITCH = 40.0, 100.0  # the wooden screen of the service part
 OUT, IN = 300.0, 100.0  # outer wall, partition
 CEILING = 2600.0  # from the floor
 ROOF_T = 250.0  # the flat roof with its insulation
@@ -135,7 +139,7 @@ def build() -> dict[str, Any]:
     ceiling = FLOOR + CEILING
     roof = ceiling + ROOF_T
     assert abs(y_steam + STEAM - (L - OUT)) < 1, "the rooms do not fill the length"
-    assert TOP - roof >= 300, "no room for a parapet"
+    assert TOP - roof >= 150, "the edge of the slab stands less than 150 above the roof"
 
     box("Цоколь и плита пола", "Фундамент", "concrete_dark", 0, 0, GROUND, W, L, FLOOR - 10)
     floors = (
@@ -147,22 +151,54 @@ def build() -> dict[str, Any]:
     for name, mat, ya, yb in floors:
         box(name, "Полы", mat, OUT, ya, FLOOR - 10, W - OUT, yb, FLOOR)
 
-    # outer walls up to the top of the parapet; the west one faces the pool
-    wall("Стена южная", "Стены", "stone_dark", "x", 0, W, 0, OUT, TOP, [
-        (1500, 2400, 0, 2100, "Дверь хозблока 900 × 2100", "door_steel"),
+    # The facade by one rule. Walls are light plaster like the old house, the roof is one graphite
+    # slab over the block, the entrance strip and the terrace. Every opening goes from the floor to
+    # the slab. To the pool the rest part is glass; the service part is a wooden screen, with the
+    # windows of the store and the toilet behind it; the screen turns the corner to the store's door.
+    behind = "concrete_dark"
+    wall("Стена южная", "Стены", behind, "x", 0, W, 0, OUT, TOP, [
+        (1500, 2400, 0, 2100, "Дверь хозблока 900 × 2100, в рейке", "door_wood"),
     ])  # fmt: skip
-    wall("Стена северная", "Стены", "stone_dark", "x", 0, W, L - OUT, L, TOP, [
-        (OUT + 200, OUT + 900, 0, 2000, "Дверь из парной на террасу 700 × 2000", "door_wood"),
+    wall("Стена северная", "Стены", "plaster", "x", 0, W, L - OUT, L, TOP, [
+        (OUT + 200, OUT + 900, 0, HEAD, "Дверь из парной на террасу 700 × 2000 с фрамугой", "door_wood"),
     ])  # fmt: skip
-    wall("Стена западная", "Стены", "stone_dark", "y", OUT, L - OUT, 0, OUT, TOP, [
-        (y_wet + 100, y_wet + 1100, 2000, 2400, "Окно санузла 1000 × 400", "glass_frosted"),
-        (y_rest + 50, y_rest + 1250, 0, 2500, "Раздвижная дверь 1200 × 2500, глухая створка", "glass"),
-        (y_rest + 1250, y_rest + 2450, 0, 2500, "Раздвижная дверь 1200 × 2500, входная створка", "glass"),
-        (y_steam + 450, y_steam + 1650, 600, 1800, "Окно парной к бассейну 1200 × 1200", "glass"),
+    wall("Стена западная за рейками", "Стены", behind, "y", OUT, y_rest, 0, OUT, TOP, [
+        (500, 1500, 1700, HEAD, "Окно хозблока за рейками 1000 × 900", "glass_frosted"),
+        (y_wet + 100, y_wet + 1100, 1700, HEAD, "Окно санузла за рейками 1000 × 900", "glass_frosted"),
     ])  # fmt: skip
-    wall("Стена восточная", "Стены", "stone_dark", "y", OUT, L - OUT, W - OUT, W, TOP, [
-        (y_wet + 350, y_wet + 850, 2000, 2400, "Окно душевой 500 × 400", "glass_frosted"),
+    wall("Стена западная", "Стены", "plaster", "y", y_rest, L - OUT, 0, OUT, TOP, [
+        (y_rest, y_rest + 1200, 0, HEAD, "Остекление холла 1200 × 2600, глухая створка", "glass"),
+        (y_rest + 1200, y_rest + 2400, 0, HEAD, "Остекление холла 1200 × 2600, входная сдвижная створка", "glass"),
+        (y_steam, L - OUT, 0, HEAD, "Остекление парной 2100 × 2600, глухое", "glass"),
     ])  # fmt: skip
+    wall("Стена восточная", "Стены", "plaster", "y", OUT, L - OUT, W - OUT, W, TOP, [
+        (y_wet + 350, y_wet + 850, 1700, HEAD, "Окно душевой 500 × 900", "glass_frosted"),
+    ])  # fmt: skip
+    screen = "Реечный экран, дерево 40 × 40 через 60"
+    for k in range(int((y_rest + 50) // PITCH)):
+        box(
+            screen,
+            "Фасад",
+            "wood_light",
+            -45,
+            -50 + k * PITCH,
+            FLOOR,
+            0,
+            -50 + k * PITCH + SLAT,
+            FLOOR + HEAD,
+        )
+    for k in range(1, int((W + 50) // PITCH)):
+        box(
+            screen,
+            "Фасад",
+            "wood_light",
+            -50 + k * PITCH,
+            -45,
+            FLOOR,
+            -50 + k * PITCH + SLAT,
+            0,
+            FLOOR + HEAD,
+        )
 
     # partitions
     wall("Перегородка хозблок — мокрая зона", "Перегородки", "plaster_in", "x", OUT, W - OUT, y_wet - IN, y_wet, ceiling, [])  # fmt: skip
@@ -189,37 +225,20 @@ def build() -> dict[str, Any]:
         L - OUT,
         roof,
     )
-    top = ceiling + 160
-    box(
-        "Навес над входом и террасой",
-        "Крыша",
-        "dark_metal",
-        -WALK,
-        y_rest - 200,
-        ceiling,
-        0,
-        L,
-        top,
-    )
-    box(
-        "Навес над входом и террасой",
-        "Крыша",
-        "dark_metal",
-        -WALK,
-        L,
-        ceiling,
-        W + TO_FENCE,
-        L + TERRACE,
-        top,
-    )
-    box("Навес над входом и террасой", "Крыша", "wood_light", -WALK + 30, y_rest - 170, ceiling - 20, 0, L, ceiling, render_only=True)  # fmt: skip
-    box("Навес над входом и террасой", "Крыша", "wood_light", -WALK + 30, L, ceiling - 20, W + TO_FENCE - 30, L + TERRACE - 30, ceiling, render_only=True)  # fmt: skip
+    # one slab: its edge runs round the block, over the entrance strip and over the terrace
+    slab = "Плита кровли и навеса, графит"
+    box(slab, "Крыша", "roof", -WALK, -30, ceiling, 0, L, TOP)
+    box(slab, "Крыша", "roof", -WALK, L, ceiling, W + TO_FENCE, L + TERRACE, TOP)
+    box(slab, "Крыша", "roof", 0, -30, ceiling, W + 30, 0, TOP)
+    box(slab, "Крыша", "roof", W, 0, ceiling, W + 30, L, TOP)
+    box(slab, "Крыша", "wood_light", -WALK + 30, 0, ceiling - 20, 0, L, ceiling, render_only=True)
+    box(slab, "Крыша", "wood_light", -WALK + 30, L, ceiling - 20, W + TO_FENCE - 30, L + TERRACE - 30, ceiling, render_only=True)  # fmt: skip
     for cx, cy in ((-WALK + 100, L + TERRACE - 100), (W / 2, L + TERRACE - 100),
                    (W + TO_FENCE - 100, L + TERRACE - 100), (W + TO_FENCE - 100, L + 100)):  # fmt: skip
         box(
             "Стойка навеса 100 × 100",
             "Крыша",
-            "dark_metal",
+            "roof",
             cx - 50,
             cy - 50,
             FLOOR,
@@ -549,10 +568,10 @@ def build() -> dict[str, Any]:
         "ceiling": CEILING,
         "walls": [OUT, IN],
         "roof": {
-            "kind": "плоская с парапетом",
+            "kind": "одна плита над блоком, входом и террасой",
             "surface": roof,
             "parapet": round(TOP - roof),
-            "canopy": [WALK, ceiling, ceiling + 160],
+            "canopy": [WALK, ceiling, TOP],
         },  # fmt: skip
         "rooms": rooms,
         "doors": doors,
@@ -585,7 +604,7 @@ def build() -> dict[str, Any]:
                 "x": [-WALK, W + 860],
                 "y": [L, L + 3100],
             },
-            {"kind": "canopy", "name": "", "x": [-WALK, 0], "y": [y_rest - 200, L]},
+            {"kind": "canopy", "name": "", "x": [-WALK, 0], "y": [0, L]},
         ],
         "fence": {"east": [W + 860, W + 960], "north": [L + 3100, L + 3200]},
         "parts": parts,

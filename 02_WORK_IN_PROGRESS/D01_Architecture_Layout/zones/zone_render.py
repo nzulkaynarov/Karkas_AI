@@ -307,6 +307,12 @@ if "west" in what:
         camera("sw", (17.2, 13.2, 2.1), centre + Vector((-0.6, -0.5, -0.3)), 30),
         (1920, 1080),
     )
+if "front" in what:  # straight at the facade, from across the pool, at eye height
+    shoot(
+        "vid_pryamo_ot_basseina.png",
+        camera("w", (15.8, 22.3, 2.2), Vector((centre.x, 22.3, 2.0)), 24),
+        (1920, 1080),
+    )
 if "north" in what:
     shoot(
         "vid_s_severo_zapada.png",

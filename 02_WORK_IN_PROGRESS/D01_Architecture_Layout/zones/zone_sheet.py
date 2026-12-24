@@ -103,14 +103,23 @@ for o in zone.get("outdoor", []):
                 fc=o["fill"],
                 ec=SOFT,
                 lw=0.5,
+                hatch=o.get("hatch"),
             )
         )
         where = (
             (sum(o["x"]) / 2, o["y"][1] - 250)
-            if o["name"] == "Терраса"
+            if o["name"].startswith("Терраса")
             else (sum(o["x"]) / 2, sum(o["y"]) / 2)
         )
-        ax.text(*where, o["name"], fontsize=6, ha="center", va="center", color=INK)
+        ax.text(
+            *where,
+            o["name"],
+            fontsize=6,
+            ha="center",
+            va="center",
+            color=INK,
+            bbox={"fc": "white", "ec": "none", "pad": 0.8, "alpha": 0.9},
+        )
     elif o["kind"] == "canopy":
         ax.add_patch(
             Rectangle(
@@ -121,6 +130,7 @@ for o in zone.get("outdoor", []):
                 ec="#c0392b",
                 lw=0.9,
                 ls=(0, (5, 3)),
+                zorder=5,
             )
         )
         ax.text(
@@ -167,11 +177,13 @@ ax.text(
     va="center",
 )
 ax.text(W / 2, fence["north"][1] + 130, "забор", fontsize=5, color=SOFT, ha="center", va="center")
-ax.add_patch(Rectangle((-800, 0), 800, L, fc="#f1e6d6", ec=SOFT, lw=0.4, hatch="|||"))
+ax.add_patch(
+    Rectangle((-800, 0), 800, fence["north"][0], fc="#f1e6d6", ec=SOFT, lw=0.4, hatch="|||")
+)
 ax.text(
     -400,
     L / 2,
-    "настил к бассейну",
+    "настил перед комплексом, до забора",
     fontsize=5,
     rotation=90,
     ha="center",

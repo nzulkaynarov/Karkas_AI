@@ -21,6 +21,7 @@ CEILING = 2600.0  # from the floor
 ROOF_T = 250.0  # the flat roof with its insulation
 CANOPY = 1200.0  # the roof slab goes on over the entrance as a canopy
 WALK = 800.0  # the strip between the pool's platform and this zone
+TERRACE, TO_FENCE = 3100.0, 860.0  # from the north wall and from the east wall to the fences
 
 # rooms from the south, depths along y in the clear
 STORE, WET, REST, STEAM = 1400.0, 1200.0, 2400.0, 2100.0
@@ -362,7 +363,29 @@ def build() -> dict[str, Any]:
         label="бассейн:\nфильтр,\nнасос",
     )
 
-    box("Настил-переход к бассейну (допущение)", "Вокруг", "deck", -WALK, 0, GROUND, 0, L, FLOOR)
+    # one deck: the strip before the complex up to the north fence, and the terrace under the canopy
+    box(
+        "Настил перед комплексом, до забора",
+        "Вокруг",
+        "deck",
+        -WALK,
+        0,
+        GROUND,
+        0,
+        L + TERRACE,
+        FLOOR,
+    )
+    box(
+        "Настил террасы под навесом",
+        "Вокруг",
+        "deck",
+        0,
+        L,
+        GROUND,
+        W + TO_FENCE,
+        L + TERRACE,
+        FLOOR,
+    )
 
     rooms = [
         {"n": 5, "name": "Хозблок", "x": [OUT, W - OUT], "y": [OUT, y_wet - IN], "floor": "плитка"},
@@ -427,10 +450,11 @@ def build() -> dict[str, Any]:
         "outdoor": [
             {
                 "kind": "rect",
-                "name": "Терраса",
+                "name": "Терраса под навесом: тот же настил",
                 "x": [0, W + 860],
                 "y": [L, L + 3100],
-                "fill": "#d9e6df",
+                "fill": "#f1e6d6",
+                "hatch": "|||",
             },
             {
                 "kind": "rect",

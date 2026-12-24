@@ -38,7 +38,12 @@ const came = (over: Partial<WorkReturn>): WorkReturn => ({
   ...over,
 });
 
+/** What the page of the standard reads; this screen does not show it. */
+const standard = { leads: "", returns: "", makes: "", layers: [] };
+
 const view = (waiting: WorkReturn | null, base: WorkReturn | null = null): WorkFilesView => ({
+  base_layers: [],
+  columns: [],
   sections: [
     {
       key: "base",
@@ -49,6 +54,7 @@ const view = (waiting: WorkReturn | null, base: WorkReturn | null = null): WorkF
       several: false,
       waiting: base,
       last_applied: null,
+      ...standard,
     },
     {
       key: "electrics",
@@ -59,8 +65,9 @@ const view = (waiting: WorkReturn | null, base: WorkReturn | null = null): WorkF
       several: true,
       waiting,
       last_applied: null,
+      ...standard,
     },
-    { key: "water", title: "Вода и отопление", note: "Файлы появятся позже.", files: [], accepts: [], several: false, waiting: null, last_applied: null },
+    { key: "water", title: "Вода и отопление", note: "Файлы появятся позже.", files: [], accepts: [], several: false, waiting: null, last_applied: null, ...standard },
   ],
 });
 

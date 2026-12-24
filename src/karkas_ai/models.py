@@ -293,10 +293,20 @@ class WorkSection(BaseModel):
     waiting: WorkReturn | None = None
     #: The latest return written in.
     last_applied: WorkReturn | None = None
+    #: For the page of the standard: who leads the part, what comes back, what code makes.
+    leads: str = ""
+    returns: str = ""
+    makes: str = ""
+    #: The layers of the part's drawing; empty for a part without one.
+    layers: list[str] = Field(default_factory=list)
 
 
 class WorkFilesView(BaseModel):
     sections: list[WorkSection]
+    #: The layers of the plan of the house under every part's drawing.
+    base_layers: list[str] = Field(default_factory=list)
+    #: The columns of a table of points, in their order.
+    columns: list[str] = Field(default_factory=list)
 
 
 class ReleaseRequest(BaseModel):

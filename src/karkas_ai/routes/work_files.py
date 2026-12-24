@@ -15,6 +15,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
+from karkas_ai.glossary import domain_name, package_name
 from karkas_ai.models import (
     BaseApplyRequest,
     JobRecord,
@@ -28,8 +29,9 @@ from karkas_ai.models import (
     WorkSection,
 )
 from karkas_ai.routes.deps import BASE_GEOMETRY_CONFIRM_DETAIL, Deps, _file_response, _principal
-from karkas_ai.services import base_return, issue_store, section_return, sections
+from karkas_ai.services import base_return, issue_store, section_files, section_return, sections
 from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts
+from karkas_ai.services.object_template import TemplateError
 from karkas_ai.services.rebuild_tx import run_rebuild_transaction
 from karkas_ai.services.section_files import SectionFileError
 from karkas_ai.services.sections import plural
@@ -53,6 +55,21 @@ def register(app: FastAPI, d: Deps) -> None:
             for n in names
             if (out / n).is_file()
         ]
+
+    def _leads(part: sections.Section | sections.RoomTable) -> str:
+        """The sections of the team whose people lead the part, by their names in «Команда»."""
+        try:
+            names = dict(d.template().sections)
+        except TemplateError:
+            names = {}
+        own = part.table.parts[1]
+        keys = [own, *(k for k in part.led_by if k != own)]
+        return " или ".join(f"«{names.get(k, domain_name(k))}»" for k in keys)
+
+    def _makes(part: sections.Section | sections.RoomTable) -> str:
+        code = part.files[0].split("_")[0]
+        pkg = f", пакет «{package_name(part.package)}»" if part.package else ""
+        return f"листы {code}{pkg}"
 
     def _decision(value: dict[str, Any] | None) -> ReturnDecision | None:
         return ReturnDecision(by=value["by"], at=value["at"]) if value else None
@@ -121,6 +138,14 @@ def register(app: FastAPI, d: Deps) -> None:
         parts = []
         for section in sections.PARTS:
             table = cfg.repo_root / section.table
+            standard: dict[str, Any] = {
+                "leads": _leads(section),
+                "returns": "таблицу, чертёж или оба" if ".dxf" in section.accepts else "таблицу",
+                "makes": _makes(section),
+                "layers": [name for name, _ in section.standard.layers]
+                if isinstance(section, sections.Section)
+                else [],
+            }
             if not table.is_file():
                 parts.append(
                     WorkSection(
@@ -128,6 +153,7 @@ def register(app: FastAPI, d: Deps) -> None:
                         title=section.name,
                         note="Таблицы раздела ещё нет: файлы появятся вместе с ней.",
                         files=[],
+                        **standard,
                     )
                 )
                 continue
@@ -145,6 +171,7 @@ def register(app: FastAPI, d: Deps) -> None:
                     package=bool(section.package),
                     waiting=waiting,
                     last_applied=last,
+                    **standard,
                 )
             )
         return WorkFilesView(
@@ -158,9 +185,14 @@ def register(app: FastAPI, d: Deps) -> None:
                     accepts=[".ifc"],
                     waiting=base_waiting,
                     last_applied=base_last,
+                    leads="один автор",
+                    returns="выгрузку IFC",
+                    makes="план дома, виды, подложку для частей",
                 ),
                 *parts,
-            ]
+            ],
+            base_layers=[name for name, _ in section_files.BASE_LAYERS],
+            columns=[c for c, _ in section_files.COLUMNS],
         )
 
     @app.get("/api/work-files/file/{name}")

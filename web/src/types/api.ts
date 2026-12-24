@@ -1304,10 +1304,20 @@ export interface WorkSection {
   /** Writing a return in rebuilds a contractor's package; without one, the sheets alone. */
   package?: boolean;
   last_applied: WorkReturn | null;
+  /** For the page of the standard: who leads the part, what comes back, what the portal makes. */
+  leads: string;
+  returns: string;
+  makes: string;
+  /** The layers of the part's drawing; empty for a part without one. */
+  layers: string[];
 }
 
 export interface WorkFilesView {
   sections: WorkSection[];
+  /** The layers of the plan of the house under every part's drawing. */
+  base_layers: string[];
+  /** The columns of a table of points, in their order. */
+  columns: string[];
 }
 
 /** A release: the set of versions the ГИП approved, kept with fingerprints. */

@@ -42,6 +42,7 @@ import { HelpPage } from "@/pages/HelpPage";
 import { TeamPage } from "@/pages/TeamPage";
 import { PackagePage } from "@/pages/PackagePage";
 import { SourcePage } from "@/pages/SourcePage";
+import { StandardPage } from "@/pages/StandardPage";
 import { StatusPage } from "@/pages/StatusPage";
 import { TaskPage } from "@/pages/TaskPage";
 import { TasksPage } from "@/pages/TasksPage";
@@ -294,6 +295,7 @@ function ShellLayout() {
         <Route path="/notifications" element={team ? <NotificationsPage /> : <Navigate to="/" replace />} />
         <Route path="/team" element={team ? <TeamPage /> : <Navigate to="/" replace />} />
         <Route path="/help" element={team ? <HelpPage /> : <Navigate to="/" replace />} />
+        <Route path="/standard" element={team ? <StandardPage /> : <Navigate to="/" replace />} />
         {/* Former addresses, kept for links and bookmarks. */}
         <Route path="/plan" element={<RedirectKeepingQuery to="/model" add={{ tab: "plan" }} />} />
         <Route path="/intake" element={<Navigate to="/source" replace />} />

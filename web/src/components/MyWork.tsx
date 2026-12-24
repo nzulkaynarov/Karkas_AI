@@ -166,6 +166,11 @@ function OwnPart({ part, files }: { part: StartOwn; files?: WorkSection }) {
                 — {FILE_IS[file.name.split(".").pop() ?? ""] ?? "файл"}
               </li>
             ))}
+            <li className="mt-1 text-body-sm">
+              <Link to="/standard" className="text-label text-brand hover:underline">
+                Правила файлов: стандарт пакета
+              </Link>
+            </li>
           </ul>
         </Column>
         <Column title="Вы вернули">

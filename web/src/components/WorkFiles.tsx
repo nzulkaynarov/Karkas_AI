@@ -8,6 +8,7 @@ import { Badge, Button, Card, Notice, YourTurn, formatDay } from "@/components/u
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { StandardLink } from "@/pages/StandardPage";
 import type { ReturnPart, WorkReturn, WorkSection } from "@/types/api";
 
 /** Lines of a part shown before «Показать все»: a tidied file brings hundreds. */
@@ -27,6 +28,9 @@ export function WorkFiles() {
   const sections = filesQ.data?.sections ?? [];
   return (
     <div className="flex flex-col gap-6">
+      <div className="-mb-3 flex justify-end">
+        <StandardLink />
+      </div>
       <Card>
         {sections.map((section) => (
           <SectionRow key={section.key} section={section} />

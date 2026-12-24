@@ -70,6 +70,23 @@ def test_the_sections_give_their_files(repo: Path) -> None:  # noqa: F811
         assert [f["view"] for f in electrics["files"]] == [False, False, True]
         assert electrics["waiting"] is None and electrics["last_applied"] is None
         assert water["files"] == [] and water["accepts"] == []
+        # what the page of the standard tells of every part, with a table or not yet
+        told = client.get("/api/work-files", headers=FOREMAN).json()
+        assert told["base_layers"] == ["АР_Стены", "АР_Проёмы", "АР_Помещения"]
+        assert told["columns"][:4] == ["номер", "помещение", "прибор", "где"]
+        assert (base["leads"], base["returns"]) == ("один автор", "выгрузку IFC")
+        assert (electrics["leads"], electrics["makes"]) == (
+            "«Электрика»",
+            "листы ЭО, пакет «Электрика»",
+        )
+        assert electrics["returns"] == water["returns"] == "таблицу, чертёж или оба"
+        assert "ЭО_Розетки" in electrics["layers"] and "ОВ_Отопление" in water["layers"]
+        assert (ceiling["leads"], ceiling["returns"], ceiling["makes"], ceiling["layers"]) == (
+            "«Общестрой» или «Дизайн и визуализация»",
+            "таблицу",
+            "листы ПТ",
+            [],
+        )
         sent = client.get(electrics["files"][0]["url"], headers=FOREMAN)
         assert sent.status_code == 200 and sent.content[:2] == b"PK"
         assert client.get("/api/work-files/file/.env", headers=FOREMAN).status_code == 404

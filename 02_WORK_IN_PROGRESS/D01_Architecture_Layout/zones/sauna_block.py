@@ -1,0 +1,374 @@
+"""Draft of the zone «Сауна и хозблок»: one description, every file is made from it.
+
+Everything is a prism: a polygon in the plane x–z pushed along y. Lengths in mm, in the
+frame of the plot (x east, y north); the clean floor of the old house stands at z = 500.
+Run: python sauna_block.py <out.json>
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+X0, Y0 = 24940.0, 16800.0  # south-west outer corner of the owner's zone
+W, L = 4000.0, 8000.0  # the owner's zone in plan
+GROUND, FLOOR = 0.0, 500.0
+TOP = 3754.0  # top of the owner's volume
+OUT, IN = 300.0, 100.0  # outer wall, partition
+CEILING = 2600.0  # from the floor
+ROOF_T = 250.0  # the flat roof with its insulation
+CANOPY = 1200.0  # the roof slab goes on over the entrance as a canopy
+WALK = 800.0  # the strip between the pool's platform and this zone
+
+# rooms from the south, depths along y in the clear
+STORE, WET, REST, STEAM = 1500.0, 1200.0, 2500.0, 1900.0
+SHOWER_W = 1900.0  # the wet strip: shower to the west, toilet to the east
+
+parts: list[dict[str, Any]] = []
+
+
+def prism(
+    element: str,
+    group: str,
+    mat: str,
+    poly: list[tuple[float, float]],
+    ya: float,
+    yb: float,
+    **more: Any,
+) -> None:
+    parts.append(
+        {
+            "element": element,
+            "group": group,
+            "mat": mat,
+            "poly": [[round(X0 + x, 1), round(z, 1)] for x, z in poly],
+            "y0": round(Y0 + ya, 1),
+            "y1": round(Y0 + yb, 1),
+            **more,
+        }
+    )
+
+
+def box(
+    element: str, group: str, mat: str,
+    xa: float, ya: float, za: float, xb: float, yb: float, zb: float, **more: Any,
+) -> None:  # fmt: skip
+    prism(element, group, mat, [(xa, za), (xb, za), (xb, zb), (xa, zb)], ya, yb, **more)
+
+
+def wall(
+    element: str, group: str, mat: str, along: str,
+    a0: float, a1: float, t0: float, t1: float, top: float,
+    openings: list[tuple[float, float, float, float, str, str]],
+) -> None:  # fmt: skip
+    """A wall from a0 to a1 along `along`, t0..t1 thick, with openings (from, to, sill, head, name, fill)."""
+
+    def piece(el: str, grp: str, m: str, f: float, t: float, za: float, zb: float, u0: float, u1: float, **more: Any) -> None:  # fmt: skip
+        if along == "y":
+            box(el, grp, m, u0, f, za, u1, t, zb, **more)
+        else:
+            box(el, grp, m, f, u0, za, t, u1, zb, **more)
+
+    cur = a0
+    mid = (t0 + t1) / 2
+    for f, t, sill, head, name, fill in sorted(openings):
+        if f > cur:
+            piece(element, group, mat, cur, f, FLOOR, top, t0, t1)
+        if sill > 0:
+            piece(element, group, mat, f, t, FLOOR, FLOOR + sill, t0, t1)
+        piece(element, group, mat, f, t, FLOOR + head, top, t0, t1)
+        frame = 50.0
+        piece(name, "Окна и двери", fill, f + frame, t - frame, FLOOR + sill + frame, FLOOR + head - frame, mid - 15, mid + 15)  # fmt: skip
+        for g0, g1, h0, h1 in (
+            (f, f + frame, sill, head),
+            (t - frame, t, sill, head),
+            (f + frame, t - frame, sill, sill + frame),
+            (f + frame, t - frame, head - frame, head),
+        ):
+            piece(name, "Окна и двери", "frame", g0, g1, FLOOR + h0, FLOOR + h1, mid - 35, mid + 35)
+        cur = t
+    if cur < a1:
+        piece(element, group, mat, cur, a1, FLOOR, top, t0, t1)
+
+
+def build() -> dict[str, Any]:
+    y_wet = OUT + STORE + IN
+    y_rest = y_wet + WET + IN
+    y_steam = y_rest + REST + IN
+    x_wc = OUT + SHOWER_W + IN
+    ceiling = FLOOR + CEILING
+    roof = ceiling + ROOF_T
+    assert abs(y_steam + STEAM - (L - OUT)) < 1, "the rooms do not fill the length"
+    assert TOP - roof >= 300, "no room for a parapet"
+
+    box("Цоколь и плита пола", "Фундамент", "concrete_dark", 0, 0, GROUND, W, L, FLOOR - 10)
+    floors = (
+        ("Пол · Хозблок", "tile", OUT, y_wet - IN),
+        ("Пол · Душевая и санузел", "tile", y_wet, y_rest - IN),
+        ("Пол · Комната отдыха", "wood_floor", y_rest, y_steam - IN),
+        ("Пол · Парная", "wood_light", y_steam, L - OUT),
+    )
+    for name, mat, ya, yb in floors:
+        box(name, "Полы", mat, OUT, ya, FLOOR - 10, W - OUT, yb, FLOOR)
+
+    # outer walls up to the top of the parapet; the west one faces the pool
+    wall("Стена южная", "Стены", "stone_dark", "x", 0, W, 0, OUT, TOP, [
+        (1500, 2400, 0, 2100, "Дверь хозблока 900 × 2100", "door_steel"),
+    ])  # fmt: skip
+    wall("Стена северная", "Стены", "stone_dark", "x", 0, W, L - OUT, L, TOP, [])
+    wall("Стена западная", "Стены", "stone_dark", "y", OUT, L - OUT, 0, OUT, TOP, [
+        (y_wet + 100, y_wet + 1100, 2000, 2400, "Окно душевой 1000 × 400", "glass_frosted"),
+        (y_rest + 50, y_rest + 1250, 0, 2500, "Раздвижная дверь 1200 × 2500, глухая створка", "glass"),
+        (y_rest + 1250, y_rest + 2450, 0, 2500, "Раздвижная дверь 1200 × 2500, входная створка", "glass"),
+        (y_steam + 250, y_steam + 1650, 900, 1600, "Окно парной 1400 × 700", "glass"),
+    ])  # fmt: skip
+    wall("Стена восточная", "Стены", "stone_dark", "y", OUT, L - OUT, W - OUT, W, TOP, [
+        (y_wet + 350, y_wet + 850, 2000, 2400, "Окно санузла 500 × 400", "glass_frosted"),
+    ])  # fmt: skip
+
+    # partitions
+    wall("Перегородка хозблок — мокрая зона", "Перегородки", "plaster_in", "x", OUT, W - OUT, y_wet - IN, y_wet, ceiling, [])  # fmt: skip
+    wall("Перегородка душевая — санузел", "Перегородки", "plaster_in", "y", y_wet, y_rest - IN, x_wc - IN, x_wc, ceiling, [])  # fmt: skip
+    wall("Перегородка мокрая зона — отдых", "Перегородки", "plaster_in", "x", OUT, W - OUT, y_rest - IN, y_rest, ceiling, [
+        (OUT + 1000, OUT + 1700, 0, 2000, "Дверь в душевую 700 × 2000", "door_wood"),
+        (x_wc + 250, x_wc + 950, 0, 2000, "Дверь в санузел 700 × 2000", "door_wood"),
+    ])  # fmt: skip
+    wall("Перегородка отдых — парная", "Перегородки", "wood_light", "x", OUT, W - OUT, y_steam - IN, y_steam, ceiling, [
+        (OUT + 800, OUT + 1800, 0, 2100, "Стеклянная стенка парной 1000 × 2100", "glass_bronze"),
+        (OUT + 1900, OUT + 2600, 0, 2000, "Дверь парной стеклянная 700 × 2000", "glass_bronze"),
+    ])  # fmt: skip
+
+    box("Потолок", "Потолок", "plaster_in", OUT, OUT, ceiling - 20, W - OUT, L - OUT, ceiling)
+
+    # flat roof inside the parapet; over the entrance and the steam room it goes on as a canopy
+    box(
+        "Плоская кровля с утеплителем",
+        "Крыша",
+        "membrane",
+        OUT,
+        OUT,
+        ceiling,
+        W - OUT,
+        L - OUT,
+        roof,
+    )
+    box(
+        "Козырёк над входом, вылет 1200",
+        "Крыша",
+        "dark_metal",
+        -CANOPY,
+        y_rest - 200,
+        ceiling,
+        0,
+        L,
+        ceiling + 160,
+    )
+    box("Козырёк над входом, вылет 1200", "Крыша", "wood_light", -CANOPY + 30, y_rest - 170, ceiling - 20, 0, L - 30, ceiling, render_only=True)  # fmt: skip
+    for xa, ya, xb, yb in ((-20, -20, W + 20, OUT + 20), (-20, L - OUT - 20, W + 20, L + 20),
+                           (-20, -20, OUT + 20, L + 20), (W - OUT - 20, -20, W + 20, L + 20)):  # fmt: skip
+        box(
+            "Крышка парапета",
+            "Крыша",
+            "dark_metal",
+            xa,
+            ya,
+            TOP,
+            xb,
+            yb,
+            TOP + 30,
+            render_only=True,
+        )
+
+    # equipment
+    eq = "Оборудование"
+    yn, xe = L - OUT, W - OUT
+    box("Полок верхний 600", eq, "wood_light", OUT, yn - 600, FLOOR + 860, xe, yn, FLOOR + 900)
+    box(
+        "Полок верхний 600", eq, "wood_light", OUT, yn - 620, FLOOR + 450, xe, yn - 600, FLOOR + 860
+    )
+    box(
+        "Полок нижний 500", eq, "wood_light", OUT, yn - 1100, FLOOR + 410, xe, yn - 600, FLOOR + 450
+    )
+    box(
+        "Печь-каменка (тип не выбран)",
+        eq,
+        "stove",
+        OUT + 80,
+        y_steam + 80,
+        FLOOR,
+        OUT + 640,
+        y_steam + 640,
+        FLOOR + 800,
+    )
+    box(
+        "Печь-каменка (тип не выбран)",
+        eq,
+        "stone",
+        OUT + 110,
+        y_steam + 110,
+        FLOOR + 800,
+        OUT + 610,
+        y_steam + 610,
+        FLOOR + 890,
+    )
+    box(
+        "Диван-скамья в комнате отдыха",
+        eq,
+        "sofa",
+        xe - 700,
+        y_rest + 150,
+        FLOOR,
+        xe,
+        y_steam - IN - 150,
+        FLOOR + 420,
+    )
+    box(
+        "Диван-скамья в комнате отдыха",
+        eq,
+        "sofa",
+        xe - 150,
+        y_rest + 150,
+        FLOOR + 420,
+        xe,
+        y_steam - IN - 150,
+        FLOOR + 800,
+    )
+    box(
+        "Стол низкий 900 × 500",
+        eq,
+        "wood_floor",
+        xe - 1500,
+        y_rest + 800,
+        FLOOR + 380,
+        xe - 1000,
+        y_rest + 1700,
+        FLOOR + 420,
+    )
+    box(
+        "Стол низкий 900 × 500",
+        eq,
+        "frame",
+        xe - 1290,
+        y_rest + 1200,
+        FLOOR,
+        xe - 1210,
+        y_rest + 1300,
+        FLOOR + 380,
+    )
+    box(
+        "Душевой поддон 900 × 900",
+        eq,
+        "white",
+        OUT,
+        y_wet + 150,
+        FLOOR,
+        OUT + 900,
+        y_wet + 1050,
+        FLOOR + 60,
+    )
+    box("Унитаз", eq, "white", xe - 650, y_wet + 100, FLOOR, xe - 280, y_wet + 500, FLOOR + 400)
+    box(
+        "Раковина 500",
+        eq,
+        "white",
+        xe - 450,
+        y_rest - IN - 300,
+        FLOOR + 750,
+        xe,
+        y_rest - IN - 20,
+        FLOOR + 870,
+    )
+    for i, z in enumerate((300, 900, 1500, 2000)):
+        box(
+            "Стеллаж хозблока 500",
+            eq,
+            "wood_floor",
+            xe - 500,
+            OUT + 50,
+            FLOOR + z,
+            xe,
+            y_wet - IN - 50,
+            FLOOR + z + 30,
+            part=i,
+        )
+    box(
+        "Место водонагревателя и узла воды",
+        eq,
+        "white",
+        OUT + 50,
+        y_wet - IN - 550,
+        FLOOR + 900,
+        OUT + 550,
+        y_wet - IN - 50,
+        FLOOR + 1900,
+    )
+
+    box("Настил-переход к бассейну (допущение)", "Вокруг", "deck", -WALK, 0, GROUND, 0, L, FLOOR)
+
+    rooms = [
+        {"n": 1, "name": "Хозблок", "x": [OUT, W - OUT], "y": [OUT, y_wet - IN], "floor": "плитка"},
+        {
+            "n": 2,
+            "name": "Душевая",
+            "x": [OUT, x_wc - IN],
+            "y": [y_wet, y_rest - IN],
+            "floor": "плитка",
+        },
+        {
+            "n": 3,
+            "name": "Санузел",
+            "x": [x_wc, W - OUT],
+            "y": [y_wet, y_rest - IN],
+            "floor": "плитка",
+        },
+        {
+            "n": 4,
+            "name": "Комната отдыха",
+            "x": [OUT, W - OUT],
+            "y": [y_rest, y_steam - IN],
+            "floor": "доска",
+        },
+        {
+            "n": 5,
+            "name": "Парная",
+            "x": [OUT, W - OUT],
+            "y": [y_steam, L - OUT],
+            "floor": "доска, трап",
+        },
+    ]
+    for r in rooms:
+        r["area"] = round((r["x"][1] - r["x"][0]) * (r["y"][1] - r["y"][0]) / 1e6, 1)
+    # doors for the plan: hinge point, where the leaf points when shut, where it opens (local mm)
+    doors = [
+        {"hinge": [1500, 0], "leaf": [900, 0], "opens": [0, -900]},
+        {"hinge": [OUT + 1000, y_rest], "leaf": [700, 0], "opens": [0, 700]},
+        {"hinge": [x_wc + 950, y_rest], "leaf": [-700, 0], "opens": [0, 700]},
+        {"hinge": [OUT + 2600, y_steam - IN], "leaf": [-700, 0], "opens": [0, -700]},
+    ]
+    return {
+        "title": "Сауна и хозблок",
+        "origin": [X0, Y0],
+        "size": [W, L],
+        "floor": FLOOR,
+        "ground": GROUND,
+        "top": TOP,
+        "ceiling": CEILING,
+        "walls": [OUT, IN],
+        "roof": {
+            "kind": "плоская с парапетом",
+            "surface": roof,
+            "parapet": round(TOP - roof),
+            "canopy": [CANOPY, L - (y_rest - 200), ceiling],
+        },  # fmt: skip
+        "rooms": rooms,
+        "doors": doors,
+        "parts": parts,
+    }
+
+
+if __name__ == "__main__":
+    Path(sys.argv[1]).write_text(
+        json.dumps(build(), ensure_ascii=False, indent=1), encoding="utf-8"
+    )

@@ -1,0 +1,97 @@
+"""A zone draft as IFC for the owner's editor: <cad python> zone_ifc.py <zone.json> <out.ifc>
+
+One element per named thing (its pieces are bodies of the same element), plain names, groups
+as storeys, millimetres in the frame of the plot. Parts marked render_only are left out.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import ifcopenshell
+import ifcopenshell.api.aggregate
+import ifcopenshell.api.context
+import ifcopenshell.api.root
+import ifcopenshell.api.spatial
+import ifcopenshell.api.unit
+
+COLOURS = {
+    "concrete": (0.42, 0.41, 0.39), "plaster": (0.86, 0.84, 0.79), "plaster_in": (0.9, 0.89, 0.86),
+    "cladding": (0.55, 0.36, 0.2), "wood_light": (0.72, 0.55, 0.36), "wood_floor": (0.5, 0.35, 0.22),
+    "tile": (0.5, 0.49, 0.47), "roof": (0.16, 0.17, 0.18), "frame": (0.1, 0.1, 0.11),
+    "door_steel": (0.2, 0.21, 0.22), "door_wood": (0.55, 0.38, 0.24), "glass": (0.6, 0.78, 0.82),
+    "glass_frosted": (0.82, 0.88, 0.88), "glass_bronze": (0.6, 0.47, 0.35), "stove": (0.08, 0.08, 0.08),
+    "stone": (0.3, 0.29, 0.28), "white": (0.93, 0.93, 0.91), "deck": (0.6, 0.45, 0.3),
+}  # fmt: skip
+CLASS = {"Стены": "IfcWall", "Перегородки": "IfcWall", "Крыша": "IfcRoof", "Полы": "IfcSlab",
+         "Фундамент": "IfcFooting", "Потолок": "IfcCovering", "Оборудование": "IfcFurniture"}  # fmt: skip
+
+zone = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+f = ifcopenshell.file(schema="IFC4")
+project = ifcopenshell.api.root.create_entity(f, ifc_class="IfcProject", name=zone["title"])
+ifcopenshell.api.unit.assign_unit(f, length={"is_metric": True, "raw": "MILLIMETERS"})
+model = ifcopenshell.api.context.add_context(f, context_type="Model")
+body = ifcopenshell.api.context.add_context(
+    f, context_type="Model", context_identifier="Body", target_view="MODEL_VIEW", parent=model
+)
+site = ifcopenshell.api.root.create_entity(f, ifc_class="IfcSite", name="Участок")
+building = ifcopenshell.api.root.create_entity(f, ifc_class="IfcBuilding", name=zone["title"])
+ifcopenshell.api.aggregate.assign_object(f, products=[site], relating_object=project)
+ifcopenshell.api.aggregate.assign_object(f, products=[building], relating_object=site)
+origin = f.createIfcLocalPlacement(
+    None, f.createIfcAxis2Placement3D(f.createIfcCartesianPoint((0.0, 0.0, 0.0)))
+)
+styles: dict[str, object] = {}
+
+
+def style(mat: str) -> object:
+    if mat not in styles:
+        shade = f.createIfcSurfaceStyleShading(
+            f.createIfcColourRgb(None, *COLOURS[mat]), 0.6 if mat.startswith("glass") else 0.0
+        )
+        styles[mat] = f.createIfcSurfaceStyle(mat, "BOTH", [shade])
+    return styles[mat]
+
+
+def brep(part: dict) -> object:
+    poly = part["poly"]
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1], strict=True))
+    if area < 0:  # counter-clockwise in x–z, so every face looks outwards
+        poly = poly[::-1]
+    n = len(poly)
+    near = [f.createIfcCartesianPoint((float(x), float(part["y0"]), float(z))) for x, z in poly]
+    far = [f.createIfcCartesianPoint((float(x), float(part["y1"]), float(z))) for x, z in poly]
+    loops = [near, far[::-1]] + [
+        [near[i], far[i], far[(i + 1) % n], near[(i + 1) % n]] for i in range(n)
+    ]
+    faces = [
+        f.createIfcFace([f.createIfcFaceOuterBound(f.createIfcPolyLoop(loop), True)])
+        for loop in loops
+    ]
+    item = f.createIfcFacetedBrep(f.createIfcClosedShell(faces))
+    f.createIfcStyledItem(item, [style(part["mat"])], None)
+    return item
+
+
+groups: dict[str, list[object]] = {}
+elements: dict[tuple[str, str], list[dict]] = {}
+for part in zone["parts"]:
+    if not part.get("render_only"):
+        elements.setdefault((part["group"], part["element"]), []).append(part)
+for (group, name), pieces in elements.items():
+    kind = CLASS.get(group, "IfcBuildingElementProxy")
+    if group == "Окна и двери":
+        kind = "IfcDoor" if name.startswith("Дверь") else "IfcWindow"
+    element = ifcopenshell.api.root.create_entity(f, ifc_class=kind, name=name)
+    element.ObjectPlacement = origin
+    shape = f.createIfcShapeRepresentation(body, "Body", "Brep", [brep(p) for p in pieces])
+    element.Representation = f.createIfcProductDefinitionShape(None, None, [shape])
+    groups.setdefault(group, []).append(element)
+for group, members in groups.items():
+    storey = ifcopenshell.api.root.create_entity(f, ifc_class="IfcBuildingStorey", name=group)
+    ifcopenshell.api.aggregate.assign_object(f, products=[storey], relating_object=building)
+    ifcopenshell.api.spatial.assign_container(f, products=members, relating_structure=storey)
+f.write(sys.argv[2])
+print(len(elements), "elements in", len(groups), "groups")

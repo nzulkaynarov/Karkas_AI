@@ -43,6 +43,7 @@ import { TeamPage } from "@/pages/TeamPage";
 import { PackagePage } from "@/pages/PackagePage";
 import { SourcePage } from "@/pages/SourcePage";
 import { StandardPage } from "@/pages/StandardPage";
+import { SheetsPage } from "@/pages/SheetsPage";
 import { StatusPage } from "@/pages/StatusPage";
 import { TaskPage } from "@/pages/TaskPage";
 import { TasksPage } from "@/pages/TasksPage";
@@ -57,6 +58,7 @@ function PublicQrLayout() {
       <main className="mx-auto max-w-screen-2xl px-4 py-6 sm:px-6">
         <Routes>
           <Route path="/status/:pkg/:version" element={<StatusPage />} />
+          <Route path="/s/:code" element={<SheetsPage />} />
         </Routes>
       </main>
     </div>
@@ -66,7 +68,8 @@ function PublicQrLayout() {
 function AuthGate() {
   const location = useLocation();
   const qc = useQueryClient();
-  const isQrRoute = location.pathname.startsWith("/status/");
+  // Pages an outside person opens without signing in: a printed code, the link of an album.
+  const isQrRoute = /^\/(status|s)\//.test(location.pathname);
   // A personal invitation link signs in by itself, whoever was signed in before.
   const isJoin = location.pathname.startsWith("/join/");
   const navigate = useNavigate();

@@ -21,6 +21,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
+import { copyText } from "@/lib/utils";
 import { useIsPhone } from "@/lib/useIsPhone";
 import type {
   HandedAlbum,
@@ -460,6 +461,66 @@ function HandedRow({ album }: { album: HandedAlbum }) {
           {(markM.error ?? unmarkM.error)?.message}
         </span>
       )}
+      {handed && album.link && <HandedLink album={album.key} link={album.link} />}
     </li>
+  );
+}
+
+/** The link an outside person opens the handed album by on a phone, without signing in. */
+function HandedLink({ album, link }: { album: string; link: NonNullable<HandedAlbum["link"]> }) {
+  const qc = useQueryClient();
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const [code, setCode] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const renewM = useMutation({
+    mutationFn: () => api.renewHandedLink(album),
+    onSuccess: () => {
+      setAsking(false);
+      setCopied(null);
+      void qc.invalidateQueries({ queryKey: ["start"] });
+    },
+  });
+  const act = "text-label text-brand hover:underline disabled:text-ink-2";
+  return (
+    <span className="mt-1 block text-ink-2">
+      Ссылка для телефона:{" "}
+      <button type="button" className={act} onClick={() => void copyText(link.url).then(setCopied)}>
+        {copied ? "скопирована" : "скопировать"}
+      </button>{" "}
+      ·{" "}
+      <button type="button" className={act} aria-expanded={code} onClick={() => setCode(!code)}>
+        {code ? "скрыть код" : "показать код для камеры"}
+      </button>{" "}
+      ·{" "}
+      <button type="button" className={act} onClick={() => setAsking(true)}>
+        сменить ссылку
+      </button>{" "}
+      · {link.opened_at ? `открывали ${formatDay(link.opened_at, true)}` : "ещё не открывали"}
+      {(copied === false || code) && <span className="block break-all text-ink">{link.url}</span>}
+      {code && (
+        <img
+          src={`/api/handed/${album}/code?${link.path.slice(-6)}`}
+          alt="Код ссылки для камеры телефона"
+          className="mt-2 size-40"
+        />
+      )}
+      {asking && (
+        <span className="mt-1 block text-ink">
+          Прежняя ссылка перестанет открываться.{" "}
+          <button type="button" className={act} disabled={renewM.isPending} onClick={() => renewM.mutate()}>
+            Сменить
+          </button>{" "}
+          ·{" "}
+          <button type="button" className={act} onClick={() => setAsking(false)}>
+            Не менять
+          </button>
+        </span>
+      )}
+      {renewM.isError && (
+        <span role="alert" className="block text-danger-ink">
+          {renewM.error.message}
+        </span>
+      )}
+    </span>
   );
 }

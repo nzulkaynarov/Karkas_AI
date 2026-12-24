@@ -1377,6 +1377,21 @@ export interface HandedAlbum {
   release: number;
   handed: { release: number; at: string; by: string } | null;
   newer: boolean;
+  /** The link an outside person opens the handed album by, without signing in. */
+  link?: { path: string; url: string; opened_at: string | null } | null;
+}
+
+/** What the link of a handed album opens: this album alone. */
+export interface SiteSheets {
+  title: string;
+  release: number;
+  made_at: string;
+  /** When sheets other than the earlier handed ones took their place. */
+  replaced_at: string | null;
+  pages: number;
+  /** A contractor's sheets; false for the client's album. */
+  sheets: boolean;
+  url: string;
 }
 
 /** What to buy by the latest release; only `number: null` before the first one. */

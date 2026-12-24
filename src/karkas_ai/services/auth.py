@@ -108,6 +108,8 @@ _PUBLIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     # A personal invitation link: what it is for, and signing in with it.
     ("GET", re.compile(r"^/api/auth/invite/[A-Za-z0-9_-]+$")),
     ("POST", re.compile(r"^/api/auth/join$")),
+    # The link of an album handed over: its page and its sheets, for the one who holds the link.
+    ("GET", re.compile(r"^/api/site/[A-Za-z0-9_-]+(/album)?$")),
 )
 
 _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -127,6 +129,7 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     # An album of a release marked as handed over, or the mark taken away.
     ("POST", re.compile(r"^/api/handed$")),
     ("DELETE", re.compile(r"^/api/handed/\w+/\d+$")),
+    ("POST", re.compile(r"^/api/handed/\w+/link$")),
     ("POST", re.compile(r"^/api/lidar/upload$")),
     ("POST", re.compile(r"^/api/lidar/demo$")),
     ("POST", re.compile(r"^/api/ai/chat$")),
@@ -173,6 +176,8 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/releases(/next|/\d+(/file/.+|/compare/\d+|/album/\w+)?)?$")),
     # The first screen by what a person does, and the list to buy by the latest release.
     ("GET", re.compile(r"^/api/(start|purchase/xlsx)$")),
+    # The link of an album handed over, as a code a phone's camera reads.
+    ("GET", re.compile(r"^/api/handed/\w+/code$")),
     # Finishes and their quantities are the team's work until the client is shown them.
     ("GET", re.compile(r"^/api/design/materials$")),
 )

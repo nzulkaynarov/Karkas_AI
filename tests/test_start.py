@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from openpyxl import load_workbook
+from pypdf import PdfWriter
 from sqlalchemy import insert
 
 from karkas_ai.db import transaction
@@ -193,6 +194,76 @@ def test_the_gip_sees_what_waits_what_gathered_and_what_to_buy(repo: Path) -> No
         client.delete(f"/api/handed/{PKG}/2", headers=FOREMAN)
         gone = client.delete(f"/api/handed/{PKG}/1", headers=FOREMAN).json()
         assert gone[1]["handed"] is None
+
+
+def _sheets(root: Path, pages: int) -> None:
+    out = PdfWriter()
+    for _ in range(pages):
+        out.add_blank_page(width=1191, height=842)
+    with (root / release.PACKAGES / PKG / "02_Drawings.pdf").open("wb") as file:
+        out.write(file)
+
+
+def test_a_handed_album_opens_by_its_link_without_signing_in(repo: Path) -> None:
+    _sheets(repo, 2)
+    with _client(repo) as client:
+        assert client.post("/api/releases", headers=GIP, json={}).status_code == 200
+        albums = client.get("/api/start", headers=GIP).json()["purchase"]["handed"]
+        assert [a["link"] for a in albums] == [None, None]  # nothing was handed over yet
+        assert client.get("/api/site/abc").status_code == 404
+        assert client.post(f"/api/handed/{PKG}/link", headers=FOREMAN).status_code == 409
+
+        mark = {"album": PKG, "release": 1}
+        link = client.post("/api/handed", headers=FOREMAN, json=mark).json()[1]["link"]
+        assert link["url"] == "https://192.168.88.241:8443" + link["path"]
+        assert link["opened_at"] is None
+        code = link["path"].removeprefix("/s/")
+        # the one who holds the link sees this album alone, without signing in
+        shown = client.get(f"/api/site/{code}").json()
+        assert shown == {
+            "title": "Отопление и вода",
+            "release": 1,
+            "made_at": shown["made_at"],
+            "replaced_at": None,
+            "pages": 2,
+            "sheets": True,
+            "url": f"/api/site/{code}/album",
+        }
+        assert client.get("/api/start").status_code == 401
+        sent = client.get(shown["url"])
+        assert sent.content[:4] == b"%PDF" and "inline" in sent.headers["content-disposition"]
+        again = client.get("/api/start", headers=GIP).json()["purchase"]["handed"][1]["link"]
+        assert again["path"] == link["path"] and again["opened_at"]  # the giver sees it was read
+        # the same link as a code for a camera: the team's alone
+        assert client.get(f"/api/handed/{PKG}/code").status_code == 401
+        assert client.get(f"/api/handed/{PKG}/code", headers=GUEST).status_code == 403
+        picture = client.get(f"/api/handed/{PKG}/code", headers=FOREMAN)
+        assert picture.content[:4] == b"\x89PNG"
+        assert client.get("/api/handed/client/code", headers=FOREMAN).status_code == 404
+
+        # a release with other sheets is handed over: the same link, the new sheets
+        _bom(repo, 8)
+        _sheets(repo, 3)
+        assert client.post("/api/releases", headers=GIP, json={}).status_code == 200
+        assert client.get(f"/api/site/{code}").json()["release"] == 1  # not handed over yet
+        client.post("/api/handed", headers=FOREMAN, json={"album": PKG, "release": 2})
+        shown = client.get(f"/api/site/{code}").json()
+        assert (shown["release"], shown["pages"], bool(shown["replaced_at"])) == (2, 3, True)
+
+        # another link: the earlier one opens nothing
+        fresh = client.post(f"/api/handed/{PKG}/link", headers=FOREMAN).json()[1]["link"]
+        assert fresh["path"] != link["path"] and fresh["opened_at"] is None
+        assert client.get(f"/api/site/{code}").status_code == 404
+        assert client.get(f"/api/site/{code}/album").status_code == 404
+        code = fresh["path"].removeprefix("/s/")
+        assert client.get(f"/api/site/{code}").status_code == 200
+        # no mark, no sheets by the link
+        client.delete(f"/api/handed/{PKG}/2", headers=FOREMAN)
+        assert client.get(f"/api/site/{code}").json()["release"] == 1
+        client.delete(f"/api/handed/{PKG}/1", headers=FOREMAN)
+        gone = client.get(f"/api/site/{code}")
+        assert gone.status_code == 404 and "Попросите новую" in gone.json()["detail"]
+        assert release.verify(repo, 1) == [] and release.verify(repo, 2) == []
 
 
 def test_a_check_of_the_ai_gip_is_shown_beside_the_return_it_read(repo: Path) -> None:

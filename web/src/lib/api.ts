@@ -50,6 +50,7 @@ import type {
   PassportData,
   PassportUpdatePayload,
   QrStatusResponse,
+  SiteSheets,
   RevisionDiffResponse,
   RfcItem,
   RoomPlanPuzzleReport,
@@ -149,6 +150,10 @@ export const api = {
     }),
   unmarkHanded: (album: string, release: number) =>
     apiFetch<HandedAlbum[]>(`/api/handed/${album}/${release}`, { method: "DELETE" }),
+  /** Another link for a handed album: the earlier one opens nothing. */
+  renewHandedLink: (album: string) =>
+    apiFetch<HandedAlbum[]>(`/api/handed/${album}/link`, { method: "POST" }),
+  getSiteSheets: (code: string) => apiFetch<SiteSheets>(`/api/site/${code}`),
   /** A section's files back from the specialist: kept and compared, nothing is changed. */
   returnWorkFiles: (section: string, files: File[]) => {
     const form = new FormData();

@@ -214,4 +214,49 @@ describe("MyWork", () => {
     );
     expect(screen.getByRole("button", { name: "отметить «отдан» выпуск 2" })).toBeInTheDocument();
   });
+
+  it("gives the link of a handed album: to copy, as a code, and another one", async () => {
+    const link = { path: "/s/abcdef123456", url: "https://portal.test/s/abcdef123456", opened_at: null };
+    const sent = serve({
+      "/api/start": {
+        ...NOBODY,
+        purchase: {
+          number: 1,
+          packages: [],
+          money: 0,
+          changed: [],
+          handed: [
+            { key: "client", title: "Заказчику — альбом проекта", release: 1, handed: null, newer: false, link: null },
+            {
+              key: "PKG_01_Electrical",
+              title: "Подрядчику — альбом «Электрика»",
+              release: 1,
+              handed: { release: 1, at: "2026-12-20T09:00:00+00:00", by: "Менеджер" },
+              newer: false,
+              link,
+            },
+          ],
+        },
+      },
+      "/api/handed/PKG_01_Electrical/link": [],
+    });
+    show(MEMBER);
+    expect(await screen.findByText(/Ссылка для телефона:/)).toHaveTextContent("ещё не открывали");
+    expect(screen.getAllByText(/Ссылка для телефона:/)).toHaveLength(1); // only what was handed over
+    // the browser gives no clipboard here: the link itself is shown to copy by hand
+    fireEvent.click(screen.getByRole("button", { name: "скопировать" }));
+    expect(await screen.findByText(link.url)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "показать код для камеры" }));
+    expect(screen.getByAltText("Код ссылки для камеры телефона")).toHaveAttribute(
+      "src",
+      "/api/handed/PKG_01_Electrical/code?123456",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "сменить ссылку" }));
+    expect(screen.getByText(/Прежняя ссылка перестанет открываться\./)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Сменить" }));
+    await waitFor(() =>
+      expect(sent).toEqual([{ method: "POST", url: "/api/handed/PKG_01_Electrical/link", body: null }]),
+    );
+  });
 });

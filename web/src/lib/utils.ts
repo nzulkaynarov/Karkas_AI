@@ -42,3 +42,26 @@ export function formatDay(iso: string, withTime = false): string {
   });
   return withTime && iso.length > 10 ? `${day}, ${time}` : day;
 }
+
+/** Put a text into the clipboard; false when the browser refuses (then show the text itself). */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // A page opened by plain http has no clipboard API: the older way still works there.
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}

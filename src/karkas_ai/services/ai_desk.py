@@ -456,6 +456,35 @@ def record_decision(cfg: Settings, task_id: int, approved: bool, note: str = "")
 # --- The desk ------------------------------------------------------------------------
 
 
+def admitted_answer(key: str, input_kind: str, version: str) -> dict[str, Any] | None:
+    """The latest admitted answer to a frequent instruction made from this version of an input.
+
+    «Текст к альбому» written over release 2 and admitted by a person is the text of the
+    album of release 2 and of no other; an answer nobody admitted is not taken.
+    """
+    want = task_store.input_key({"kind": input_kind})
+    with transaction() as conn:
+        rows = conn.execute(
+            select(task_results)
+            .join(tasks, tasks.c.id == task_results.c.task_id)
+            .where(
+                tasks.c.assignee == task_store.AI_PARTY,
+                tasks.c.template_key.like(f"ai:{key}%"),
+                task_results.c.status == "approved",
+            )
+            .order_by(task_results.c.id.desc())
+        ).mappings()
+        for r in rows:
+            if (r["inputs"] or {}).get(want) == version:
+                return {
+                    "task": int(r["task_id"]),
+                    "version": int(r["version"]),
+                    "text": str(r["note"]),
+                    "by": str(r["approved_by"] or ""),
+                }
+    return None
+
+
 def desk(ctx: task_store.TaskContext, principal: Principal, gateway_ready: bool) -> AiDesk:
     mine = issue_store.principal_parties(principal)
     week_ago = datetime.now(UTC) - timedelta(days=7)

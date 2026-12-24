@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 
 from karkas_ai.models import ReleaseRequest
 from karkas_ai.routes.deps import Deps, _file_response, _principal
-from karkas_ai.services import album, clashes, object_stage, release
+from karkas_ai.services import ai_desk, album, clashes, object_stage, release
 from karkas_ai.services.release import ReleaseError
 
 logger = logging.getLogger(__name__)
@@ -37,6 +37,21 @@ def register(app: FastAPI, d: Deps) -> None:
         except Exception:  # the record store or the template is unreadable: it goes without
             logger.exception("Estimate accuracy failed")
             return ""
+
+    def _client_album(number: int) -> FileResponse:
+        """The client's album of a release, with the text a person admitted for this release."""
+        try:
+            words = ai_desk.admitted_answer("album_text", "release", f"выпуск {number}")
+        except Exception:  # the record store is unreadable: the album goes without the text
+            logger.exception("The admitted text of the album failed")
+            words = None
+        path = album.kept_pdf(
+            cfg.repo_root,
+            number,
+            album.client_name(words),
+            lambda: album.client_pdf(cfg.repo_root, number, _accuracy(), words),
+        )
+        return _file_response(path, f"Альбом_выпуск_{number}.pdf")
 
     @app.get("/api/releases/next")
     def api_next_release() -> dict[str, Any]:
@@ -66,14 +81,7 @@ def register(app: FastAPI, d: Deps) -> None:
         found = release.shown(cfg.repo_root)
         if found is None:
             raise HTTPException(status_code=404, detail="Выпуска ещё нет.")
-        number = int(found["number"])
-        path = album.kept_pdf(
-            cfg.repo_root,
-            number,
-            "client",
-            lambda: album.client_pdf(cfg.repo_root, number, _accuracy()),
-        )
-        return _file_response(path, f"Альбом_выпуск_{number}.pdf")
+        return _client_album(int(found["number"]))
 
     @app.get("/api/shown/file/{name}")
     def api_shown_file(name: str) -> FileResponse:
@@ -115,13 +123,7 @@ def register(app: FastAPI, d: Deps) -> None:
         """One PDF of the release: `client` for the client, a package's key for its contractor."""
         try:
             if name == "client":
-                path = album.kept_pdf(
-                    cfg.repo_root,
-                    number,
-                    "client",
-                    lambda: album.client_pdf(cfg.repo_root, number, _accuracy()),
-                )
-                return _file_response(path, f"Альбом_выпуск_{number}.pdf")
+                return _client_album(number)
             if name not in release.load(cfg.repo_root, number)["packages"]:
                 raise ReleaseError(f"В выпуске {number} нет пакета «{name}».")
             path = album.kept_pdf(

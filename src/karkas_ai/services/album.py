@@ -3,7 +3,8 @@
 Both are made from the files a release keeps (`services/release.py`), so an album shows
 what the ГИП approved and not what the object has become since. The client's album: the
 views, the plan of the house with the rooms and their areas, the finishes, the estimate
-by packages. A contractor's album: the sheets of their package and nothing else, each
+by packages, and the text about the project where a person admitted one written over this
+release. A contractor's album: the sheets of their package and nothing else, each
 already carrying its version and code.
 """
 
@@ -13,6 +14,7 @@ import base64
 import csv
 import io
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -34,7 +36,53 @@ _STYLE = """
 .cover p { font-size: 12pt; margin: 0 0 2mm; max-width: none }
 .shot { width: 100%; max-height: 235mm; object-fit: contain }
 .total td { font-weight: bold; border-top: .5mm solid #1b1a17 }
+.words { max-width: 175mm }
+.words p, .words li { font-size: 11pt; line-height: 1.45; margin: 0 0 3mm; max-width: none }
+.words h2 { font-size: 12pt; margin: 5mm 0 2mm }
+.words .by { font-size: 8.5pt; color: #55524b; margin-top: 8mm }
 """
+_MARKS = re.compile(r"\*\*|__|`")
+_ITEM = re.compile(r"^\s*(?:[-•*]|\d+[.)])\s+")
+# what the ИИ-ГИП adds for the one who admits the text, not for the one who reads the album
+_DRAFT = re.compile(r"^\s*Черновик ИИ-ГИП[^\n]*\n+")
+_FOR_GIP = re.compile(r"\n\s*Для (?:сведения )?ГИПа?\s*:.*\Z", re.S)
+_SOURCE = re.compile(
+    r"\s*\((?=[^()]*(?:\b[0-9a-f]{8}\b|Последний выпуск|Задания объекта|Паспорт объекта))[^()]*\)"
+)
+
+
+def _heading(lines: list[str]) -> bool:
+    """A short first line with no full stop, over other lines or alone: the title of a part."""
+    first = lines[0]
+    return first.startswith("#") or (len(first) <= 70 and first[-1] not in ".:;,!?…")
+
+
+def _words(text: str) -> str:
+    """A text written in plain lines as paragraphs, lists and headings.
+
+    Left out: the line that calls it a draft, the marks of sources and versions, the list of
+    sources and everything after «Для ГИП:».
+    """
+    text = _SOURCE.sub("", _FOR_GIP.sub("", _DRAFT.sub("", _MARKS.sub("", text).strip() + "\n")))
+    out = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        lines = [line.strip() for line in block.splitlines() if line.strip()]
+        if not lines or lines[0].lower().startswith("источники"):
+            continue
+        if not _ITEM.match(lines[0]) and _heading(lines):
+            out.append(f"<h2>{_e(lines.pop(0).lstrip('# '))}</h2>")
+        while lines:
+            if _ITEM.match(lines[0]):
+                items = []
+                while lines and _ITEM.match(lines[0]):
+                    items.append(f"<li>{_e(_ITEM.sub('', lines.pop(0)))}</li>")
+                out.append(f"<ul>{''.join(items)}</ul>")
+            else:
+                plain = []
+                while lines and not _ITEM.match(lines[0]):
+                    plain.append(lines.pop(0))
+                out.append(f"<p>{_e(' '.join(plain))}</p>")
+    return "".join(out)
 
 
 def _kept(repo_root: Path, record: dict[str, Any], path: str) -> Path | None:
@@ -58,7 +106,10 @@ def _money(value: object) -> str:
     return f"{float(value or 0):,.0f}".replace(",", " ")  # type: ignore[arg-type]
 
 
-def client_html(repo_root: Path, number: int, accuracy: str = "") -> str:
+def client_html(
+    repo_root: Path, number: int, accuracy: str = "", words: dict[str, Any] | None = None
+) -> str:
+    """The client's album; `words` is the admitted text about the project and who admitted it."""
     record = release.load(repo_root, number)
     plan_file = _kept(repo_root, record, PLAN)
     if plan_file is None:
@@ -86,6 +137,14 @@ def client_html(repo_root: Path, number: int, accuracy: str = "") -> str:
         + (f"<p>{_e(record['note'])}</p>" if record["note"] else "")
         + "</section>"
     ]
+    if words and words.get("text"):
+        by = f"Текст подготовил ИИ-ГИП по данным выпуска, допустил: {words.get('by') or '—'}."
+        pages.append(
+            sheet(
+                "О проекте",
+                f'<div class="words">{_words(words["text"])}<p class="by">{_e(by)}</p></div>',
+            )
+        )
     for f in record["files"]:
         if f["group"] == "Виды" and f["path"].endswith(".png") and "/renders/" in f["path"]:
             data = base64.b64encode((_kept(repo_root, record, f["path"]) or Path()).read_bytes())
@@ -138,10 +197,17 @@ def client_html(repo_root: Path, number: int, accuracy: str = "") -> str:
     return f'<!doctype html><meta charset="utf-8"><style>{CSS}{_STYLE}</style>{"".join(pages)}'
 
 
-def client_pdf(repo_root: Path, number: int, accuracy: str = "") -> bytes:
+def client_pdf(
+    repo_root: Path, number: int, accuracy: str = "", words: dict[str, Any] | None = None
+) -> bytes:
     from weasyprint import HTML
 
-    return bytes(HTML(string=client_html(repo_root, number, accuracy)).write_pdf())
+    return bytes(HTML(string=client_html(repo_root, number, accuracy, words)).write_pdf())
+
+
+def client_name(words: dict[str, Any] | None) -> str:
+    """The kept file of the client's album: another text admitted later is another file."""
+    return f"client-{words['task']}-{words['version']}" if words else "client"
 
 
 def kept_pdf(repo_root: Path, number: int, name: str, make: Callable[[], bytes]) -> Path:

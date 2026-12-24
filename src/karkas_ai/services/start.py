@@ -164,7 +164,9 @@ def _summary(record: dict[str, Any]) -> list[str]:
     out = [f"{titles[key]}: {len(says[key])}" for key in _COUNTED if says.get(key)]
     out += list(says.get("effect") or [])[:2]
     meets = len(says.get("clashes") or [])
-    return [*out, f"Новых пересечений: {meets}" if meets else "Новых пересечений нет"]
+    out.append(f"Новых пересечений: {meets}" if meets else "Новых пересечений нет")
+    gone = len(says.get("cleared") or [])
+    return [*out, f"Уйдёт пересечений: {gone}"] if gone else out
 
 
 def decisions(repo_root: Path) -> list[dict[str, Any]]:

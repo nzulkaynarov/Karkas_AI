@@ -9,6 +9,7 @@ than the top of a window. The distances are data (`templates/sections/checks.jso
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -168,3 +169,24 @@ def added(repo_root: Path, table: Path, text: str) -> list[str]:
     except (ValueError, KeyError, StopIteration):
         return []  # a table that does not count is named by its own check
     return [c.text for c in after if c.text not in before]
+
+
+_MEASURE = re.compile(r"\b\d+(?= мм)|(?<=высота )\d+|(?<=на )\d+")
+
+
+def _which(text: str) -> str:
+    """A clash without its distances: the same two things meeting 50 mm nearer are one clash."""
+    return _MEASURE.sub("…", text)
+
+
+def cleared(repo_root: Path, table: Path, text: str) -> list[str]:
+    """The standing clashes a new text of one table would take away, in words.
+
+    A clash that only changes its distance still stands and is not named here.
+    """
+    try:
+        before = find(repo_root)
+        after = {_which(c.text) for c in find(repo_root, {table.as_posix(): text})}
+    except (ValueError, KeyError, StopIteration):
+        return []
+    return [c.text for c in before if _which(c.text) not in after]

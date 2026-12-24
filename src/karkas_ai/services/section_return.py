@@ -371,7 +371,11 @@ def _compare_files(
     """The table's text to write and what the returned files change."""
     if isinstance(section, RoomTable):
         text, says = section.compare(repo_root, files)
-        return text, {**says, "clashes": clashes.added(repo_root, section.table, text)}
+        return text, {
+            **says,
+            "clashes": clashes.added(repo_root, section.table, text),
+            "cleared": clashes.cleared(repo_root, section.table, text),
+        }
     plan, now = base_plan.load(repo_root), _read(repo_root / section.table)
     table, drawn, mark = None, None, ""
     for path in files:
@@ -397,6 +401,7 @@ def _compare_files(
     says["effect"] = section.effect(plan, now, rows) if rows != now else []
     text = section_files.rows_csv(rows)
     says["clashes"] = clashes.added(repo_root, section.table, text) if rows != now else []
+    says["cleared"] = clashes.cleared(repo_root, section.table, text) if rows != now else []
     return text, {"points": len(rows), **says}
 
 
@@ -524,6 +529,7 @@ _PARTS = (
     ("refused", "Не принято"), ("look", "Посмотреть"),
     ("effect", "Что изменится в ведомости"),
     ("clashes", "Пересечения с другими разделами и домом"),
+    ("cleared", "Пересечения, которые уйдут"),
 )  # fmt: skip
 
 

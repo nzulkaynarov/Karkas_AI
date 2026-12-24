@@ -106,6 +106,7 @@ class AiInstruction:
     domain: str
     brief: str
     inputs: list[dict[str, str]] = field(default_factory=list)
+    draft: str = ""  # the part whose table the answer edits, taken as a return (section_draft)
 
 
 #: What starts a standing instruction; each is detected by code in services/ai_routines.py.
@@ -355,6 +356,7 @@ def _parse(data: dict[str, Any]) -> ObjectTemplate:
                 domain=str(raw["domain"]),
                 brief=str(raw["brief"]),
                 inputs=[dict(i) for i in raw.get("inputs", [])],
+                draft=str(raw.get("draft", "")),
             )
             if item.stage != "*" and item.stage not in keys:
                 raise TemplateError(

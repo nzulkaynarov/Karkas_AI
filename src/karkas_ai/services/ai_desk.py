@@ -39,6 +39,7 @@ from karkas_ai.services import (
     base_plan,
     issue_store,
     llm_trace,
+    section_draft,
     task_store,
 )
 from karkas_ai.services.ai_assistant import rooms_brief
@@ -46,6 +47,7 @@ from karkas_ai.services.auth import Principal
 from karkas_ai.services.deliverables_service import get_package_summary
 from karkas_ai.services.llm_gateway import LlmGateway, LlmUnavailable
 from karkas_ai.services.passport_service import read_passport
+from karkas_ai.services.sections import Section
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +70,7 @@ DEFAULT_INPUTS = [TaskInputSpec(kind="passport"), TaskInputSpec(kind="house_mode
 MAX_TOKENS = {"reference": 600, "fast": 500, "work": 20000, "heavy": 24000}
 TIMEOUT_S = 420
 _MAX_CONTEXT = 12000
+_DRAFT_CONTEXT = 3000  # of the object's general context, beside the walls of a draft
 
 # Assignments the ИИ-ГИП is preparing right now (in this process) and the running jobs.
 _working: set[int] = set()
@@ -294,7 +297,14 @@ def build_context(
     return "\n\n".join(parts)[:_MAX_CONTEXT]
 
 
-def _messages(system: str, detail: TaskDetail, context: str) -> list[dict[str, str]]:
+def _drafts(ctx: task_store.TaskContext, detail: TaskDetail) -> Section | None:
+    """The part whose table this assignment edits, when its frequent instruction says so."""
+    key = (detail.template_key or "").removeprefix(AI_KEY_PREFIX).split("#")[0]
+    item = ctx.template.ai_instruction(key) if key else None
+    return section_draft.part(item.draft) if item and item.draft else None
+
+
+def _messages(system: str, detail: TaskDetail, context: str, how: str = "") -> list[dict[str, str]]:
     returned = next((r for r in detail.results if r.status == "returned"), None)
     redo = (
         f"\n\nПрошлую версию v{returned.version} вернули с замечанием: «{returned.return_note}». "
@@ -308,8 +318,9 @@ def _messages(system: str, detail: TaskDetail, context: str) -> list[dict[str, s
         {
             "role": "user",
             "content": (
-                f"Поручение: {detail.brief}{redo}\n\nИсходные:\n{sources}\n\n"
-                f"Контекст объекта:\n{context}"
+                f"Поручение: {detail.brief}{redo}\n\n"
+                + (f"{how}\n\n" if how else "")
+                + f"Исходные:\n{sources}\n\nКонтекст объекта:\n{context}"
             ),
         },
     ]
@@ -332,6 +343,53 @@ def _answer_file(detail: TaskDetail, text: str, prompt_version: int | None) -> b
         + ". Данные объекта меняет человек.",
     ]
     return "\n".join(lines).encode("utf-8")
+
+
+async def _second_try(
+    gateway: LlmGateway,
+    ai_class: str,
+    messages: list[dict[str, str]],
+    answer: str,
+    faults: list[str],
+    detail: TaskDetail,
+    task_id: int,
+    prompt_version: int | None,
+) -> Any | None:
+    """Ask once more with what code found in the edits; None when the model does not answer."""
+    found = "\n".join(f"- {f}" for f in faults)
+    asked = [
+        *messages,
+        {"role": "assistant", "content": answer},
+        {
+            "role": "user",
+            "content": (
+                f"Портал проверил блок правок и нашёл:\n{found}\n\n"
+                "Исправь это и дай ответ заново целиком, в том же виде."
+            ),
+        },
+    ]
+    try:
+        result = await gateway.complete(
+            ai_class,  # type: ignore[arg-type]
+            asked,
+            task="ai-assignment",
+            user=detail.issued_by,
+            session_id=f"task-{task_id}",
+            max_tokens=MAX_TOKENS.get(ai_class, 1500),
+            timeout_s=TIMEOUT_S,
+            metadata={
+                "task_id": task_id,
+                "instructed_by": detail.issued_by,
+                "instruction": detail.title,
+                "prompt_name": ai_prompt.PROMPT_NAME,
+                "prompt_version": prompt_version,
+                "second_try": True,
+            },
+        )
+    except Exception as exc:  # the first answer stands
+        logger.warning("AI assignment %s second try failed: %s", task_id, type(exc).__name__)
+        return None
+    return None if result.cut_off or not result.text.strip() else result
 
 
 async def _wait(ctx: task_store.TaskContext, task_id: int, reason: str) -> None:
@@ -358,12 +416,25 @@ async def run(
                 await _wait(ctx, task_id, f"{exc} Поручение ждёт исходных.")
                 return
         context = await asyncio.to_thread(build_context, cfg, detail, ctx)
+        part = _drafts(ctx, detail)
+        if part is not None:
+            # what stands on the walls comes first: the cut of a long context never takes it
+            try:
+                told = await asyncio.to_thread(section_draft.walls, cfg.repo_root, part)
+            except (base_plan.BasePlanError, OSError, ValueError) as exc:
+                # no plan of the house or no table of the part yet: nothing to draft from
+                await _wait(ctx, task_id, f"Черновик раздела пока не из чего готовить: {exc}")
+                return
+            context = f"{told}\n\n{context[:_DRAFT_CONTEXT]}"
         prompt = await ai_prompt.system_prompt(cfg)
         ai_class = detail.ai_class or "work"
+        messages = _messages(
+            prompt.text, detail, context, section_draft.FORMAT if part is not None else ""
+        )
         try:
             result = await gateway.complete(
                 ai_class,  # type: ignore[arg-type]
-                _messages(prompt.text, detail, context),
+                messages,
                 task="ai-assignment",
                 user=detail.issued_by,
                 session_id=f"task-{task_id}",
@@ -400,13 +471,51 @@ async def run(
                 "Разделите поручение на части или повторите.",
             )
             return
+        text, files = result.text.strip(), []
+        if part is not None and section_draft.nothing_to_edit(text):
+            part = None  # the answer says why; there is no draft to keep
+        if part is not None:
+            try:
+                trial = await asyncio.to_thread(section_draft.try_out, cfg.repo_root, part, text)
+                faults = trial.faults
+            except section_draft.SectionDraftError as exc:
+                trial, faults = None, [str(exc)]
+            if faults:
+                # one more try with what code found; what it cannot mend goes to the person
+                again = await _second_try(
+                    gateway, ai_class, messages, text, faults, detail, task_id, prompt.version
+                )
+                if again is not None:
+                    try:
+                        better = await asyncio.to_thread(
+                            section_draft.try_out, cfg.repo_root, part, again.text.strip()
+                        )
+                    except section_draft.SectionDraftError:
+                        better = None
+                    if better is not None and (
+                        trial is None or len(better.faults) <= len(trial.faults)
+                    ):
+                        trial, result = better, again
+            if trial is None:
+                await _wait(
+                    ctx,
+                    task_id,
+                    f"Правки не приняты порталом, черновик не сдан: {faults[0]} Повторите.",
+                )
+                return
+            record = await asyncio.to_thread(
+                section_draft.keep, cfg.repo_root, part, trial, task_id
+            )
+            said = await asyncio.to_thread(section_draft.outcome, cfg.repo_root, part, record)
+            text = f"{trial.words}\n\n{said}"
+            files = [(record["files"][0], trial.table.encode("utf-8"))]
         await asyncio.to_thread(
             task_store.submit_result,
             ctx,
             task_id,
             AI_PRINCIPAL,
-            files=[("answer.md", _answer_file(detail, result.text.strip(), prompt.version))],
-            note=result.text.strip(),
+            files=[("answer.md", _answer_file(detail, text, prompt.version)), *files],
+            note=text,
             trace_id=result.trace_id,
         )
     except Exception:

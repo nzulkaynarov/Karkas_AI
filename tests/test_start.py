@@ -98,7 +98,8 @@ def test_the_gip_sees_what_waits_what_gathered_and_what_to_buy(repo: Path) -> No
         assert (waits["section"], waits["title"], waits["number"]) == ("electrics", "Электрика", 1)
         assert (waits["by"], waits["check"]) == ("Прораб", None)
         assert waits["summary"][0] == "Изменено: 1"
-        assert waits["summary"][-1].startswith("Новых пересечений")
+        # raised above the radiator, the socket no longer stands behind it
+        assert waits["summary"][-2:] == ["Новых пересечений нет", "Уйдёт пересечений: 1"]
         assert seen["next_release"] == {
             "number": 1, "previous": None, "packages": ["Отопление и вода v1.5"],
             "changed": [], "clashes": 1,

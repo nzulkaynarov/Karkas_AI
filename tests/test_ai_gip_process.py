@@ -35,8 +35,10 @@ def test_no_instruction_admits_or_signs(tmp_path: Path, model: FakeModel) -> Non
             task = _wait_done(client, made.json()["id"], GIP)
             # Handed in and waiting for a person: never admitted or signed by the ИИ-ГИП.
             # (What is told from a release waits for the first release.)
+            # (A draft of a section waits for the plan of the house and the section's table.)
             about_release = any(i["kind"] == "release" for i in item.inputs)
-            assert task["state"] == ("inputs" if about_release else "approval"), item.key
+            waits = "inputs" if about_release else "work" if item.draft else "approval"
+            assert task["state"] == waits, item.key
             assert task["signed_by"] == "none" and task["can_sign"] is False
             assert task["template_key"] == f"ai:{item.key}"
         ctx = task_store.TaskContext(

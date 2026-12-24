@@ -91,7 +91,60 @@ parts = zone["parts"]
 cut = FLOOR + 1200
 
 # --- plan, north up
-ax = view(18, 96, (-1900, W + 1900), (-900, L + 700), "План на отметке +1,200 · 1:50")
+ax = view(18, 30, (-1900, W + 1900), (-1300, L + 3700), "План на отметке +1,200 · 1:50")
+fence = zone.get("fence", {"east": [W + 860, W + 960], "north": [L + 3100, L + 3200]})
+for o in zone.get("outdoor", []):
+    if o["kind"] == "rect":
+        ax.add_patch(
+            Rectangle(
+                (o["x"][0], o["y"][0]),
+                o["x"][1] - o["x"][0],
+                o["y"][1] - o["y"][0],
+                fc=o["fill"],
+                ec=SOFT,
+                lw=0.5,
+            )
+        )
+        where = (
+            (sum(o["x"]) / 2, o["y"][1] - 250)
+            if o["name"] == "Терраса"
+            else (sum(o["x"]) / 2, sum(o["y"]) / 2)
+        )
+        ax.text(*where, o["name"], fontsize=6, ha="center", va="center", color=INK)
+    elif o["kind"] == "circle":
+        ax.add_patch(plt.Circle(o["at"], o["r"], fc=o["fill"], ec=INK, lw=0.6))
+        ax.text(
+            *o["at"], o["name"].replace(" ", "\n"), fontsize=6, ha="center", va="center", color=INK
+        )
+ax.add_patch(
+    Rectangle(
+        (fence["east"][0], -1300),
+        fence["east"][1] - fence["east"][0],
+        fence["north"][1] + 1300,
+        fc="#9a9a9a",
+        ec="none",
+    )
+)
+ax.add_patch(
+    Rectangle(
+        (-1900, fence["north"][0]),
+        fence["east"][1] + 1900,
+        fence["north"][1] - fence["north"][0],
+        fc="#9a9a9a",
+        ec="none",
+    )
+)
+ax.text(
+    fence["east"][1] + 130,
+    L / 2,
+    "забор",
+    fontsize=5,
+    rotation=90,
+    color=SOFT,
+    ha="center",
+    va="center",
+)
+ax.text(W / 2, fence["north"][1] + 130, "забор", fontsize=5, color=SOFT, ha="center", va="center")
 ax.add_patch(Rectangle((-800, 0), 800, L, fc="#f1e6d6", ec=SOFT, lw=0.4, hatch="|||"))
 ax.text(
     -400,
@@ -154,17 +207,26 @@ edges = [0.0, OUT] + [v for r in zone["rooms"] for v in r["y"]] + [L]
 edges = sorted(set(edges))
 for a, b in zip(edges, edges[1:], strict=False):
     dim(ax, (-800, a), (-800, b), 330)
-wet = next(r for r in zone["rooms"] if r["n"] == 3)
 ax.annotate(
     "",
-    xy=(W + 1400, 1300),
-    xytext=(W + 1400, 300),
+    xy=(W + 1500, 0),
+    xytext=(W + 1500, -1000),
     arrowprops={"arrowstyle": "-|>", "color": INK, "lw": 0.8},
 )
-ax.text(W + 1400, 1400, "С", fontsize=8, ha="center", va="bottom", fontweight="bold")
-ax.text(W + 1120, L / 2, "забор", fontsize=5, rotation=90, color=SOFT, ha="center", va="center")
-dim(ax, (W, L - 700), (W + 960, L - 700), 0.01, "960")
-ax.plot([W + 960] * 2, [-600, L + 400], color=SOFT, lw=1.2)
+ax.text(W + 1500, 100, "С", fontsize=8, ha="center", va="bottom", fontweight="bold")
+dim(ax, (W, 1500), (fence["east"][0], 1500), 0.01, f"{round(fence['east'][0] - W)}")
+for o in zone.get("outdoor", []):
+    if o["kind"] == "idea":
+        ax.plot(o["x"], [o["y"] - OUT / 2] * 2, color="white", lw=4.2)
+        ax.plot(o["x"], [o["y"] - OUT / 2] * 2, color="#c0392b", lw=1.0, ls=(0, (3, 2)))
+        ax.annotate(
+            o["name"],
+            xy=(sum(o["x"]) / 2, o["y"] - OUT / 2),
+            xytext=(-1750, o["y"] + 1500),
+            fontsize=5.5,
+            color="#c0392b",
+            arrowprops={"arrowstyle": "-", "color": "#c0392b", "lw": 0.5},
+        )
 
 if len(sys.argv) > 4 and sys.argv[4] == "plan":  # the plan alone, to talk the layout over
     fig.savefig(sys.argv[2], dpi=170, bbox_inches="tight", pad_inches=0.15)

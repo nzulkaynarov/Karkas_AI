@@ -23,7 +23,7 @@ CANOPY = 1200.0  # the roof slab goes on over the entrance as a canopy
 WALK = 800.0  # the strip between the pool's platform and this zone
 
 # rooms from the south, depths along y in the clear
-STORE, WET, REST, STEAM = 1500.0, 1200.0, 2500.0, 1900.0
+STORE, WET, REST, STEAM = 1400.0, 1200.0, 2500.0, 2000.0
 WC_W = 1200.0  # the wet strip: toilet to the west, shower with a dry corner to the east
 
 parts: list[dict[str, Any]] = []
@@ -122,7 +122,7 @@ def build() -> dict[str, Any]:
         (y_wet + 100, y_wet + 1100, 2000, 2400, "Окно санузла 1000 × 400", "glass_frosted"),
         (y_rest + 50, y_rest + 1250, 0, 2500, "Раздвижная дверь 1200 × 2500, глухая створка", "glass"),
         (y_rest + 1250, y_rest + 2450, 0, 2500, "Раздвижная дверь 1200 × 2500, входная створка", "glass"),
-        (y_steam + 250, y_steam + 1650, 900, 1600, "Окно парной 1400 × 700", "glass"),
+        (y_steam + 750, y_steam + 1950, 600, 1800, "Окно парной к бассейну 1200 × 1200", "glass"),
     ])  # fmt: skip
     wall("Стена восточная", "Стены", "stone_dark", "y", OUT, L - OUT, W - OUT, W, TOP, [
         (y_wet + 350, y_wet + 850, 2000, 2400, "Окно душевой 500 × 400", "glass_frosted"),
@@ -184,21 +184,47 @@ def build() -> dict[str, Any]:
     # equipment: every door of the rest room is in its west half, the sofa stands in the east one
     eq = "Оборудование"
     yn, xe = L - OUT, W - OUT
-    box("Полок верхний 600", eq, "wood_light", OUT, yn - 600, FLOOR + 860, xe, yn, FLOOR + 900)
     box(
-        "Полок верхний 600", eq, "wood_light", OUT, yn - 620, FLOOR + 450, xe, yn - 600, FLOOR + 860
+        "Полок верхний 650, лицом к бассейну",
+        eq,
+        "wood_light",
+        xe - 650,
+        y_steam,
+        FLOOR + 1060,
+        xe,
+        yn,
+        FLOOR + 1100,
     )
     box(
-        "Полок нижний 500", eq, "wood_light", OUT, yn - 1100, FLOOR + 410, xe, yn - 600, FLOOR + 450
+        "Полок верхний 650, лицом к бассейну",
+        eq,
+        "wood_light",
+        xe - 670,
+        y_steam,
+        FLOOR + 600,
+        xe - 650,
+        yn,
+        FLOOR + 1060,
+    )
+    box(
+        "Полок нижний 550",
+        eq,
+        "wood_light",
+        xe - 1200,
+        y_steam,
+        FLOOR + 560,
+        xe - 650,
+        yn,
+        FLOOR + 600,
     )
     box(
         "Печь-каменка (тип не выбран)",
         eq,
         "stove",
-        xe - 640,
+        OUT + 80,
         y_steam + 80,
         FLOOR,
-        xe - 80,
+        OUT + 640,
         y_steam + 640,
         FLOOR + 800,
     )
@@ -206,10 +232,10 @@ def build() -> dict[str, Any]:
         "Печь-каменка (тип не выбран)",
         eq,
         "stone",
-        xe - 610,
+        OUT + 110,
         y_steam + 110,
         FLOOR + 800,
-        xe - 110,
+        OUT + 610,
         y_steam + 610,
         FLOOR + 890,
     )
@@ -319,30 +345,30 @@ def build() -> dict[str, Any]:
     box("Настил-переход к бассейну (допущение)", "Вокруг", "deck", -WALK, 0, GROUND, 0, L, FLOOR)
 
     rooms = [
-        {"n": 1, "name": "Хозблок", "x": [OUT, W - OUT], "y": [OUT, y_wet - IN], "floor": "плитка"},
+        {"n": 5, "name": "Хозблок", "x": [OUT, W - OUT], "y": [OUT, y_wet - IN], "floor": "плитка"},
         {
-            "n": 2,
+            "n": 3,
             "name": "Санузел",
             "x": [OUT, x_wc - IN],
             "y": [y_wet, y_rest - IN],
             "floor": "плитка",
         },
         {
-            "n": 3,
+            "n": 4,
             "name": "Душевая",
             "x": [x_wc, W - OUT],
             "y": [y_wet, y_rest - IN],
             "floor": "плитка",
         },
         {
-            "n": 4,
-            "name": "Комната отдыха",
+            "n": 2,
+            "name": "Холл (отдых)",
             "x": [OUT, W - OUT],
             "y": [y_rest, y_steam - IN],
             "floor": "доска",
         },
         {
-            "n": 5,
+            "n": 1,
             "name": "Парная",
             "x": [OUT, W - OUT],
             "y": [y_steam, L - OUT],
@@ -375,6 +401,36 @@ def build() -> dict[str, Any]:
         },  # fmt: skip
         "rooms": rooms,
         "doors": doors,
+        "outdoor": [
+            {
+                "kind": "rect",
+                "name": "Терраса",
+                "x": [0, W + 860],
+                "y": [L, L + 3100],
+                "fill": "#d9e6df",
+            },
+            {
+                "kind": "rect",
+                "name": "Уличный душ",
+                "x": [0, 1100],
+                "y": [L, L + 1000],
+                "fill": "#c9d3f0",
+            },
+            {
+                "kind": "circle",
+                "name": "Бочка Ø2000",
+                "at": [W + 860 - 700 - 1000, L + 3100 - 700 - 1000],
+                "r": 1000,
+                "fill": "#bdbdbd",
+            },
+            {
+                "kind": "idea",
+                "name": "идея: дверь из парной к душу и бочке",
+                "x": [1500, 2200],
+                "y": L,
+            },
+        ],
+        "fence": {"east": [W + 860, W + 960], "north": [L + 3100, L + 3200]},
         "parts": parts,
     }
 

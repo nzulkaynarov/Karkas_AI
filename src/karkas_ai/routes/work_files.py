@@ -36,7 +36,7 @@ from karkas_ai.services.sections import plural
 from scripts.run_dh_engine import resolve_freecad_python
 
 MAX_BYTES = 32 * 1024 * 1024
-BASE_FILES = ("Весь_участок.ifc", "Старый_дом.ifc")
+BASE_FILES = ("Весь_участок.ifc", "Старый_дом.ifc", section_return.PLAN_FILE)
 ELECTRICS_FILES = sections.ELECTRICS.files
 SECTION_FILES = tuple(name for section in sections.PARTS for name in section.files)
 __all__ = ["plural", "register"]
@@ -153,7 +153,7 @@ def register(app: FastAPI, d: Deps) -> None:
                     key="base",
                     title="Дом и участок",
                     note="Для SketchUp. Стены, двери, окна, кровля, двор. Возвращается "
-                    "выгрузкой IFC.",
+                    "выгрузкой IFC. План в DXF — подложка для нового раздела.",
                     files=_files(BASE_FILES),
                     accepts=[".ifc"],
                     waiting=base_waiting,

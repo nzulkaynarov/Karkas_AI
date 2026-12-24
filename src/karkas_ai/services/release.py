@@ -69,7 +69,10 @@ def contents(repo_root: Path) -> list[tuple[str, Path]]:
     out: list[tuple[str, Path]] = [("Основа", p) for p in BASE]
     out += [("Таблицы", part.table) for part in sections.PARTS]
     out.append(("Таблицы", FINISHES))
-    out += [("Файлы для работы", GIVEN / name) for name in ("Старый_дом.ifc", "Весь_участок.ifc")]
+    out += [
+        ("Файлы для работы", GIVEN / name)
+        for name in ("Старый_дом.ifc", "Весь_участок.ifc", "План_дома.dxf")
+    ]
     out += [("Файлы для работы", GIVEN / n) for part in sections.PARTS for n in part.files]
     for folder in sorted((repo_root / PACKAGES).glob("PKG_*")):
         out += [

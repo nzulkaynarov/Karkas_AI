@@ -437,21 +437,12 @@ def _number_places(rows: list[Row]) -> dict[int, tuple[float, float]]:
     return out
 
 
-def section_dxf(
-    plan: dict[str, Any],
-    rows: list[Row],
-    catalog: dict[str, dict[str, Any]],
-    standard: Standard | None = None,
-) -> Drawing:
-    """The section's drawing over the base's plan."""
-    standard = standard or ELECTRICS
-    section = standard.code
+def _base_drawing(plan: dict[str, Any]) -> Drawing:
+    """The plan of the house on its own layers: walls as cut, openings, rooms with areas."""
     doc = new_drawing("R2010", setup=True)
     doc.units = ezdxf.units.MM
     doc.header["$MEASUREMENT"] = 1
     for name, colour in BASE_LAYERS:
-        doc.layers.add(name, color=colour)
-    for name, colour in standard.layers:
         doc.layers.add(name, color=colour)
     msp = doc.modelspace()
     for body in plan.get("wall_section", []):
@@ -474,6 +465,37 @@ def section_dxf(
         _outlines(msp, str(room["name"]), (x, y + ROOM_MM * 0.8), ROOM_MM, "АР_Помещения")
         area = f"{room['area_m2']:.2f}".replace(".", ",") + " м²"
         _outlines(msp, area, (x, y - ROOM_MM * 0.8), ROOM_MM * 0.7, "АР_Помещения")
+    return doc
+
+
+def plan_dxf(plan: dict[str, Any]) -> Drawing:
+    """The plan of the house alone, to draw a new part over; it names the base it is made of."""
+    doc = _base_drawing(plan)
+    mark = str((plan.get("sources") or {}).get("dream_home.ifc", ""))[:8]
+    rects = [w["rect"] for w in plan.get("walls", [])]
+    if mark and rects:
+        doc.header.custom_vars.append("Основа", mark)
+        middle = (min(r[0] for r in rects) + max(r[2] for r in rects)) / 2
+        under = min(r[1] for r in rects) - ROOM_MM * 4
+        _outlines(
+            doc.modelspace(), f"План дома, основа {mark}", (middle, under), ROOM_MM, "АР_Помещения"
+        )
+    return doc
+
+
+def section_dxf(
+    plan: dict[str, Any],
+    rows: list[Row],
+    catalog: dict[str, dict[str, Any]],
+    standard: Standard | None = None,
+) -> Drawing:
+    """The section's drawing over the base's plan."""
+    standard = standard or ELECTRICS
+    section = standard.code
+    doc = _base_drawing(plan)
+    for name, colour in standard.layers:
+        doc.layers.add(name, color=colour)
+    msp = doc.modelspace()
 
     standard.draw(doc, section)
     places = _number_places(rows)

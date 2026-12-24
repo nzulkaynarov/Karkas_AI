@@ -655,6 +655,7 @@ def _refresh_eh_derived_artifacts_unlocked(
             plan = base_plan.build(repo_root, fc_py)
             summary["base_plan"] = {"rooms": len(plan["rooms"]), "walls": len(plan["walls"])}
             summary["points_off"] = _reseat_points(repo_root, before, plan)
+            section_return.issue_plan(repo_root)
             for section in sections.ALL:
                 if (repo_root / section.table).is_file():
                     section_return.issue(repo_root, section)

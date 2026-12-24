@@ -33,6 +33,7 @@ TABLE = ELECTRICS.table
 RETURNS = Path("02_WORK_IN_PROGRESS/section_returns")
 ISSUED = RETURNS / "issued"
 OUT = Path("02_WORK_IN_PROGRESS/package_standard")
+PLAN_FILE = "План_дома.dxf"
 MOVED_MM = 5  # a smaller step is the rounding of a program, not somebody's edit
 AT_WALL_MM = 300  # farther from every wall than this: the point is not on a wall
 _MARK = "Сделано на основе версии: "
@@ -50,6 +51,14 @@ def _mark(text: str) -> str:
 
 def _read(path: Path) -> list[Row]:
     return section_files.parse_csv(path.read_text(encoding="utf-8"))
+
+
+def issue_plan(repo_root: Path) -> Path:
+    """The plan of the house as a drawing of its own: what a part without files starts over."""
+    out = repo_root / OUT
+    out.mkdir(parents=True, exist_ok=True)
+    section_files.plan_dxf(base_plan.load(repo_root)).saveas(out / PLAN_FILE)
+    return out / PLAN_FILE
 
 
 def issue(repo_root: Path, section: Section = ELECTRICS) -> list[Row]:

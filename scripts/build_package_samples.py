@@ -77,6 +77,7 @@ def main() -> int:
         POINTS.write_text(section_files.rows_csv(rows_from_pascal()), encoding="utf-8")
         print("table written:", POINTS.relative_to(REPO_ROOT))
     plan = base_plan.build(REPO_ROOT, CAD_PYTHON)
+    section_return.issue_plan(REPO_ROOT)
     rows = section_return.issue(REPO_ROOT)
     if (REPO_ROOT / sections.WATER.table).is_file():
         section_return.issue(REPO_ROOT, sections.WATER)

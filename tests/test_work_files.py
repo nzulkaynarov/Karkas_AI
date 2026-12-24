@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import ezdxf
 import pytest
 from fastapi.testclient import TestClient
 
@@ -14,6 +16,7 @@ from karkas_ai.app import create_app
 from karkas_ai.config import Settings
 from karkas_ai.routes import work_files
 from karkas_ai.services import (
+    base_plan,
     base_return,
     ceilings,
     section_files,
@@ -73,6 +76,26 @@ def test_the_sections_give_their_files(repo: Path) -> None:  # noqa: F811
         # the team's work: the client neither sees the files nor returns one
         assert client.get("/api/work-files", headers=GUEST).status_code == 403
         assert client.get(electrics["files"][0]["url"], headers=GUEST).status_code == 403
+        # the plan of the house alone, for a part that has no drawing yet: no points on it
+        (repo / base_plan.PLAN).write_text(
+            json.dumps(
+                {
+                    **json.loads((repo / base_plan.PLAN).read_text("utf-8")),
+                    "sources": {"dream_home.ifc": "6a709515ffff"},
+                }
+            ),
+            encoding="utf-8",
+        )
+        section_return.issue_plan(repo)
+        base = client.get("/api/work-files", headers=FOREMAN).json()["sections"][0]
+        assert [f["name"] for f in base["files"]] == ["План_дома.dxf"]
+        drawing = ezdxf.readfile(repo / section_return.OUT / "План_дома.dxf")
+        assert [name for name, _ in drawing.header.custom_vars] == ["Основа"]
+        assert drawing.header.custom_vars.get("Основа") == "6a709515"
+        assert not drawing.modelspace().query("INSERT")
+        # the test house has no cut of its walls: openings and rooms are what is drawn
+        assert {e.dxf.layer for e in drawing.modelspace()} == {"АР_Проёмы", "АР_Помещения"}
+        assert "АР_Стены" in drawing.layers
 
 
 def test_a_returned_table_is_shown_and_written_in_on_the_gips_word(

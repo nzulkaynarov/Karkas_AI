@@ -231,9 +231,11 @@ function Decisions({ waiting, next }: { waiting: StartDecision[]; next: StartNex
         <p className="text-body-sm text-ink-2">Возвращённые файлы и то, что накопилось к выпуску.</p>
       </div>
       {waiting.length === 0 && (
-        <p className="border-t border-line p-6 text-body-sm text-ink-2">
-          Возвращённых файлов нет. Файлы разделов и дома выдаются в «Модель» → «Файлы для работы».
-        </p>
+        <div className="border-t border-line p-6">
+          <p className="text-body-sm text-ink-2">
+            Возвращённых файлов нет. Файлы разделов и дома выдаются в «Модель» → «Файлы для работы».
+          </p>
+        </div>
       )}
       {waiting.map((came) => (
         <DecisionRow key={`${came.section}-${came.number}`} came={came} />

@@ -54,9 +54,11 @@ export function Releases() {
           ))}
       </div>
       {listQ.isSuccess && releases.length === 0 && (
-        <p className="border-t border-line p-6 text-body-sm text-ink-2">
-          Выпусков ещё нет. Первый появится, когда ГИП допустит набор версий.
-        </p>
+        <div className="border-t border-line p-6">
+          <p className="text-body-sm text-ink-2">
+            Выпусков ещё нет. Первый появится, когда ГИП допустит набор версий.
+          </p>
+        </div>
       )}
       {releases.map((release, i) => (
         <ReleaseRow key={release.number} release={release} previous={releases[i + 1]} latest={i === 0} />

@@ -111,6 +111,28 @@ for o in zone.get("outdoor", []):
             else (sum(o["x"]) / 2, sum(o["y"]) / 2)
         )
         ax.text(*where, o["name"], fontsize=6, ha="center", va="center", color=INK)
+    elif o["kind"] == "canopy":
+        ax.add_patch(
+            Rectangle(
+                (o["x"][0], o["y"][0]),
+                o["x"][1] - o["x"][0],
+                o["y"][1] - o["y"][0],
+                fc="none",
+                ec="#c0392b",
+                lw=0.9,
+                ls=(0, (5, 3)),
+            )
+        )
+        ax.text(
+            o["x"][0] - 120,
+            sum(o["y"]) / 2,
+            o["name"],
+            fontsize=5.5,
+            rotation=90,
+            ha="center",
+            va="center",
+            color="#c0392b",
+        )
     elif o["kind"] == "circle":
         ax.add_patch(plt.Circle(o["at"], o["r"], fc=o["fill"], ec=INK, lw=0.6))
         ax.text(
@@ -160,6 +182,16 @@ for p in parts:
     x0, x1, y0, y1, z0, z1 = span(p)
     if p["group"] == "Оборудование":
         ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fc="none", ec=SOFT, lw=0.4))
+        if p.get("label") and p.get("part", 0) == 0:
+            ax.text(
+                (x0 + x1) / 2,
+                (y0 + y1) / 2,
+                p["label"],
+                fontsize=4.6,
+                ha="center",
+                va="center",
+                color="#555555",
+            )
 for p in parts:
     x0, x1, y0, y1, z0, z1 = span(p)
     if p["group"] in ("Стены", "Перегородки") and z0 <= cut <= z1:

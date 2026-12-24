@@ -23,8 +23,8 @@ CANOPY = 1200.0  # the roof slab goes on over the entrance as a canopy
 WALK = 800.0  # the strip between the pool's platform and this zone
 
 # rooms from the south, depths along y in the clear
-STORE, WET, REST, STEAM = 1400.0, 1200.0, 2500.0, 2000.0
-WC_W = 1200.0  # the wet strip: toilet to the west, shower with a dry corner to the east
+STORE, WET, REST, STEAM = 1400.0, 1200.0, 2400.0, 2100.0
+WC_W = 1300.0  # the wet strip: toilet to the west, shower with a dry corner to the east
 
 parts: list[dict[str, Any]] = []
 
@@ -117,12 +117,14 @@ def build() -> dict[str, Any]:
     wall("Стена южная", "Стены", "stone_dark", "x", 0, W, 0, OUT, TOP, [
         (1500, 2400, 0, 2100, "Дверь хозблока 900 × 2100", "door_steel"),
     ])  # fmt: skip
-    wall("Стена северная", "Стены", "stone_dark", "x", 0, W, L - OUT, L, TOP, [])
+    wall("Стена северная", "Стены", "stone_dark", "x", 0, W, L - OUT, L, TOP, [
+        (OUT + 200, OUT + 900, 0, 2000, "Дверь из парной на террасу 700 × 2000", "door_wood"),
+    ])  # fmt: skip
     wall("Стена западная", "Стены", "stone_dark", "y", OUT, L - OUT, 0, OUT, TOP, [
         (y_wet + 100, y_wet + 1100, 2000, 2400, "Окно санузла 1000 × 400", "glass_frosted"),
         (y_rest + 50, y_rest + 1250, 0, 2500, "Раздвижная дверь 1200 × 2500, глухая створка", "glass"),
         (y_rest + 1250, y_rest + 2450, 0, 2500, "Раздвижная дверь 1200 × 2500, входная створка", "glass"),
-        (y_steam + 750, y_steam + 1950, 600, 1800, "Окно парной к бассейну 1200 × 1200", "glass"),
+        (y_steam + 450, y_steam + 1650, 600, 1800, "Окно парной к бассейну 1200 × 1200", "glass"),
     ])  # fmt: skip
     wall("Стена восточная", "Стены", "stone_dark", "y", OUT, L - OUT, W - OUT, W, TOP, [
         (y_wet + 350, y_wet + 850, 2000, 2400, "Окно душевой 500 × 400", "glass_frosted"),
@@ -132,12 +134,11 @@ def build() -> dict[str, Any]:
     wall("Перегородка хозблок — мокрая зона", "Перегородки", "plaster_in", "x", OUT, W - OUT, y_wet - IN, y_wet, ceiling, [])  # fmt: skip
     wall("Перегородка санузел — душевая", "Перегородки", "plaster_in", "y", y_wet, y_rest - IN, x_wc - IN, x_wc, ceiling, [])  # fmt: skip
     wall("Перегородка мокрая зона — отдых", "Перегородки", "plaster_in", "x", OUT, W - OUT, y_rest - IN, y_rest, ceiling, [
-        (OUT + 200, OUT + 900, 0, 2000, "Дверь в санузел 700 × 2000", "door_wood"),
-        (x_wc + 50, x_wc + 750, 0, 2000, "Дверь в душевую 700 × 2000", "door_wood"),
+        (OUT + 50, OUT + 750, 0, 2000, "Дверь в санузел 700 × 2000, внутрь", "door_wood"),
+        (x_wc + 50, x_wc + 750, 0, 2000, "Дверь в душевую 700 × 2000, внутрь", "door_wood"),
     ])  # fmt: skip
     wall("Перегородка отдых — парная", "Перегородки", "wood_light", "x", OUT, W - OUT, y_steam - IN, y_steam, ceiling, [
-        (OUT + 1000, OUT + 1700, 0, 2000, "Дверь парной стеклянная 700 × 2000", "glass_bronze"),
-        (OUT + 1800, OUT + 2600, 0, 2100, "Стеклянная стенка парной 800 × 2100", "glass_bronze"),
+        (OUT + 200, OUT + 900, 0, 2000, "Дверь парной стеклянная 700 × 2000", "glass_bronze"),
     ])  # fmt: skip
 
     box("Потолок", "Потолок", "plaster_in", OUT, OUT, ceiling - 20, W - OUT, L - OUT, ceiling)
@@ -181,66 +182,70 @@ def build() -> dict[str, Any]:
             render_only=True,
         )
 
-    # equipment: every door of the rest room is in its west half, the sofa stands in the east one
+    # equipment
     eq = "Оборудование"
     yn, xe = L - OUT, W - OUT
+    # the steam room: benches in an L, the long one for lying, the short one faces the pool;
+    # the stove at the back wall, far from both doors (a wood one is fed and vented there)
     box(
-        "Полок верхний 650, лицом к бассейну",
+        "Полок верхний 650",
         eq,
         "wood_light",
-        xe - 650,
+        OUT + 1100,
         y_steam,
         FLOOR + 1060,
         xe,
-        yn,
+        y_steam + 650,
         FLOOR + 1100,
+        label="полок",
     )
     box(
         "Полок верхний 650, лицом к бассейну",
         eq,
         "wood_light",
-        xe - 670,
-        y_steam,
-        FLOOR + 600,
         xe - 650,
-        yn,
+        y_steam + 650,
         FLOOR + 1060,
+        xe,
+        y_steam + 1250,
+        FLOOR + 1100,
     )
     box(
-        "Полок нижний 550",
+        "Полок нижний 500",
         eq,
         "wood_light",
-        xe - 1200,
-        y_steam,
+        OUT + 1100,
+        y_steam + 650,
         FLOOR + 560,
         xe - 650,
-        yn,
+        y_steam + 1150,
         FLOOR + 600,
     )
     box(
-        "Печь-каменка (тип не выбран)",
+        "Печь у задней стены (возможно дровяная)",
         eq,
         "stove",
-        OUT + 80,
-        y_steam + 80,
+        xe - 640,
+        yn - 640,
         FLOOR,
-        OUT + 640,
-        y_steam + 640,
+        xe - 80,
+        yn - 80,
         FLOOR + 800,
+        label="печь",
     )
     box(
-        "Печь-каменка (тип не выбран)",
+        "Печь у задней стены (возможно дровяная)",
         eq,
         "stone",
-        OUT + 110,
-        y_steam + 110,
+        xe - 610,
+        yn - 610,
         FLOOR + 800,
-        OUT + 610,
-        y_steam + 610,
+        xe - 110,
+        yn - 110,
         FLOOR + 890,
     )
     box(
-        "Диван в комнате отдыха 2200",
+        "Диван в холле 2100",
         eq,
         "sofa",
         xe - 750,
@@ -249,9 +254,10 @@ def build() -> dict[str, Any]:
         xe,
         y_steam - IN - 150,
         FLOOR + 420,
+        label="диван",
     )
     box(
-        "Диван в комнате отдыха 2200",
+        "Диван в холле 2100",
         eq,
         "sofa",
         xe - 150,
@@ -266,10 +272,10 @@ def build() -> dict[str, Any]:
         eq,
         "wood_floor",
         xe - 1500,
-        y_rest + 800,
+        y_rest + 750,
         FLOOR + 380,
         xe - 1000,
-        y_rest + 1700,
+        y_rest + 1650,
         FLOOR + 420,
     )
     box(
@@ -277,22 +283,32 @@ def build() -> dict[str, Any]:
         eq,
         "frame",
         xe - 1290,
-        y_rest + 1200,
+        y_rest + 1150,
         FLOOR,
         xe - 1210,
-        y_rest + 1300,
+        y_rest + 1250,
         FLOOR + 380,
     )
-    box("Унитаз", eq, "white", OUT + 650, y_wet, FLOOR, OUT + 1020, y_wet + 650, FLOOR + 400)
     box(
-        "Раковина 400",
+        "Унитаз",
         eq,
         "white",
-        OUT,
-        y_wet + 250,
-        FLOOR + 750,
-        OUT + 300,
+        x_wc - IN - 420,
+        y_wet,
+        FLOOR,
+        x_wc - IN - 50,
         y_wet + 650,
+        FLOOR + 400,
+    )
+    box(
+        "Раковина 300",
+        eq,
+        "white",
+        x_wc - IN - 300,
+        y_rest - IN - 450,
+        FLOOR + 750,
+        x_wc - IN,
+        y_rest - IN - 50,
         FLOOR + 870,
     )
     box(
@@ -305,17 +321,7 @@ def build() -> dict[str, Any]:
         xe,
         y_wet + 1050,
         FLOOR + 60,
-    )
-    box(
-        "Скамья и крючки у душа",
-        eq,
-        "wood_light",
-        x_wc + 850,
-        y_wet,
-        FLOOR + 400,
-        xe - 1000,
-        y_wet + 350,
-        FLOOR + 440,
+        label="душ",
     )
     for i, z in enumerate((300, 900, 1500, 2000)):
         box(
@@ -329,17 +335,31 @@ def build() -> dict[str, Any]:
             y_wet - IN - 50,
             FLOOR + z + 30,
             part=i,
+            label="стеллаж",
         )
     box(
-        "Место водонагревателя и узла воды",
+        "Бойлер горячей воды",
         eq,
         "white",
         OUT + 50,
-        y_wet - IN - 550,
-        FLOOR + 900,
-        OUT + 550,
+        y_wet - IN - 600,
+        FLOOR + 100,
+        OUT + 600,
         y_wet - IN - 50,
-        FLOOR + 1900,
+        FLOOR + 1700,
+        label="бойлер",
+    )
+    box(
+        "Оборудование бассейна: фильтр, насос",
+        eq,
+        "frame",
+        OUT + 50,
+        OUT + 50,
+        FLOOR,
+        OUT + 850,
+        OUT + 700,
+        FLOOR + 900,
+        label="бассейн:\nфильтр,\nнасос",
     )
 
     box("Настил-переход к бассейну (допущение)", "Вокруг", "deck", -WALK, 0, GROUND, 0, L, FLOOR)
@@ -380,9 +400,12 @@ def build() -> dict[str, Any]:
     # doors for the plan: hinge point, where the leaf points when shut, where it opens (local mm)
     doors = [
         {"hinge": [1500, 0], "leaf": [900, 0], "opens": [0, -900]},
-        {"hinge": [OUT + 200, y_rest], "leaf": [700, 0], "opens": [0, 700]},
-        {"hinge": [x_wc + 50, y_rest], "leaf": [700, 0], "opens": [0, 700]},
-        {"hinge": [OUT + 1000, y_steam - IN], "leaf": [700, 0], "opens": [0, -700]},
+        # the toilet's and the shower's open inwards and lie along a wall
+        {"hinge": [OUT + 50, y_rest - IN], "leaf": [700, 0], "opens": [0, -700]},
+        {"hinge": [x_wc + 50, y_rest - IN], "leaf": [700, 0], "opens": [0, -700]},
+        # the steam room: one leaf by the street door, and a second way out to the terrace
+        {"hinge": [OUT + 900, y_steam - IN], "leaf": [-700, 0], "opens": [0, -700]},
+        {"hinge": [OUT + 200, L], "leaf": [700, 0], "opens": [0, 700]},
     ]
     return {
         "title": "Сауна и хозблок",
@@ -413,21 +436,21 @@ def build() -> dict[str, Any]:
                 "kind": "rect",
                 "name": "Уличный душ",
                 "x": [0, 1100],
-                "y": [L, L + 1000],
+                "y": [L + 2100, L + 3100],
                 "fill": "#c9d3f0",
             },
             {
                 "kind": "circle",
                 "name": "Бочка Ø2000",
-                "at": [W + 860 - 700 - 1000, L + 3100 - 700 - 1000],
+                "at": [W + 860 - 700 - 1000, L + 1550],
                 "r": 1000,
                 "fill": "#bdbdbd",
             },
             {
-                "kind": "idea",
-                "name": "идея: дверь из парной к душу и бочке",
-                "x": [1500, 2200],
-                "y": L,
+                "kind": "canopy",
+                "name": "навес над террасой",
+                "x": [-300, W + 860],
+                "y": [L, L + 3100],
             },
         ],
         "fence": {"east": [W + 860, W + 960], "north": [L + 3100, L + 3200]},

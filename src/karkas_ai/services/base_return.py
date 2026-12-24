@@ -54,6 +54,10 @@ TOL = 2  # mm: below this two readings of one size are the same size
 SAME_COLOUR = 0.02  # SketchUp keeps a colour in 256 steps
 UNNAMED = "Undefined"  # what SketchUp calls an object nobody named
 YARD = "Двор и ограда"  # where a new object goes when the file does not say the building
+#: What the portal calls an object the owner's own file calls otherwise (data, read anew).
+PLOT_NAMES = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/plot_names.csv")
+#: The name SketchUp gives a component nobody named, before the name of its instance.
+_NOBODY_NAMED = re.compile(r"^(?:Компонент|Component|Группа|Group)#\d+\s+")
 GAP_MIN = 30  # mm: a free strip of a hole thinner than this is a mounting gap
 #: Rebuilt from the table of sizes: an editor need not return them.
 DERIVED = {"IfcOpeningElement", "IfcSpace"}
@@ -753,8 +757,49 @@ def _place(line: list[Element]) -> str:
 
 
 def _bare(name: str) -> str:
-    """A name without the «#1» SketchUp adds to a repeated component."""
-    return re.sub(r"#\d+$", "", name).strip()
+    """A name without what SketchUp adds by itself: the «#1» of a repeated component, the
+    «Компонент#1» of a component nobody named, the same words said twice (component and
+    instance under one name)."""
+    name = _NOBODY_NAMED.sub("", re.sub(r"#\d+$", "", name).strip())
+    words = name.split()
+    half = len(words) // 2
+    return " ".join(words[:half]) if half and words[:half] == words[half:] else name
+
+
+def plot_names(repo_root: Path) -> dict[str, tuple[str, str]]:
+    """The names the portal keeps for objects of the plot: as the file says → (name, group).
+
+    The owner's file keeps its own words, the base the standard ones: a returned file is read
+    under the portal's names, so it never asks to rename an object back.
+    """
+    path = repo_root / PLOT_NAMES
+    if not path.is_file():
+        return {}
+    rows = csv.DictReader(
+        io.StringIO(path.read_text(encoding="utf-8").lstrip("\ufeff")), delimiter=";"
+    )
+    return {
+        row["в файле"].strip(): (row["название"].strip(), (row.get("группа") or "").strip())
+        for row in rows
+        if (row.get("в файле") or "").strip() and (row.get("название") or "").strip()
+    }
+
+
+def _called(reading: Reading, names: dict[str, tuple[str, str]]) -> Reading:
+    """A returned file with its objects under the names the portal keeps for them."""
+    elements = [
+        {**e, "name": names[_bare(e["name"])][0]} if _bare(e.get("name", "")) in names else e
+        for e in reading["elements"]
+    ]
+    return {**reading, "elements": elements}
+
+
+def _grouped(objects: list[Element], names: dict[str, tuple[str, str]]) -> None:
+    """The group the portal keeps for an object stands instead of the file's."""
+    groups = {name: group for name, group in names.values() if group}
+    for e in objects:
+        if e["name"] in groups:
+            e["place"] = groups[e["name"]]
 
 
 def _far(a: Element, b: Element) -> int:
@@ -1122,7 +1167,9 @@ def check(repo_root: Path, cad_python: Path, ifc: Path) -> dict[str, Any]:
     stands: list[Element] = []
     new: list[Element] = []
     if given:
-        returned, stood, stands, new = _split_plot(returned, house, given[0])
+        names = plot_names(repo_root)
+        returned, stood, stands, new = _split_plot(_called(returned, names), house, given[0])
+        _grouped([*stands, *new], names)
     difference = compare(house, returned, tbl, plan)
     difference["plot"] = compare_plot(stood, stands, new)
     rows = [row for change in difference["changes"] for row in change["table"]]

@@ -1326,6 +1326,66 @@ export interface ReleaseSummary {
   albums: { key: string; title: string }[];
 }
 
+/** A part of the package the signed-in person leads, on their first screen. */
+export interface StartOwn {
+  key: string;
+  title: string;
+  /** «122 точки». */
+  size: string;
+  given_at: string | null;
+  /** The files were made from the table and the house as they are now; null where not kept. */
+  fresh: boolean | null;
+  returned: { number: number; at: string; state: "waiting" | "applied" | "dismissed" }[];
+  clashes: string[];
+  clashes_all: string[];
+}
+
+/** A returned file that waits for the decision of the one who leads the object. */
+export interface StartDecision {
+  section: string;
+  title: string;
+  number: number;
+  by: string;
+  at: string;
+  summary: string[];
+  check: { task: number; state: string; state_label: string; excerpt: string } | null;
+}
+
+export interface StartNextRelease {
+  number: number;
+  previous: number | null;
+  packages: string[];
+  changed: string[];
+  /** null while the tables do not count. */
+  clashes: number | null;
+}
+
+export interface HandedAlbum {
+  key: string;
+  title: string;
+  /** The latest release, the one a new mark is put on. */
+  release: number;
+  handed: { release: number; at: string; by: string } | null;
+  newer: boolean;
+}
+
+/** What to buy by the latest release; only `number: null` before the first one. */
+export interface Purchase {
+  number: number | null;
+  previous?: number | null;
+  packages?: { key: string; title: string; version: string; lines: number; money: number }[];
+  money?: number;
+  changed?: { package: string; name: string; was: number; now: number; money: number }[];
+  handed?: HandedAlbum[];
+}
+
+export interface StartView {
+  own: StartOwn[];
+  decisions: StartDecision[] | null;
+  next_release: StartNextRelease | null;
+  purchase: Purchase | null;
+}
+
 export interface ReleaseNext {
   number: number;
   packages: Record<string, string>;

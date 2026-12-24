@@ -35,6 +35,7 @@ class Section:
     effect: Callable[[Plan, Rows, Rows], list[str]]  # what a change does to the materials
     words: tuple[str, str, str] = ("точка", "точки", "точек")  # 1, 2 and 5 rows of the table
     about: str = ""  # what the table holds, for the person who takes the files
+    led_by: tuple[str, ...] = ()  # sections of the team that lead it, beside its table's own
 
     def file(self, what: str) -> str:
         """The name of a file given out: `ЭО_точки.xlsx`."""
@@ -67,6 +68,7 @@ class RoomTable:
     words: tuple[str, str, str] = ("помещение", "помещения", "помещений")
     about: str = ""
     package: str = ""  # no contractor's package is counted from it yet
+    led_by: tuple[str, ...] = ()  # sections of the team that lead it, beside its table's own
     accepts: tuple[str, ...] = (".xlsx", ".csv")
     returned: str = "Возвращается таблица."
 
@@ -144,10 +146,25 @@ CEILINGS = RoomTable(
     issue=ceilings.issue,
     follows=("electrics",),
     about="Тип, отметка, ниши карниза, люки и решётки. Светильники берутся из электрики.",
+    led_by=("design",),
 )
 ALL = (ELECTRICS, WATER)  # the sections of points
 TABLES = (CEILINGS,)
 PARTS: tuple[Section | RoomTable, ...] = (*ALL, *TABLES)
+
+
+def plural(n: int, one: str, few: str, many: str) -> str:
+    """122 точки, 121 точка, 125 точек."""
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} {one}"
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return f"{n} {few}"
+    return f"{n} {many}"
+
+
+def leads(part: Section | RoomTable) -> set[str]:
+    """The sections of the team whose people take and return this part."""
+    return {part.table.parts[1], *part.led_by}
 
 
 def by_key(key: str) -> Section | RoomTable:

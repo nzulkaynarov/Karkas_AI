@@ -124,6 +124,9 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/base/returns$")),
     # A section back from its specialist: kept and compared, the table unchanged.
     ("POST", re.compile(r"^/api/section/returns$")),
+    # An album of a release marked as handed over, or the mark taken away.
+    ("POST", re.compile(r"^/api/handed$")),
+    ("DELETE", re.compile(r"^/api/handed/\w+/\d+$")),
     ("POST", re.compile(r"^/api/lidar/upload$")),
     ("POST", re.compile(r"^/api/lidar/demo$")),
     ("POST", re.compile(r"^/api/ai/chat$")),
@@ -168,6 +171,8 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/section/returns/\d+(/file/[^/]+)?$")),
     # The releases the ГИП approved: the team reads them, only the ГИП makes one.
     ("GET", re.compile(r"^/api/releases(/next|/\d+(/file/.+|/compare/\d+|/album/\w+)?)?$")),
+    # The first screen by what a person does, and the list to buy by the latest release.
+    ("GET", re.compile(r"^/api/(start|purchase/xlsx)$")),
     # Finishes and their quantities are the team's work until the client is shown them.
     ("GET", re.compile(r"^/api/design/materials$")),
 )

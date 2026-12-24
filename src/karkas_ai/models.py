@@ -303,6 +303,13 @@ class ReleaseRequest(BaseModel):
     note: str = Field(default="", max_length=300)
 
 
+class HandedRequest(BaseModel):
+    """An album of a release that went to the one it is made for."""
+
+    album: str = Field(max_length=64)
+    release: int = Field(ge=1)
+
+
 class SectionApplyRequest(BaseModel):
     remove_missing: bool = False
 

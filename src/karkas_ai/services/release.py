@@ -181,6 +181,47 @@ def _column(words: list[str], *marks: str) -> int:
     return next((i for i, w in enumerate(words) if any(m in w for m in marks)), -1)
 
 
+def bom_lines(path: Path) -> list[dict[str, Any]]:
+    """The lines of a package's list of materials as the file names them, one per row."""
+    out: list[dict[str, Any]] = []
+    if not path.is_file():
+        return out
+    book = load_workbook(path, read_only=True)
+    for sheet in book.worksheets[:1]:  # the list itself; the other sheets explain it
+        at: dict[str, int] = {}
+        for line in sheet.iter_rows(values_only=True):
+            cells = ["" if v is None else v for v in line]
+            if at.get("name", -1) < 0:
+                words = [str(c).strip().lower() for c in cells]
+                at = {
+                    "name": _column(words, "наименование", "материал"),
+                    "qty": _column(words, "кол"),
+                    "price": _column(words, "цена"),
+                    "code": _column(words, "артикул", "поз"),
+                    "unit": next((i for i, w in enumerate(words) if w.startswith("ед")), -1),
+                    "note": _column(words, "примечание", "источник"),
+                }
+                continue
+            if max(at["name"], at["qty"]) >= len(cells) or at["qty"] < 0:
+                continue
+
+            got = {k: cells[i] if 0 <= i < len(cells) else "" for k, i in at.items()}
+            name, qty, price = str(got["name"]).strip(), got["qty"], got["price"]
+            if name and isinstance(qty, (int, float)):
+                out.append(
+                    {
+                        "code": str(got["code"]).strip(),
+                        "name": name,
+                        "unit": str(got["unit"]).strip(),
+                        "qty": float(qty),
+                        "price": float(price) if isinstance(price, (int, float)) else 0.0,
+                        "note": str(got["note"]).strip(),
+                    }
+                )
+    book.close()
+    return out
+
+
 def _bom(path: Path) -> dict[str, tuple[float, float]]:
     """The lines of a package's list of materials: name → quantity and its money.
 
@@ -188,27 +229,9 @@ def _bom(path: Path) -> dict[str, tuple[float, float]]:
     here the way the formula does: quantity by price.
     """
     out: dict[str, tuple[float, float]] = {}
-    if not path.is_file():
-        return out
-    book = load_workbook(path, read_only=True)
-    for sheet in book.worksheets[:1]:  # the list itself; the other sheets explain it
-        name_at = qty_at = price_at = -1
-        for line in sheet.iter_rows(values_only=True):
-            cells = ["" if v is None else v for v in line]
-            if name_at < 0:
-                words = [str(c).strip().lower() for c in cells]
-                name_at = _column(words, "наименование", "материал")
-                qty_at, price_at = _column(words, "кол"), _column(words, "цена")
-                continue
-            if max(name_at, qty_at) >= len(cells) or qty_at < 0:
-                continue
-            name, qty = str(cells[name_at]).strip(), cells[qty_at]
-            price = cells[price_at] if 0 <= price_at < len(cells) else 0
-            if name and isinstance(qty, (int, float)):
-                was = out.get(name, (0.0, 0.0))
-                money = float(qty) * float(price) if isinstance(price, (int, float)) else 0.0
-                out[name] = (was[0] + float(qty), was[1] + money)
-    book.close()
+    for line in bom_lines(path):
+        was = out.get(line["name"], (0.0, 0.0))
+        out[line["name"]] = (was[0] + line["qty"], was[1] + line["qty"] * line["price"])
     return out
 
 

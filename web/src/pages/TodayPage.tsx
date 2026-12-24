@@ -11,6 +11,7 @@ import {
   isActiveIssue,
 } from "@/components/issues";
 import { ActivityFeed } from "@/components/ActivityFeed";
+import { MyWork } from "@/components/MyWork";
 import { Button, Card, OriginMark, cn } from "@/components/ui";
 import { api } from "@/lib/api";
 import { shortObjectName } from "@/lib/glossary";
@@ -198,6 +199,9 @@ export function TodayPage() {
           Не удалось загрузить замечания: {issuesQ.error.message}
         </p>
       )}
+
+      {/* The person's own work on the object comes first: their part, decisions, purchase. */}
+      {canWrite && !reviewer && <MyWork />}
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="min-w-0 grow-999 shrink basis-140 space-y-6">

@@ -179,7 +179,7 @@ function Changed({ a, b, titles }: { a: number; b: number; titles: Record<string
   );
 }
 
-function ConfirmRelease({ onClose }: { onClose: () => void }) {
+export function ConfirmRelease({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const [note, setNote] = useState("");
   const nextQ = useQuery({ queryKey: ["releases", "next"], queryFn: api.getNextRelease, gcTime: 0 });
@@ -188,6 +188,7 @@ function ConfirmRelease({ onClose }: { onClose: () => void }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["releases"] });
       void qc.invalidateQueries({ queryKey: ["shown"] });
+      void qc.invalidateQueries({ queryKey: ["start"] });
       onClose();
     },
   });

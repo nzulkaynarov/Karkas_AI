@@ -59,6 +59,8 @@ import type {
   ReleaseNext,
   ReleaseSummary,
   ShownProject,
+  StartView,
+  HandedAlbum,
   WorkFilesView,
   WorkReturn,
 } from "@/types/api";
@@ -137,6 +139,16 @@ export const api = {
       body: JSON.stringify({ note }),
     }),
   getShown: () => apiFetch<ShownProject>("/api/shown"),
+  /** The first screen by what the person does: their part, the decisions, the purchase. */
+  getStart: () => apiFetch<StartView>("/api/start"),
+  markHanded: (album: string, release: number) =>
+    apiFetch<HandedAlbum[]>("/api/handed", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ album, release }),
+    }),
+  unmarkHanded: (album: string, release: number) =>
+    apiFetch<HandedAlbum[]>(`/api/handed/${album}/${release}`, { method: "DELETE" }),
   /** A section's files back from the specialist: kept and compared, nothing is changed. */
   returnWorkFiles: (section: string, files: File[]) => {
     const form = new FormData();

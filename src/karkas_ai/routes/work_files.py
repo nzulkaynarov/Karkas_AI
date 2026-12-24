@@ -32,21 +32,14 @@ from karkas_ai.services import base_return, issue_store, section_return, section
 from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts
 from karkas_ai.services.rebuild_tx import run_rebuild_transaction
 from karkas_ai.services.section_files import SectionFileError
+from karkas_ai.services.sections import plural
 from scripts.run_dh_engine import resolve_freecad_python
 
 MAX_BYTES = 32 * 1024 * 1024
 BASE_FILES = ("Весь_участок.ifc", "Старый_дом.ifc")
 ELECTRICS_FILES = sections.ELECTRICS.files
 SECTION_FILES = tuple(name for section in sections.PARTS for name in section.files)
-
-
-def plural(n: int, one: str, few: str, many: str) -> str:
-    """122 точки, 121 точка, 125 точек."""
-    if n % 10 == 1 and n % 100 != 11:
-        return f"{n} {one}"
-    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
-        return f"{n} {few}"
-    return f"{n} {many}"
+__all__ = ["plural", "register"]
 
 
 def register(app: FastAPI, d: Deps) -> None:

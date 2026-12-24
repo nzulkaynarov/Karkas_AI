@@ -37,6 +37,9 @@ def level(z: float) -> str:
 
 
 def span(p: dict) -> tuple[float, float, float, float, float, float]:
+    if p.get("axis") == "z":  # an upright body: the polygon is in plan
+        xs, ys = [q[0] - X0 for q in p["poly"]], [q[1] - Y0 for q in p["poly"]]
+        return min(xs), max(xs), min(ys), max(ys), p["y0"], p["y1"]
     xs, zs = [q[0] - X0 for q in p["poly"]], [q[1] for q in p["poly"]]
     return min(xs), max(xs), p["y0"] - Y0, p["y1"] - Y0, min(zs), max(zs)
 
@@ -45,10 +48,15 @@ fig = plt.figure(figsize=(PAGE[0] / 25.4, PAGE[1] / 25.4))
 
 
 def view(
-    left: float, bottom: float, x: tuple[float, float], y: tuple[float, float], title: str
+    left: float,
+    bottom: float,
+    x: tuple[float, float],
+    y: tuple[float, float],
+    title: str,
+    scale: float = SCALE,
 ) -> plt.Axes:
     """Axes at true scale: `left`, `bottom` in page mm, the ranges in model mm."""
-    w, h = (x[1] - x[0]) / SCALE, (y[1] - y[0]) / SCALE
+    w, h = (x[1] - x[0]) / scale, (y[1] - y[0]) / scale
     ax = fig.add_axes((left / PAGE[0], bottom / PAGE[1], w / PAGE[0], h / PAGE[1]))
     ax.set_xlim(*x)
     ax.set_ylim(*y)
@@ -278,86 +286,92 @@ if len(sys.argv) > 4 and sys.argv[4] == "plan":  # the plan alone, to talk the l
 
 # --- facade to the pool: seen from the west, so north is on the left
 roof = zone["roof"]
-fx = lambda y: L - y  # noqa: E731
-ax = view(178, 196, (-500, L + 900), (-300, TOP + 400), "Фасад к бассейну (западный) · 1:50")
-ax.add_patch(Rectangle((0, 0), L, FLOOR, fc="#bdbdbd", ec=INK, lw=0.5))
-ax.add_patch(
-    Rectangle((0, FLOOR), L, roof["west"][0] - FLOOR, fc="#e9d7bf", ec=INK, lw=0.6, hatch="|||")
+north = fence["north"][1]
+TONE = {
+    "stone_dark": "#3d3d3d", "concrete_dark": "#2b2b2b", "dark_metal": "#1f1f1f", "deck": "#e9d7bf",
+    "wood_light": "#d9b98f", "door_wood": "#b98d5e", "tile": "#bdbdbd", "membrane": "#555555",
+    "plaster_in": "#8a8a8a", "stove": "#1f1f1f", "white": "#f2f2f2",
+}  # fmt: skip
+
+
+def fx(y: float) -> float:
+    return north - y
+
+
+ax = view(
+    180,
+    208,
+    (-200, north + 900),
+    (-300, TOP + 1100),
+    "Фасад к бассейну (западный) · 1:75",
+    scale=75,
 )
 ax.add_patch(
-    Rectangle(
-        (-300, roof["west"][0]),
-        L + 600,
-        roof["west"][1] - roof["west"][0],
-        fc="#3a3a3a",
-        ec=INK,
-        lw=0.6,
+    Rectangle((0, 0), fence["north"][1] - fence["north"][0], 2500, fc="#9a9a9a", ec=INK, lw=0.3)
+)
+outside = ("Стены", "Крыша", "Фундамент", "Вокруг", "Терраса")
+shown = [
+    p
+    for p in parts
+    if not p.get("render_only") and p["group"] in outside and p["mat"] != "membrane"
+]
+for p in sorted(shown, key=lambda q: -span(q)[0]):
+    x0, x1, y0, y1, z0, z1 = span(p)
+    line = 0.0 if p["group"] == "Стены" else 0.3
+    ax.add_patch(
+        Rectangle((fx(y1), z0), y1 - y0, z1 - z0, fc=TONE.get(p["mat"], "#999999"), ec=INK, lw=line)
     )
-)
-ax.plot([-500, L + 900], [0, 0], color=INK, lw=1.0)
 seen: dict[str, list[float]] = {}
 for p in parts:
     x0, x1, y0, y1, z0, z1 = span(p)
     if p["group"] == "Окна и двери" and x1 <= OUT:
         b = seen.setdefault(p["element"], [y0, y1, z0, z1])
         b[:] = [min(b[0], y0), max(b[1], y1), min(b[2], z0), max(b[3], z1)]
-for name, (y0, y1, z0, z1) in seen.items():
-    ax.add_patch(
-        Rectangle(
-            (fx(y1), z0),
-            y1 - y0,
-            z1 - z0,
-            fc="#4a4f55" if "хозблока" in name else "#cfe6ee",
-            ec=INK,
-            lw=0.8,
-        )
-    )
-    ax.text(
-        fx((y0 + y1) / 2),
-        z1 + 70,
-        name.split()[-3] + "×" + name.split()[-1],
-        fontsize=4.5,
-        ha="center",
-        color=INK,
-    )
-for z in (0.0, FLOOR, roof["west"][0], TOP):
-    ax.plot([L + 150, L + 650], [z, z], color=INK, lw=0.4)
-    ax.text(L + 660, z + 40, level(z), fontsize=6, ha="right", va="bottom", color=INK)
-dim(ax, (0, 0), (L, 0), -220)
+for y0, y1, z0, z1 in seen.values():
+    ax.add_patch(Rectangle((fx(y1), z0), y1 - y0, z1 - z0, fc="#cfe6ee", ec="#1f1f1f", lw=0.9))
+ax.plot([-200, north + 900], [0, 0], color=INK, lw=1.0)
+for z in (0.0, FLOOR, roof["canopy"][1], TOP):
+    ax.plot([north + 150, north + 800], [z, z], color=INK, lw=0.4)
+    ax.text(north + 820, z + 50, level(z), fontsize=6, ha="right", va="bottom", color=INK)
+dim(ax, (fx(L), 0), (fx(0), 0), -300)
+dim(ax, (fx(fence["north"][0]), 0), (fx(L), 0), -300)
+ax.text(fx(L + 1550), roof["canopy"][2] + 120, "навес", fontsize=5.5, ha="center", color=INK)
+ax.text(fx(L / 2), TOP + 120, "парапет плоской кровли", fontsize=5.5, ha="center", color=INK)
 
 # --- section across the steam room, seen from the south
-steam = next(r for r in zone["rooms"] if r["n"] == 5)
-ys = (steam["y"][0] + steam["y"][1]) / 2
-ax = view(178, 98, (-1500, W + 1500), (-300, TOP + 400), "Разрез 1–1 по парной (вид с юга) · 1:50")
+steam = next(r for r in zone["rooms"] if r["name"] == "Парная")
+ys = Y0 + (steam["y"][0] + steam["y"][1]) / 2
+ax = view(180, 100, (-1700, W + 1500), (-300, TOP + 500), "Разрез 1–1 по парной (вид с юга) · 1:50")
 for p in parts:
-    x0, x1, y0, y1, z0, z1 = span(p)
-    if y0 <= ys <= y1 and not p.get("render_only") and p["group"] != "Окна и двери":
-        fill = {
-            "Стены": "#3d3d3d",
-            "Крыша": "#3a3a3a",
-            "Фундамент": "#bdbdbd",
-            "Вокруг": "#e9d7bf",
-            "Потолок": "#777777",
-        }.get(p["group"], "#d9b98f")
+    if p.get("axis") == "z" or p.get("render_only") or p["group"] == "Окна и двери":
+        continue
+    if p["y0"] <= ys <= p["y1"]:
         ax.add_patch(
-            Polygon([(q[0] - X0, q[1]) for q in p["poly"]], closed=True, fc=fill, ec=INK, lw=0.4)
+            Polygon(
+                [(q[0] - X0, q[1]) for q in p["poly"]],
+                closed=True,
+                fc=TONE.get(p["mat"], "#999999"),
+                ec=INK,
+                lw=0.4,
+            )
         )
-ax.plot([-1500, W + 1500], [0, 0], color=INK, lw=1.0)
-ax.add_patch(Rectangle((W + 960, 0), 100, 2500, fc="#9a9a9a", ec=INK, lw=0.4))
-ax.text(W + 1010, 2600, "забор", fontsize=5, ha="center", color=INK)
-dim(ax, (W, 250), (W + 960, 250), 0.01, "960")
-dim(ax, (OUT + 150, FLOOR), (OUT + 150, FLOOR + zone["ceiling"]), 0.01, f"{round(zone['ceiling'])}")
-for z in (0.0, FLOOR, FLOOR + zone["ceiling"], TOP):
-    ax.plot([-1400, -900], [z, z], color=INK, lw=0.4)
-    ax.text(-1400, z + 40, level(z), fontsize=6, ha="left", va="bottom", color=INK)
-ax.text(
-    W / 2,
-    TOP + 150,
-    "уклон 8° к забору, желоб по восточной стороне",
-    fontsize=5,
-    ha="center",
-    color=INK,
+ax.plot([-1700, W + 1500], [0, 0], color=INK, lw=1.0)
+ax.add_patch(
+    Rectangle(
+        (fence["east"][0], 0),
+        fence["east"][1] - fence["east"][0],
+        2500,
+        fc="#9a9a9a",
+        ec=INK,
+        lw=0.4,
+    )
 )
+ax.text(sum(fence["east"]) / 2, 2600, "забор", fontsize=5, ha="center", color=INK)
+dim(ax, (W, 250), (fence["east"][0], 250), 0.01, f"{round(fence['east'][0] - W)}")
+dim(ax, (OUT + 250, FLOOR), (OUT + 250, FLOOR + zone["ceiling"]), 0.01, f"{round(zone['ceiling'])}")
+for z in (0.0, FLOOR, FLOOR + zone["ceiling"], TOP):
+    ax.plot([-1650, -1150], [z, z], color=INK, lw=0.4)
+    ax.text(-1650, z + 40, level(z), fontsize=6, ha="left", va="bottom", color=INK)
 
 
 # --- tables
@@ -367,57 +381,55 @@ def volume(p: dict) -> float:
     return area * (p["y1"] - p["y0"]) / 1e9
 
 
-def total(group: str, mat: str | None = None) -> float:
+def total(group: str, mat: str | None = None, element: str | None = None) -> float:
     return sum(
         volume(p)
         for p in parts
-        if p["group"] == group and not p.get("render_only") and (mat is None or p["mat"] == mat)
+        if p["group"] == group
+        and not p.get("render_only")
+        and mat in (None, p["mat"])
+        and element in (None, p["element"])
     )
 
 
 openings = {(p["element"]) for p in parts if p["group"] == "Окна и двери"}
 rows = [("№", "Помещение", "Размер, м", "Площадь, м²", "Пол")]
-for r in zone["rooms"]:
-    rows.append(
-        (
-            str(r["n"]),
-            r["name"],
-            f"{num((r['x'][1] - r['x'][0]) / 1000)} × {num((r['y'][1] - r['y'][0]) / 1000)}",
-            num(r["area"], 1),
-            r["floor"],
-        )
-    )
+for r in sorted(zone["rooms"], key=lambda q: q["n"]):
+    size = f"{num((r['x'][1] - r['x'][0]) / 1000)} × {num((r['y'][1] - r['y'][0]) / 1000)}"
+    rows.append((str(r["n"]), r["name"], size, num(r["area"], 1), r["floor"]))
 rows.append(("", "Всего в чистоте", "", num(sum(r["area"] for r in zone["rooms"]), 1), ""))
-ax = fig.add_axes((18 / PAGE[0], 22 / PAGE[1], 132 / PAGE[0], 60 / PAGE[1]))
+ax = fig.add_axes((180 / PAGE[0], 24 / PAGE[1], 118 / PAGE[0], 60 / PAGE[1]))
 ax.axis("off")
 ax.set_title("Помещения", fontsize=9, fontweight="bold", loc="left", color=INK)
 t = ax.table(
     cellText=rows, loc="upper left", cellLoc="left", colWidths=[0.07, 0.33, 0.24, 0.18, 0.18]
 )
 t.auto_set_font_size(False)
-t.set_fontsize(6.5)
-t.scale(1, 1.25)
-slope = math.cos(math.radians(roof["slope_deg"]))
+t.set_fontsize(6)
+t.scale(1, 1.2)
+canopy = "Навес над входом и террасой"
 counts = [
     ("Площадь застройки", f"{num(W * L / 1e6, 1)} м²"),
-    ("Наружные стены 300 (за вычетом проёмов)", f"{num(total('Стены') / 0.3, 1)} м²"),
+    ("Наружные стены 300 с парапетом", f"{num(total('Стены') / 0.3, 1)} м²"),
     ("Перегородки 100", f"{num(total('Перегородки') / 0.1, 1)} м²"),
     (
-        "Кровля, фальц (по скату)",
-        f"{num((W + roof['eave_west'] + roof['eave']) * (L + 2 * roof['eave']) / 1e6 / slope, 1)} м²",
+        "Плоская кровля в парапете",
+        f"{num(total('Крыша', 'membrane') / (roof['surface'] - FLOOR - zone['ceiling']) * 1000, 1)} м²",
     ),
+    ("Навес над входом и террасой", f"{num(total('Крыша', element=canopy) / 0.16, 1)} м²"),
     ("Потолок", f"{num(total('Потолок') / 0.02, 1)} м²"),
     (
         "Полы: плитка / доска",
         f"{num(total('Полы', 'tile') / 0.01, 1)} / {num((total('Полы', 'wood_floor') + total('Полы', 'wood_light')) / 0.01, 1)} м²",
     ),
+    ("Настил: у входа и терраса", f"{num(total('Вокруг', 'deck') / (FLOOR / 1000), 1)} м²"),
     ("Плита пола с цоколем 490", f"{num(total('Фундамент'), 1)} м³"),
     (
         "Окна / двери",
-        f"{sum(1 for n in openings if n.startswith('Окно'))} / {sum(1 for n in openings if n.startswith('Дверь'))} шт.",
+        f"{sum(1 for n in openings if n.startswith('Окно'))} / {sum(1 for n in openings if not n.startswith('Окно'))} шт.",
     ),
 ]
-ax = fig.add_axes((326 / PAGE[0], 104 / PAGE[1], 86 / PAGE[0], 78 / PAGE[1]))
+ax = fig.add_axes((326 / PAGE[0], 100 / PAGE[1], 86 / PAGE[0], 86 / PAGE[1]))
 ax.axis("off")
 ax.set_title("Объёмы по модели (без цен)", fontsize=9, fontweight="bold", loc="left", color=INK)
 t = ax.table(cellText=counts, loc="upper left", cellLoc="left", colWidths=[0.72, 0.28])
@@ -427,23 +439,19 @@ t.scale(1, 1.25)
 notes = [
     "Принято без вашего слова — поправьте, что не так:",
     "1. Пол на уровне пола старого дома (0,000), земля −0,500.",
-    "2. Высота в пределах вашего объёма: верх кровли +3,254.",
-    "3. Кровля в один скат к забору; до забора от стены 960 мм.",
-    "4. Вход и окна — к бассейну; на забор смотрит одно окно санузла.",
-    "5. Материал стен и тип печи не выбраны: от печи зависят",
-    "    дымоход и нагрузка на электрический ввод.",
-    "6. Настил 800 мм между площадкой бассейна и сауной.",
-    "Несущие конструкции, печь с дымоходом и электрику парной",
-    "проверяет инженер: лист их не удостоверяет.",
+    "2. Высота в пределах вашего объёма: верх парапета +3,254,",
+    "    потолок 2,60 м.",
+    "3. Навес — одна плоскость над входом и всей террасой,",
+    "    низ +2,600, на четырёх стойках.",
+    "4. Материал стен, печь и бочка не выбраны. Труба показана",
+    "    на случай дровяной печи.",
+    "5. Терраса и настил доведены до заборов; от стены сауны",
+    "    до восточного забора 860 мм.",
+    "Несущие конструкции, навес, печь с дымоходом и электрику",
+    "парной проверяет инженер: лист их не удостоверяет.",
 ]
 fig.text(
-    180 / PAGE[0],
-    84 / PAGE[1],
-    "\n".join(notes),
-    fontsize=6.2,
-    va="top",
-    color=INK,
-    linespacing=1.45,
+    304 / PAGE[0], 88 / PAGE[1], "\n".join(notes), fontsize=6, va="top", color=INK, linespacing=1.4
 )
 
 fig.add_artist(

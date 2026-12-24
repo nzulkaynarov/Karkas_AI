@@ -23,7 +23,8 @@ COLOURS = {
     "tile": (0.5, 0.49, 0.47), "roof": (0.16, 0.17, 0.18), "frame": (0.1, 0.1, 0.11),
     "door_steel": (0.2, 0.21, 0.22), "door_wood": (0.55, 0.38, 0.24), "glass": (0.6, 0.78, 0.82),
     "glass_frosted": (0.82, 0.88, 0.88), "glass_bronze": (0.6, 0.47, 0.35), "stove": (0.08, 0.08, 0.08),
-    "stone": (0.3, 0.29, 0.28), "white": (0.93, 0.93, 0.91), "deck": (0.6, 0.45, 0.3),
+    "stone": (0.3, 0.29, 0.28), "concrete_dark": (0.16, 0.16, 0.16), "stone_dark": (0.17, 0.17, 0.18),
+    "dark_metal": (0.1, 0.1, 0.11), "membrane": (0.3, 0.3, 0.3), "sofa": (0.62, 0.59, 0.54), "water": (0.2, 0.45, 0.5), "white": (0.93, 0.93, 0.91), "deck": (0.6, 0.45, 0.3),
 }  # fmt: skip
 CLASS = {"Стены": "IfcWall", "Перегородки": "IfcWall", "Крыша": "IfcRoof", "Полы": "IfcSlab",
          "Фундамент": "IfcFooting", "Потолок": "IfcCovering", "Оборудование": "IfcFurniture"}  # fmt: skip
@@ -61,8 +62,13 @@ def brep(part: dict) -> object:
     if area < 0:  # counter-clockwise in x–z, so every face looks outwards
         poly = poly[::-1]
     n = len(poly)
-    near = [f.createIfcCartesianPoint((float(x), float(part["y0"]), float(z))) for x, z in poly]
-    far = [f.createIfcCartesianPoint((float(x), float(part["y1"]), float(z))) for x, z in poly]
+    if part.get("axis") == "z":  # an upright body: the polygon is in plan, turned so it looks down
+        poly = poly[::-1]
+        near = [f.createIfcCartesianPoint((float(x), float(y), float(part["y0"]))) for x, y in poly]
+        far = [f.createIfcCartesianPoint((float(x), float(y), float(part["y1"]))) for x, y in poly]
+    else:
+        near = [f.createIfcCartesianPoint((float(x), float(part["y0"]), float(z))) for x, z in poly]
+        far = [f.createIfcCartesianPoint((float(x), float(part["y1"]), float(z))) for x, z in poly]
     loops = [near, far[::-1]] + [
         [near[i], far[i], far[(i + 1) % n], near[(i + 1) % n]] for i in range(n)
     ]

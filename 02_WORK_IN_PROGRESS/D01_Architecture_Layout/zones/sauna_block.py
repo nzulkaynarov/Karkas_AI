@@ -8,6 +8,7 @@ Run: python sauna_block.py <out.json>
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,6 @@ TOP = 3754.0  # top of the owner's volume
 OUT, IN = 300.0, 100.0  # outer wall, partition
 CEILING = 2600.0  # from the floor
 ROOF_T = 250.0  # the flat roof with its insulation
-CANOPY = 1200.0  # the roof slab goes on over the entrance as a canopy
 WALK = 800.0  # the strip between the pool's platform and this zone
 TERRACE, TO_FENCE = 3100.0, 860.0  # from the north wall and from the east wall to the fences
 
@@ -47,6 +47,39 @@ def prism(
             "poly": [[round(X0 + x, 1), round(z, 1)] for x, z in poly],
             "y0": round(Y0 + ya, 1),
             "y1": round(Y0 + yb, 1),
+            **more,
+        }
+    )
+
+
+def cylinder(
+    element: str,
+    group: str,
+    mat: str,
+    cx: float,
+    cy: float,
+    r: float,
+    za: float,
+    zb: float,
+    **more: Any,
+) -> None:
+    """An upright round body: a polygon in plan (x–y) pushed up along z."""
+    ring = [
+        [
+            round(X0 + cx + r * math.cos(math.radians(a)), 1),
+            round(Y0 + cy + r * math.sin(math.radians(a)), 1),
+        ]
+        for a in range(0, 360, 15)
+    ]
+    parts.append(
+        {
+            "element": element,
+            "group": group,
+            "mat": mat,
+            "axis": "z",
+            "poly": ring,
+            "y0": za,
+            "y1": zb,
             **more,
         }
     )
@@ -156,18 +189,44 @@ def build() -> dict[str, Any]:
         L - OUT,
         roof,
     )
+    top = ceiling + 160
     box(
-        "Козырёк над входом, вылет 1200",
+        "Навес над входом и террасой",
         "Крыша",
         "dark_metal",
-        -CANOPY,
+        -WALK,
         y_rest - 200,
         ceiling,
         0,
         L,
-        ceiling + 160,
+        top,
     )
-    box("Козырёк над входом, вылет 1200", "Крыша", "wood_light", -CANOPY + 30, y_rest - 170, ceiling - 20, 0, L - 30, ceiling, render_only=True)  # fmt: skip
+    box(
+        "Навес над входом и террасой",
+        "Крыша",
+        "dark_metal",
+        -WALK,
+        L,
+        ceiling,
+        W + TO_FENCE,
+        L + TERRACE,
+        top,
+    )
+    box("Навес над входом и террасой", "Крыша", "wood_light", -WALK + 30, y_rest - 170, ceiling - 20, 0, L, ceiling, render_only=True)  # fmt: skip
+    box("Навес над входом и террасой", "Крыша", "wood_light", -WALK + 30, L, ceiling - 20, W + TO_FENCE - 30, L + TERRACE - 30, ceiling, render_only=True)  # fmt: skip
+    for cx, cy in ((-WALK + 100, L + TERRACE - 100), (W / 2, L + TERRACE - 100),
+                   (W + TO_FENCE - 100, L + TERRACE - 100), (W + TO_FENCE - 100, L + 100)):  # fmt: skip
+        box(
+            "Стойка навеса 100 × 100",
+            "Крыша",
+            "dark_metal",
+            cx - 50,
+            cy - 50,
+            FLOOR,
+            cx + 50,
+            cy + 50,
+            ceiling,
+        )
     for xa, ya, xb, yb in ((-20, -20, W + 20, OUT + 20), (-20, L - OUT - 20, W + 20, L + 20),
                            (-20, -20, OUT + 20, L + 20), (W - OUT - 20, -20, W + 20, L + 20)):  # fmt: skip
         box(
@@ -363,6 +422,56 @@ def build() -> dict[str, Any]:
         label="бассейн:\nфильтр,\nнасос",
     )
 
+    box(
+        "Дымоход (если печь дровяная)",
+        "Крыша",
+        "dark_metal",
+        xe - 480,
+        yn - 480,
+        roof,
+        xe - 240,
+        yn - 240,
+        TOP + 700,
+    )
+    bx, by = W + TO_FENCE - 700 - 1000, L + 1550
+    cylinder("Бочка Ø2000", "Терраса", "wood_light", bx, by, 1000, FLOOR, FLOOR + 1000)
+    cylinder(
+        "Бочка Ø2000", "Терраса", "water", bx, by, 900, FLOOR + 1000, FLOOR + 1004, render_only=True
+    )
+    box(
+        "Уличный душ: поддон 1100 × 1000",
+        "Терраса",
+        "tile",
+        0,
+        L + TERRACE - 1000,
+        FLOOR,
+        1100,
+        L + TERRACE,
+        FLOOR + 20,
+    )
+    box(
+        "Уличный душ: стойка с лейкой",
+        "Терраса",
+        "dark_metal",
+        520,
+        L + TERRACE - 120,
+        FLOOR,
+        580,
+        L + TERRACE - 60,
+        FLOOR + 2200,
+    )
+    box(
+        "Уличный душ: стойка с лейкой",
+        "Терраса",
+        "dark_metal",
+        450,
+        L + TERRACE - 420,
+        FLOOR + 2180,
+        650,
+        L + TERRACE - 60,
+        FLOOR + 2200,
+    )
+
     # one deck: the strip before the complex up to the north fence, and the terrace under the canopy
     box(
         "Настил перед комплексом, до забора",
@@ -443,7 +552,7 @@ def build() -> dict[str, Any]:
             "kind": "плоская с парапетом",
             "surface": roof,
             "parapet": round(TOP - roof),
-            "canopy": [CANOPY, L - (y_rest - 200), ceiling],
+            "canopy": [WALK, ceiling, ceiling + 160],
         },  # fmt: skip
         "rooms": rooms,
         "doors": doors,
@@ -472,10 +581,11 @@ def build() -> dict[str, Any]:
             },
             {
                 "kind": "canopy",
-                "name": "навес над террасой",
-                "x": [-300, W + 860],
+                "name": "навес над входом и террасой",
+                "x": [-WALK, W + 860],
                 "y": [L, L + 3100],
             },
+            {"kind": "canopy", "name": "", "x": [-WALK, 0], "y": [y_rest - 200, L]},
         ],
         "fence": {"east": [W + 860, W + 960], "north": [L + 3100, L + 3200]},
         "parts": parts,

@@ -27,7 +27,7 @@ M = 0.001
 MATS = {
     "concrete": ((0.42, 0.41, 0.39), 0.85, 0.0, 0.0),
     "concrete_dark": ((0.10, 0.10, 0.10), 0.85, 0.0, 0.0),
-    "stone_dark": ((0.085, 0.085, 0.09), 0.55, 0.0, 0.0),
+    "stone_dark": ((0.032, 0.032, 0.035), 0.5, 0.0, 0.0),
     "dark_metal": ((0.03, 0.03, 0.033), 0.4, 0.9, 0.0),
     "membrane": ((0.20, 0.20, 0.20), 0.9, 0.0, 0.0),
     "sofa": ((0.55, 0.52, 0.47), 0.9, 0.0, 0.0),
@@ -143,9 +143,18 @@ def material(key: str) -> bpy.types.Material:
     return mat
 
 
-def solid(name: str, poly: list[list[float]], y0: float, y1: float, mat: str) -> bpy.types.Object:
+def solid(
+    name: str, poly: list[list[float]], y0: float, y1: float, mat: str, axis: str = "y"
+) -> bpy.types.Object:
     n = len(poly)
-    verts = [(x * M, y0 * M, z * M) for x, z in poly] + [(x * M, y1 * M, z * M) for x, z in poly]
+    if axis == "z":
+        verts = [(x * M, y * M, y0 * M) for x, y in poly] + [
+            (x * M, y * M, y1 * M) for x, y in poly
+        ]
+    else:
+        verts = [(x * M, y0 * M, z * M) for x, z in poly] + [
+            (x * M, y1 * M, z * M) for x, z in poly
+        ]
     faces = [tuple(range(n)), tuple(range(n, 2 * n))]
     faces += [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
     mesh = bpy.data.meshes.new(name)
@@ -174,7 +183,7 @@ for o in list(bpy.data.objects):
 scene = bpy.context.scene
 lid = []  # what is taken off to look inside
 for p in zone["parts"]:
-    obj = solid(p["element"], p["poly"], p["y0"], p["y1"], p["mat"])
+    obj = solid(p["element"], p["poly"], p["y0"], p["y1"], p["mat"], p.get("axis", "y"))
     if p["group"] in ("Крыша", "Потолок"):
         lid.append(obj)
 
@@ -183,12 +192,11 @@ block("land beyond the fence", (-200000, -200000, -60), (230000, 230000, -20), "
 block("lawn", (100, -2000, -20), (30000, 28000, 0), "lawn")
 block("pool zone", (16140, 16800, 0), (24140, 24800, 500), "paving")
 block("pool, shown for scale only", (18140, 18300, 500), (22140, 23300, 506), "water")
-block("shower terrace zone", (24940, 24800, 0), (28940, 27300, 500), "paving")
 block("summer kitchen zone", (16140, 24800, 0), (24140, 27700, 500), "paving")
 block("podium zone", (18125, 10408, 0), (28940, 16800, 500), "paving")
 block("new house zone", (6250, 16800, 11), (15274, 24800, 3813), "zone")
 block("fence east", (29800, 0, 0), (29900, 28000, 2500), "fence")
-block("fence north", (100, 28000, 0), (29900, 28100, 2500), "fence")
+block("fence north", (100, 27900, 0), (29900, 28000, 2500), "fence")
 
 # light: a warm sun from the south-west and a neutral sky, so nothing turns blue
 sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
@@ -287,7 +295,7 @@ def shoot(name: str, cam: bpy.types.Object, size: tuple[int, int], open_lid: boo
 lamp = bpy.data.objects.new("lamp", bpy.data.lights.new("lamp", "AREA"))
 lamp.data.shape = "RECTANGLE"
 lamp.data.size, lamp.data.size_y = 5.0, 9.0
-lamp.data.energy = 5000
+lamp.data.energy = 900
 lamp.location = (centre.x, centre.y, 8.0)
 scene.collection.objects.link(lamp)
 lamp.hide_render = True
@@ -319,7 +327,7 @@ if "orbit" in what:
     for i in range(frames):
         t = i / (frames - 1)
         ease = t * t * (3 - 2 * t)
-        angle = math.radians(250 - 140 * ease)
+        angle = math.radians(225 - 75 * ease)
         radius, height = 12.5 - 1.5 * math.sin(math.pi * ease), 2.2 + 2.6 * ease
         at = Vector(
             (centre.x + radius * math.cos(angle), centre.y + radius * math.sin(angle), height)

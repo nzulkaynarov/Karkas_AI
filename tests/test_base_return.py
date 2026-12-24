@@ -388,6 +388,56 @@ def test_the_owners_names_and_groups_are_told_apart_from_the_numbers_of_the_expo
     ) == ["  Двор · Сад: нет всей группы, предметов 3."]
 
 
+def test_the_portal_keeps_its_own_names_for_what_the_file_calls_otherwise(tmp_path: Path) -> None:
+    # what SketchUp adds by itself is not a name
+    said = [
+        "Компонент#4 Открытый подиум",
+        "Навес Навес",
+        "Куст#2",
+        "Group#12 Душ",
+        "Стол на 6 мест",
+    ]
+    assert [base_return._bare(name) for name in said] == [
+        "Открытый подиум", "Навес", "Куст", "Душ", "Стол на 6 мест"
+    ]  # fmt: skip
+    table = tmp_path / base_return.PLOT_NAMES
+    table.parent.mkdir(parents=True)
+    assert base_return.plot_names(tmp_path) == {}
+    table.write_text(
+        "в файле;название;группа\nОткрытый подиум;Лестничный подиум;Участок · Зоны\n"
+        "Навес;Навес над въездом;\n;пусто;\n",
+        encoding="utf-8",
+    )
+    names = base_return.plot_names(tmp_path)
+    assert names == {
+        "Открытый подиум": ("Лестничный подиум", "Участок · Зоны"),
+        "Навес": ("Навес над въездом", ""),
+    }
+    # the base holds the portal's names; the owner's file comes with its own, ids lost
+    given = [
+        _thing("Лестничный подиум", "p", 0, 0, 0, 900, 900, 500, steps=[1], step=1),
+        _thing("Навес над въездом", "n", 2000, 0, 0, 2500, 500, 300, steps=[2], step=2),
+    ]
+    for e in given:
+        e["place"] = "Участок · Зоны"
+    file = [
+        _thing("Компонент#4 Открытый подиум", "x1", 0, 0, 0, 900, 900, 800, step=1),  # reshaped
+        _thing("Навес Навес", "x2", 2000, 0, 0, 2500, 500, 300, step=2),
+        _thing("Компонент#5 Мангал", "x3", 5000, 0, 0, 5500, 500, 300, step=3),
+    ]
+    for e in file:
+        e |= {"whole": 0, "tag": "", "place": ""}
+    returned = base_return._called({"elements": file}, names)
+    _, stood, stands, new = base_return._split_plot(returned, {"elements": []}, {"elements": given})
+    base_return._grouped([*stands, *new], names)
+    plot = base_return.compare_plot(stood, stands, new)
+    assert plot["names"] == [] and plot["missing"] == []  # nothing asks to be renamed back
+    assert [(c["name"], c["lines"]) for c in plot["changes"]] == [
+        ("Лестничный подиум", ["Габариты были 900 × 900 × 500 мм, стали 900 × 900 × 800 мм."])
+    ]
+    assert [n["edit"]["name"] for n in plot["new"]] == ["Мангал"]  # a new one comes in clean
+
+
 def test_a_copy_taken_into_the_base_is_known_in_the_owners_own_file() -> None:
     """The base numbers the copy, the owner's file still has two objects of one name."""
     given = [
@@ -458,7 +508,7 @@ def test_the_whole_plot_is_given_out_and_reads_back_without_changes(tmp_path: Pa
     difference = base_return.check(tmp_path, CAD_PYTHON, plot)
     assert difference["changes"] == [] and difference["missing"] == []
     assert difference["outside"] == [] and all(c["ok"] for c in difference["checks"])
-    assert difference["plot"]["objects"] > 400
+    assert difference["plot"]["objects"] > 200  # the owner tidied the plot: 267 on 24.12
     assert difference["plot"]["changes"] == [] and difference["plot"]["missing"] == []
     assert difference["plot"]["new"] == [] and difference["plot"]["names"] == []
     # no code names, no nameless parts, one id each; every whole object where it stood
@@ -470,7 +520,7 @@ def test_the_whole_plot_is_given_out_and_reads_back_without_changes(tmp_path: Pa
     }
     now = {e["gid"]: e["box"] for e in elements if "box" in e and "часть" not in e["name"]}
     common = stood.keys() & now.keys()
-    assert len(common) > 400
+    assert len(common) > 200
     assert all(max(abs(a - b) for a, b in zip(stood[g], now[g], strict=True)) <= 1 for g in common)
 
 
@@ -588,12 +638,12 @@ def copy(e, name, gid):
     n.Name, n.GlobalId, n.Tag = name, gid, None
     el.get_container(e).ContainsElements[0].RelatedElements += (n,)
     return n
-bench = by["Озеленение", "Садовая скамья"]
+bench = by["Веранда: мебель", "Веранда, вход: скамья-обувница"]
 shift(bench, 0.5, 0.0)
 shift(copy(bench, bench.Name, ifcopenshell.guid.new()), 0.0, 1.5)
-roof = by["Крыша", "Вальмовая кровля, как на старом доме, свесы 0,6 м, часть 2"]
+roof = by["Веранда: кровля", "Фальц, графит"]
 shift(roof, 0.0, 0.0, 0.25)
-f.remove(by["Мощение", "Брусчатка 2"])
+f.remove(by["Озеленение", "Газон перед домом"])
 bin_ = by["Уличное ограждение и ворота", "Мусорный бак 01"]
 shade = bin_.Representation.Representations[0].Items[0].StyledByItem[0].Styles[0]
 red = el.copy(f, shade)
@@ -602,12 +652,12 @@ bin_.Representation.Representations[0].Items[0].StyledByItem[0].Styles = (red,)
 hoop = by["Баскетбольное кольцо", "Щит 1,8 × 1,05 м"]
 shift(copy(hoop, "Качели", ifcopenshell.guid.new()), 3.0, 3.0)
 by["Уличное ограждение и ворота", "Мусорный бак 02"].Name = "Бак для стекла"
-lamps = [e for (group, name), e in by.items() if group == "Освещение"]
+lamps = [e for (group, name), e in by.items() if group == "Правый забор"]
 yard = el.get_container(lamps[0])
-box = ifcopenshell.api.root.create_entity(f, ifc_class="IfcElementAssembly", name="Свет в саду")
+box = ifcopenshell.api.root.create_entity(f, ifc_class="IfcElementAssembly", name="Забор справа")
 ifcopenshell.api.aggregate.assign_object(f, products=lamps, relating_object=box)
 ifcopenshell.api.spatial.assign_container(f, products=[box], relating_structure=yard)
-next(e for e in lamps if e.Name == "Столбик 01").Name = "Столбик у калитки"
+next(e for e in lamps if e.Name == "Столб 10 × 10 01").Name = "Столб у калитки"
 next(e for e in f.by_type("IfcDoor") if e.Name.startswith("Дверь 03")).Name = "Дверь котельной"
 next(e for e in f.by_type("IfcSlab") if e.Name.startswith("Пол 02")).Name = "Пол тут"
 for e in f.by_type("IfcElement"):
@@ -643,21 +693,19 @@ def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
     plot = difference["plot"]
     assert difference["changes"] == [] and difference["outside"] == []
     assert sorted((c["name"], c["lines"][0]) for c in plot["changes"]) == [
-        ("Вальмовая кровля, как на старом доме, свесы 0,6 м, часть 2", "Сдвиг на 250 мм вверх."),
+        ("Веранда, вход: скамья-обувница", plot["changes"][-1]["lines"][0]),
+        ("Веранда, вход: скамья-обувница", "Сдвиг на 500 мм к востоку."),
         ("Мусорный бак 01", "Цвет изменён."),
-        ("Садовая скамья", plot["changes"][-1]["lines"][0]),
-        ("Садовая скамья", "Сдвиг на 500 мм к востоку."),
+        ("Фальц, графит", "Сдвиг на 250 мм вверх."),
     ]
-    assert [m["name"] for m in plot["missing"]] == ["Брусчатка 2"]
+    assert [m["name"] for m in plot["missing"]] == ["Газон перед домом"]
     assert [n["name"] for n in plot["new"]] == ["Качели"]
-    assert "Двор и ограда · Озеленение: Садовая скамья. Сдвиг" in base_return.text(difference)
+    assert "мебель: Веранда, вход: скамья-обувница. Сдвиг" in base_return.text(difference)
 
     named = {n["name"]: n["edit"] for n in plot["names"]}
     assert named.pop("Мусорный бак 02")["name"] == "Бак для стекла"
-    assert named.pop("Столбик 01")["name"] == "Столбик у калитки"
-    assert len(named) == 33 and {n["place"] for n in named.values()} == {
-        "Двор и ограда · Свет в саду"
-    }
+    assert named.pop("Столб 10 × 10 01")["name"] == "Столб у калитки"
+    assert len(named) == 24 and {n["place"] for n in named.values()} == {"Участок · Забор справа"}
 
     edits = base_return.plot_edits(plot, ["Качели"], [])
     base_return.write_plot(tmp_path, CAD_PYTHON, mine, edits)
@@ -665,7 +713,7 @@ def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
     after = {
         e["gid"]: e for e in base_return.read(tmp_path / base_export.SITE, CAD_PYTHON)["elements"]
     }
-    # one paving gone, a bench and the swing come; nothing else moved, reshaped or repainted
+    # one lawn gone, a bench and the swing come; nothing else moved, reshaped or repainted
     assert len(after) == len(before) - 1 + 2
     keep = ("name", "box", "area", "middle", "colours")
     touched = sorted(
@@ -673,7 +721,7 @@ def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
         for g in before.keys() & after.keys()
         if any(before[g].get(k) != after[g].get(k) for k in keep)
     )
-    assert touched == ["NH_R_Roof", "ST_GR_Furniture", "ST_GR_Proxy"]
+    assert touched == ["EH_E1_Furniture", "EH_R_Roof", "ST_GR_Proxy"]
 
     base_export.build(tmp_path, CAD_PYTHON)
     again = base_return.check(tmp_path, CAD_PYTHON, mine)["plot"]
@@ -681,4 +729,4 @@ def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
     assert again["names"] == []
     fresh = base_return.check(tmp_path, CAD_PYTHON, tmp_path / base_export.PLOT)["plot"]
     assert fresh["changes"] == [] and fresh["missing"] == [] and fresh["new"] == []
-    assert fresh["names"] == [] and fresh["groups"]["Двор и ограда · Свет в саду"] == 34
+    assert fresh["names"] == [] and fresh["groups"]["Участок · Забор справа"] == 25

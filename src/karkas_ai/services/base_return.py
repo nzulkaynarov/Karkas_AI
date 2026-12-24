@@ -913,7 +913,10 @@ def compare_plot(
                 "place": like["place"],
                 "lines": [f"Новый предмет: копия, середина в точке {at} мм."],
                 "edit": {"do": "add", "like": like["tag"], "gid": n["gid"], "steps": n["steps"],
-                         "name": _new_name(like, n), "place": _new_place(like, n)},
+                         "name": _new_name(like, n),
+                         # a copy has no group of its own in the base: its original's may be
+                         # the owner's, not the import's, so it is written in full
+                         "place": _new_place(like, n) or like["place"]},
             }
         )  # fmt: skip
     return {

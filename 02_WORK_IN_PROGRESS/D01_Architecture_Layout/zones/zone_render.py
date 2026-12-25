@@ -324,6 +324,18 @@ if "inside" in what:
 if "orbit" in what:
     engine(True)
     scene.eevee.taa_render_samples = 16
+    # the quick engine draws refracting glass as grain at this few samples: plain see-through glass
+    for mat in bpy.data.materials:
+        shader = (
+            next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if mat.node_tree
+            else None
+        )
+        if shader and shader.inputs["Transmission Weight"].default_value > 0:
+            shader.inputs["Transmission Weight"].default_value = 0.0
+            shader.inputs["Alpha"].default_value = 0.28
+            if hasattr(mat, "surface_render_method"):
+                mat.surface_render_method = "BLENDED"
     cam = camera("orbit", (0, 0, 0), centre, 28)
     frames = int(next((a.split("=")[1] for a in what if a.startswith("frames=")), "144"))
     scene.camera = cam

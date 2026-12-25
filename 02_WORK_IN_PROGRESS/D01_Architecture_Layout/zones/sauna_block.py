@@ -30,6 +30,8 @@ TERRACE, TO_FENCE = 3100.0, 860.0  # from the north wall and from the east wall 
 # rooms from the south, depths along y in the clear
 STORE, WET, REST, STEAM = 1400.0, 1200.0, 2400.0, 2100.0
 WC_W = 1300.0  # the wet strip: toilet to the west, shower with a dry corner to the east
+GALLERY = 1100.0  # the way from the hall to the terrace, between the glazing and the steam room
+STEAM_H = 2300.0  # the steam room's own ceiling: less air to heat
 
 parts: list[dict[str, Any]] = []
 
@@ -136,6 +138,7 @@ def build() -> dict[str, Any]:
     y_rest = y_wet + WET + IN
     y_steam = y_rest + REST + IN
     x_wc = OUT + WC_W + IN  # where the shower begins
+    x_st = OUT + GALLERY + IN  # where the steam room begins
     ceiling = FLOOR + CEILING
     roof = ceiling + ROOF_T
     assert abs(y_steam + STEAM - (L - OUT)) < 1, "the rooms do not fill the length"
@@ -146,10 +149,11 @@ def build() -> dict[str, Any]:
         ("Пол · Хозблок", "tile", OUT, y_wet - IN),
         ("Пол · Душевая и санузел", "tile", y_wet, y_rest - IN),
         ("Пол · Комната отдыха", "wood_floor", y_rest, y_steam - IN),
-        ("Пол · Парная", "wood_light", y_steam, L - OUT),
     )
     for name, mat, ya, yb in floors:
         box(name, "Полы", mat, OUT, ya, FLOOR - 10, W - OUT, yb, FLOOR)
+    box("Пол · Галерея", "Полы", "wood_floor", OUT, y_steam - IN, FLOOR - 10, x_st - IN, L - OUT, FLOOR)  # fmt: skip
+    box("Пол · Парная", "Полы", "wood_light", x_st, y_steam, FLOOR - 10, W - OUT, L - OUT, FLOOR)
 
     # The facade by one rule. Walls are light plaster like the old house, the roof is one graphite
     # slab over the block, the entrance strip and the terrace. Every opening goes from the floor to
@@ -160,7 +164,7 @@ def build() -> dict[str, Any]:
         (1500, 2400, 0, 2100, "Дверь хозблока 900 × 2100, в рейке", "door_wood"),
     ])  # fmt: skip
     wall("Стена северная", "Стены", "plaster", "x", 0, W, L - OUT, L, TOP, [
-        (OUT + 200, OUT + 900, 0, HEAD, "Дверь из парной на террасу 700 × 2000 с фрамугой", "door_wood"),
+        (OUT + 150, OUT + 950, 0, HEAD, "Дверь из галереи на террасу 800 × 2600, стеклянная", "glass"),
     ])  # fmt: skip
     wall("Стена западная за рейками", "Стены", behind, "y", OUT, y_rest, 0, OUT, TOP, [
         (500, 1500, 1700, HEAD, "Окно хозблока за рейками 1000 × 900", "glass_frosted"),
@@ -169,7 +173,7 @@ def build() -> dict[str, Any]:
     wall("Стена западная", "Стены", "plaster", "y", y_rest, L - OUT, 0, OUT, TOP, [
         (y_rest, y_rest + 1200, 0, HEAD, "Остекление холла 1200 × 2600, глухая створка", "glass"),
         (y_rest + 1200, y_rest + 2400, 0, HEAD, "Остекление холла 1200 × 2600, входная сдвижная створка", "glass"),
-        (y_steam, L - OUT, 0, HEAD, "Остекление парной 2100 × 2600, глухое", "glass"),
+        (y_steam, L - OUT, 0, HEAD, "Остекление галереи 2100 × 2600, глухое", "glass"),
     ])  # fmt: skip
     wall("Стена восточная", "Стены", "plaster", "y", OUT, L - OUT, W - OUT, W, TOP, [
         (y_wet + 350, y_wet + 850, 1700, HEAD, "Окно душевой 500 × 900", "glass_frosted"),
@@ -207,11 +211,15 @@ def build() -> dict[str, Any]:
         (OUT + 50, OUT + 750, 0, 2000, "Дверь в санузел 700 × 2000, внутрь", "door_wood"),
         (x_wc + 50, x_wc + 750, 0, 2000, "Дверь в душевую 700 × 2000, внутрь", "door_wood"),
     ])  # fmt: skip
-    wall("Перегородка отдых — парная", "Перегородки", "wood_light", "x", OUT, W - OUT, y_steam - IN, y_steam, ceiling, [
-        (OUT + 200, OUT + 900, 0, 2000, "Дверь парной стеклянная 700 × 2000", "glass_bronze"),
+    # the steam room stands behind partitions: no outer glass and no outer door of its own
+    wall("Перегородка отдых — парная, утеплённая", "Перегородки", "wood_light", "x", x_st - IN, W - OUT, y_steam - IN, y_steam, ceiling, [])  # fmt: skip
+    wall("Перегородка галерея — парная, утеплённая", "Перегородки", "wood_light", "y", y_steam, L - OUT, x_st - IN, x_st, ceiling, [
+        (y_steam + 650, y_steam + 1250, 0, 2000, "Стекло парной 600 × 2000, глухое", "glass_bronze"),
+        (y_steam + 1250, y_steam + 1950, 0, 2000, "Дверь парной стеклянная 700 × 2000", "glass_bronze"),
     ])  # fmt: skip
 
     box("Потолок", "Потолок", "plaster_in", OUT, OUT, ceiling - 20, W - OUT, L - OUT, ceiling)
+    box("Потолок парной на 2300", "Потолок", "wood_light", x_st, y_steam, FLOOR + STEAM_H, W - OUT, L - OUT, FLOOR + STEAM_H + 20)  # fmt: skip
 
     # flat roof inside the parapet; over the entrance and the steam room it goes on as a canopy
     box(
@@ -270,7 +278,7 @@ def build() -> dict[str, Any]:
         "Полок верхний 650",
         eq,
         "wood_light",
-        OUT + 1100,
+        x_st,
         y_steam,
         FLOOR + 1060,
         xe,
@@ -293,7 +301,7 @@ def build() -> dict[str, Any]:
         "Полок нижний 500",
         eq,
         "wood_light",
-        OUT + 1100,
+        x_st,
         y_steam + 650,
         FLOOR + 560,
         xe - 650,
@@ -539,9 +547,16 @@ def build() -> dict[str, Any]:
             "floor": "доска",
         },
         {
+            "n": 6,
+            "name": "Галерея",
+            "x": [OUT, x_st - IN],
+            "y": [y_steam - IN, L - OUT],
+            "floor": "доска",
+        },
+        {
             "n": 1,
             "name": "Парная",
-            "x": [OUT, W - OUT],
+            "x": [x_st, W - OUT],
             "y": [y_steam, L - OUT],
             "floor": "доска, трап",
         },
@@ -554,9 +569,9 @@ def build() -> dict[str, Any]:
         # the toilet's and the shower's open inwards and lie along a wall
         {"hinge": [OUT + 50, y_rest - IN], "leaf": [700, 0], "opens": [0, -700]},
         {"hinge": [x_wc + 50, y_rest - IN], "leaf": [700, 0], "opens": [0, -700]},
-        # the steam room: one leaf by the street door, and a second way out to the terrace
-        {"hinge": [OUT + 900, y_steam - IN], "leaf": [-700, 0], "opens": [0, -700]},
-        {"hinge": [OUT + 200, L], "leaf": [700, 0], "opens": [0, 700]},
+        # the steam room: one leaf into the gallery, a step from the door to the terrace
+        {"hinge": [x_st - IN, y_steam + 1250], "leaf": [0, 700], "opens": [-700, 0]},
+        {"hinge": [OUT + 150, L], "leaf": [800, 0], "opens": [0, 800]},
     ]
     return {
         "title": "Сауна и хозблок",
@@ -605,6 +620,13 @@ def build() -> dict[str, Any]:
                 "y": [L, L + 3100],
             },
             {"kind": "canopy", "name": "", "x": [-WALK, 0], "y": [0, L]},
+            {
+                "kind": "idea",
+                "name": "топку можно вывести на террасу,\nесли печь дровяная",
+                "note": [2250, L + 330],
+                "x": [W - OUT - 640, W - OUT - 80],
+                "y": L,
+            },
         ],
         "fence": {"east": [W + 860, W + 960], "north": [L + 3100, L + 3200]},
         "parts": parts,

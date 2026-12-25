@@ -278,9 +278,11 @@ for o in zone.get("outdoor", []):
         ax.annotate(
             o["name"],
             xy=(sum(o["x"]) / 2, o["y"] - OUT / 2),
-            xytext=(-1750, o["y"] + 1500),
+            xytext=tuple(o.get("note", (-1750, o["y"] + 1500))),
             fontsize=5.5,
             color="#c0392b",
+            ha="center" if "note" in o else "left",
+            bbox={"fc": "white", "ec": "none", "pad": 0.8, "alpha": 0.9},
             arrowprops={"arrowstyle": "-", "color": "#c0392b", "lw": 0.5},
         )
 

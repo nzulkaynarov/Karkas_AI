@@ -214,8 +214,7 @@ def build() -> dict[str, Any]:
     # the steam room stands behind partitions: no outer glass and no outer door of its own
     wall("Перегородка отдых — парная, утеплённая", "Перегородки", "wood_light", "x", x_st - IN, W - OUT, y_steam - IN, y_steam, ceiling, [])  # fmt: skip
     wall("Перегородка галерея — парная, утеплённая", "Перегородки", "wood_light", "y", y_steam, L - OUT, x_st - IN, x_st, ceiling, [
-        (y_steam + 650, y_steam + 1250, 0, 2000, "Стекло парной 600 × 2000, глухое", "glass_bronze"),
-        (y_steam + 1250, y_steam + 1950, 0, 2000, "Дверь парной стеклянная 700 × 2000", "glass_bronze"),
+        (y_steam + 650, y_steam + 1350, 0, 2000, "Дверь парной стеклянная 700 × 2000", "glass_bronze"),
     ])  # fmt: skip
 
     box("Потолок", "Потолок", "plaster_in", OUT, OUT, ceiling - 20, W - OUT, L - OUT, ceiling)
@@ -272,65 +271,21 @@ def build() -> dict[str, Any]:
     # equipment
     eq = "Оборудование"
     yn, xe = L - OUT, W - OUT
-    # the steam room: benches in an L, the long one for lying, the short one faces the pool;
-    # the stove at the back wall, far from both doors (a wood one is fed and vented there)
-    box(
-        "Полок верхний 650",
-        eq,
-        "wood_light",
-        x_st,
-        y_steam,
-        FLOOR + 1060,
-        xe,
-        y_steam + 650,
-        FLOOR + 1100,
-        label="полок",
-    )
-    box(
-        "Полок верхний 650, лицом к бассейну",
-        eq,
-        "wood_light",
-        xe - 650,
-        y_steam + 650,
-        FLOOR + 1060,
-        xe,
-        y_steam + 1250,
-        FLOOR + 1100,
-    )
-    box(
-        "Полок нижний 500",
-        eq,
-        "wood_light",
-        x_st,
-        y_steam + 650,
-        FLOOR + 560,
-        xe - 650,
-        y_steam + 1150,
-        FLOOR + 600,
-    )
-    box(
-        "Печь у задней стены (возможно дровяная)",
-        eq,
-        "stove",
-        xe - 640,
-        yn - 640,
-        FLOOR,
-        xe - 80,
-        yn - 80,
-        FLOOR + 800,
-        label="печь",
-    )
-    box(
-        "Печь у задней стены (возможно дровяная)",
-        eq,
-        "stone",
-        xe - 610,
-        yn - 610,
-        FLOOR + 800,
-        xe - 110,
-        yn - 110,
-        FLOOR + 890,
-    )
+    # the steam room, as the owner said: the stove with its firebox on the left as you come in,
+    # the benches opposite the door and to the right of it; five sit on the upper one
+    xs = x_st + 100  # the stove's west side
+    upper, lower = "Полок верхний 650", "Полок нижний 500"
+    box(upper, eq, "wood_light", x_st, y_steam, FLOOR + 1060, xe, y_steam + 650, FLOOR + 1100, label="полок")  # fmt: skip
+    box(upper, eq, "wood_light", xe - 650, y_steam + 650, FLOOR + 1060, xe, yn, FLOOR + 1100)
+    box(lower, eq, "wood_light", x_st + 900, y_steam + 650, FLOOR + 560, xe - 650, y_steam + 1150, FLOOR + 600)  # fmt: skip
+    box(lower, eq, "wood_light", xe - 1150, y_steam + 1150, FLOOR + 560, xe - 650, yn, FLOOR + 600)
+    stove = "Печь дровяная, слева от входа"
+    box(stove, eq, "stove", xs, yn - 640, FLOOR, xs + 560, yn - 80, FLOOR + 800, label="печь")
+    box(stove, eq, "stone", xs + 30, yn - 610, FLOOR + 800, xs + 530, yn - 110, FLOOR + 890)
+    guard = "Ограждение печи"
+    box(guard, eq, "wood_light", xs - 60, yn - 720, FLOOR + 700, xs + 640, yn - 690, FLOOR + 740)
+    box(guard, eq, "wood_light", xs + 610, yn - 690, FLOOR + 700, xs + 640, yn, FLOOR + 740)
+    box("Экран у печи на перегородке: негорючая облицовка", eq, "stone", x_st, y_steam + 1400, FLOOR, x_st + 20, yn, FLOOR + 1500)  # fmt: skip
     # the hall: a corner sofa (the long side looks at the pool, the short one at the TV), a small
     # counter with a sink and a fridge by the gallery, a shelf over it, a TV on the wall of the wet zone
     yh = y_steam - IN
@@ -350,10 +305,10 @@ def build() -> dict[str, Any]:
     box(table, eq, "wood_floor", xe - 1800, yh - 1600, FLOOR + 380, xe - 1200, yh - 1200, FLOOR + 420)  # fmt: skip
     box(table, eq, "frame", xe - 1540, yh - 1440, FLOOR, xe - 1460, yh - 1360, FLOOR + 380)
     # the stove is fed from the terrace: its tunnel goes through the north wall
-    box("Топочный тоннель печи сквозь северную стену", eq, "stove", xe - 520, yn - 80, FLOOR + 120, xe - 200, L + 15, FLOOR + 520)  # fmt: skip
-    box("Дверца топки на террасе", eq, "dark_metal", xe - 560, L + 15, FLOOR + 90, xe - 160, L + 40, FLOOR + 560)  # fmt: skip
-    box("Портал топки: негорючая облицовка 900 × 1200", "Терраса", "stone", xe - 810, L, FLOOR, xe + 90, L + 15, FLOOR + 1200)  # fmt: skip
-    box("Негорючая площадка перед топкой 1000 × 500", "Терраса", "tile", xe - 860, L, FLOOR, xe + 140, L + 500, FLOOR + 15)  # fmt: skip
+    box("Топочный тоннель печи сквозь северную стену", eq, "stove", xs + 120, yn - 80, FLOOR + 120, xs + 440, L + 15, FLOOR + 520)  # fmt: skip
+    box("Дверца топки на террасе", eq, "dark_metal", xs + 80, L + 15, FLOOR + 90, xs + 480, L + 40, FLOOR + 560)  # fmt: skip
+    box("Портал топки: негорючая облицовка 900 × 1200", "Терраса", "stone", xs - 170, L, FLOOR, xs + 730, L + 15, FLOOR + 1200)  # fmt: skip
+    box("Негорючая площадка перед топкой 1000 × 700", "Терраса", "tile", xs - 220, L, FLOOR, xs + 780, L + 700, FLOOR + 15)  # fmt: skip
     box(
         "Унитаз",
         eq,
@@ -431,15 +386,18 @@ def build() -> dict[str, Any]:
         "Дымоход (если печь дровяная)",
         "Крыша",
         "dark_metal",
-        xe - 480,
+        xs + 160,
         yn - 480,
         roof,
-        xe - 240,
+        xs + 400,
         yn - 240,
         TOP + 700,
     )
-    # the barrel stands where the owner accepted it: 550 before the stove's door, theirs to decide
-    bx, by = W + TO_FENCE - 700 - 1000, L + 1550
+    # the owner's word: the barrel almost in the corner of the fences, under the slab
+    bx, by = W + TO_FENCE - 100 - 1000, L + TERRACE - 100 - 1000
+    # and the firewood behind the back wall, in the free strip by the fence (no roof there: a lid)
+    box("Дровница 2000 × 400 за задней стеной", "Вокруг", "wood_floor", W, L - 2100, GROUND, W + 400, L - 100, FLOOR + 1200)  # fmt: skip
+    box("Дровница 2000 × 400 за задней стеной", "Вокруг", "dark_metal", W, L - 2150, FLOOR + 1200, W + 450, L - 50, FLOOR + 1230)  # fmt: skip
     cylinder("Бочка Ø2000", "Терраса", "wood_light", bx, by, 1000, FLOOR, FLOOR + 1000)
     cylinder(
         "Бочка Ø2000", "Терраса", "water", bx, by, 900, FLOOR + 1000, FLOOR + 1004, render_only=True
@@ -549,7 +507,7 @@ def build() -> dict[str, Any]:
         {"hinge": [OUT + 50, y_rest - IN], "leaf": [700, 0], "opens": [0, -700]},
         {"hinge": [x_wc + 50, y_rest - IN], "leaf": [700, 0], "opens": [0, -700]},
         # the steam room: one leaf into the gallery, a step from the door to the terrace
-        {"hinge": [x_st - IN, y_steam + 1250], "leaf": [0, 700], "opens": [-700, 0]},
+        {"hinge": [x_st - IN, y_steam + 650], "leaf": [0, 700], "opens": [-700, 0]},
         {"hinge": [OUT + 150, L], "leaf": [800, 0], "opens": [0, 800]},
     ]
     return {
@@ -574,6 +532,7 @@ def build() -> dict[str, Any]:
             {
                 "kind": "rect",
                 "name": "Терраса под навесом: тот же настил",
+                "text_at": [1700, L + 1500],
                 "x": [0, W + 860],
                 "y": [L, L + 3100],
                 "fill": "#f1e6d6",
@@ -589,7 +548,7 @@ def build() -> dict[str, Any]:
             {
                 "kind": "circle",
                 "name": "Бочка Ø2000",
-                "at": [W + 860 - 700 - 1000, L + 1550],
+                "at": [W + 860 - 100 - 1000, L + 3100 - 100 - 1000],
                 "r": 1000,
                 "fill": "#bdbdbd",
             },
@@ -602,16 +561,23 @@ def build() -> dict[str, Any]:
             {"kind": "canopy", "name": "", "x": [-WALK, 0], "y": [0, L]},
             {
                 "kind": "rect",
+                "name": "дрова",
+                "x": [W, W + 400],
+                "y": [L - 2100, L - 100],
+                "fill": "#d9b98f",
+            },
+            {
+                "kind": "rect",
                 "name": "",
-                "x": [W - OUT - 860, W - OUT + 140],
-                "y": [L, L + 500],
+                "x": [x_st - 120, x_st + 880],
+                "y": [L, L + 700],
                 "fill": "#bdbdbd",
             },
             {
                 "kind": "idea",
-                "name": "топка печи с террасы:\nдо бочки 550, нужно решение",
-                "note": [1900, L + 330],
-                "x": [W - OUT - 640, W - OUT - 80],
+                "name": "топка печи\nс террасы",
+                "note": [3000, L + 420],
+                "x": [x_st + 100, x_st + 660],
                 "y": L,
             },
         ],

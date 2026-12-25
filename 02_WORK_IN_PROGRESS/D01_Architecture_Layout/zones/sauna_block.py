@@ -353,8 +353,7 @@ def build() -> dict[str, Any]:
     box("Топочный тоннель печи сквозь северную стену", eq, "stove", xe - 520, yn - 80, FLOOR + 120, xe - 200, L + 15, FLOOR + 520)  # fmt: skip
     box("Дверца топки на террасе", eq, "dark_metal", xe - 560, L + 15, FLOOR + 90, xe - 160, L + 40, FLOOR + 560)  # fmt: skip
     box("Портал топки: негорючая облицовка 900 × 1200", "Терраса", "stone", xe - 810, L, FLOOR, xe + 90, L + 15, FLOOR + 1200)  # fmt: skip
-    box("Негорючая площадка перед топкой 1000 × 700", "Терраса", "tile", xe - 860, L, FLOOR, xe + 140, L + 700, FLOOR + 15)  # fmt: skip
-    box("Дровница 1200 × 400", "Терраса", "wood_floor", W + TO_FENCE - 460, L + 1300, FLOOR, W + TO_FENCE - 60, L + 2500, FLOOR + 1200)  # fmt: skip
+    box("Негорючая площадка перед топкой 1000 × 500", "Терраса", "tile", xe - 860, L, FLOOR, xe + 140, L + 500, FLOOR + 15)  # fmt: skip
     box(
         "Унитаз",
         eq,
@@ -439,8 +438,8 @@ def build() -> dict[str, Any]:
         yn - 240,
         TOP + 700,
     )
-    # the barrel keeps 1250 clear before the stove's door
-    bx, by = 2300.0, L + 1900
+    # the barrel stands where the owner accepted it: 550 before the stove's door, theirs to decide
+    bx, by = W + TO_FENCE - 700 - 1000, L + 1550
     cylinder("Бочка Ø2000", "Терраса", "wood_light", bx, by, 1000, FLOOR, FLOOR + 1000)
     cylinder(
         "Бочка Ø2000", "Терраса", "water", bx, by, 900, FLOOR + 1000, FLOOR + 1004, render_only=True
@@ -590,7 +589,7 @@ def build() -> dict[str, Any]:
             {
                 "kind": "circle",
                 "name": "Бочка Ø2000",
-                "at": [2300, L + 1900],
+                "at": [W + 860 - 700 - 1000, L + 1550],
                 "r": 1000,
                 "fill": "#bdbdbd",
             },
@@ -605,20 +604,13 @@ def build() -> dict[str, Any]:
                 "kind": "rect",
                 "name": "",
                 "x": [W - OUT - 860, W - OUT + 140],
-                "y": [L, L + 700],
+                "y": [L, L + 500],
                 "fill": "#bdbdbd",
             },
             {
-                "kind": "rect",
-                "name": "дрова",
-                "x": [W + 860 - 460, W + 860 - 60],
-                "y": [L + 1300, L + 2500],
-                "fill": "#d9b98f",
-            },
-            {
                 "kind": "idea",
-                "name": "топка печи\nс террасы",
-                "note": [2250, L + 420],
+                "name": "топка печи с террасы:\nдо бочки 550, нужно решение",
+                "note": [1900, L + 330],
                 "x": [W - OUT - 640, W - OUT - 80],
                 "y": L,
             },

@@ -67,7 +67,7 @@ class RoomTable:
     follows: tuple[str, ...] = ()  # sections whose change remakes its files
     words: tuple[str, str, str] = ("помещение", "помещения", "помещений")
     about: str = ""
-    package: str = ""  # no contractor's package is counted from it yet
+    package: str = ""  # the contractor's package counted from the table, if any
     led_by: tuple[str, ...] = ()  # sections of the team that lead it, beside its table's own
     accepts: tuple[str, ...] = (".xlsx", ".csv")
     returned: str = "Возвращается таблица."
@@ -145,6 +145,7 @@ CEILINGS = RoomTable(
     compare=ceilings.compare_files,
     issue=ceilings.issue,
     follows=("electrics",),
+    package="PKG_04_General_Works",
     about="Тип, отметка, ниши карниза, люки и решётки. Светильники берутся из электрики.",
     led_by=("design",),
 )

@@ -84,7 +84,7 @@ def test_the_sections_give_their_files(repo: Path) -> None:  # noqa: F811
         assert (ceiling["leads"], ceiling["returns"], ceiling["makes"], ceiling["layers"]) == (
             "«Общестрой» или «Дизайн и визуализация»",
             "таблицу",
-            "листы ПТ",
+            "листы ПТ, пакет «Общестрой»",
             [],
         )
         sent = client.get(electrics["files"][0]["url"], headers=FOREMAN)
@@ -162,7 +162,18 @@ def test_a_returned_table_is_shown_and_written_in_on_the_gips_word(
         assert client.post(url, headers=GIP, json={}).status_code == 409
 
 
-def test_ceilings_are_taken_and_returned_in_the_same_place(repo: Path) -> None:  # noqa: F811
+def test_ceilings_are_taken_and_returned_in_the_same_place(
+    repo: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[str] = []
+
+    def rebuild(before_rebuild: Callable[[], object], **kw: Any) -> dict[str, Any]:
+        before_rebuild()
+        asked.append(kw["only_package"])
+        return {"packages_rebuilt": ["PKG_04_General_Works (v9.9)"]}
+
+    monkeypatch.setattr(work_files, "refresh_eh_derived_artifacts", rebuild)
     (repo / ceilings.TABLE).parent.mkdir(parents=True, exist_ok=True)
     (repo / ceilings.TABLE).write_text(
         ceilings.rows_csv([Ceiling(ROOM, "gkl", 2600)]), encoding="utf-8"
@@ -182,12 +193,13 @@ def test_ceilings_are_taken_and_returned_in_the_same_place(repo: Path) -> None: 
         )
         assert came.status_code == 200, came.text
         assert came.json()["parts"][0]["lines"] == [f"{ROOM}: отметка 2600 → 2550"]
-        # no package is counted from it: the table and its sheets, and no rebuild of the house
+        # the builder's package is counted from it: that package alone is rebuilt
         job = _done(
             client, client.post("/api/section/returns/1/apply", headers=GIP, json={}).json()
         )
         assert job["status"] == "succeeded", job
-        assert job["result"] == {"packages_rebuilt": []}
+        assert job["result"] == {"packages_rebuilt": ["PKG_04_General_Works (v9.9)"]}
+        assert asked == ["PKG_04_General_Works"]
         assert ceilings.load(repo).rows[0].level == 2550
         part = client.get("/api/work-files", headers=FOREMAN).json()["sections"][3]
         assert part["last_applied"]["applied"]["by"] == "ГИП"

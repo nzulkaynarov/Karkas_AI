@@ -22,11 +22,25 @@ INVENTORY_NAME = "scene_inventory.json"
 D05_MANIFEST = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/visuals_manifest.json")
 #: The plan of the house the sections, the views and the finishes read (services/base_plan.py).
 BASE_PLAN = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/base_plan.json")
-#: Packages made from a section's table of points: a change of the table makes them stale too.
-SECTION_TABLES = {
-    "PKG_01_Electrical": Path("02_WORK_IN_PROGRESS/D02_Electrical_Automation/eo_points.csv"),
-    "PKG_02_MEP_HVAC": Path("02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/vk_points.csv"),
+_EO_POINTS = Path("02_WORK_IN_PROGRESS/D02_Electrical_Automation/eo_points.csv")
+#: Packages made from tables: the package's own table first, then the others it reads. A
+#: change of any of them makes the package stale. The builder's package draws the lights of
+#: the electrical table on its ceiling sheets and counts their niches.
+SECTION_TABLES: dict[str, tuple[Path, ...]] = {
+    "PKG_01_Electrical": (_EO_POINTS,),
+    "PKG_02_MEP_HVAC": (Path("02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/vk_points.csv"),),
+    "PKG_04_General_Works": (
+        Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/pt_ceilings.csv"),
+        Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/general_works.csv"),
+        _EO_POINTS,
+    ),
 }
+
+
+def readers(pkg: str) -> list[str]:
+    """The other packages that read this package's own table: they are rebuilt with it."""
+    own = SECTION_TABLES.get(pkg, ())[:1]
+    return [p for p, tables in SECTION_TABLES.items() if p != pkg and set(own) & set(tables)]
 
 
 def sha256_file(path: Path) -> str:
@@ -45,11 +59,11 @@ def current_sources(base_dir: Path) -> dict[str, str]:
 
 
 def package_sources(repo_root: Path, pkg: str) -> dict[str, str]:
-    """What a package is built from now: the base models and its section's table of points."""
+    """What a package is built from now: the base models and the tables it reads."""
     sources = current_sources(repo_root / "01_BASE_GEOMETRY")
-    table = SECTION_TABLES.get(pkg)
-    if table is not None and (repo_root / table).is_file():
-        sources[table.name] = sha256_file(repo_root / table)
+    for table in SECTION_TABLES.get(pkg, ()):
+        if (repo_root / table).is_file():
+            sources[table.name] = sha256_file(repo_root / table)
     return sources
 
 
@@ -90,7 +104,7 @@ def stale_site_artifacts(repo_root: Path) -> list[str]:
 
 def stale_packages(repo_root: Path) -> list[str]:
     """Package codes whose release was built from another model of the house, or from another
-    table of its section (or does not say)."""
+    state of a table it reads (or does not say)."""
     stale = []
     for meta in sorted((repo_root / "03_DELIVERABLES").glob("PKG_*/package_meta.json")):
         recorded = _recorded(meta)

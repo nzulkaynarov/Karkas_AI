@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from karkas_ai.models import EhOpeningItem
+from karkas_ai.services import site_freshness
 from karkas_ai.services.deliverables_service import build_package_pdfs
 from karkas_ai.services.rebuild_tx import run_rebuild_transaction
 from scripts.build_site_composite import build_site_composite
@@ -607,7 +608,10 @@ def _refresh_eh_derived_artifacts_unlocked(
     summary: dict[str, Any] = {"packages_rebuilt": []}
     wip = repo_root / "02_WORK_IN_PROGRESS"
     only = only_package
-    rebuilt = [] if packages_only else ["PKG_04_General_Works"]
+    # a package that reads the table of the one asked for is rebuilt with it
+    with_it = [only, *site_freshness.readers(only)] if only else []
+    general = "PKG_04_General_Works" in with_it if only else not packages_only
+    rebuilt = ["PKG_04_General_Works"] if general else []
     rebuilt.append("PKG_01_Electrical")
     if (
         not only
@@ -622,7 +626,7 @@ def _refresh_eh_derived_artifacts_unlocked(
     ):
         rebuilt.append("PKG_03_Fabrication")
     if bump_versions:
-        _bump_draft_versions(repo_root, [only] if only else rebuilt)
+        _bump_draft_versions(repo_root, with_it if only else rebuilt)
 
     if not packages_only:
         step(15, "Сборка dream_home.ifc и листов обмера через dh_engine...")
@@ -685,7 +689,7 @@ def _refresh_eh_derived_artifacts_unlocked(
             [sys.executable, str(calc_script)], cwd=str(repo_root), check=True, timeout=60
         )
 
-    if not packages_only:
+    if general:
         step(82, "Пересборка пакета «Общестрой»...")
         pkg04_script = (
             repo_root

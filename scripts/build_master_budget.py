@@ -49,7 +49,11 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 
 def _read_pkg04_shell_and_volumes(repo_root: Path) -> tuple[float, float, list[dict[str, Any]]]:
-    """Read PKG_04 shell/finish cost (ST-*, FL-*) excluding overlapping OP-* openings."""
+    """Read the builder's work ahead from PKG_04; a line OP-* is left out as an opening.
+
+    The first sheet holds only what is ahead (`services/general_works.py`): what is built is
+    on a sheet of its own and never counted. Openings are the fabrication package's.
+    """
     bom_path = repo_root / "03_DELIVERABLES" / "PKG_04_General_Works" / "04_BOM_Spec.xlsx"
     if not bom_path.is_file():
         bom_path = (
@@ -63,7 +67,7 @@ def _read_pkg04_shell_and_volumes(repo_root: Path) -> tuple[float, float, list[d
     openings_excluded = 0.0
     volumes: list[dict[str, Any]] = []
     try:
-        ws = wb["01_EH_Volumes_BOM"] if "01_EH_Volumes_BOM" in wb.sheetnames else wb.active
+        ws = wb.worksheets[0]  # the work ahead
         for r in range(2, ws.max_row + 1):
             code = str(ws.cell(r, 1).value or "").strip()
             name = str(ws.cell(r, 2).value or "").strip()
@@ -79,7 +83,7 @@ def _read_pkg04_shell_and_volumes(repo_root: Path) -> tuple[float, float, list[d
             except (TypeError, ValueError):
                 continue
             line_sum = round(qty * price, 2)
-            if code.startswith(("ST-", "FL-")):
+            if not code.startswith("OP-"):
                 shell_total += line_sum
                 volumes.append(
                     {
@@ -89,11 +93,11 @@ def _read_pkg04_shell_and_volumes(repo_root: Path) -> tuple[float, float, list[d
                         "qty": round(qty, 2),
                         "unit_price_usd": round(price, 2),
                         "line_total_usd": line_sum,
-                        "included_in_master": "Да (коробка/отделка EH)",
+                        "included_in_master": "Да (работы впереди)",
                         "note": note,
                     }
                 )
-            elif code.startswith("OP-"):
+            else:
                 openings_excluded += line_sum
                 volumes.append(
                     {
@@ -172,12 +176,12 @@ def build_master_budget(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
         ),
         (
             "PKG_04_General_Works",
-            "Общестрой EH (кладка, ГКЛ, штукатурка, пол; без ОП)",
+            "Общестрой: работы впереди (потолки, перегородки, пол)",
             pkg04_shell_usd,
             0.0,
             (
-                f"[ASSUMPTION] Исключены проёмы OP-* (${pkg04_excluded_openings_usd:,.2f}) "
-                "— учтены в пакете «Изделия и мебель»"
+                "[ASSUMPTION] Построенное не считается; окна и двери — в пакете "
+                "«Изделия и мебель»; материалы потолков без работы бригады"
             ),
         ),
     ]

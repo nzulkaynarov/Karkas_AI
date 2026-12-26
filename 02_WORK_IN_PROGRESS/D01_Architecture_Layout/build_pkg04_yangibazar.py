@@ -1,18 +1,20 @@
-"""Build PKG_04_General_Works v1.0 (Survey Sheet + 1:50 Architectural Plan for EH).
+"""Build the contractor's package «Общестрой»: the builder's work ahead on the house that stands.
 
-Reads generated outputs from dh_engine:
+The house is built, so the package is what is still to do: the ceilings from their table
+(`services/ceilings.py`: sheets ПТ and materials) and the works of `general_works.csv`
+(`services/general_works.py`). What is built is named for reference and never counted;
+windows and doors are the fabrication package's. Also reads from dh_engine:
   - 02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/out/sheets/plan_e1.pdf
   - 02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/out/survey/survey_eh.pdf
   - 02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/out/survey/survey_eh.csv
-  - 01_BASE_GEOMETRY/dream_home.ifc (via geometry summary / FreeCAD Python)
 """
 
 from __future__ import annotations
 
 import csv
 import html
+import io
 import json
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -22,8 +24,10 @@ from openpyxl.utils import get_column_letter
 from pypdf import PdfReader, PdfWriter
 from weasyprint import HTML
 
+from karkas_ai.services import ceilings, general_works
+from karkas_ai.services.general_works import UNSAID, Work
 from scripts.build_deliverable import archive_existing_files, read_draft_version
-from scripts.run_dh_engine import resolve_freecad_python, run_dh_pipeline
+from scripts.run_dh_engine import run_dh_pipeline
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 WIP_D01 = REPO_ROOT / "02_WORK_IN_PROGRESS" / "D01_Architecture_Layout"
@@ -95,164 +99,68 @@ def load_eh_openings() -> list[dict[str, Any]]:
     return rows
 
 
-def query_ifc_quantities() -> dict[str, Any]:
-    """Extract material volumes and areas directly from 01_BASE_GEOMETRY/dream_home.ifc."""
-    fc_py = resolve_freecad_python()
-    ifc_path = REPO_ROOT / "01_BASE_GEOMETRY" / "dream_home.ifc"
-    script = (
-        "import json, ifcopenshell, ifcopenshell.geom, ifcopenshell.util.element as ue, "
-        "ifcopenshell.util.shape as us\n"
-        f"f = ifcopenshell.open({str(ifc_path)!r})\n"
-        "st = ifcopenshell.geom.settings()\n"
-        "totals = {}\n"
-        "for cls in ('IfcWall', 'IfcSlab', 'IfcFooting'):\n"
-        "    for el in f.by_type(cls):\n"
-        "        try:\n"
-        "            g = ifcopenshell.geom.create_shape(st, el).geometry\n"
-        "            vol = us.get_volume(g)\n"
-        "        except Exception:\n"
-        "            vol = 0.0\n"
-        "        mat = ue.get_material(el)\n"
-        "        mname = getattr(mat, 'Name', None) or el.is_a()\n"
-        "        totals[mname] = round(totals.get(mname, 0.0) + vol, 2)\n"
-        "print('IFC_VOLUMES:', json.dumps(totals, ensure_ascii=False))\n"
-    )
-    proc = subprocess.run(
-        [str(fc_py), "-c", script], capture_output=True, text=True, timeout=30, check=False
-    )
-    for line in proc.stdout.splitlines():
-        if line.startswith("IFC_VOLUMES:"):
-            return json.loads(line.split("IFC_VOLUMES:", 1)[1].strip())
-    return {}
+def _ceilings() -> ceilings.Ceilings | None:
+    """The ceilings as their table stands, or none while the object has no such table."""
+    return ceilings.load(REPO_ROOT) if (REPO_ROOT / ceilings.TABLE).is_file() else None
 
 
-def build_bom_xlsx(survey_csv: Path, volumes: dict[str, Any], out_xlsx: Path) -> None:
-    """Create 04_BOM_Spec.xlsx with EH structural volumes and all 176 field survey rows."""
+def build_bom_xlsx(survey_csv: Path, works: list[Work], out_xlsx: Path) -> None:
+    """Create 04_BOM_Spec.xlsx: the work ahead with live sums, what is built, the survey rows."""
     wb = openpyxl.Workbook()
-
-    ws = wb.active
-    ws.title = "01_EH_Volumes_BOM"
-    headers = [
-        "Поз.",
-        "Конструкция / Материал (EH)",
-        "Ед. изм.",
-        "Объём / Кол-во (Qty)",
-        "Ориент. цена, USD [ASSUMPTION]",
-        "Сумма, USD",
-        "Источник и статус достоверности",
-    ]
-    ws.append(headers)
     fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
     font = Font(name="DejaVu Sans", size=10, bold=True, color="FFFFFF")
-    for col in range(1, len(headers) + 1):
-        c = ws.cell(row=1, column=col)
-        c.fill = fill
-        c.font = font
-        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
-    brick_420_m3 = round(float(volumes.get("Несущая стена 420 мм", 57.6)) * 0.90, 2)
-    part_160_m3 = round(float(volumes.get("Перегородка 160 мм", 2.0)), 2)
-    gkl_m2 = 24.5
-    slab_area_m2 = 105.0
+    def head(sheet: Any, headers: list[str]) -> None:
+        sheet.append(headers)
+        for col in range(1, len(headers) + 1):
+            c = sheet.cell(row=1, column=col)
+            c.fill = fill
+            c.font = font
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
-    rows = [
-        (
-            "ST-01",
-            "Кирпичная кладка несущих стен 380 мм (С1–С6, за вычетом проёмов)",
-            "м³",
-            brick_420_m3,
-            85.0,
-            "dream_home.ifc [предварительно/sketchup — уточнить после замера]",
-        ),
-        (
-            "ST-02",
-            "Перегородки кирпичные П1, П2 (пол-кирпича 120 мм + штукатурка)",
-            "м³",
-            part_160_m3,
-            90.0,
-            "dream_home.ifc [предварительно]",
-        ),
-        (
-            "ST-03",
-            "Перегородки ГКЛ П3–П5 на металлокаркасе с утеплителем (120 мм)",
-            "м²",
-            gkl_m2,
-            28.0,
-            "dream_home.ifc / brief.md [решение/предварительно]",
-        ),
-        (
-            "ST-04",
-            "Штукатурка ц/п стен 20 мм (внутренняя + наружная оценка)",
-            "м²",
-            340.0,
-            9.5,
-            "Оценка по площади стен С1–С6, П1–П2 [предварительно]",
-        ),
-        (
-            "FL-01",
-            "Пирог пола по грунту + тёплый пол + 2 стяжки (пом. 1–8)",
-            "м²",
-            slab_area_m2,
-            42.0,
-            "Оценка по площади в чистоте 105.0 м² [предварительно]",
-        ),
-        (
-            "OP-01",
-            "Входные группы Д1 (1225×2506) и Д2 (859×2434) с фрамугой, LiDAR",
-            "шт",
-            2,
-            580.0,
-            "brief.md + eh_table.csv [замерить проём по кладке!]",
-        ),
-        (
-            "OP-02",
-            "Дверь наружная котельной Д3 (846×2435, с решёткой притока ≥250 см²)",
-            "шт",
-            1,
-            320.0,
-            "eh_table.csv + DAE [замерить]",
-        ),
-        (
-            "OP-03",
-            "Двери межкомнатные Д4 (864), Д5 (900), Д6 (800), Д7 (900)",
-            "шт",
-            4,
-            240.0,
-            "eh_table.csv [замерить проём и открывание]",
-        ),
-        (
-            "OP-04",
-            "Окна наружные О1–О5, О7–О13 (12 шт., обмер LiDAR ±20 мм; О13 — форточка над Д3)",
-            "шт",
-            12,
-            410.0,
-            "Размеры LiDAR ±20 мм: контрольный замер рулеткой перед заказом",
-        ),
+    # Sheet 1: the work ahead — what the estimate, the purchase list and a release read
+    ws = wb.active
+    ws.title = "Работы впереди"
+    headers = [
+        "Поз.",
+        "Работа / материал",
+        "Ед. изм.",
+        "Количество",
+        "Ориент. цена, USD [ASSUMPTION]",
+        "Сумма, USD",
+        "Примечание",
     ]
-
-    for idx, (pos, name, unit, qty, price, note) in enumerate(rows, start=2):
-        ws.append([pos, name, unit, qty, price, f"=D{idx}*E{idx}", note])
+    head(ws, headers)
+    rows = general_works.counted(works)
+    for idx, w in enumerate(rows, start=2):
+        note = f"Не сказано, сделано ли. {w.note}" if w.state == UNSAID else w.note
+        ws.append([w.code, w.name, w.unit, w.qty, w.price, f"=D{idx}*E{idx}", note])
         ws.cell(row=idx, column=5).number_format = "#,##0.00"
         ws.cell(row=idx, column=6).number_format = "#,##0.00"
-
     tot_row = len(rows) + 2
     ws.append(
         [
             "",
-            "ИТОГО ОЦЕНКА ОБЪЁМОВ И ПРОЁМОВ (EH)",
+            "ИТОГО РАБОТЫ ВПЕРЕДИ",
             "",
-            f"=SUM(D2:D{tot_row - 1})",
             "",
-            f"=SUM(F2:F{tot_row - 1})",
-            "Уточняется после возврата заполненного листа обмера",
+            "",
+            f"=SUM(F2:F{tot_row - 1})" if rows else 0,
+            "Материалы потолков без работы бригады: её цену даёт подрядчик",
         ]
     )
     for col in range(1, len(headers) + 1):
         ws.cell(row=tot_row, column=col).font = Font(bold=True)
     ws.cell(row=tot_row, column=6).number_format = "#,##0.00"
 
-    # Sheet 2: 02_Survey_176_Rows
-    ws_s = wb.create_sheet("02_Survey_176_Rows")
+    # Sheet 2: what stands already — for reference, no sums
+    ws_b = wb.create_sheet("Уже построено")
+    head(ws_b, ["Поз.", "Что построено", "Ед. изм.", "Количество", "Откуда известно"])
+    for w in general_works.built(works):
+        ws_b.append([w.code, w.name, w.unit, w.qty, w.note])
+
+    # Sheet 3: the survey rows, for a control measure
+    ws_s = wb.create_sheet("Обмер")
     with survey_csv.open("r", encoding="utf-8-sig", newline="") as fh:
         reader = csv.reader(fh, delimiter=";")
         for r_idx, row in enumerate(reader, start=1):
@@ -263,7 +171,7 @@ def build_bom_xlsx(survey_csv: Path, volumes: dict[str, Any], out_xlsx: Path) ->
                     c.fill = fill
                     c.font = font
 
-    for sheet in (ws, ws_s):
+    for sheet in (ws, ws_b, ws_s):
         sheet.freeze_panes = "A2"
         for col_idx in range(1, sheet.max_column + 1):
             max_len = 12
@@ -278,9 +186,47 @@ def build_bom_xlsx(survey_csv: Path, volumes: dict[str, Any], out_xlsx: Path) ->
     wb.close()
 
 
-def build_tz_pdf(out_pdf: Path) -> None:
-    """Render 01_TZ_and_RFQ.pdf with field survey protocol and open owner/site questions."""
-    doc_html = (
+def _n(value: float) -> str:
+    return f"{value:g}".replace(".", ",")
+
+
+def _ceiling_rows(c: ceilings.Ceilings) -> str:
+    types = ceilings.reference()["types"]
+    out = []
+    for row in c.rows:
+        hangs = ceilings.drop(c, row)
+        level = f"{row.level} мм, ниже плиты на {hangs}" if hangs else "по плите"
+        extra = [
+            f"ниша карниза {row.niche} мм: {', '.join(row.cornice)}" if row.cornice else "",
+            f"люков {len(row.hatches)}" if row.hatches else "",
+            f"решёток {len(row.grilles)}" if row.grilles else "",
+            row.note,
+        ]
+        out.append(
+            f"<tr><td><strong>{html.escape(row.room)}</strong></td>"
+            f"<td>{html.escape(str(types[row.kind]['name']))}</td><td>{level}</td>"
+            f"<td>{_n(round(ceilings.area_m2(c, row), 1))} м²</td>"
+            f"<td>{html.escape('; '.join(x for x in extra if x))}</td></tr>"
+        )
+    return "".join(out)
+
+
+def _work_rows(works: list[Work]) -> str:
+    return "".join(
+        f"<tr><td><strong>{html.escape(w.code)}</strong></td><td>{html.escape(w.name)}</td>"
+        f"<td>{_n(w.qty)} {html.escape(w.unit)}</td><td>{html.escape(w.note)}</td></tr>"
+        for w in works
+    )
+
+
+def build_tz_pdf(out_pdf: Path, works: list[Work]) -> None:
+    """Render 01_TZ_and_RFQ.pdf: the assignment to the crew — what is ahead, what stands."""
+    c = _ceilings()
+    own = [w for w in works if not w.code.startswith("ПТ-")]
+    ahead = [w for w in own if w.state == general_works.AHEAD]
+    unsaid = [w for w in own if w.state == UNSAID]
+    check = "".join(f"<li>{html.escape(x)}</li>" for x in (ceilings.remarks(c) if c else []))
+    parts = [
         """<!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -298,56 +244,73 @@ def build_tz_pdf(out_pdf: Path) -> None:
 </style>
 </head>
 <body>
-  <h1>ТЗ НА ОБМЕР И ЧЕК-ЛИСТ ОБЩЕСТРОИТЕЛЬНЫХ РАБОТ (ОЧЕРЕДЬ 1: СТАРЫЙ ДОМ EH)</h1>
+  <h1>ЗАДАНИЕ БРИГАДЕ: ОБЩЕСТРОИТЕЛЬНЫЕ РАБОТЫ И ПОТОЛКИ. СТАРЫЙ ДОМ</h1>
   <div class="meta">
     <strong>Пакет:</strong> «Общестрой» · <strong>Объект:</strong> Дом мечты в Янгибазаре (KRK-001)<br/>
-    <strong>ГИП:</strong> Нурбек · <strong>Прораб (PM):</strong> Камилла · <strong>Синхронизация:</strong> dream_home.ifc (M 1:50)
+    Дом построен. В пакете только работы, которые впереди. Количества взяты из плана дома и таблицы потолков; цены в ведомости — допущение, цену работы называет подрядчик.
   </div>
-
-  <div class="alert">
-    <strong>КРИТИЧНОЕ ЗАДАНИЕ ПЕРЕД ЗАКАЗОМ ОКОН И ВНУТРЕННЕЙ РАЗВОДКОЙ:</strong>
-    Окна и проёмы Старого дома обмерены сканером iPhone (2026-12-19, точность ±20 мм). Перед заказом стеклопакетов и мебели в цех выполнить <strong>контрольный замер лазерной рулеткой</strong>; перегородки ГКЛ П3–П5 на объекте ещё не возведены (в модели — проектные). Таблица замеров (176 строк в <code>02_Drawings.pdf</code> или во вкладке <code>02_Survey_176_Rows</code> файла <code>04_BOM_Spec.xlsx</code>).
-  </div>
-
-  <h2>1. Порядок проведения обмера на объекте</h2>
+""",
+    ]
+    if c:
+        parts.append(
+            "<h2>1. Потолки по помещениям</h2>"
+            "<p>Листы ПТ в чертежах пакета: на каждом помещении отметка потолка, ниши, люки и "
+            "каждый светильник с парой размеров от стен.</p>"
+            "<table><thead><tr><th>Помещение</th><th>Тип</th><th>Отметка от чистого пола</th>"
+            "<th>Площадь</th><th>Ниши, люки, примечание</th></tr></thead>"
+            f"<tbody>{_ceiling_rows(c)}</tbody></table>"
+        )
+    head = "<thead><tr><th>Поз.</th><th>Работа</th><th>Объём</th><th>Примечание</th></tr></thead>"
+    if ahead:
+        parts.append(f"<h2>2. Остальные работы впереди</h2><table>{head}"
+                     f"<tbody>{_work_rows(ahead)}</tbody></table>")  # fmt: skip
+    if unsaid:
+        parts.append(
+            "<h2>3. Не сказано, сделано ли</h2>"
+            "<p>Эти работы стоят в ведомости, пока владелец не скажет, что они уже сделаны.</p>"
+            f"<table>{head}<tbody>{_work_rows(unsaid)}</tbody></table>"
+        )
+    parts.append(
+        "<h2>4. Уже построено — в работы не входит</h2>"
+        f"<table>{head}<tbody>{_work_rows(general_works.built(works))}</tbody></table>"
+        "<p>Окна и двери — в пакете «Изделия». Листы обмера в конце чертежей нужны для "
+        "контрольного замера проёмов рулеткой перед заказом.</p>"
+    )
+    if check:
+        parts.append(f"<h2>5. Проверить до начала работ</h2><ul>{check}</ul>")
+    parts.append(
+        """
+  <h2>6. Порядок с другими бригадами</h2>
   <ol>
-    <li>Распечатать <code>02_Drawings_"""
-        + PKG_VERSION
-        + """.pdf</code> (лист плана М 1:50 + 7 листов схемы и таблицы обмера).</li>
-    <li>Для каждой стены (С1–С6, П1–П5) зацепить рулетку за нулевой угол <strong>(● 0)</strong> и снимать отметки <strong>нарастающим итогом</strong> в миллиметрах (не переставляя рулетку).</li>
-    <li>Обязательно замерить <strong>обе диагонали</strong> каждого из 8 помещений (пом. 1–8) для контроля прямых углов.</li>
-    <li>Проёмы окон (О1–О13) и дверей (Д1–Д7) мерить <strong>по кирпичной кладке</strong> (ширина, высота, от чистого пола до низа проёма) и отметить толщину откосов/штукатурки в графе «Заметки».</li>
-    <li>Сфотографировать заполненные листы или внести цифры в <code>04_BOM_Spec.xlsx</code> и загрузить через Karkas Desk (раздел «Исходные» или замечание) — модель <code>dream_home.ifc</code> и планы пересоберутся со статусом <strong>«замер»</strong>.</li>
+    <li>Каркас потолка закрывают листом после того, как электрик проложил кабель к светильникам и вывел его в точках с листов ПТ.</li>
+    <li>Закладные под трек и ниши под ленту ставят вместе с каркасом, по размерам листов ПТ.</li>
+    <li>Люки ставят там, где показано: за ними вентилятор или соединения, к которым нужен доступ.</li>
   </ol>
-
-  <h2>2. Открытые вопросы со стройки (требуют ответа ГИП / Прораба)</h2>
-  <table>
-    <thead><tr><th>№</th><th>Узел / Вопрос (из brief.md)</th><th>Текущее допущение</th><th>Что зафиксировать</th></tr></thead>
-    <tbody>
-      <tr><td>Q2a–c</td><td>Размер кирпича, толщина шва и фактической штукатурки стен С1–С6</td><td>Кирпич 380 + 2×20 мм = 420 мм</td><td>Факт толщины стены в проёме (мм)</td></tr>
-      <tr><td>Q2d–e</td><td>Слои пирога пола и толщина плит ЖБИ + подвеса ГКЛ</td><td>Потолок 2700 мм в чистоте</td><td>Высота от плиты до пола и подшивка</td></tr>
-      <tr><td>Q13b–c</td><td>Проём С6.1 и перепад пола котельной пом. 6</td><td>ЗАКРЫТО LiDAR: проём С6.1 открытый 1068×2230 без остекления; пол котельной ниже на 400 мм, порог двери Д3 на 300 мм ниже пола дома (модель владельца, 23.12.2026; LiDAR показывал ~485 мм)</td><td>Контрольная отметка пола котельной рулеткой</td></tr>
-      <tr><td>Q14</td><td>Деление створок окон О1–О13 (глухое / 2 / 3 створки)</td><td>Показано одной рамой</td><td>Подписать на листе: напр. «О1 — 3 створки»</td></tr>
-      <tr><td>Q17c</td><td>Направление открывания дверей Д1–Д7</td><td>Дуги не показаны</td><td>Дорисовать стрелки открывания на плане</td></tr>
-      <tr><td>Нужна подпись инженера</td><td>Фундамент Ф0 (+500 мм), перекрытия ЖБИ и сейсмопояс</td><td>Требует контроля инженера</td><td>Наличие ленты под П1/П2 и фото узлов</td></tr>
-    </tbody>
-  </table>
+  <div class="alert">
+    <strong>Нужна подпись инженера.</strong> Несущие стены, фундамент и плиты перекрытия не штробить и не резать без решения инженера. В котельной с газовым котлом потолок не зашивать; газ проектирует и подписывает организация с лицензией.
+  </div>
 </body>
 </html>
 """
     )
-    HTML(string=doc_html).write_pdf(str(out_pdf))
+    HTML(string="".join(parts)).write_pdf(str(out_pdf))
 
 
 def build_drawings_pdf(out_pdf: Path) -> None:
-    """Merge 1:50 architectural plan (plan_e1.pdf) and 7-page survey album (survey_eh.pdf)."""
+    """The plan 1:50, the ceiling sheets ПТ, then the survey album for a control measure."""
     plan_pdf = DH_ENGINE / "out" / "sheets" / "plan_e1.pdf"
     survey_pdf = DH_ENGINE / "out" / "survey" / "survey_eh.pdf"
+    c = _ceilings()
+    sheets: list[Any] = [str(plan_pdf)]
+    if c:
+        from karkas_ai.services import ceiling_sheets
+
+        sheets.append(io.BytesIO(ceiling_sheets.sheets_pdf(c, "Старый дом")))
+    sheets.append(str(survey_pdf))
 
     writer = PdfWriter()
-    for src in (plan_pdf, survey_pdf):
-        reader = PdfReader(str(src))
-        for page in reader.pages:
+    for src in sheets:
+        for page in PdfReader(src).pages:
             writer.add_page(page)
 
     out_pdf.parent.mkdir(parents=True, exist_ok=True)
@@ -401,9 +364,10 @@ def build_bindings_pdf(out_pdf: Path) -> None:
   <table>
     <thead><tr><th>Раздел</th><th>Ключевая зависимость от обмера EH</th></tr></thead>
     <tbody>
+      <tr><td><strong>Потолки</strong></td><td>Отметки, ниши, люки и светильники с размерами от стен — на листах ПТ в чертежах этого пакета; светильники те же, что в таблице электрики</td></tr>
       <tr><td><strong>Электрика</strong></td><td>Основной щит участка — в котельной за дверью, щит дома и слаботочный щит — в зале справа от входа; места и высоты точек — на листах пакета «Электрика»</td></tr>
       <tr><td><strong>Отопление и вода (с газом)</strong></td><td>Фактические простенки под радиаторами (О1–О5, О8–О9), отметка пола котельной (пом. 6), вводы ТП и воды в пом. 7 и пом. 2</td></tr>
-      <tr><td><strong>Изделия и мебель (кухня, шкафы)</strong></td><td>Габариты Кухни (пом. 8: 5379×2440 мм по LiDAR; низ О8 988 мм > столешницы 900 мм), Детской (пом. 1) и шкафов после высыхания штукатурки</td></tr>
+      <tr><td><strong>Изделия и мебель (кухня, шкафы)</strong></td><td>Габариты Кухни (пом. 8: 5379×2440 мм по LiDAR; низ О8 988 мм > столешницы 900 мм), Детской (пом. 1) и шкафов</td></tr>
     </tbody>
   </table>
 </body>
@@ -423,17 +387,18 @@ def main() -> None:
         meta_file.write_bytes(saved_meta)
 
     survey_csv = DH_ENGINE / "out" / "survey" / "survey_eh.csv"
-    volumes = query_ifc_quantities()
+    works = general_works.load(REPO_ROOT)
 
     bom_wip = WIP_D01 / "04_BOM_Spec.xlsx"
     bom_deliv = DELIV_PKG04 / "04_BOM_Spec.xlsx"
-    build_bom_xlsx(survey_csv, volumes, bom_wip)
+    build_bom_xlsx(survey_csv, works, bom_wip)
     bom_deliv.write_bytes(bom_wip.read_bytes())
 
-    build_tz_pdf(DELIV_PKG04 / "01_TZ_and_RFQ.pdf")
+    build_tz_pdf(DELIV_PKG04 / "01_TZ_and_RFQ.pdf", works)
     build_drawings_pdf(DELIV_PKG04 / "02_Drawings.pdf")
     build_bindings_pdf(DELIV_PKG04 / "03_Schematics_Bindings.pdf")
-    print("[PKG_04 ARTIFACTS OK]", "volumes=", volumes)
+    ahead = round(sum(w.money for w in general_works.counted(works)), 2)
+    print("[PKG_04 ARTIFACTS OK]", "works=", len(works), "ahead_usd=", ahead)
 
 
 if __name__ == "__main__":

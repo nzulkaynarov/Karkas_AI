@@ -31,6 +31,7 @@ COLOURS |= {
     "fill": (0.55, 0.5, 0.42), "screed": (0.6, 0.6, 0.58), "travertine": (0.85, 0.8, 0.7),
     "mosaic": (0.35, 0.62, 0.7), "steel": (0.72, 0.73, 0.74), "plastic": (0.92, 0.92, 0.9),
     "wood": (0.5, 0.36, 0.24), "pvc": (0.8, 0.82, 0.82), "cloth": (0.8, 0.78, 0.72),
+    "brick": (0.62, 0.36, 0.26),
 }  # fmt: skip
 CLASS = {"Стены": "IfcWall", "Перегородки": "IfcWall", "Крыша": "IfcRoof", "Полы": "IfcSlab",
          "Фундамент": "IfcFooting", "Потолок": "IfcCovering", "Оборудование": "IfcFurniture"}  # fmt: skip

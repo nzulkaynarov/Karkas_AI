@@ -1,11 +1,11 @@
-"""Views of the pool complex among what stands on the plot.
+"""Views of a zone's draft (the pool complex, the summer kitchen) among what stands on the plot.
 
 blender -b --factory-startup -P pool_render.py -- <pool.json> <preview.glb> <out_dir> <what>
 
 The setting is the plot's own viewing model (`01_BASE_GEOMETRY/preview.glb`): the old house, the
 veranda, the sauna, the fences and the owner's other zones. The plain volume of the pool's zone
-is taken out of it and the draft is put in its place. what: veranda, terrace, above, plan —
-comma separated; `fast` for the quick engine; ev=, sun=, sky= to tune the light.
+is taken out of it and the draft is put in its place. what: veranda, terrace, above, plan for
+the pool; table, hearth, over for the summer kitchen — comma separated; `fast` for the quick engine; ev=, sun=, sky= to tune the light.
 """
 
 from __future__ import annotations
@@ -43,6 +43,15 @@ MATS = {
     "pvc": ((0.7, 0.72, 0.72), 0.5, 0.0, 1.0),
     "cloth": ((0.72, 0.69, 0.62), 0.9, 0.0, 1.0),
     "water": ((0.10, 0.45, 0.55), 0.04, 0.0, 0.45),
+    "brick": ((0.45, 0.2, 0.13), 0.85, 0.0, 1.0),
+    "plaster": ((0.6, 0.53, 0.42), 0.8, 0.0, 1.0),
+    "stove": ((0.03, 0.03, 0.03), 0.5, 0.6, 1.0),
+    "dark_metal": ((0.035, 0.037, 0.04), 0.45, 0.7, 1.0),
+    "roof": ((0.03, 0.032, 0.035), 0.5, 0.5, 1.0),
+    "wood_light": ((0.5, 0.33, 0.17), 0.6, 0.0, 1.0),
+    "stone_dark": ((0.1, 0.1, 0.1), 0.35, 0.0, 1.0),
+    "membrane": ((0.12, 0.12, 0.12), 0.9, 0.0, 1.0),
+    "white": ((0.75, 0.76, 0.77), 0.3, 0.8, 1.0),
 }
 
 
@@ -101,9 +110,18 @@ def material(key: str) -> bpy.types.Material:
     return mat
 
 
-def solid(name: str, poly: list[list[float]], y0: float, y1: float, mat: str) -> bpy.types.Object:
+def solid(
+    name: str, poly: list[list[float]], y0: float, y1: float, mat: str, axis: str = "y"
+) -> bpy.types.Object:
     n = len(poly)
-    verts = [(x * M, y0 * M, z * M) for x, z in poly] + [(x * M, y1 * M, z * M) for x, z in poly]
+    if axis == "z":  # an upright body: the polygon is in plan
+        verts = [(x * M, y * M, y0 * M) for x, y in poly] + [
+            (x * M, y * M, y1 * M) for x, y in poly
+        ]
+    else:
+        verts = [(x * M, y0 * M, z * M) for x, z in poly] + [
+            (x * M, y1 * M, z * M) for x, z in poly
+        ]
     faces = [tuple(range(n)), tuple(range(n, 2 * n))]
     faces += [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
     mesh = bpy.data.meshes.new(name)
@@ -149,7 +167,7 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         o.visible_shadow = False
 print("zone volumes taken out:", gone)
 for p in zone["parts"]:
-    solid(p["element"], p["poly"], p["y0"], p["y1"], p["mat"])
+    solid(p["element"], p["poly"], p["y0"], p["y1"], p["mat"], p.get("axis", "y"))
 
 # light: a warm sun from the south-west and a neutral sky, so nothing turns blue
 sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
@@ -217,7 +235,7 @@ else:
     scene.cycles.use_denoising = True
 
 centre = Vector(((x0 + w / 2) * M, (y0 + length / 2) * M, zone["floor"] * M))
-basin = zone["basin"]["clear"]
+basin = zone.get("basin", {}).get("clear") or [x0, y0, x0 + w, y0 + length]
 water = Vector(((basin[0] + basin[2]) / 2 * M, (basin[1] + basin[3]) / 2 * M, zone["floor"] * M))
 
 
@@ -256,3 +274,10 @@ if "plan" in what:  # straight down
         0,
         17.0,
     )
+# the summer kitchen
+if "table" in what:  # from the pool's terrace, as a person walking to the table sees it
+    shoot("vid_s_terrasy_basseina.png", (20.4, 20.6, 2.15), centre + Vector((-0.5, 0.6, 0.9)), 22)
+if "hearth" in what:  # from under the canopy, along the line to the hearth
+    shoot("vid_ot_stola.png", (23.6, 25.5, 2.15), centre + Vector((-2.2, 1.0, 0.7)), 20)
+if "over" in what:  # from over the pool, the whole kitchen with the sauna beside it
+    shoot("vid_sverhu.png", (19.5, 17.5, 8.5), centre + Vector((0.4, 0.0, 0.4)), 26)

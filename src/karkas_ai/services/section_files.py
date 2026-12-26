@@ -471,15 +471,20 @@ def _base_drawing(plan: dict[str, Any]) -> Drawing:
 def plan_dxf(plan: dict[str, Any]) -> Drawing:
     """The plan of the house alone, to draw a new part over; it names the base it is made of."""
     doc = _base_drawing(plan)
-    mark = str((plan.get("sources") or {}).get("dream_home.ifc", ""))[:8]
+    sources = plan.get("sources") or {}
+    house = str(sources.get("dream_home.ifc", ""))[:8]
+    mark = house or str(next(iter(sources.values()), ""))[:8]  # an object: its author's file
     rects = [w["rect"] for w in plan.get("walls", [])]
     if mark and rects:
         doc.header.custom_vars.append("Основа", mark)
         middle = (min(r[0] for r in rects) + max(r[2] for r in rects)) / 2
         under = min(r[1] for r in rects) - ROOM_MM * 4
-        _outlines(
-            doc.modelspace(), f"План дома, основа {mark}", (middle, under), ROOM_MM, "АР_Помещения"
+        said = (
+            f"План дома, основа {mark}"
+            if house
+            else f"{plan.get('building', 'Объект')}, файл {mark}"
         )
+        _outlines(doc.modelspace(), said, (middle, under), ROOM_MM, "АР_Помещения")
     return doc
 
 

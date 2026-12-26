@@ -72,7 +72,8 @@ def rooms(plan: dict[str, Any]) -> list[dict[str, Any]]:
 
 def room_height(plan: dict[str, Any], room: dict[str, Any]) -> float:
     """From the room's own clean floor to the ceiling, mm: one floor may lie lower."""
-    return float(plan.get("ceiling") or 2700) - float(room.get("floor") or 0)
+    own = float(room.get("ceiling") or 0)  # a room of an object may have a ceiling of its own
+    return (own or float(plan.get("ceiling") or 2700)) - float(room.get("floor") or 0)
 
 
 def room_openings(

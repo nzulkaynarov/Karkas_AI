@@ -23,6 +23,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from karkas_ai.services import object_plan, section_files
 from karkas_ai.services.site_freshness import sha256_file
 
 WORKER = Path(__file__).resolve().parents[3] / "scripts" / "object_takeoff_worker.py"
@@ -223,8 +224,11 @@ def _path(rings: list[list[list[float]]], at: Any) -> str:
     return "".join(out)
 
 
-def plan_svg(data: dict[str, Any]) -> tuple[str, int]:
-    """The plan cut 1200 mm above the floor, north up, and the scale it is drawn in."""
+def plan_svg(data: dict[str, Any], plan: dict[str, Any] | None = None) -> tuple[str, int]:
+    """The plan cut 1200 mm above the floor, north up, and the scale it is drawn in.
+
+    With the `plan` of the object its rooms are numbered; without one, its floors are.
+    """
     own = counted(data)
     level, cut = floor_level(data), int(data["cut_level"])
     named = floors(data)
@@ -270,8 +274,11 @@ def plan_svg(data: dict[str, Any]) -> tuple[str, int]:
         else:
             style = f'fill="none" stroke="{SOFT}" stroke-width=".25"'
         body.append(f'<path d="{_path(e["cut"], at)}" {style}/>')
-    for n, e in enumerate(named, 1):
-        x, y = at(*e["at"])
+    marks = [(e["at"], n) for n, e in enumerate(named, 1)]
+    if plan:
+        marks = [(room["label"], room["number"]) for room in plan["rooms"]]
+    for place, n in marks:
+        x, y = at(*place)
         body.append(
             f'<circle cx="{x:.2f}" cy="{y:.2f}" r="2.3" fill="#fff" stroke="{WALL}" stroke-width=".25"/>'  # noqa: E501
             f'<text x="{x:.2f}" y="{y + 0.9:.2f}" font-size="2.6" text-anchor="middle" font-weight="700">{n}</text>'  # noqa: E501
@@ -327,8 +334,8 @@ def _floor_words(data: dict[str, Any]) -> str:
     return f"пол объекта на {abs(off)} мм {'выше' if off > 0 else 'ниже'} чистого пола старого дома"
 
 
-def sheet_html(data: dict[str, Any], title: str) -> str:
-    svg, scale = plan_svg(data)
+def sheet_html(data: dict[str, Any], title: str, plan: dict[str, Any] | None = None) -> str:
+    svg, scale = plan_svg(data, plan)
     named = floors(data)
     rooms = [[n, e["name"], e["material"], _n(float(e["up_m2"]))] for n, e in enumerate(named, 1)]
     inside = floor_area(data)
@@ -355,6 +362,18 @@ def sheet_html(data: dict[str, Any], title: str) -> str:
             + _table(["№", "Что", "Материал", "Площадь, м²"], rooms, {0, 3})
             + f"<p>Полы и настилы объекта без площадок вокруг него: {_n(inside)} м².</p>"
         )
+        if plan:  # the rooms carry the numbers; the floors are listed without them
+            floor_part = (
+                "<h2>Помещения на плане</h2>"
+                + _table(
+                    ["№", "Помещение", "В чистоте, мм (В–З × С–Ю)", "Площадь, м²", "Высота, мм"],
+                    object_plan.rooms_table(plan),
+                    {0, 2, 3, 4},
+                )
+                + "<h2>Полы и настилы</h2>"
+                + _table(["Что", "Материал", "Площадь, м²"], [r[1:] for r in rooms], {2})
+                + f"<p>Полы и настилы объекта без площадок вокруг него: {_n(inside)} м².</p>"
+            )
     return (
         f'<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><style>{_CSS}</style></head>'
         f"<body><h1>{_e(title)}: {what}, 1:{scale}</h1>"
@@ -362,20 +381,21 @@ def sheet_html(data: dict[str, Any], title: str) -> str:
         f"{datetime.now():%d.%m.%Y %H:%M} · север вверху · {legend}"
         f'</p><div class="row"><div>{svg}</div><div class="side">'
         + floor_part
-        + "<h2>Из чего состоит</h2>"
+        + '<div class="row"><div class="side"><h2>Из чего состоит</h2>'
         + _table(["Группа", "Предметов"], [[g, c] for g, c in groups.items()], {1})
-        + "<h2>Главные материалы</h2>"
+        + '</div><div class="side"><h2>Главные материалы</h2>'
         + _table(["Материал", "К заказу"], materials, {1})
+        + "</div></div>"
         + "<p>Полная таблица по каждому предмету — в файле объёмов. Несущие конструкции, "
         "печи с дымоходами, газ и электрику проверяет инженер.</p>"
         "</div></div></body></html>"
     )
 
 
-def sheet_pdf(data: dict[str, Any], title: str) -> bytes:
+def sheet_pdf(data: dict[str, Any], title: str, plan: dict[str, Any] | None = None) -> bytes:
     from weasyprint import HTML
 
-    return bytes(HTML(string=sheet_html(data, title)).write_pdf())
+    return bytes(HTML(string=sheet_html(data, title, plan)).write_pdf())
 
 
 def issue(repo_root: Path, ifc: Path, cad_python: Path, name: str = "") -> dict[str, Any]:
@@ -387,18 +407,28 @@ def issue(repo_root: Path, ifc: Path, cad_python: Path, name: str = "") -> dict[
     name = name or ifc.stem
     data = measure(repo_root, ifc, cad_python)
     folder = repo_root / OUT / name
-    files = write(data, folder, name)
+    files = write(data, folder, name, repo_root)
     return {"folder": folder, "files": files, "elements": len(counted(data)), "data": data}
 
 
-def write(data: dict[str, Any], folder: Path, name: str) -> list[str]:
-    """The table of quantities, the sheet and the measures themselves, into a folder."""
+def write(
+    data: dict[str, Any], folder: Path, name: str, repo_root: Path | None = None
+) -> list[str]:
+    """The table of quantities, the sheet and the measures themselves, into a folder.
+
+    An object with rooms also gives its plan as a drawing, for a section to be drawn over;
+    the rooms take their names from the table of `repo_root`, where one is given.
+    """
     title = name.replace("_", " ")
     folder.mkdir(parents=True, exist_ok=True)
+    plan = object_plan.of(data, title, repo_root)
     files = {
         f"{name}_объёмы.xlsx": table_xlsx(data, title),
-        f"{name}_план.pdf": sheet_pdf(data, title),
+        f"{name}_план.pdf": sheet_pdf(data, title, plan),
     }
+    if plan:
+        drawing = section_files.dxf_text(section_files.plan_dxf(plan))
+        files[f"{name}_план.dxf"] = drawing.encode("utf-8")
     for file, content in files.items():
         (folder / file).write_bytes(content)
     (folder / RECORD).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")

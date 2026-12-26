@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from karkas_ai.services import base_export, base_return, object_takeoff
+from karkas_ai.services import base_export, base_return, object_plan, object_takeoff
 from karkas_ai.services.sections import plural
 from scripts.run_dh_engine import resolve_freecad_python
 
@@ -242,6 +242,43 @@ def _takeoff_lines(data: dict[str, Any], before: dict[str, Any] | None) -> tuple
     return [f"Объёмы прежние. {_about(data)}"], False
 
 
+def _room_lines(now: dict[str, Any] | None, was: dict[str, Any] | None) -> list[str]:
+    """The rooms the file gives, or what became of the rooms of the file that stands."""
+
+    def size(room: dict[str, Any]) -> str:
+        x0, y0, x1, y1 = room["rect"]
+        return f"{round(x1 - x0)} × {round(y1 - y0)}"
+
+    rooms = (now or {}).get("rooms", [])
+    if not was:
+        clear = sum(float(r["area_m2"]) for r in rooms)
+        said = plural(len(rooms), "помещение", "помещения", "помещений")
+        return [f"{said}, в чистоте {_n(clear)} м²."] if rooms else []
+    lines, kept = [], set()
+    for old in was["rooms"]:
+        x, y = old["label"]
+        new = next(
+            (
+                r
+                for r in rooms
+                if r["rect"][0] <= x <= r["rect"][2] and r["rect"][1] <= y <= r["rect"][3]
+            ),
+            None,
+        )
+        if new is None:
+            lines.append(f"Помещения «{old['name']}» ({size(old)} мм) в новом файле нет")
+            continue
+        kept.add(int(new["number"]))
+        if any(abs(a - b) >= 10 for a, b in zip(old["rect"], new["rect"], strict=True)):
+            lines.append(f"{new['name']}: {size(old)} → {size(new)} мм в чистоте")
+    lines += [
+        f"Новое помещение «{r['name']}»: {size(r)} мм в чистоте"
+        for r in rooms
+        if int(r["number"]) not in kept
+    ]
+    return lines
+
+
 def _place_lines(
     data: dict[str, Any], before: dict[str, Any] | None, zone: dict[str, Any] | None,
     others: list[dict[str, Any]],
@@ -342,7 +379,7 @@ def receive(
             if not object_takeoff.counted(data):
                 raise PlotObjectError("В файле нет ни одного предмета объекта.")
             sheets = Path(tmp) / "made"
-            made = object_takeoff.write(data, sheets, slug(name))
+            made = object_takeoff.write(data, sheets, slug(name), repo_root)
         except object_takeoff.TakeoffError as exc:
             raise PlotObjectError(str(exc)) from exc
         step(40, "Ставлю объект на участок...")
@@ -358,6 +395,9 @@ def receive(
         shutil.copyfile(incoming, own / file)
     before = _json(folder(repo_root, name) / object_takeoff.RECORD) if state else None
     takeoff, differs = _takeoff_lines(data, before)
+    takeoff += _room_lines(
+        object_plan.of(data, name, repo_root), before and object_plan.of(before, name, repo_root)
+    )
     has = {e["name"] for e in data["elements"]}
     record["object"] = {
         "name": name,

@@ -10,6 +10,7 @@ carry none, the bodies are always there. Lengths in mm, the file's own frame.
 """
 
 import json
+import os
 import sys
 
 import ifcopenshell
@@ -123,17 +124,23 @@ def read(path: str, level: float | None) -> dict:
             continue
         if len(faces):
             bodies.append((element, verts, faces))
-    if level is None:  # 1200 mm above the widest floor: the tops of the slabs, by their area
-        tops: dict[float, float] = {}
-        for element, verts, faces in bodies:
-            if element.is_a("IfcSlab"):
-                top = round(float(verts[:, 2].max()), -1)
-                tops[top] = tops.get(top, 0.0) + measures(verts, faces)["up_m2"]
-        floor = max(tops, key=lambda z: tops[z]) if tops else 0.0
+    # the floor of the object: the tops of the slabs, by their area
+    tops: dict[float, float] = {}
+    for element, verts, faces in bodies:
+        if element.is_a("IfcSlab"):
+            top = round(float(verts[:, 2].max()), -1)
+            tops[top] = tops.get(top, 0.0) + measures(verts, faces)["up_m2"]
+    # the lowest of the wide ones: a slab over the rooms is as wide as the floor under them
+    wide = [z for z in tops if tops[z] >= 0.5 * max(tops.values())]
+    floor = min(wide) if wide else 0.0
+    if level is None:
         level = floor + CUT_ABOVE_FLOOR
     out = []
+    known = []
     for element, verts, faces in bodies:
         group = ue.get_container(element)
+        named = (group.Name or "") if group is not None else ""
+        known.append((element.Name or "", element.is_a(), named, verts, faces))
         low, high = verts.min(axis=0), verts.max(axis=0)
         ground = shadow(verts, faces)
         out.append(
@@ -141,7 +148,7 @@ def read(path: str, level: float | None) -> dict:
                 "id": element.GlobalId,
                 "name": element.Name or "",
                 "type": element.is_a(),
-                "group": (group.Name or "") if group is not None else "",
+                "group": named,
                 "material": material(element),
                 "box": [*(round(float(v)) for v in low), *(round(float(v)) for v in high)],
                 **measures(verts, faces),
@@ -151,7 +158,20 @@ def read(path: str, level: float | None) -> dict:
             }
         )
     groups = [s.Name or "" for s in model.by_type("IfcBuildingStorey")]
-    return {"schema": model.schema, "cut_level": round(level), "groups": groups, "elements": out}
+    try:  # the rooms and walls, where the file has walls; the measures stand without them
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # run with -I: no path
+        import object_plan_worker
+
+        rooms = object_plan_worker.plan(known, floor, cut, shadow)
+    except Exception as exc:  # noqa: BLE001 — whatever a strange body makes the geometry raise
+        rooms = {"rooms": [], "walls": [], "wall_section": [], "note": f"План не прочитан: {exc}"}
+    return {
+        "schema": model.schema,
+        "cut_level": round(level),
+        "groups": groups,
+        "elements": out,
+        "plan": rooms,
+    }
 
 
 if __name__ == "__main__":

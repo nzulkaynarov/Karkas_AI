@@ -46,7 +46,7 @@ def main() -> int:
             if not applied:
                 raise plot_objects.PlotObjectError(f"Возврат {args.number} не внесён.")
             data = object_takeoff.measure(args.root, ifc, cad)
-            made = object_takeoff.write(data, home, plot_objects.slug(args.name))
+            made = object_takeoff.write(data, home, plot_objects.slug(args.name), args.root)
             plot_objects.remember(
                 args.root, args.name, ifc.name, made, by=applied["by"], at=applied["at"],
                 number=args.number, since=applied["at"], left_out=sorted(args.left_out),

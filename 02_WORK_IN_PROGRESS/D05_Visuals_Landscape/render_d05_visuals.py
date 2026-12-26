@@ -36,15 +36,28 @@ def _blender_worker(cfg_path: Path) -> None:
     import math
 
     import bpy
-    from mathutils import Vector
+    from mathutils import Color, Vector
 
     cfg: dict[str, Any] = json.loads(cfg_path.read_text(encoding="utf-8"))
     renders_dir = Path(cfg["renders_dir"])
     renders_dir.mkdir(parents=True, exist_ok=True)
     preview_glb = Path(cfg["preview_glb"])
 
+    def true_colours() -> None:
+        """The model keeps a colour as it is picked on a screen (graphite is 0.22), and the GLB
+        hands that number over as an amount of light: every colour came out paler than it is,
+        graphite fences mid-grey and the lawn pastel. Read the numbers as screen colours."""
+        for mat in bpy.data.materials:
+            nodes = mat.node_tree.nodes if mat.node_tree else ()
+            for shader in (n for n in nodes if n.type == "BSDF_PRINCIPLED"):
+                base = shader.inputs["Base Color"]
+                if not base.is_linked:
+                    lit = Color(base.default_value[:3]).from_srgb_to_scene_linear()
+                    base.default_value = (*lit, base.default_value[3])
+
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(preview_glb))
+    true_colours()
 
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not meshes:
@@ -76,7 +89,7 @@ def _blender_worker(cfg_path: Path) -> None:
             target.view_settings.look = "AgX - Medium High Contrast"
 
     # how strong the sun, the light from the other side and the sky are; a trial may give its own
-    light = {"key": 4.0, "fill": 0.4, "sky": 0.2, "ev": 0.0} | cfg.get("light", {})
+    light = {"key": 2.4, "fill": 0.3, "sky": 0.4, "ev": 0.0} | cfg.get("light", {})
 
     def daylight(target, name: str, suns: tuple) -> None:
         """A warm sun, a weak one from the other side and a dim neutral sky, so that shadows
@@ -169,6 +182,7 @@ def _blender_worker(cfg_path: Path) -> None:
     if eh_glb.is_file():
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.import_scene.gltf(filepath=str(eh_glb))
+        true_colours()
         eh_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
         emin = Vector((float("inf"), float("inf"), float("inf")))
         emax = Vector((float("-inf"), float("-inf"), float("-inf")))

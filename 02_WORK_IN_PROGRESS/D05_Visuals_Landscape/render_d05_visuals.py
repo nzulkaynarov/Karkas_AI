@@ -14,6 +14,7 @@ stale once the base models change.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -62,32 +63,64 @@ def _blender_worker(cfg_path: Path) -> None:
             max_pt.y = max(max_pt.y, wp.y)
             max_pt.z = max(max_pt.z, wp.z)
 
+    def tone(target) -> None:
+        """Colours through a film-like curve: "Standard" cuts everything brighter than white
+        off, and light roofs, paving and walls in the sun came out as one blank white."""
+        for name in ("AgX", "Filmic", "Standard"):
+            try:
+                target.view_settings.view_transform = name
+                break
+            except TypeError:
+                continue
+        with contextlib.suppress(TypeError):
+            target.view_settings.look = "AgX - Medium High Contrast"
+
+    # how strong the sun, the light from the other side and the sky are; a trial may give its own
+    light = {"key": 4.0, "fill": 0.4, "sky": 0.2, "ev": 0.0} | cfg.get("light", {})
+
+    def daylight(target, name: str, suns: tuple) -> None:
+        """A warm sun, a weak one from the other side and a dim neutral sky, so that shadows
+        stay; the camera itself sees a light backdrop, whatever the sky gives as light."""
+        tone(target)
+        target.view_settings.exposure = light["ev"]
+        world = bpy.data.worlds.new(name)
+        target.world = world
+        world.use_nodes = True
+        nodes, links = world.node_tree.nodes, world.node_tree.links
+        out = next(n for n in nodes if n.type == "OUTPUT_WORLD")
+        sky = next(n for n in nodes if n.type == "BACKGROUND")
+        sky.inputs[0].default_value = (0.93, 0.94, 0.95, 1.0)
+        sky.inputs[1].default_value = light["sky"]
+        backdrop = nodes.new("ShaderNodeBackground")
+        backdrop.inputs[0].default_value = (0.80, 0.83, 0.86, 1.0)
+        backdrop.inputs[1].default_value = 1.0
+        seen, mix = nodes.new("ShaderNodeLightPath"), nodes.new("ShaderNodeMixShader")
+        links.new(seen.outputs["Is Camera Ray"], mix.inputs[0])
+        links.new(sky.outputs[0], mix.inputs[1])
+        links.new(backdrop.outputs[0], mix.inputs[2])
+        links.new(mix.outputs[0], out.inputs["Surface"])
+        for sun, rot_deg, energy, colour in suns:
+            ld = bpy.data.lights.new(name=sun, type="SUN")
+            ld.energy, ld.color = energy, colour
+            lo = bpy.data.objects.new(name=sun, object_data=ld)
+            lo.rotation_euler = tuple(math.radians(a) for a in rot_deg)
+            target.collection.objects.link(lo)
+
+    warm, cool = (1.0, 0.95, 0.88), (0.92, 0.95, 1.0)
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = 1920
     scene.render.resolution_y = 1080
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
-    scene.view_settings.view_transform = "Standard"
-
-    # Soft daylight sky world
-    world = bpy.data.worlds.new("D05DaylightWorld")
-    scene.world = world
-    world.use_nodes = True
-    bg = world.node_tree.nodes.get("Background")
-    if bg is not None:
-        bg.inputs[0].default_value = (0.91, 0.94, 0.97, 1.0)
-        bg.inputs[1].default_value = 0.85
-
-    def add_sun(name: str, rot_deg: tuple[float, float, float], energy: float) -> None:
-        ld = bpy.data.lights.new(name=name, type="SUN")
-        ld.energy = energy
-        lo = bpy.data.objects.new(name=name, object_data=ld)
-        lo.rotation_euler = tuple(math.radians(a) for a in rot_deg)
-        scene.collection.objects.link(lo)
-
-    add_sun("KeySun", (50.0, 15.0, 35.0), 3.2)
-    add_sun("FillSun", (-42.0, -20.0, -130.0), 1.4)
+    daylight(
+        scene,
+        "D05DaylightWorld",
+        (
+            ("KeySun", (50.0, 15.0, 35.0), light["key"], warm),
+            ("FillSun", (-42.0, -20.0, -130.0), light["fill"], cool),
+        ),
+    )
 
     cam_data = bpy.data.cameras.new("D05Camera")
     cam_obj = bpy.data.objects.new("D05Camera", cam_data)
@@ -154,23 +187,14 @@ def _blender_worker(cfg_path: Path) -> None:
         eh_scene.render.resolution_y = 1080
         eh_scene.render.resolution_percentage = 100
         eh_scene.render.image_settings.file_format = "PNG"
-        eh_scene.view_settings.view_transform = "Standard"
-        eh_world = bpy.data.worlds.new("D05EhWorld")
-        eh_scene.world = eh_world
-        eh_world.use_nodes = True
-        ebg = eh_world.node_tree.nodes.get("Background")
-        if ebg is not None:
-            ebg.inputs[0].default_value = (0.91, 0.94, 0.97, 1.0)
-            ebg.inputs[1].default_value = 0.85
-        for nm, rdeg, en in (
-            ("KeySunEH", (52.0, 14.0, 38.0), 3.0),
-            ("FillSunEH", (-42.0, -20.0, -135.0), 1.5),
-        ):
-            ld = bpy.data.lights.new(name=nm, type="SUN")
-            ld.energy = en
-            lo = bpy.data.objects.new(name=nm, object_data=ld)
-            lo.rotation_euler = tuple(math.radians(a) for a in rdeg)
-            eh_scene.collection.objects.link(lo)
+        daylight(
+            eh_scene,
+            "D05EhWorld",
+            (
+                ("KeySunEH", (52.0, 14.0, 38.0), light["key"], warm),
+                ("FillSunEH", (-42.0, -20.0, -135.0), light["fill"], cool),
+            ),
+        )
         ecam_d = bpy.data.cameras.new("D05EhCam")
         ecam_o = bpy.data.objects.new("D05EhCam", ecam_d)
         eh_scene.collection.objects.link(ecam_o)

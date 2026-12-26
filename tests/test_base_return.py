@@ -666,6 +666,52 @@ f.write(sys.argv[2])
 """
 
 
+ZONE_INTO_PLOT = "02_WORK_IN_PROGRESS/D01_Architecture_Layout/zones/zone_into_plot.py"
+_STYLES = (
+    "import sys, ifcopenshell;"
+    "styles = ifcopenshell.open(sys.argv[1]).by_type('IfcSurfaceStyle');"
+    "print('|'.join(s.Name or '' for s in styles), end='')"
+)
+_OBJECT = """
+import sys
+import ifcopenshell, ifcopenshell.api.aggregate, ifcopenshell.api.context
+import ifcopenshell.api.project, ifcopenshell.api.root, ifcopenshell.api.spatial
+import ifcopenshell.api.style, ifcopenshell.api.unit
+f = ifcopenshell.api.project.create_file(version="IFC4")
+project = ifcopenshell.api.root.create_entity(f, ifc_class="IfcProject", name="Баня: проба")
+ifcopenshell.api.unit.assign_unit(f, length={"is_metric": True, "raw": "MILLIMETERS"})
+model = ifcopenshell.api.context.add_context(f, context_type="Model")
+body = ifcopenshell.api.context.add_context(
+    f, context_type="Model", context_identifier="Body", target_view="MODEL_VIEW", parent=model)
+above = project
+tree = {"IfcSite": "Участок", "IfcBuilding": "Баня: проба", "IfcBuildingStorey": "Оборудование"}
+for cls, name in tree.items():
+    part = ifcopenshell.api.root.create_entity(f, ifc_class=cls, name=name)
+    ifcopenshell.api.aggregate.assign_object(f, products=[part], relating_object=above)
+    above = part
+def box(name, colour, said, x, y, z, dx, dy, dz):
+    e = ifcopenshell.api.root.create_entity(f, ifc_class="IfcBuildingElementProxy", name=name)
+    ifcopenshell.api.spatial.assign_container(f, products=[e], relating_structure=above)
+    e.ObjectPlacement = f.createIfcLocalPlacement(None, f.createIfcAxis2Placement3D(
+        f.createIfcCartesianPoint((float(x), float(y), float(z)))))
+    corners = [(0., 0.), (float(dx), 0.), (float(dx), float(dy)), (0., float(dy))]
+    solid = f.createIfcExtrudedAreaSolid(
+        f.createIfcArbitraryClosedProfileDef("AREA", None, f.createIfcPolyline(
+            [f.createIfcCartesianPoint(c) for c in [*corners, corners[0]]])),
+        None, f.createIfcDirection((0., 0., 1.)), float(dz))
+    style = ifcopenshell.api.style.add_style(f, name=said)
+    ifcopenshell.api.style.add_surface_style(
+        f, style=style, ifc_class="IfcSurfaceStyleShading",
+        attributes={"SurfaceColour": dict(zip(("Red", "Green", "Blue"), colour), Name=None)})
+    ifcopenshell.api.style.assign_item_style(f, item=solid, style=style)
+    e.Representation = f.createIfcProductDefinitionShape(None, None, [
+        f.createIfcShapeRepresentation(body, "Body", "SweptSolid", [solid])])
+box("Печь", (0.35, 0.37, 0.36), "Талькохлорит", 1000, 2000, 500, 450, 450, 800)
+box("Забор для вида", (0.5, 0.5, 0.5), "Панель забора", 0, 0, 0, 5000, 100, 2000)
+f.write(sys.argv[1])
+"""
+
+
 @needs_cad
 def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
     """Edited, taken over, given out again: the new file and the owner's own agree."""
@@ -730,3 +776,38 @@ def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
     fresh = base_return.check(tmp_path, CAD_PYTHON, tmp_path / base_export.PLOT)["plot"]
     assert fresh["changes"] == [] and fresh["missing"] == [] and fresh["new"] == []
     assert fresh["names"] == [] and fresh["groups"]["Участок · Забор справа"] == 25
+
+    # an object detailed in a file of its own (millimetres, its groups as storeys) is laid over
+    # the plot's file and comes in by the same path, with the names of its materials
+    thing, laid = tmp_path / "thing.ifc", tmp_path / "laid.ifc"
+    script.write_text(_OBJECT, encoding="utf-8")
+    subprocess.run([str(CAD_PYTHON), str(script), str(thing)], check=True)
+    lay = [str(CAD_PYTHON), str(REPO / ZONE_INTO_PLOT), str(tmp_path / base_export.PLOT)]
+    lay += [str(thing), str(laid), "Баня", "--skip", "Забор для вида"]
+    subprocess.run([*lay, "--replaces", "Лестничный подиум"], check=True)
+    plot = base_return.check(tmp_path, CAD_PYTHON, laid)["plot"]
+    assert plot["changes"] == [] and [m["name"] for m in plot["missing"]] == ["Лестничный подиум"]
+    assert [(n["name"], n["edit"]["place"]) for n in plot["new"]] == [
+        ("Печь", "Баня · Оборудование")
+    ]
+    edits = base_return.plot_edits(plot, ["Печь"], ["Лестничный подиум"])
+    base_return.write_plot(tmp_path, CAD_PYTHON, laid, edits)
+    site_now = base_return.read(tmp_path / base_export.SITE, CAD_PYTHON)["elements"]
+    stove = next(e for e in site_now if e["gid"] == plot["new"][0]["edit"]["gid"])
+    assert stove["box"] == [1000, 2000, 500, 1450, 2450, 1300]
+    assert stove["colours"] == [[0.35, 0.37, 0.36, 0.0]]
+    assert len(site_now) == len(after)  # the stove came, the volume of the zone went
+    said = subprocess.run(
+        [str(CAD_PYTHON), "-c", _STYLES, str(tmp_path / base_export.SITE)],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split("|")
+    assert "Талькохлорит" in said, said
+    base_export.build(tmp_path, CAD_PYTHON)
+    given = base_return.check(tmp_path, CAD_PYTHON, tmp_path / base_export.PLOT)["plot"]
+    assert (
+        given["changes"] == []
+        and given["new"] == []
+        and given["groups"]["Баня · Оборудование"] == 1
+    )

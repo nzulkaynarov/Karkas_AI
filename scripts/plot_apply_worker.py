@@ -45,8 +45,20 @@ class Site:
 
     # --- colours ---
 
-    def style(self, colour: tuple, own: list):
-        """The style of a colour: the element's own, any of the model, else a new one."""
+    def said(self, material) -> str:
+        """The name the returned file gives a colour; SketchUp gives none."""
+        kind, _, number = material.name.rpartition("-")
+        if kind != "IfcSurfaceStyleShading" or not number.isdigit():
+            return ""
+        holders = self.returned.get_inverse(self.returned.by_id(int(number)))
+        return next((h.Name or "" for h in holders if h.is_a("IfcSurfaceStyle")), "")
+
+    def style(self, colour: tuple, own: list, said: str = ""):
+        """The style of a colour: the element's own, any of the model, else a new one.
+
+        A colour the file names keeps its name: the style of that name and colour, else a new
+        one under it, numbered when another colour already has the name.
+        """
 
         def fits(style) -> bool:
             s = style.Styles[0]
@@ -54,12 +66,19 @@ class Site:
             have = (c.Red, c.Green, c.Blue, s.Transparency or 0.0)
             return all(abs(a - b) <= SAME_COLOUR for a, b in zip(have, colour, strict=True))
 
+        under = re.compile(rf"{re.escape(said)}(?: \d+)?") if said else None
         for s in [*own, *self.f.by_type("IfcSurfaceStyle")]:
-            if fits(s):
+            if fits(s) and (under is None or under.fullmatch(s.Name or "")):
                 return s
         names = {s.Name for s in self.f.by_type("IfcSurfaceStyle")}
-        n = next(i for i in range(1, 10_000) if f"Цвет владельца {i:02d}" not in names)
-        s = ifcopenshell.api.style.add_style(self.f, name=f"Цвет владельца {n:02d}")
+        if said:
+            name = next(
+                n for i in range(1, 10_000) if (n := said if i == 1 else f"{said} {i}") not in names
+            )
+        else:
+            n = next(i for i in range(1, 10_000) if f"Цвет владельца {i:02d}" not in names)
+            name = f"Цвет владельца {n:02d}"
+        s = ifcopenshell.api.style.add_style(self.f, name=name)
         r, g, b, t = colour
         ifcopenshell.api.style.add_surface_style(
             self.f,
@@ -82,11 +101,12 @@ class Site:
             verts, faces = np.array(g.verts).reshape(-1, 3), np.array(g.faces).reshape(-1, 3)
             ids = np.array(g.material_ids)
             for m in sorted(set(ids.tolist())):
-                colour = (1.0, 1.0, 1.0, 0.0)
+                colour, said = (1.0, 1.0, 1.0, 0.0), ""
                 if m >= 0:
                     c, t = g.materials[m].diffuse, g.materials[m].transparency
                     colour = (c.r(), c.g(), c.b(), 0.0 if t != t else t)
-                style = self.style(colour, own) if paint or not own else own[0]
+                    said = self.said(g.materials[m])
+                style = self.style(colour, own, said) if paint or not own else own[0]
                 found.setdefault(style.id(), (style, []))[1].append(verts[faces[ids == m]])
         items = []
         for style, triangles in found.values():

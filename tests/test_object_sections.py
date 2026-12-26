@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -12,13 +13,16 @@ import pytest
 from pypdf import PdfReader
 
 from karkas_ai.services import (
+    clashes,
     electrical,
     object_plan,
     plumbing,
     section_files,
     section_return,
     sections,
+    start,
 )
+from karkas_ai.services.auth import Principal
 from karkas_ai.services.section_files import CEILING, Row
 from tests.test_section_return import ROOM, repo  # noqa: F401
 from tests.test_work_files import FOREMAN, GIP, _client, _done
@@ -162,7 +166,7 @@ def test_a_return_is_laid_over_the_objects_table_and_written_in(plot: Path) -> N
     assert record["section"] == own.key
     says = record["difference"]
     assert len(says["changed"]) == 1 and "№ 2" in says["changed"][0]
-    assert says["clashes"] == [] and says["cleared"] == []  # objects are not laid over yet
+    assert says["clashes"] == [] and says["cleared"] == []  # the object has no water yet
     assert section_return.listing(plot, own) == [record]
     assert section_return.listing(plot, sections.ELECTRICS) == []  # not the house's return
     # a row that names a room of the house is refused: the plan is the object's
@@ -231,6 +235,44 @@ def test_an_objects_water_is_counted_without_the_houses_heating(plot: Path) -> N
     pages = PdfReader(io.BytesIO((_folder(plot) / f"{SLUG}_ВК_листы.pdf").read_bytes())).pages
     text = "\n".join(page.extract_text() for page in pages)
     assert NAME in text and "Водонагреватель накопительный" in text and "Слив — в лоток" in text
+
+
+def test_an_objects_sections_are_laid_over_one_another_over_its_own_plan(plot: Path) -> None:
+    own = _electrics(plot)
+    water = sections.for_object(sections.WATER, NAME, plot)
+    sink = Row(1, HALL, "sink", "север", 1500, 0, 0, x=23800, y=8200)
+    _write(plot / water.table, section_files.rows_csv([sink]))
+    assert clashes.find(plot, over=NAME) == []  # the socket stands 900 mm from the sink
+    house = clashes.find(plot)
+    near = [r if r.number != 2 else replace(r, along=1100, x=23400) for r in POINTS]
+    text = section_files.rows_csv(near)
+    (met,) = clashes.find(plot, {own.table.as_posix(): text}, NAME)
+    assert met.parts == (own.name, water.name)
+    assert met.text == (
+        f"№ 2 Розетка, мест 2, {HALL}: 100 мм от прибора «Раковина» (№ 1); "
+        "ближе 600 мм ставят с защитой от брызг"
+    )
+    assert clashes.find(plot) == house  # the house's parts meet as they met
+    # a returned edit says what it would run into, like one of the house
+    section_return.issue(plot, own)
+    back = plot / "back.csv"
+    back.write_text(text, encoding="utf-8")
+    says = section_return.receive(plot, [back], "Электрик", own)["difference"]
+    assert says["clashes"] == [met.text] and says["cleared"] == []
+    # a point of the object in a doorway of the object
+    door = [*POINTS, Row(5, HALL, "socket_1", "юг", 900, 0, 300, "hall", x=23200, y=5200)]
+    (hole,) = clashes.find(plot, {own.table.as_posix(): section_files.rows_csv(door)}, NAME)
+    assert hole.parts == (own.name, NAME) and "попадает в проём Дверь входная" in hole.text
+    # the one who leads electrics sees the object's part with what meets it
+    _write(plot / own.table, text)
+    electrician = Principal(
+        name="Электрик", role="foreman", access="section",
+        acts_for=frozenset({"domain:D02_Electrical_Automation"}),
+    )  # fmt: skip
+    mine = {p["key"]: p for p in start.own(plot, electrician)}
+    assert list(mine) == ["electrics", own.key]
+    assert mine[own.key]["title"] == own.name and mine[own.key]["clashes"] == [met.text]
+    assert mine[own.key]["fresh"] is False  # the table went on since its files were made
 
 
 def test_the_objects_section_is_taken_and_returned_in_files_for_work(plot: Path) -> None:

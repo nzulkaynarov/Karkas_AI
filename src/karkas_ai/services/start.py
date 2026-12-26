@@ -54,10 +54,10 @@ def _state(record: dict[str, Any]) -> str:
     )
 
 
-def _clashes(repo_root: Path) -> list[clashes.Clash] | None:
+def _clashes(repo_root: Path, over: str = "") -> list[clashes.Clash] | None:
     try:
-        return clashes.find(repo_root)
-    except (ValueError, KeyError, StopIteration):
+        return clashes.find(repo_root, over=over)
+    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError):
         return None  # a table that does not count is named where the table is shown
 
 
@@ -94,7 +94,9 @@ def own(repo_root: Path, principal: Principal) -> list[dict[str, Any]]:
     out = []
     for part in parts:
         given = section_return.out_of(repo_root, part) / part.files[0]
-        meets = [c.text for c in found or [] if part.name in c.parts]
+        over = getattr(part, "object", "")
+        met = _clashes(repo_root, over) if over else found
+        meets = [c.text for c in met or [] if part.name in c.parts]
         out.append(
             {
                 "key": part.key,

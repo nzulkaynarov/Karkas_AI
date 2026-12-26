@@ -433,10 +433,9 @@ def _compare_files(
         says["look"].insert(0, note)
     says["effect"] = section.effect(plan, now, rows) if rows != now else []
     text = section_files.rows_csv(rows)
-    # the parts are laid over one another in the house; an object's are not yet
-    met = rows != now and not section.object
-    says["clashes"] = clashes.added(repo_root, section.table, text) if met else []
-    says["cleared"] = clashes.cleared(repo_root, section.table, text) if met else []
+    met, over = rows != now, section.object  # an object's sections meet over its own plan
+    says["clashes"] = clashes.added(repo_root, section.table, text, over) if met else []
+    says["cleared"] = clashes.cleared(repo_root, section.table, text, over) if met else []
     return text, {"points": len(rows), **says}
 
 

@@ -4,6 +4,9 @@ Every part is checked by itself when it is counted. Here they are laid over one 
 a point in an opening, a socket where a pipe comes out of the wall or behind a radiator, a
 socket without splash protection beside water, a point above the ceiling, a ceiling lower
 than the top of a window. The distances are data (`templates/sections/checks.json`).
+
+The sections that lie over an object of the plot are laid over one another the same way,
+over the object's plan and by its own tables (`find(..., over=<object>)`).
 """
 
 from __future__ import annotations
@@ -14,10 +17,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from karkas_ai.services import base_plan, ceilings, object_library, plumbing, section_files
+from karkas_ai.services import (
+    base_plan,
+    ceilings,
+    object_library,
+    object_plan,
+    plumbing,
+    section_files,
+)
 from karkas_ai.services.ceilings import Ceiling
 from karkas_ai.services.section_files import FLAT, OUTSIDE, Row
-from karkas_ai.services.sections import CEILINGS, ELECTRICS, WATER
+from karkas_ai.services.sections import CEILINGS, ELECTRICS, WATER, for_object
 
 RULES = Path(__file__).resolve().parents[3] / "templates" / "sections" / "checks.json"
 
@@ -37,7 +47,11 @@ def _what(row: Row, catalog: dict[str, dict[str, Any]]) -> str:
 
 
 def _in_openings(
-    plan: dict[str, Any], rows: list[Row], catalog: dict[str, dict[str, Any]], part: str
+    plan: dict[str, Any],
+    rows: list[Row],
+    catalog: dict[str, dict[str, Any]],
+    part: str,
+    base: str = "Дом",
 ) -> list[Clash]:
     out = []
     for row in rows:
@@ -46,15 +60,19 @@ def _in_openings(
         opening = section_files.opening_at(plan, row)
         if opening:
             text = f"{part}, {_what(row, catalog)}, {row.room}: попадает в проём {opening}"
-            out.append(Clash((part, "Дом"), text))
+            out.append(Clash((part, base), text))
     return out
 
 
-def _wires_and_water(plan: dict[str, Any], wires: list[Row], water: list[Row]) -> list[Clash]:
+def _wires_and_water(
+    plan: dict[str, Any],
+    wires: list[Row],
+    water: list[Row],
+    both: tuple[str, str] = (ELECTRICS.name, WATER.name),
+) -> list[Clash]:
     r = rules()
     devices, fixtures = object_library.library(), plumbing.catalog()
     count = plumbing.of_table(plan, water)
-    both = (ELECTRICS.name, WATER.name)
     out = []
     on_walls = [w for w in wires if w.place not in FLAT and w.room != OUTSIDE]
     names = {f.number: str(fixtures[f.key]["name"]) for f in water}
@@ -132,13 +150,21 @@ def _under_ceilings(
 
 
 def of(
-    plan: dict[str, Any], wires: list[Row], water: list[Row], rows: list[Ceiling]
+    plan: dict[str, Any],
+    wires: list[Row],
+    water: list[Row],
+    rows: list[Ceiling],
+    names: tuple[str, str] = (ELECTRICS.name, WATER.name),
+    base: str = "Дом",
 ) -> list[Clash]:
-    """Every place where the parts meet, as they are in these tables."""
+    """Every place where the parts meet, as they are in these tables.
+
+    `names` are the two sections as their parts are called, `base` is what they lie over.
+    """
     return [
-        *_in_openings(plan, wires, object_library.library(), ELECTRICS.name),
-        *_in_openings(plan, water, plumbing.catalog(), WATER.name),
-        *_wires_and_water(plan, wires, water),
+        *_in_openings(plan, wires, object_library.library(), names[0], base),
+        *_in_openings(plan, water, plumbing.catalog(), names[1], base),
+        *_wires_and_water(plan, wires, water, names),
         *_under_ceilings(plan, rows, wires, water),
     ]
 
@@ -148,8 +174,22 @@ def _text(repo_root: Path, path: Path, given: dict[str, str]) -> str:
     return given.get(path.as_posix(), table.read_text(encoding="utf-8") if table.is_file() else "")
 
 
-def find(repo_root: Path, given: dict[str, str] | None = None) -> list[Clash]:
-    """The clashes of the object's tables; `given` puts a table's new text in place of the kept."""
+def find(repo_root: Path, given: dict[str, str] | None = None, over: str = "") -> list[Clash]:
+    """The clashes of the object's tables; `given` puts a table's new text in place of the kept.
+
+    `over` names an object of the plot: its sections are laid over its own plan.
+    """
+    if over:
+        wires, water = for_object(ELECTRICS, over), for_object(WATER, over)
+        said = {s.key: _text(repo_root, s.table, given or {}) for s in (wires, water)}
+        return of(
+            object_plan.load(repo_root, over),
+            section_files.parse_csv(said[wires.key]) if said[wires.key] else [],
+            section_files.parse_csv(said[water.key]) if said[water.key] else [],
+            [],
+            (wires.name, water.name),
+            over,
+        )
     texts = {
         part.key: _text(repo_root, part.table, given or {}) for part in (ELECTRICS, WATER, CEILINGS)
     }
@@ -161,12 +201,12 @@ def find(repo_root: Path, given: dict[str, str] | None = None) -> list[Clash]:
     )
 
 
-def added(repo_root: Path, table: Path, text: str) -> list[str]:
+def added(repo_root: Path, table: Path, text: str, over: str = "") -> list[str]:
     """The clashes a new text of one table would bring, in words; the standing ones are left out."""
     try:
-        before = {c.text for c in find(repo_root)}
-        after = find(repo_root, {table.as_posix(): text})
-    except (ValueError, KeyError, StopIteration):
+        before = {c.text for c in find(repo_root, over=over)}
+        after = find(repo_root, {table.as_posix(): text}, over)
+    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError):
         return []  # a table that does not count is named by its own check
     return [c.text for c in after if c.text not in before]
 
@@ -179,14 +219,14 @@ def _which(text: str) -> str:
     return _MEASURE.sub("…", text)
 
 
-def cleared(repo_root: Path, table: Path, text: str) -> list[str]:
+def cleared(repo_root: Path, table: Path, text: str, over: str = "") -> list[str]:
     """The standing clashes a new text of one table would take away, in words.
 
     A clash that only changes its distance still stands and is not named here.
     """
     try:
-        before = find(repo_root)
-        after = {_which(c.text) for c in find(repo_root, {table.as_posix(): text})}
-    except (ValueError, KeyError, StopIteration):
+        before = find(repo_root, over=over)
+        after = {_which(c.text) for c in find(repo_root, {table.as_posix(): text}, over)}
+    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError):
         return []
     return [c.text for c in before if _which(c.text) not in after]

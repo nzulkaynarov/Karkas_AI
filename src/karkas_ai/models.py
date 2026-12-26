@@ -299,6 +299,8 @@ class WorkSection(BaseModel):
     makes: str = ""
     #: The layers of the part's drawing; empty for a part without one.
     layers: list[str] = Field(default_factory=list)
+    #: The object of the plot a section lies over; empty for a part of the house.
+    object: str = ""
 
 
 class WorkFilesView(BaseModel):

@@ -16,10 +16,14 @@ from __future__ import annotations
 import copy
 import csv
 import io
+import json
 from pathlib import Path
 from typing import Any
 
 ROOMS = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/object_rooms.csv")
+OUT = Path("02_WORK_IN_PROGRESS/package_standard")  # every object keeps a folder of its own
+RECORD = "object.json"  # the file the object stands by
+MEASURES = "takeoff.json"  # what was measured in that file
 COLUMNS = ("объект", "помещение", "x", "y")
 
 
@@ -62,6 +66,34 @@ def of(data: dict[str, Any], name: str, repo_root: Path | None = None) -> dict[s
         taken[room["name"]] = taken.get(room["name"], 0) + 1
         if taken[room["name"]] > 1:  # a section knows a room by its name: no two alike
             room["name"] = f"{room['name']} {taken[room['name']]}"
+    return plan
+
+
+def slug(name: str) -> str:
+    """The object's name as a folder and as the start of its files' names."""
+    return name.replace(" ", "_")
+
+
+def standing(repo_root: Path) -> list[str]:
+    """The objects that stand on the plot by files of their own, by name."""
+    names = []
+    for path in sorted((repo_root / OUT).glob(f"*/{RECORD}")):
+        try:
+            names.append(str(json.loads(path.read_text(encoding="utf-8"))["name"]))
+        except (ValueError, KeyError, OSError):
+            continue  # a record that does not read names no object
+    return names
+
+
+def load(repo_root: Path, name: str) -> dict[str, Any]:
+    """The plan of an object that stands by its file; says why when there is none."""
+    path = repo_root / OUT / slug(name) / MEASURES
+    if not path.is_file():
+        raise ObjectPlanError(f"У объекта «{name}» ещё нет своего файла: плана нет.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    plan = of(data, name, repo_root)
+    if plan is None:
+        raise ObjectPlanError(f"{name}: {why_not(data)}")
     return plan
 
 

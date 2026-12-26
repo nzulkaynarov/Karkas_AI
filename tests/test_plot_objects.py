@@ -235,7 +235,7 @@ def test_the_same_bodies_under_new_materials_change_the_quantities_alone(tmp_pat
     _stands(root, _data(), [])
     _record(root, 2, {}, {"takeoff_differs": True, "takeoff": ["Дуб: 1,0 → 0,0 шт"]})
     result = po.apply(root, CAD_PYTHON, CAD_PYTHON, 2, "ГИП")
-    assert result == {"packages_rebuilt": []}
+    assert result == {"packages_rebuilt": [], "points_off": []}  # no section lies over it
     applied = base_return.load(root, 2)["applied"]
     assert applied["by"] == "ГИП" and applied["plot_edits"] == 0
     state = po.kept(root, NAME)

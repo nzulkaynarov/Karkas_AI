@@ -164,7 +164,10 @@ def register(app: FastAPI, d: Deps) -> None:
                 remove_missing=payload.remove_missing,
                 progress_cb=cb,
             )
-            return {"packages_rebuilt": result["packages_rebuilt"]}
+            return {
+                "packages_rebuilt": result["packages_rebuilt"],
+                "points_off": result.get("points_off", []),
+            }
 
         return job_queue.enqueue(
             kind="apply_plot_object",

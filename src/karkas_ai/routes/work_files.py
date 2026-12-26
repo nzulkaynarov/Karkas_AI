@@ -10,6 +10,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -29,7 +30,14 @@ from karkas_ai.models import (
     WorkSection,
 )
 from karkas_ai.routes.deps import BASE_GEOMETRY_CONFIRM_DETAIL, Deps, _file_response, _principal
-from karkas_ai.services import base_return, issue_store, section_files, section_return, sections
+from karkas_ai.services import (
+    base_return,
+    issue_store,
+    object_plan,
+    section_files,
+    section_return,
+    sections,
+)
 from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts
 from karkas_ai.services.object_template import TemplateError
 from karkas_ai.services.rebuild_tx import run_rebuild_transaction
@@ -49,11 +57,14 @@ def register(app: FastAPI, d: Deps) -> None:
     job_queue = d.job_queue
     out = cfg.repo_root / section_return.OUT
 
-    def _files(names: tuple[str, ...]) -> list[WorkFile]:
+    def _files(names: tuple[str, ...], of: str = "") -> list[WorkFile]:
+        """The files given out; `of` is the object of the plot whose folder they lie in."""
+        folder = out / object_plan.slug(of) if of else out
+        ask = f"?object={quote(of)}" if of else ""
         return [
-            WorkFile(name=n, url=f"/api/work-files/file/{n}", view=n.endswith(".pdf"))
+            WorkFile(name=n, url=f"/api/work-files/file/{n}{ask}", view=n.endswith(".pdf"))
             for n in names
-            if (out / n).is_file()
+            if (folder / n).is_file()
         ]
 
     def _leads(part: sections.Section | sections.RoomTable) -> str:
@@ -68,6 +79,8 @@ def register(app: FastAPI, d: Deps) -> None:
 
     def _makes(part: sections.Section | sections.RoomTable) -> str:
         code = part.files[0].split("_")[0]
+        if isinstance(part, sections.Section):
+            code = part.standard.code  # an object's files start with the object's name
         pkg = f", пакет «{package_name(part.package)}»" if part.package else ""
         return f"листы {code}{pkg}"
 
@@ -138,8 +151,9 @@ def register(app: FastAPI, d: Deps) -> None:
         ]
         base_waiting, base_last = _waiting(base)
         parts = []
-        for section in sections.PARTS:
+        for section in sections.parts(cfg.repo_root):
             table = cfg.repo_root / section.table
+            over = getattr(section, "object", "")
             standard: dict[str, Any] = {
                 "leads": _leads(section),
                 "returns": "таблицу, чертёж или оба" if ".dxf" in section.accepts else "таблицу",
@@ -167,7 +181,8 @@ def register(app: FastAPI, d: Deps) -> None:
                     key=section.key,
                     title=section.name,
                     note=f"{plural(count, *section.words)}. {section.about} {section.returned}",
-                    files=_files(section.files),
+                    files=_files(section.files, over),
+                    object=over,
                     accepts=list(section.accepts),
                     several=len(section.accepts) > 2,
                     package=bool(section.package),
@@ -198,10 +213,16 @@ def register(app: FastAPI, d: Deps) -> None:
         )
 
     @app.get("/api/work-files/file/{name}")
-    def api_work_file(name: str) -> FileResponse:
-        if name not in (*BASE_FILES, *SECTION_FILES) or not (out / name).is_file():
+    def api_work_file(name: str, object: str = "") -> FileResponse:
+        """A file given out; with `object`, a file of a section that lies over that object."""
+        known: tuple[str, ...] = (*BASE_FILES, *SECTION_FILES)
+        folder = out
+        if object:
+            known = tuple(n for s in sections.objects(cfg.repo_root, object) for n in s.files)
+            folder = out / object_plan.slug(object)
+        if name not in known or not (folder / name).is_file():
             raise HTTPException(status_code=404, detail="Такого файла нет.")
-        return _file_response(out / name)
+        return _file_response(folder / name)
 
     # --- a section back from its specialist
 
@@ -214,7 +235,7 @@ def register(app: FastAPI, d: Deps) -> None:
         """Keep the returned table and drawing with their difference; the table is not changed."""
         by = _principal(request).name
         try:
-            of = sections.by_key(section)
+            of = sections.by_key(section, cfg.repo_root)
         except SectionFileError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         with tempfile.TemporaryDirectory() as tmp:
@@ -267,7 +288,7 @@ def register(app: FastAPI, d: Deps) -> None:
     ) -> JobRecord:
         """Write the edit into the table and rebuild the section's package alone, as one job."""
         record = _section_record(number)
-        section = sections.by_key(record["section"])
+        section = sections.by_key(record["section"], cfg.repo_root)
         if record["applied"]:
             raise HTTPException(status_code=409, detail="Эта правка уже внесена.")
         principal = _principal(request)

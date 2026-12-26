@@ -1310,6 +1310,8 @@ export interface WorkSection {
   makes: string;
   /** The layers of the part's drawing; empty for a part without one. */
   layers: string[];
+  /** The object of the plot a section lies over; empty for a part of the house. */
+  object?: string;
 }
 
 export interface WorkFilesView {

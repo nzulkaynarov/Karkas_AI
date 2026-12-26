@@ -6,20 +6,36 @@ letters, the table's place, the catalog of devices, what is counted from the tab
 
 A part kept as a table by rooms (ceilings) is taken and returned the same way, without a
 drawing: `RoomTable` names how its returned table is compared and its files are made.
+
+A section also lies over an object of the plot that stands by a file of its own
+(`for_object`): the same standard and count over the object's plan, with a table in the
+object's folder beside the house's (`…/<object>/eo_points.csv`) and, beside that table, what
+the object has of its own instead of the house's (`eo_rules.json`: the lines of its panel,
+its input, what to check, how it is called on the sheets). Its key is `electrics@<object>`.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from karkas_ai.services import ceilings, electrical, object_library, plumbing, section_files
+from karkas_ai.services import (
+    ceilings,
+    electrical,
+    object_library,
+    object_plan,
+    plumbing,
+    section_files,
+)
 from karkas_ai.services.section_files import Row, Standard
 
 Rows = list[Row]
 Plan = dict[str, Any]
+Said = Callable[[], dict[str, Any]]  # what an object has of its own, read when it is asked
+HOUSE = "Старый дом"
 
 
 @dataclass(frozen=True)
@@ -36,10 +52,12 @@ class Section:
     words: tuple[str, str, str] = ("точка", "точки", "точек")  # 1, 2 and 5 rows of the table
     about: str = ""  # what the table holds, for the person who takes the files
     led_by: tuple[str, ...] = ()  # sections of the team that lead it, beside its table's own
+    object: str = ""  # the object of the plot it lies over; empty: the house
 
     def file(self, what: str) -> str:
-        """The name of a file given out: `ЭО_точки.xlsx`."""
-        return f"{self.standard.code}_{what}"
+        """The name of a file given out: `ЭО_точки.xlsx`, an object's under its own name."""
+        own = f"{object_plan.slug(self.object)}_" if self.object else ""
+        return f"{own}{self.standard.code}_{what}"
 
     @property
     def files(self) -> tuple[str, ...]:
@@ -95,20 +113,44 @@ def _effect(
     return effect
 
 
-def _electrical_lines() -> dict[str, str]:
-    return {key: str(group["name"]) for key, group in electrical.rules()["groups"].items()}
+def _electrics(title: str = HOUSE, said: Said = dict) -> dict[str, Any]:
+    """What is counted from a table of electrical points, for the house or for an object."""
+
+    def count(plan: Plan, rows: Rows) -> electrical.Electrics:
+        return electrical.of_table(plan, rows, said=said())
+
+    def lines() -> dict[str, str]:
+        groups = {**electrical.rules(), **said()}["groups"]
+        return {key: str(group["name"]) for key, group in groups.items()}
+
+    def sheets(plan: Plan, rows: Rows) -> bytes:
+        from karkas_ai.services import electrical_sheets
+
+        return electrical_sheets.sheets_pdf(count(plan, rows), title)
+
+    return {
+        "lines": lines,
+        "sheets": sheets,
+        "effect": _effect(count, electrical.materials, electrical.remarks),
+    }
 
 
-def _electrical_sheets(plan: Plan, rows: Rows) -> bytes:
-    from karkas_ai.services import electrical_sheets
+def _water(title: str = HOUSE, said: Said = dict) -> dict[str, Any]:
+    """What is counted from a table of water fixtures, for the house or for an object."""
 
-    return electrical_sheets.sheets_pdf(electrical.of_table(plan, rows), "Старый дом")
+    def count(plan: Plan, rows: Rows) -> plumbing.Plumbing:
+        return plumbing.of_table(plan, rows, said())
 
+    def sheets(plan: Plan, rows: Rows) -> bytes:
+        from karkas_ai.services import plumbing_sheets
 
-def _water_sheets(plan: Plan, rows: Rows) -> bytes:
-    from karkas_ai.services import plumbing_sheets
+        return plumbing_sheets.sheets_pdf(count(plan, rows), title)
 
-    return plumbing_sheets.sheets_pdf(plumbing.of_table(plan, rows), "Старый дом")
+    return {
+        "lines": dict,
+        "sheets": sheets,
+        "effect": _effect(count, plumbing.materials, plumbing.remarks),
+    }
 
 
 ELECTRICS = Section(
@@ -118,10 +160,8 @@ ELECTRICS = Section(
     table=Path("02_WORK_IN_PROGRESS/D02_Electrical_Automation/eo_points.csv"),
     package="PKG_01_Electrical",
     catalog=object_library.library,
-    lines=_electrical_lines,
-    sheets=_electrical_sheets,
-    effect=_effect(electrical.of_table, electrical.materials, electrical.remarks),
     about="Место, прибор, высота, линия щита.",
+    **_electrics(),
 )
 WATER = Section(
     key="water",
@@ -130,11 +170,9 @@ WATER = Section(
     table=Path("02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/vk_points.csv"),
     package="PKG_02_MEP_HVAC",
     catalog=plumbing.catalog,
-    lines=dict,
-    sheets=_water_sheets,
-    effect=_effect(plumbing.of_table, plumbing.materials, plumbing.remarks),
     words=("прибор", "прибора", "приборов"),
     about="Приборы с выводами воды и канализации, радиаторы, коллекторы, вводы.",
+    **_water(),
 )
 CEILINGS = RoomTable(
     key="ceilings",
@@ -151,7 +189,55 @@ CEILINGS = RoomTable(
 )
 ALL = (ELECTRICS, WATER)  # the sections of points
 TABLES = (CEILINGS,)
-PARTS: tuple[Section | RoomTable, ...] = (*ALL, *TABLES)
+PARTS: tuple[Section | RoomTable, ...] = (*ALL, *TABLES)  # the parts of the house
+#: A section over an object: how it is counted, and the file of the object's own rules.
+_OBJECT: dict[str, tuple[Callable[[str, Said], dict[str, Any]], str]] = {
+    ELECTRICS.key: (_electrics, "eo_rules.json"),
+    WATER.key: (_water, "vk_rules.json"),
+}
+
+
+def for_object(section: Section, name: str, repo_root: Path | None = None) -> Section:
+    """The section laid over an object of the plot: its own table, files and rules.
+
+    Without `repo_root` the object's own rules are not read: enough to name the section.
+    """
+    count, rules = _OBJECT[section.key]
+    table = section.table.parent / object_plan.slug(name) / section.table.name
+
+    def said() -> dict[str, Any]:
+        path = repo_root / table.with_name(rules) if repo_root is not None else None
+        if path is None or not path.is_file():
+            return {}
+        return dict(json.loads(path.read_text(encoding="utf-8")))
+
+    return replace(
+        section,
+        key=f"{section.key}@{name}",
+        name=f"{section.name} · {name}",
+        table=table,
+        package="",  # no contractor's package is counted from an object's table yet
+        object=name,
+        **count(name, said),
+    )
+
+
+def objects(repo_root: Path, name: str | None = None) -> tuple[Section, ...]:
+    """The sections that lie over objects of the plot: those whose tables exist."""
+    out = []
+    for each in object_plan.standing(repo_root):
+        if name is not None and each != name:
+            continue
+        for section in ALL:
+            own = for_object(section, each, repo_root)
+            if (repo_root / own.table).is_file():
+                out.append(own)
+    return tuple(out)
+
+
+def parts(repo_root: Path) -> tuple[Section | RoomTable, ...]:
+    """Every part that is taken and returned: the house's, then the objects' sections."""
+    return (*PARTS, *objects(repo_root))
 
 
 def plural(n: int, one: str, few: str, many: str) -> str:
@@ -168,8 +254,14 @@ def leads(part: Section | RoomTable) -> set[str]:
     return {part.table.parts[1], *part.led_by}
 
 
-def by_key(key: str) -> Section | RoomTable:
+def by_key(key: str, repo_root: Path | None = None) -> Section | RoomTable:
+    """A part by its key; `electrics@<object>` is the section over that object."""
+    base, _, name = key.partition("@")
     for section in PARTS:
-        if section.key == key:
+        if section.key != base:
+            continue
+        if not name:
             return section
+        if isinstance(section, Section):
+            return for_object(section, name, repo_root)
     raise section_files.SectionFileError(f"Раздела «{key}» нет.")

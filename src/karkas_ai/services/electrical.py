@@ -261,6 +261,13 @@ class Electrics:
     points: tuple[Point, ...]
     #: Power of a line set by a person instead of the typical one: its number → W.
     power: dict[str, int] = field(default_factory=dict)
+    #: An object of the plot: its own rules (lines, input, checks) instead of the house's.
+    said: dict[str, Any] = field(default_factory=dict)
+
+
+def rules_of(eo: Electrics) -> dict[str, Any]:
+    """The rules a section is counted by: the house's, an object's own laid over them."""
+    return {**rules(), **eo.said} if eo.said else rules()
 
 
 def of_scene(scene: dict[str, Any]) -> Electrics:
@@ -268,9 +275,16 @@ def of_scene(scene: dict[str, Any]) -> Electrics:
 
 
 def of_table(
-    plan: dict[str, Any], rows: list[Row], power: dict[str, int] | None = None
+    plan: dict[str, Any],
+    rows: list[Row],
+    power: dict[str, int] | None = None,
+    said: dict[str, Any] | None = None,
 ) -> Electrics:
-    """The points of the table over the plan of the house, under the table's own numbers."""
+    """The points of the table over the plan of the house, under the table's own numbers.
+
+    `said` is what an object of the plot has of its own: the lines of its panel, its input,
+    what to check; the plan is then the object's.
+    """
     items = object_library.library()
     known = {str(room["name"]) for room in plan["rooms"]} | {OUTSIDE}
     wrong = [f"№ {r.number}: нет помещения «{r.room}»" for r in rows if r.room not in known]
@@ -287,6 +301,7 @@ def of_table(
             for r in sorted(rows, key=lambda r: r.number)
         ),
         power or {},
+        said or {},
     )  # fmt: skip
 
 
@@ -799,8 +814,9 @@ def _ceiling_m(house: House) -> float:
 
 def groups(eo: Electrics) -> list[Group]:
     """The panel's lines: what each feeds, its cable by the walls and ceiling, its phase."""
-    house, r = eo.house, rules()
+    house, r = eo.house, rules_of(eo)
     ceiling = _ceiling_m(house)
+    panel = int(r.get("number", 2))  # the panel's number on the plot: 2 is the old house
     all_points = eo.points
     out: list[Group] = []
     load = {f"L{k}": 0 for k in range(1, int(r.get("input", {}).get("phases", 3)) + 1)}
@@ -809,7 +825,7 @@ def groups(eo: Electrics) -> list[Group]:
         mine = [p for p in all_points if p.group == key and p.kind not in BOXES]
         if not mine:
             continue
-        number = f"2.{len(rows) + 1:02d}"
+        number = f"{panel}.{len(rows) + 1:02d}"
         each = int(spec.get("watts_each", 0))
         lit = sum(output(p)[1] or each for p in mine if p.kind in {"light", "outlet"})
         rows.append((key, spec, mine, eo.power.get(number, int(spec.get("watts", lit))), number))
@@ -866,7 +882,7 @@ def feeder_m(eo: Electrics) -> int | None:
     run = abs(panel.x - start.x) + abs(panel.z - start.z)
     ceiling = _ceiling_m(eo.house)
     drops = eo.house.drop(panel, ceiling) + eo.house.drop(start, ceiling)
-    return math.ceil((run + drops) * (1 + float(rules()["cable_reserve"])))
+    return math.ceil((run + drops) * (1 + float(rules_of(eo)["cable_reserve"])))
 
 
 def clear(pascal: PascalMcp, scene_id: str) -> int:
@@ -946,7 +962,7 @@ def remarks(eo: Electrics) -> list[str]:
     """What a person should look at in the points before the fitters start: rooms short of
     sockets by the norm, light nobody can turn on, a street door without a switch beside
     it, consumers that have no point yet."""
-    house, r = eo.house, rules()
+    house, r = eo.house, rules_of(eo)
     c = r.get("checks") or {}
     own = set((r.get("light") or {}).get("own_switch", []))
     found = eo.points

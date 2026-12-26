@@ -9,7 +9,7 @@ import type { SiteSheets } from "@/types/api";
 const sheets: SiteSheets = {
   title: "Электрика",
   release: 2,
-  made_at: "2026-12-27T08:00:00+00:00",
+  made_at: "2026-11-27T08:00:00+00:00",
   replaced_at: null,
   pages: 22,
   sheets: true,
@@ -50,8 +50,8 @@ describe("SheetsPage", () => {
   });
 
   it("says that the sheets were replaced, and the client's album has no codes to check", async () => {
-    show({ ...sheets, title: "Альбом проекта", sheets: false, replaced_at: "2026-12-27T09:00:00+00:00" });
-    expect(await screen.findByText(/Альбом заменён 27 декабря/)).toBeInTheDocument();
+    show({ ...sheets, title: "Альбом проекта", sheets: false, replaced_at: "2026-11-27T09:00:00+00:00" });
+    expect(await screen.findByText(/Альбом заменён 27 ноября/)).toBeInTheDocument();
     expect(screen.getByText(/Теперь действует выпуск 2\. По прежним распечаткам не работайте\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Открыть альбом" })).toBeInTheDocument();
     expect(screen.queryByText(/Наведите на него камеру/)).not.toBeInTheDocument();

@@ -46,7 +46,8 @@ const STEPS: readonly [string, string][] = [
  */
 export function StandardPage() {
   const filesQ = useQuery({ queryKey: ["work-files"], queryFn: api.getWorkFiles });
-  const parts = filesQ.data?.sections ?? [];
+  // the standard is told by the parts of the house; an object's sections follow the same rules
+  const parts = (filesQ.data?.sections ?? []).filter((part) => !part.object);
   const base = filesQ.data?.base_layers ?? [];
   const columns = filesQ.data?.columns ?? [];
   const drawn = parts.filter((p) => p.layers.length > 0);

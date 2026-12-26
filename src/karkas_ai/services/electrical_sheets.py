@@ -433,7 +433,7 @@ def _legend(kinds: list[tuple[str, int, str, str, str]]) -> str:
     return f'<div class="legend">{cells}</div>'
 
 
-def _place(p: Point) -> str:
+def _place(p: Point, whose: str = "дома") -> str:
     if p.side == CEILING and p.length:
         way = "с севера на юг" if p.turn == 90 else "с запада на восток"
         return (
@@ -446,7 +446,7 @@ def _place(p: Point) -> str:
     long = f"; середина, длина {p.length}" if p.length else ""
     if p.room == OUTSIDE:
         wall = {"север": "северный", "юг": "южный", "запад": "западный", "восток": "восточный"}
-        return f"{wall[p.side]} фасад, {p.along} от {corner} угла дома{long}"
+        return f"{wall[p.side]} фасад, {p.along} от {corner} угла {whose}{long}"
     wall = {"север": "северная", "юг": "южная", "запад": "западная", "восток": "восточная"}
     return f"{wall[p.side]} стена, {p.along} от {corner} угла{long}"
 
@@ -489,11 +489,14 @@ def _sheets_of(rows: list[tuple[str, int]]) -> list[list[str]]:
 
 def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
     house = eo.house
+    r = electrical.rules_of(eo)
+    words = r.get("words") or {}  # an object of the plot is not «дом»
+    whose = str(words.get("of_building", "дома"))
     all_points = list(eo.points)
     lines = electrical.groups(eo)
     made = datetime.now().strftime("%d.%m.%Y %H:%M")
     foot = (
-        f"{title} · по таблице точек и обмеру дома"
+        f"{title} · по таблице точек и {words.get('measured', 'обмеру дома')}"
         + (f", версия {version}" if version else "")
         + f" · {made}"
     )
@@ -524,17 +527,16 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
     rows = [
         (
             f'<tr><td class="n">{p.number}</td><td>{_e(p.room)}</td><td>{_e(_name(p))}</td>'
-            f"<td>{_e(_place(p))}</td>"
+            f"<td>{_e(_place(p, whose))}</td>"
             f'<td class="n">{p.height if p.side != CEILING else "—"}</td>'
             f"<td>{group_name.get(p.group, '') if p.kind not in boxes else ''}</td>"
             f"<td>{_e(purpose(p))}</td></tr>",
-            2 if max(len(_place(p)), len(_name(p)), len(purpose(p))) > 52 else 1,
+            2 if max(len(_place(p, whose)), len(_name(p)), len(purpose(p))) > 52 else 1,
         )
         for p in all_points
     ]
     # As many rows as one A3 sheet holds; the rest goes on with its own title.
     parts = _sheets_of(rows)
-    r = electrical.rules()
     inp = r.get("input") or {}
     many = int(inp.get("phases", 3)) > 1
     panel = "".join(
@@ -570,7 +572,7 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
             + (f", кабель {_e(inp['cable'])}" if inp.get("cable") else "")
             + f" — {_e(inp['note'])}; в ведомость не входит."
             + (f" Автомат ввода пропускает: {carry}." if carry and not many else "")
-            + (f" От основного щита участка до щита дома {metres} м кабеля." if metres else "")
+            + (f" От основного щита участка до щита {whose} {metres} м кабеля." if metres else "")
             + (f" У ввода оставить: {_e('; '.join(inp['reserve']))}." if inp.get("reserve") else "")
             + "</p>"
         )
@@ -620,7 +622,7 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
         )
     low = "".join(
         f'<tr><td class="n">{p.number}</td><td>{_e(p.room)}</td><td>{_e(_name(p))}</td>'
-        f"<td>{_e(_place(p))}</td><td>{_e(p.note)}</td></tr>"
+        f"<td>{_e(_place(p, whose))}</td><td>{_e(p.note)}</td></tr>"
         for p in all_points
         if p.group == "low"
     )
@@ -641,7 +643,7 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
                     ("socket_wet", 1, "", "", "влагозащищённая"),
                     ("outlet", 1, "", "", "вывод кабеля"),
                     ("outlet", 1, "", CEILING, "точка на потолке"),
-                    ("panel", 1, "", "", "щит дома"),
+                    ("panel", 1, "", "", f"щит {whose}"),
                     ("cabinet", 1, "", "", "основной щит участка, слаботочный щит"),
                 ]
             ),
@@ -710,7 +712,12 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
         body.append(
             sheet(
                 7,
-                "Умный дом, слаботочка, робот-пылесос: что заложить до отделки",
+                str(
+                    words.get(
+                        "low_title",
+                        "Умный дом, слаботочка, робот-пылесос: что заложить до отделки",
+                    )
+                ),
                 f'<div class="cols">{smart}</div>'
                 + (
                     "<h2>Слаботочные точки</h2><table><tr><th>№</th><th>Помещение</th>"
@@ -739,7 +746,7 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
         low_floor = round(house.floors.get(name, 0.0) * 1000)
         its_floor = (
             f" · высоты — от пола этого помещения: он {'ниже' if low_floor < 0 else 'выше'} "
-            f"пола дома на {abs(low_floor)} мм"
+            f"пола {whose} на {abs(low_floor)} мм"
             if low_floor
             else ""
         )

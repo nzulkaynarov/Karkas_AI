@@ -25,9 +25,10 @@ from ezdxf import recover
 from ezdxf.lldxf.const import DXFError
 from openpyxl import load_workbook
 
-from karkas_ai.services import base_plan, clashes, section_files
+from karkas_ai.services import base_plan, clashes, object_plan, section_files
 from karkas_ai.services.section_files import CEILING, FLAT, FLOOR, OUTSIDE, Row, SectionFileError
 from karkas_ai.services.sections import ELECTRICS, TABLES, RoomTable, Section, by_key
+from karkas_ai.services.sections import objects as sections_over
 
 TABLE = ELECTRICS.table
 RETURNS = Path("02_WORK_IN_PROGRESS/section_returns")
@@ -61,11 +62,24 @@ def issue_plan(repo_root: Path) -> Path:
     return out / PLAN_FILE
 
 
+def plan_of(repo_root: Path, section: Section) -> dict[str, Any]:
+    """The plan the section lies over: the house's, or its object's."""
+    if section.object:
+        return object_plan.load(repo_root, section.object)
+    return base_plan.load(repo_root)
+
+
+def out_of(repo_root: Path, section: Section | RoomTable) -> Path:
+    """Where the section's files are given out: an object's lie in the object's folder."""
+    own = getattr(section, "object", "")
+    return repo_root / OUT / object_plan.slug(own) if own else repo_root / OUT
+
+
 def issue(repo_root: Path, section: Section = ELECTRICS) -> list[Row]:
     """The section's files for the specialist, made from the table as it is now."""
     text = (repo_root / section.table).read_text(encoding="utf-8")
-    rows, plan = section_files.parse_csv(text), base_plan.load(repo_root)
-    out, kept = repo_root / OUT, repo_root / ISSUED
+    rows, plan = section_files.parse_csv(text), plan_of(repo_root, section)
+    out, kept = out_of(repo_root, section), repo_root / ISSUED
     out.mkdir(parents=True, exist_ok=True)
     kept.mkdir(parents=True, exist_ok=True)
     (kept / f"{_mark(text)}.csv").write_text(text, encoding="utf-8")
@@ -83,6 +97,24 @@ def issue(repo_root: Path, section: Section = ELECTRICS) -> list[Row]:
         if section.key in table.follows and (repo_root / table.table).is_file():
             table.issue(repo_root)
     return rows
+
+
+def follow(repo_root: Path, name: str, before: dict[str, Any] | None) -> list[str]:
+    """The sections of an object after its new file: the points follow their walls and the
+    files are made anew. Returns what a person should look at."""
+    off: list[str] = []
+    for section in sections_over(repo_root, name):
+        path = repo_root / section.table
+        try:
+            plan = plan_of(repo_root, section)
+            if before is not None:
+                rows, away = section_files.reseat(_read(path), before, plan)
+                path.write_text(section_files.rows_csv(rows), encoding="utf-8")
+                off += [f"{section.name}: {x}" for x in away]
+            issue(repo_root, section)
+        except (ValueError, KeyError) as exc:  # a room the new file no longer has
+            off.append(f"{section.name}: файлы раздела не пересобраны — {exc}")
+    return off
 
 
 # --- reading what came back
@@ -376,7 +408,7 @@ def _compare_files(
             "clashes": clashes.added(repo_root, section.table, text),
             "cleared": clashes.cleared(repo_root, section.table, text),
         }
-    plan, now = base_plan.load(repo_root), _read(repo_root / section.table)
+    plan, now = plan_of(repo_root, section), _read(repo_root / section.table)
     table, drawn, mark = None, None, ""
     for path in files:
         kind = path.suffix.lower()
@@ -396,12 +428,15 @@ def _compare_files(
     house = taken.with_suffix(".base.json")
     made_over = json.loads(house.read_text(encoding="utf-8")) if known and house.is_file() else None
     if made_over is not None and made_over != (plan.get("sources") or {}):
-        note = "Дом изменился после того, как файл был взят: точки сверены с нынешними стенами"
+        what = "Объект" if section.object else "Дом"
+        note = f"{what} изменился после того, как файл был взят: точки сверены с нынешними стенами"
         says["look"].insert(0, note)
     says["effect"] = section.effect(plan, now, rows) if rows != now else []
     text = section_files.rows_csv(rows)
-    says["clashes"] = clashes.added(repo_root, section.table, text) if rows != now else []
-    says["cleared"] = clashes.cleared(repo_root, section.table, text) if rows != now else []
+    # the parts are laid over one another in the house; an object's are not yet
+    met = rows != now and not section.object
+    says["clashes"] = clashes.added(repo_root, section.table, text) if met else []
+    says["cleared"] = clashes.cleared(repo_root, section.table, text) if met else []
     return text, {"points": len(rows), **says}
 
 
@@ -500,7 +535,7 @@ def apply(
     """
     folder = _folder(repo_root, number)
     record = load(repo_root, number)
-    section = by_key(record["section"])
+    section = by_key(record["section"], repo_root)
     if record["applied"]:
         raise SectionFileError(f"Возврат {number} уже внесён: {record['applied']['at']}.")
 

@@ -281,6 +281,12 @@
       "width": 550,
       "outlets": []
     },
+    "water_heater": {
+      "name": "Водонагреватель накопительный электрический",
+      "kind": "heater",
+      "width": 550,
+      "outlets": []
+    },
     "ufh_manifold": {
       "name": "Коллектор тёплого пола в шкафу",
       "kind": "manifold",

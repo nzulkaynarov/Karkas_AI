@@ -23,6 +23,7 @@ from karkas_ai.services import (
     base_plan,
     base_return,
     clashes,
+    object_plan,
     plot_objects,
     purchase,
     release,
@@ -72,8 +73,9 @@ def _fresh(repo_root: Path, part: sections.Section | sections.RoomTable) -> bool
     if not over.is_file():
         return None  # made before the house was kept beside every version given out
     try:
-        house = json.dumps(base_plan.load(repo_root).get("sources") or {}, sort_keys=True)
-    except base_plan.BasePlanError:
+        plan = section_return.plan_of(repo_root, part)
+        house = json.dumps(plan.get("sources") or {}, sort_keys=True)
+    except (base_plan.BasePlanError, object_plan.ObjectPlanError):
         return False
     return over.read_text(encoding="utf-8") == house
 
@@ -82,14 +84,16 @@ def own(repo_root: Path, principal: Principal) -> list[dict[str, Any]]:
     """The parts this person leads: when their files were made, their returns, what meets them."""
     mine = {key.removeprefix("domain:") for key in principal.acts_for if key.startswith("domain:")}
     parts = [
-        p for p in sections.PARTS if sections.leads(p) & mine and (repo_root / p.table).is_file()
+        p
+        for p in sections.parts(repo_root)
+        if sections.leads(p) & mine and (repo_root / p.table).is_file()
     ]
     if not parts:
         return []
     found = _clashes(repo_root)
     out = []
     for part in parts:
-        given = repo_root / section_return.OUT / part.files[0]
+        given = section_return.out_of(repo_root, part) / part.files[0]
         meets = [c.text for c in found or [] if part.name in c.parts]
         out.append(
             {
@@ -193,7 +197,7 @@ def decisions(repo_root: Path) -> list[dict[str, Any]]:
             }  # fmt: skip
         )
     checks: list[tuple[int, str, set[str], str]] | None = None
-    for part in sections.PARTS:
+    for part in sections.parts(repo_root):
         kept = section_return.listing(repo_root, part)
         if not kept or kept[0].get("applied") or kept[0].get("dismissed"):
             continue

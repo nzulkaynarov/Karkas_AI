@@ -1,8 +1,9 @@
 """A section back from its specialist: compare, then write it in.
 
     uv run python scripts/section_return.py receive <points.xlsx|csv> [<plan.dxf>]
-        [--section electrics|water] [--by NAME]
+        [--section electrics|water|ceilings|electrics@<object>] [--by NAME]
     uv run python scripts/section_return.py apply <number> [--remove] [--by NAME]
+    uv run python scripts/section_return.py issue --section <key>
 
 `receive` keeps the files with their difference and changes nothing. `apply` writes the table
 and rebuilds the sheets and the section's package in one transaction, on the word of the one
@@ -13,7 +14,9 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO_ROOT / "src"), str(REPO_ROOT)]
@@ -21,6 +24,7 @@ sys.path[:0] = [str(REPO_ROOT / "src"), str(REPO_ROOT)]
 from karkas_ai.config import get_settings  # noqa: E402
 from karkas_ai.services import section_return, sections  # noqa: E402
 from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts  # noqa: E402
+from karkas_ai.services.rebuild_tx import run_rebuild_transaction  # noqa: E402
 from karkas_ai.services.section_files import SectionFileError  # noqa: E402
 
 
@@ -31,7 +35,11 @@ def main() -> int:
     receive = commands.add_parser("receive")
     receive.add_argument("files", nargs="+", type=Path)
     receive.add_argument("--by", default="ГИП")
-    receive.add_argument("--section", default="electrics", choices=[s.key for s in sections.PARTS])
+    receive.add_argument(
+        "--section", default="electrics", help="electrics, water, ceilings; electrics@<объект>"
+    )
+    given = commands.add_parser("issue", help="make a section's files anew from its table")
+    given.add_argument("--section", required=True)
     write = commands.add_parser("apply")
     write.add_argument("number", type=int)
     write.add_argument("--remove", action="store_true")
@@ -40,18 +48,34 @@ def main() -> int:
     try:
         if args.command == "receive":
             record = section_return.receive(
-                args.root, args.files, args.by, sections.by_key(args.section)
+                args.root, args.files, args.by, sections.by_key(args.section, args.root)
             )
             print(f"Возврат {record['number']}")
             print(section_return.text(record["difference"]))
             return 0
+        if args.command == "issue":
+            section = sections.by_key(args.section, args.root)
+            if not isinstance(section, sections.Section):
+                raise SectionFileError("Файлы этой части делает её собственная выдача.")
+            rows = section_return.issue(args.root, section)
+            out = section_return.out_of(args.root, section)
+            print(f"{section.name}: {len(rows)} строк, файлы в {out}")
+            return 0
         cfg = get_settings()
-        section = sections.by_key(section_return.load(args.root, args.number)["section"])
+        section = sections.by_key(section_return.load(args.root, args.number)["section"], args.root)
+
+        def alone(before: Callable[[], object]) -> dict[str, Any]:
+            """A part no package is counted from: its table and files, nothing else."""
+            run_rebuild_transaction(args.root, before)
+            return {"packages_rebuilt": []}
+
         result = section_return.apply(
             args.root,
             args.number,
             args.by,
-            lambda before: refresh_eh_derived_artifacts(
+            alone
+            if not section.package
+            else lambda before: refresh_eh_derived_artifacts(
                 repo_root=args.root,
                 freecad_cmd=cfg.freecad_cmd,
                 blender_cmd=cfg.blender_cmd,

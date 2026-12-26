@@ -23,7 +23,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from karkas_ai.services import base_export, base_return, object_plan, object_takeoff
+from karkas_ai.services import (
+    base_export,
+    base_return,
+    object_plan,
+    object_takeoff,
+    section_return,
+)
 from karkas_ai.services.sections import plural
 from scripts.run_dh_engine import resolve_freecad_python
 
@@ -567,9 +573,13 @@ def apply(
             result = {"packages_rebuilt": []}
     except base_return.BaseReturnError as exc:
         raise PlotObjectError(str(exc)) from exc
+    name = record["object"]["name"]
+    earlier = _json(folder(repo_root, name) / object_takeoff.RECORD)
+    before = object_plan.of(earlier, name, repo_root) if earlier else None
     _keep(repo_root, record, by, [n for n in setting if n not in (take or [])])
     index(repo_root, resolve_freecad_python(freecad_cmd))  # read the new file of the plot now
-    return result
+    # the sections that lie over the object follow its new walls
+    return {**result, "points_off": section_return.follow(repo_root, name, before)}
 
 
 def _keep(repo_root: Path, record: dict[str, Any], by: str, left: list[str]) -> None:

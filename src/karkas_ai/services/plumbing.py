@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -74,6 +74,18 @@ class Outlet:
 class Plumbing:
     plan: dict[str, Any]
     rows: tuple[Row, ...]
+    #: An object of the plot: what it has of its own (`heating`: false — nothing of the
+    #: heat is counted or asked for; `words` for the sheets).
+    said: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def whose(self) -> str:
+        """«дома», or what an object of the plot is called in its sheets."""
+        return str((self.said.get("words") or {}).get("of_building", "дома"))
+
+    @property
+    def heated(self) -> bool:
+        return bool(self.said.get("heating", True))
 
     def of(self, key: str) -> list[Row]:
         return [r for r in self.rows if r.key == key]
@@ -85,15 +97,15 @@ class Plumbing:
         return str(self.item(row)["name"])
 
 
-def of_table(plan: dict[str, Any], rows: list[Row]) -> Plumbing:
-    """The fixtures of the table over the plan of the house."""
+def of_table(plan: dict[str, Any], rows: list[Row], said: dict[str, Any] | None = None) -> Plumbing:
+    """The fixtures of the table over the plan of the house, or of an object of the plot."""
     items = catalog()
     known = {str(room["name"]) for room in plan["rooms"]} | {OUTSIDE}
     wrong = [f"№ {r.number}: нет помещения «{r.room}»" for r in rows if r.room not in known]
     wrong += [f"№ {r.number}: нет прибора «{r.key}» в каталоге" for r in rows if r.key not in items]
     if wrong:
         raise PlumbingError("; ".join(wrong) + ".")
-    return Plumbing(plan, tuple(sorted(rows, key=lambda r: r.number)))
+    return Plumbing(plan, tuple(sorted(rows, key=lambda r: r.number)), said or {})
 
 
 def length_of(p: Plumbing, row: Row) -> int:
@@ -157,7 +169,7 @@ def runs(p: Plumbing) -> list[Run]:
     reserve = float(reference()["rules"]["reserve"])
     sources = {
         "water": _first(p, "water_manifold", "water_input"),
-        "dhw": _first(p, "tank", "water_manifold"),
+        "dhw": _first(p, "tank", "water_heater", "water_manifold"),
         "heating": _first(p, "boiler"),
     }
     systems = {r.number: str(p.item(r).get("system", "water")) for r in p.rows}
@@ -173,6 +185,7 @@ def runs(p: Plumbing) -> list[Run]:
     for name, a, b, count in (
         ("ввод воды → коллектор воды", "water_input", "water_manifold", 1),
         ("бойлер ↔ коллектор воды", "tank", "water_manifold", 2),
+        ("водонагреватель ↔ коллектор воды", "water_heater", "water_manifold", 2),
         ("котёл ↔ бойлер", "boiler", "tank", 2),
         ("котёл ↔ коллектор тёплого пола", "boiler", "ufh_manifold", 2),
     ):
@@ -367,8 +380,8 @@ def remarks(p: Plumbing) -> list[str]:
     if any(o.what in WATER for o in ends) and _first(p, "water_manifold", "water_input") is None:
         out.append("Нет ни коллектора воды, ни ввода: длины труб воды не посчитаны")
     if any(o.what == "drain" for o in ends) and not p.of("sewer_outlet"):
-        out.append("Нет выпуска канализации из дома: канализация не посчитана")
-    if not p.of("ufh_manifold"):
+        out.append(f"Нет выпуска канализации из {p.whose}: канализация не посчитана")
+    if p.heated and not p.of("ufh_manifold"):
         out.append("Нет коллектора тёплого пола: контуры не посчитаны")
     if any(o.what in HEAT for o in ends) and _first(p, "boiler") is None:
         out.append("Нет котла: трубы к радиаторам не посчитаны")
@@ -394,7 +407,7 @@ def remarks(p: Plumbing) -> list[str]:
             f"Горячая вода идёт до дальнего прибора {long:g} м: нужна рециркуляция "
             "или второй коллектор ближе к приборам"
         )
-    rooms = heat(p)
+    rooms = heat(p) if p.heated else []
     lived = {str(room["name"]) for room in _heated(p)}
     out += [
         f"{h.room}: потери {h.loss_w} Вт, тёплый пол {h.floor_w} Вт, радиаторы "
@@ -404,11 +417,11 @@ def remarks(p: Plumbing) -> list[str]:
     ]
     need, have = sum(h.loss_w for h in rooms) / 1000, float(rules["boiler_kw"])
     if p.of("boiler") and need > have:
-        out.append(f"Потери дома {need:.1f} кВт больше мощности котла {have:g} кВт")
+        out.append(f"Потери {p.whose} {need:.1f} кВт больше мощности котла {have:g} кВт")
     deep = max((s.total_fall_mm for s in sewer(p)), default=0)
     if deep:
         out.append(
-            f"Канализация: труба у выхода из дома ниже самого дальнего прибора на {deep} мм; "
+            f"Канализация: труба у выхода из {p.whose} ниже самого дальнего прибора на {deep} мм; "
             "проверить, что это выше дна септика"
         )
     if any(p.item(r).get("red_zone") for r in p.rows) or p.of("boiler"):
@@ -416,4 +429,4 @@ def remarks(p: Plumbing) -> list[str]:
             "Газ (ввод, счётчик, подводка к котлу и плите) проектирует и подписывает "
             "организация с лицензией"
         )
-    return out
+    return out + [str(x) for x in p.said.get("notes", [])]  # what the object's own rules add

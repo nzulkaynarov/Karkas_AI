@@ -44,6 +44,7 @@ OPENING = 350.0  # a smaller hole in a wall is not an opening
 HEAD = 2300.0  # what starts higher above the floor stands over the storey, not in it
 ABOVE_DOORS = 2100.0  # a gap that starts higher is the top of a lower wall
 THIN = 60.0  # a "wall" thinner than this is glass
+WALK = 1800  # a passage is at least this high from the floor; a lower hole is not a way
 
 
 def _polys(shape) -> list[Polygon]:
@@ -477,6 +478,8 @@ def plan(bodies: list[tuple], floor: float, cut, shadow) -> dict:
 
                 glass, pane = among(cover["window"])
                 kind = kind or ("window" if glass >= 0.3 * (p1 - p0) else "passage")
+                if kind == "passage" and z1 - floor < WALK:
+                    kind = "window"  # a hole nobody walks through: a hatch, a stove's firebox
                 levels = [(z0, z1, kind, among(cover[kind])[1] if kind in cover else "Проём")]
                 heads = [c[6] for c in cover["door"] if min(c[1], p1) > max(c[0], p0)]
                 over = [c for c in cover["window"] if heads and c[5] >= max(heads) - 100.0]

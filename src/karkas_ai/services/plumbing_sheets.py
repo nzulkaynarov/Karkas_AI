@@ -44,12 +44,12 @@ def _what(o: Outlet) -> str:
     return str(plumbing.reference()["what"].get(o.what, o.what))
 
 
-def _where(o: Outlet) -> str:
+def _where(o: Outlet, whose: str = "дома") -> str:
     if o.side in FLAT:
         return f"{o.side}: {o.along} от западной стены, {o.across} от северной"
     corner = "северного" if o.side in ("запад", "восток") else "западного"
     if o.room == OUTSIDE:
-        return f"фасад, {_SIDE[o.side][:-2]}ый: {o.along} от {corner} угла дома"
+        return f"фасад, {_SIDE[o.side][:-2]}ый: {o.along} от {corner} угла {whose}"
     return f"{_SIDE[o.side]} стена, {o.along} от {corner} угла"
 
 
@@ -255,7 +255,7 @@ def _ends_table(p: Plumbing, ends: list[Outlet], with_room: bool) -> str:
             *([o.room] if with_room else []),
             p.name(by_number[o.number]),
             _what(o),
-            _where(o),
+            _where(o, p.whose),
             o.height,
             o.d,
             ", ".join(x for x in (o.note, by_number[o.number].note) if x),
@@ -274,7 +274,8 @@ def _n(value: float) -> str:
 def sheets_html(p: Plumbing, title: str, version: str | int | None) -> str:
     made = datetime.now().strftime("%d.%m.%Y %H:%M")
     foot = (
-        f"{title} · по таблице приборов и обмеру дома"
+        f"{title} · по таблице приборов и "
+        f"{(p.said.get('words') or {}).get('measured', 'обмеру дома')}"
         + (f", версия {version}" if version else "")
         + f" · {made}"
     )
@@ -320,7 +321,7 @@ def sheets_html(p: Plumbing, title: str, version: str | int | None) -> str:
         floor = float(room.get("floor") or 0)
         its_floor = (
             f" · высоты — от пола этого помещения: он {'ниже' if floor < 0 else 'выше'} "
-            f"пола дома на {abs(floor):g} мм"
+            f"пола {p.whose} на {abs(floor):g} мм"
             if floor
             else ""
         )
@@ -341,7 +342,8 @@ def sheets_html(p: Plumbing, title: str, version: str | int | None) -> str:
                 f"№ {r.number}",
                 p.name(r),
                 _where(
-                    Outlet(r.number, "", "", r.room, r.place, r.along, 0, r.height, 0, r.x, r.y)
+                    Outlet(r.number, "", "", r.room, r.place, r.along, 0, r.height, 0, r.x, r.y),
+                    p.whose,
                 ),
                 r.note,
             ]
@@ -352,7 +354,7 @@ def sheets_html(p: Plumbing, title: str, version: str | int | None) -> str:
                 "Снаружи: вводы, выпуски, краны",
                 _table(["№", "Что", "Где", "Примечание"], rows)
                 + (_ends_table(p, outside, with_room=False) if outside else ""),
-                " · расстояния по фасаду — от угла дома",
+                f" · расстояния по фасаду — от угла {p.whose}",
             )
         )
     laid = plumbing.loops(p)
@@ -397,7 +399,7 @@ def sheets_html(p: Plumbing, title: str, version: str | int | None) -> str:
                     "Ø, мм",
                     "Длина, м",
                     "Падение, мм",
-                    "Всего до выхода из дома, мм",
+                    f"Всего до выхода из {p.whose}, мм",
                 ],
                 [[d.start, d.end, d.d, _n(d.length_m), d.fall_mm, d.total_fall_mm] for d in drains],
                 {2, 3, 4, 5},

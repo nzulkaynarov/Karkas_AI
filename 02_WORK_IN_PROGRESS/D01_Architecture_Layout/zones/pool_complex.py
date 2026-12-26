@@ -10,6 +10,7 @@ Run: python pool_complex.py <out.json>
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -129,7 +130,8 @@ def build() -> dict[str, Any]:
     for n, u in enumerate((2100.0, 4500.0), 1):  # lights under the terrace, looking away from it
         box(f"Прожектор подводный 12 В {n}", fin, "steel", u - 80, V1 - lining - 20, WATER - 680, u + 80, V1 - lining, WATER - 520)  # fmt: skip
     box("Донный слив", fin, "plastic", 3000, V0 + 1650, BOTTOM + lining, 3250, V0 + 1900, BOTTOM + lining + 10)  # fmt: skip
-    box("Вода бассейна, 34 м³", fin, "water", U0 + lining, V0 + lining, BOTTOM + lining, U1 - lining, V1 - lining, WATER, render_only=True)  # fmt: skip
+    # the water is the setting of the object: seen in every view, never counted or ordered
+    box("Вода бассейна", "Вокруг", "water", U0 + lining, V0 + lining, BOTTOM + lining, U1 - lining, V1 - lining, WATER)  # fmt: skip
 
     # the terrace: a slab on compacted fill inside an edge, travertine on top
     kerb = "Борт площадки, бетон 200"
@@ -143,9 +145,11 @@ def build() -> dict[str, Any]:
     around("Мощение площадки: травертин 30, противоскользящий", "Полы", "travertine", stone, FLOOR - PAVE, FLOOR)  # fmt: skip
     ring("Бортовой камень чаши: травертин 300 × 50", "Полы", "travertine", clear, stone, top, FLOOR)  # fmt: skip
 
-    # the cover: slats that roll into a bench at the west end; in the file it lies closed
+    # the cover: slats that roll into a bench at the west end; in the file it is rolled up,
+    # so the water is seen, and it is ordered as one thing made to the size of the basin
     cover = "Покрытие"
-    box("Покрытие-жалюзи автоматическое", cover, "pvc", U0 + lining, V0 + lining, WATER, U1 - lining, V1 - lining, WATER + 15, closed_only=True, ifc="IfcCovering")  # fmt: skip
+    roll = [(155 + 110 * math.cos(math.radians(a)), FLOOR + 200 + 110 * math.sin(math.radians(a))) for a in range(0, 360, 30)]  # fmt: skip
+    prism("Покрытие-жалюзи автоматическое 7,0 × 3,5 м, свёрнуто в скамье", cover, "pvc", roll, V0, V1, ifc="IfcFurniture")  # fmt: skip
     box("Короб ролеты покрытия, скамья 400", cover, "wood", 20, V0 - 150, FLOOR, 290, V1 + 150, FLOOR + 400, ifc="IfcFurniture")  # fmt: skip
     # the handrail at the steps, on the coping of the south side
     rail = "Поручень у ступеней Ø40"

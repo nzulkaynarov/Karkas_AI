@@ -889,6 +889,19 @@ def compare_plot(
     if not returned:
         return {"objects": 0, "changes": [], "names": [], "missing": [], "new": []}
     pairs, gone, copies, unknown = _paired(given, returned, new)
+    # a thing of another building that only shares a name with one of the plot's is not its
+    # copy: an object detailed in a file of its own may call its cladding as a neighbour does
+    ids = {e["gid"] for e in given}
+    homes = {(e["place"].partition(" · ")[0], _stem(e["name"])) for e in given}
+    strangers = [
+        n
+        for n in copies
+        if n["gid"] not in ids
+        and " · " in n["place"]
+        and (n["place"].partition(" · ")[0], _stem(n["name"])) not in homes
+    ]
+    copies = [n for n in copies if not any(n is e for e in strangers)]
+    unknown = [*unknown, *strangers]
     order = {id(e): i for i, e in enumerate(given)}
     changes: list[dict[str, Any]] = []
     for o, n in sorted(pairs, key=lambda p: order[id(p[0])]):

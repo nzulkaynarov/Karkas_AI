@@ -11,8 +11,11 @@ the word of the one who leads the object, and what was left out once stays left 
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
+import math
 import shutil
 import subprocess
 import tempfile
@@ -35,6 +38,10 @@ from karkas_ai.services.sections import plural
 from scripts.run_dh_engine import resolve_freecad_python
 
 WORKER = Path(__file__).resolve().parents[3] / "scripts" / "object_into_plot_worker.py"
+PLACER = WORKER.with_name("object_place_worker.py")
+#: Where the zero of an object's own file stands on the plot: `объект;x;y;поворот` (mm, the
+#: frame of the plot; the turn in degrees counter-clockwise). Data, read anew.
+PLACES = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/object_places.csv")
 OUT = object_takeoff.OUT
 INDEX = OUT / "plot_objects.json"
 RECORD = "object.json"
@@ -358,6 +365,59 @@ def _reach(data: dict[str, Any], zones: list[dict[str, Any]]) -> dict[str, list[
     return out
 
 
+def places(repo_root: Path) -> dict[str, tuple[int, int, int]]:
+    """The objects whose author keeps them around a zero of their own: object → (x, y, turn)."""
+    path = repo_root / PLACES
+    if not path.is_file():
+        return {}
+    rows = csv.DictReader(
+        io.StringIO(path.read_text(encoding="utf-8").lstrip("\ufeff")), delimiter=";"
+    )
+    out = {}
+    for row in rows:
+        name = (row.get("объект") or "").strip()
+        try:
+            out[name] = (int(row["x"]), int(row["y"]), int(row.get("поворот") or 0))
+        except (KeyError, TypeError, ValueError):
+            continue  # a row nobody finished places nothing
+    out.pop("", None)
+    return out
+
+
+def _moved(box: list[int], place: tuple[int, int, int]) -> list[int]:
+    """The outline of a file on the plan once its zero stands at its place."""
+    x, y, turn = place
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    xs = [c * px - s * py + x for px in (box[0], box[2]) for py in (box[1], box[3])]
+    ys = [s * px + c * py + y for px in (box[0], box[2]) for py in (box[1], box[3])]
+    return [round(min(xs)), round(min(ys)), round(max(xs)), round(max(ys))]
+
+
+def _shared(a: list[int], b: list[int]) -> int:
+    """The area two outlines share on the plan."""
+    return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+
+
+def own_frame(box: list[int], place: tuple[int, int, int], target: list[int]) -> bool:
+    """Whether a file lies around its own zero: moved to its place it covers where the object
+    stands better than as it came. A file returned in the frame of the plot is left alone."""
+    return _shared(_moved(box, place), target) > _shared(box, target)
+
+
+def _put(cad_python: Path, ifc: Path, place: tuple[int, int, int]) -> None:
+    """Rewrite the file with its zero at its place on the plot."""
+    command = [str(cad_python), "-I", str(PLACER), str(ifc), str(ifc), *map(str, place)]
+    try:
+        subprocess.run(  # noqa: S603 — our own worker, fixed arguments
+            command, check=True, capture_output=True, text=True, timeout=300
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        detail = getattr(exc, "stderr", "") or str(exc)
+        raise PlotObjectError(
+            f"Файл не встал на своё место: {detail.strip().splitlines()[-1][-300:]}"
+        ) from exc
+
+
 def admit(filename: str, content: bytes) -> str:
     """The checks that need no reading of the file; the plain name of the file."""
     name = Path(filename).name
@@ -390,12 +450,23 @@ def receive(
     if zone is None and (state is None or name not in found["buildings"]):
         raise PlotObjectError(f"Объекта «{name}» на участке нет.")
     remembered = list((state or {}).get("left_out", []))
+    before = _json(folder(repo_root, name) / object_takeoff.RECORD) if state else None
+    place = places(repo_root).get(name)
+    put: tuple[int, int, int] | None = None
     with tempfile.TemporaryDirectory() as tmp:
         incoming = Path(tmp) / file
         incoming.write_bytes(content)
         step(10, "Измеряю файл объекта...")
         try:
             data = object_takeoff.measure(repo_root, incoming, cad_python)
+            if place and object_takeoff.counted(data):
+                z = zone["box"] if zone else None
+                target = [z[0], z[1], z[3], z[4]] if z else _outline(before or data)
+                if own_frame(_outline(data), place, target):
+                    step(25, "Ставлю файл на его место на участке...")
+                    _put(cad_python, incoming, place)
+                    data = object_takeoff.measure(repo_root, incoming, cad_python)
+                    put = place
             if not object_takeoff.counted(data):
                 raise PlotObjectError("В файле нет ни одного предмета объекта.")
             sheets = Path(tmp) / "made"
@@ -413,7 +484,6 @@ def receive(
         own = repo_root / base_return.RETURNS / str(record["number"]) / OWN
         shutil.copytree(sheets, own)
         shutil.copyfile(incoming, own / file)
-    before = _json(folder(repo_root, name) / object_takeoff.RECORD) if state else None
     takeoff, differs = _takeoff_lines(data, before)
     takeoff += _room_lines(
         object_plan.of(data, name, repo_root), before and object_plan.of(before, name, repo_root)
@@ -429,6 +499,14 @@ def receive(
         "takeoff_differs": differs,
         "place": _place_lines(data, before, zone, [z for z in found["zones"] if z["name"] != name]),
     }
+    if put:
+        turn = f", поворот {put[2]}°" if put[2] else ""
+        record["object"]["placed"] = {"x": put[0], "y": put[1], "turn": put[2]}
+        record["object"]["place"].insert(
+            0,
+            f"Файл пришёл в своих координатах: его ноль поставлен на участке в точку "
+            f"x {put[0]}, y {put[1]} мм{turn} — по таблице мест объектов.",
+        )
     base_return._store(repo_root, record)
     step(100, "Файл принят и ждёт решения")
     return record

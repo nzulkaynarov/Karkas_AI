@@ -457,6 +457,25 @@ def test_a_copy_taken_into_the_base_is_known_in_the_owners_own_file() -> None:
     ]
 
 
+def test_a_thing_of_another_building_with_a_neighbours_name_is_new_not_a_copy() -> None:
+    """An object detailed in a file of its own may call its cladding as the sauna does."""
+    sauna = "Сауна · Отделка стен"
+    given = [_thing("Облицовка травертином", "s", 0, 0, 0, 50, 50, 50, steps=[1], place=sauna)]
+    same = _thing("Облицовка травертином", "s", 0, 0, 0, 50, 50, 50, steps=[1], place=sauna)
+    house = _thing(
+        "Облицовка травертином", "h", 900, 0, 0, 990, 50, 50, steps=[2], place="Дом · Фасад"
+    )
+    plot = base_return.compare_plot(given, [same, house], [])
+    assert plot["changes"] == [] and plot["objects"] == 1
+    assert [(n["name"], n["edit"]["like"], n["edit"]["steps"]) for n in plot["new"]] == [
+        ("Облицовка травертином", "", [2])
+    ]
+    # the same name in the same building is a copy, as before
+    twin = _thing("Облицовка травертином", "t", 900, 0, 0, 990, 50, 50, steps=[2], place=sauna)
+    plot = base_return.compare_plot(given, [same, twin], [])
+    assert [c["edit"]["do"] for c in plot["changes"]] == ["add"] and plot["new"] == []
+
+
 @needs_cad
 def test_the_readable_file_has_plain_names_and_reads_back_without_changes(tmp_path: Path) -> None:
     """What the author of the base gets: one body per element, no codes, the same house."""

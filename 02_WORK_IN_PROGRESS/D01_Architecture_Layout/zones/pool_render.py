@@ -149,8 +149,7 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         o.visible_shadow = False
 print("zone volumes taken out:", gone)
 for p in zone["parts"]:
-    if not p.get("closed_only"):  # the cover is shown rolled up: the water is seen
-        solid(p["element"], p["poly"], p["y0"], p["y1"], p["mat"])
+    solid(p["element"], p["poly"], p["y0"], p["y1"], p["mat"])
 
 # light: a warm sun from the south-west and a neutral sky, so nothing turns blue
 sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))

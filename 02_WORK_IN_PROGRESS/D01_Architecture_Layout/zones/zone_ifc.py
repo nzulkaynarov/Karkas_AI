@@ -60,7 +60,8 @@ materials: dict[str, object] = {}
 def style(mat: str) -> object:
     if mat not in styles:
         shade = f.createIfcSurfaceStyleShading(
-            f.createIfcColourRgb(None, *COLOURS[mat]), 0.6 if mat.startswith("glass") else 0.0
+            f.createIfcColourRgb(None, *COLOURS[mat]),
+            0.6 if mat.startswith("glass") else 0.45 if mat == "water" else 0.0,
         )
         styles[mat] = f.createIfcSurfaceStyle(NAMES.get(mat, mat), "BOTH", [shade])
     return styles[mat]

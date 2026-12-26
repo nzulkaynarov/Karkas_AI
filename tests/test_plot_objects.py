@@ -290,6 +290,45 @@ def test_an_objects_return_waits_in_its_own_block_and_is_decided_by_the_gip(
         assert client.get("/api/objects", headers=GIP).json()["objects"][0]["waiting"] is None
 
 
+def test_a_file_around_its_own_zero_is_known_by_where_it_would_stand(tmp_path: Path) -> None:
+    """The table of places says where an object's zero stands; a file already there stays."""
+    table = tmp_path / po.PLACES
+    table.parent.mkdir(parents=True)
+    assert po.places(tmp_path) == {}
+    table.write_text(
+        "объект;x;y;поворот\nНовый дом;10640;15300;0\nПодиум;1000;2000;90\nБез места;;;\n;1;2;0\n",
+        encoding="utf-8",
+    )
+    assert po.places(tmp_path) == {"Новый дом": (10640, 15300, 0), "Подиум": (1000, 2000, 90)}
+    zone, place = [6250, 16800, 15274, 24800], (10640, 15300, 0)
+    own = [-4000, 0, 4000, 9500]  # as the author's program keeps it
+    assert po._moved(own, place) == [6640, 15300, 14640, 24800]
+    assert po.own_frame(own, place, zone)
+    assert not po.own_frame(po._moved(own, place), place, zone)  # returned in the plot's frame
+    # a quarter turn counter-clockwise: what lay east of the zero lies north of it
+    assert po._moved([0, 0, 4000, 1000], (1000, 2000, 90)) == [0, 2000, 1000, 6000]
+
+
+@needs_cad
+def test_a_file_is_moved_to_its_place_as_one_piece(tmp_path: Path) -> None:
+    """Ids, names and bodies stay; the measures read where the table of places says."""
+    script, thing = tmp_path / "object.py", tmp_path / "дом.ifc"
+    script.write_text(_OBJECT, encoding="utf-8")
+    subprocess.run([str(CAD_PYTHON), str(script), str(thing)], check=True)
+    was = object_takeoff.measure(tmp_path, thing, CAD_PYTHON)
+    po._put(CAD_PYTHON, thing, (10640, 15300, 0))
+    now = object_takeoff.measure(tmp_path, thing, CAD_PYTHON)
+    assert [e["id"] for e in now["elements"]] == [e["id"] for e in was["elements"]]
+    for a, b in zip(was["elements"], now["elements"], strict=True):
+        assert [b["box"][i] - a["box"][i] for i in range(6)] == [10640, 15300, 0] * 2
+        assert b["volume_m3"] == a["volume_m3"] and b["name"] == a["name"]
+    po._put(CAD_PYTHON, thing, (0, 0, 90))  # turned about the file's zero
+    turned = object_takeoff.measure(tmp_path, thing, CAD_PYTHON)
+    for a, b in zip(now["elements"], turned["elements"], strict=True):
+        assert b["box"][0] == -a["box"][4] and b["box"][1] == a["box"][0]
+        assert b["box"][2] == a["box"][2]
+
+
 @needs_cad
 @pytest.mark.slow
 def test_an_object_comes_by_its_file_and_then_by_its_next_one(

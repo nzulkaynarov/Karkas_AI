@@ -120,3 +120,21 @@ def test_the_worker_measures_the_bodies_of_a_real_file(tmp_path: Path) -> None:
     assert all(e["side_m2"] > e["up_m2"] for e in walls)
     slabs = [e for e in data["elements"] if e["type"] == "IfcSlab"]
     assert slabs and all(e["up_m2"] > 0 and e["at"] for e in slabs)
+
+
+def test_what_lies_lower_than_the_floor_is_shown_on_the_plan() -> None:
+    """A basin in a terrace: its lining and its steps read on the plan, its concrete does not."""
+    data = _data()
+    assert takeoff.sunk(data) == [] and takeoff.SUNK not in takeoff.sheet_html(data, "Сауна")
+    low = {"shadow": [SQUARE], "side_m2": 1.0}
+    data["elements"] += [
+        _el("Ступени чаши", "IfcStair", "Чаша", box=[0, 0, -900, 1200, 3000, 120], **low),
+        _el("Отделка дна", "IfcCovering", "Чаша", box=[0, 0, -1000, 4000, 3000, -990], **low),
+        _el("Дно чаши", "IfcFooting", "Фундамент", box=[0, 0, -1250, 4000, 3000, -1000], **low),
+        _el("Плита под полом", "IfcSlab", "Фундамент", box=[0, 0, 300, 4000, 3000, 420], **low),
+        _el("Яма у забора", "IfcSlab", "Вокруг", box=[0, 0, -500, 4000, 3000, 0], **low),
+    ]
+    assert [e["name"] for e in takeoff.sunk(data)] == ["Отделка дна", "Ступени чаши"]
+    page = takeoff.sheet_html(data, "Бассейн")
+    assert page.count(f'fill="{takeoff.SUNK}"') == 2 and "светло-синее — то, что ниже пола" in page
+    assert takeoff.floor_area(data) == 12.0  # nothing of it is a floor

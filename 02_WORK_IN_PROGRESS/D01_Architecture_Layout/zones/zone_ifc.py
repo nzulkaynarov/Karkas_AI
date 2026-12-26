@@ -13,6 +13,7 @@ from pathlib import Path
 import ifcopenshell
 import ifcopenshell.api.aggregate
 import ifcopenshell.api.context
+import ifcopenshell.api.material
 import ifcopenshell.api.root
 import ifcopenshell.api.spatial
 import ifcopenshell.api.unit
@@ -25,6 +26,11 @@ COLOURS = {
     "glass_frosted": (0.82, 0.88, 0.88), "glass_bronze": (0.6, 0.47, 0.35), "stove": (0.08, 0.08, 0.08),
     "stone": (0.3, 0.29, 0.28), "concrete_dark": (0.16, 0.16, 0.16), "stone_dark": (0.17, 0.17, 0.18),
     "dark_metal": (0.1, 0.1, 0.11), "membrane": (0.3, 0.3, 0.3), "sofa": (0.62, 0.59, 0.54), "water": (0.2, 0.45, 0.5), "white": (0.93, 0.93, 0.91), "deck": (0.6, 0.45, 0.3),
+}  # fmt: skip
+COLOURS |= {
+    "fill": (0.55, 0.5, 0.42), "screed": (0.6, 0.6, 0.58), "travertine": (0.85, 0.8, 0.7),
+    "mosaic": (0.35, 0.62, 0.7), "steel": (0.72, 0.73, 0.74), "plastic": (0.92, 0.92, 0.9),
+    "wood": (0.5, 0.36, 0.24), "pvc": (0.8, 0.82, 0.82), "cloth": (0.8, 0.78, 0.72),
 }  # fmt: skip
 CLASS = {"Стены": "IfcWall", "Перегородки": "IfcWall", "Крыша": "IfcRoof", "Полы": "IfcSlab",
          "Фундамент": "IfcFooting", "Потолок": "IfcCovering", "Оборудование": "IfcFurniture"}  # fmt: skip
@@ -45,6 +51,10 @@ origin = f.createIfcLocalPlacement(
     None, f.createIfcAxis2Placement3D(f.createIfcCartesianPoint((0.0, 0.0, 0.0)))
 )
 styles: dict[str, object] = {}
+#: Where the description names its materials plainly, the file names them so and gives every
+#: element its material: the quantities are then summed by material, and a colour keeps its name.
+NAMES: dict[str, str] = zone.get("materials", {})
+materials: dict[str, object] = {}
 
 
 def style(mat: str) -> object:
@@ -52,7 +62,7 @@ def style(mat: str) -> object:
         shade = f.createIfcSurfaceStyleShading(
             f.createIfcColourRgb(None, *COLOURS[mat]), 0.6 if mat.startswith("glass") else 0.0
         )
-        styles[mat] = f.createIfcSurfaceStyle(mat, "BOTH", [shade])
+        styles[mat] = f.createIfcSurfaceStyle(NAMES.get(mat, mat), "BOTH", [shade])
     return styles[mat]
 
 
@@ -87,7 +97,7 @@ for part in zone["parts"]:
     if not part.get("render_only"):
         elements.setdefault((part["group"], part["element"]), []).append(part)
 for (group, name), pieces in elements.items():
-    kind = CLASS.get(group, "IfcBuildingElementProxy")
+    kind = pieces[0].get("ifc") or CLASS.get(group, "IfcBuildingElementProxy")
     if group == "Окна и двери":
         kind = "IfcDoor" if name.startswith("Дверь") else "IfcWindow"
     element = ifcopenshell.api.root.create_entity(f, ifc_class=kind, name=name)
@@ -95,6 +105,13 @@ for (group, name), pieces in elements.items():
     shape = f.createIfcShapeRepresentation(body, "Body", "Brep", [brep(p) for p in pieces])
     element.Representation = f.createIfcProductDefinitionShape(None, None, [shape])
     groups.setdefault(group, []).append(element)
+    made_of = NAMES.get(pieces[0]["mat"])
+    if made_of:
+        if made_of not in materials:
+            materials[made_of] = ifcopenshell.api.material.add_material(f, name=made_of)
+        ifcopenshell.api.material.assign_material(
+            f, products=[element], material=materials[made_of]
+        )
 for group, members in groups.items():
     storey = ifcopenshell.api.root.create_entity(f, ifc_class="IfcBuildingStorey", name=group)
     ifcopenshell.api.aggregate.assign_object(f, products=[storey], relating_object=building)

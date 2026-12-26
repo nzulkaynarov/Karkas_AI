@@ -117,6 +117,21 @@ def floor_area(data: dict[str, Any]) -> float:
     return sum(float(e["up_m2"]) for e in floors(data) if e["group"] not in AROUND)
 
 
+def sunk(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the object holds lower than its floor, the lowest first: the lining of a basin,
+    the steps down into it, a cover on the water. Foundations are not shown on a plan."""
+    level = floor_level(data)
+    low = [
+        e
+        for e in counted(data)
+        if int(e["box"][5]) <= level - 50
+        and e["type"] != "IfcFooting"
+        and e["group"] != "Фундамент"
+        and e["shadow"]
+    ]
+    return sorted(low, key=lambda e: int(e["box"][5]))
+
+
 def from_above(data: dict[str, Any]) -> bool:
     """Whether the object has neither a floor nor anything the plan would cut: it is then
     drawn as it is seen from above."""
@@ -214,6 +229,7 @@ _CSS = (
 _SCALES = (25, 40, 50, 75, 100, 150, 200)
 _PAPER = (215.0, 245.0)  # the room the plan may take on the sheet, mm
 WALL, GLASS, SOFT, FLOOR = "#3a3833", "#2a7f9e", "#8d8a82", "#f3eee2"
+SUNK = "#dfeaf0"  # what lies lower than the floor: a basin, a pit, steps down
 
 
 def _path(rings: list[list[list[float]]], at: Any) -> str:
@@ -256,6 +272,13 @@ def plan_svg(data: dict[str, Any], plan: dict[str, Any] | None = None) -> tuple[
             f'<path d="{_path(e["shadow"], at)}" fill="{FLOOR}" '
             f'stroke="{SOFT}" stroke-width=".15"/>'
         )
+    below = sunk(data) if named else []
+    for fill in (SUNK, "none"):  # under the floor: one tone, then every outline over it
+        for e in below:
+            body.append(
+                f'<path d="{_path(e["shadow"], at)}" fill="{fill}" '
+                f'stroke="{SOFT}" stroke-width=".18"/>'
+            )
     for e in data["elements"]:  # low things under the cut: furniture, fixtures, the setting
         low = e["box"][5] <= cut and e["box"][5] > level + 50 and e["box"][2] < cut
         flat = e["type"] in ("IfcSlab", "IfcCovering", "IfcFooting", "IfcBeam")
@@ -356,6 +379,7 @@ def sheet_html(data: dict[str, Any], title: str, plan: dict[str, Any] | None = N
         legend = (
             f"{_floor_words(data)} · тёмное — стены в разрезе, голубое — окна и двери, "
             "тонкое серое — то, что ниже разреза"
+            + (", светло-синее — то, что ниже пола" if sunk(data) else "")
         )
         floor_part = (
             "<h2>Полы и настилы на плане</h2>"

@@ -23,6 +23,7 @@ from karkas_ai.services import (
     base_plan,
     base_return,
     clashes,
+    plot_objects,
     purchase,
     release,
     section_return,
@@ -170,16 +171,20 @@ def _summary(record: dict[str, Any]) -> list[str]:
 
 
 def decisions(repo_root: Path) -> list[dict[str, Any]]:
-    """The returned files nobody has decided on: the latest of the base and of every part."""
+    """The returned files nobody has decided on: the latest of the base, of every object of
+    the plot and of every part."""
     out = []
-    base = base_return.listing(repo_root)
-    if base and not (base[0].get("applied") or base[0].get("dismissed")):
-        r = base[0]
-        parts = base_return.sections(r)
+    returned = base_return.listing(repo_root)
+    base = [r for r in returned if not r.get("object")][:1]
+    for r in [*base, *plot_objects.waiting(returned).values()]:
+        if r.get("applied") or r.get("dismissed"):
+            continue
+        own = r.get("object")
+        parts = plot_objects.sections(r) if own else base_return.sections(r)
         out.append(
             {
-                "section": "base",
-                "title": "Дом и участок",
+                "section": "object" if own else "base",
+                "title": own["name"] if own else "Дом и участок",
                 "number": r["number"],
                 "by": r["by"],
                 "at": r["at"],

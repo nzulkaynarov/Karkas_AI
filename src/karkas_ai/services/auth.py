@@ -126,6 +126,8 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/base/returns$")),
     # A section back from its specialist: kept and compared, the table unchanged.
     ("POST", re.compile(r"^/api/section/returns$")),
+    # An object of the plot back from its author: measured and compared, the plot unchanged.
+    ("POST", re.compile(r"^/api/objects/returns$")),
     # An album of a release marked as handed over, or the mark taken away.
     ("POST", re.compile(r"^/api/handed$")),
     ("DELETE", re.compile(r"^/api/handed/\w+/\d+$")),
@@ -172,6 +174,8 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     # The files people take into their own programs, and what came back.
     ("GET", re.compile(r"^/api/work-files(/file/[^/]+)?$")),
     ("GET", re.compile(r"^/api/section/returns/\d+(/file/[^/]+)?$")),
+    # The objects of the plot: their files and the files of a return that waits.
+    ("GET", re.compile(r"^/api/objects(/returns/\d+/file/[^/]+|/file/[^/]+/[^/]+)?$")),
     # The releases the ГИП approved: the team reads them, only the ГИП makes one.
     ("GET", re.compile(r"^/api/releases(/next|/\d+(/file/.+|/compare/\d+|/album/\w+)?)?$")),
     # The first screen by what a person does, and the list to buy by the latest release.

@@ -111,6 +111,17 @@ def floors(data: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def floor_area(data: dict[str, Any]) -> float:
+    """The floors and decks of the object itself, m²: without the platforms around it."""
+    return sum(float(e["up_m2"]) for e in floors(data) if e["group"] not in AROUND)
+
+
+def from_above(data: dict[str, Any]) -> bool:
+    """Whether the object has neither a floor nor anything the plan would cut: it is then
+    drawn as it is seen from above."""
+    return not floors(data) and not any(e["cut"] for e in counted(data))
+
+
 def _size(e: dict[str, Any]) -> str:
     x0, y0, z0, x1, y1, z1 = e["box"]
     return f"{x1 - x0} × {y1 - y0} × {z1 - z0}"
@@ -217,11 +228,10 @@ def plan_svg(data: dict[str, Any]) -> tuple[str, int]:
     own = counted(data)
     level, cut = floor_level(data), int(data["cut_level"])
     named = floors(data)
-    frame = [e for e in own if e["cut"] or e in named]
+    above = from_above(data)  # nothing stands at the cut: a podium, a pool, a platform
+    frame = own if above else [e for e in own if e["cut"] or e in named]
     if not frame:
-        raise TakeoffError(
-            "В файле нет ни пола, ни стен на высоте разреза: план не из чего чертить."
-        )
+        raise TakeoffError("В файле нет ни одного предмета объекта: план не из чего чертить.")
     x0 = min(e["box"][0] for e in frame) - 400
     y0 = min(e["box"][1] for e in frame) - 400
     x1 = max(e["box"][3] for e in frame) + 400
@@ -244,7 +254,8 @@ def plan_svg(data: dict[str, Any]) -> tuple[str, int]:
         )
     for e in data["elements"]:  # low things under the cut: furniture, fixtures, the setting
         low = e["box"][5] <= cut and e["box"][5] > level + 50 and e["box"][2] < cut
-        if low and e["type"] not in ("IfcSlab", "IfcCovering", "IfcFooting", "IfcBeam"):
+        flat = e["type"] in ("IfcSlab", "IfcCovering", "IfcFooting", "IfcBeam")
+        if above or (low and not flat):
             body.append(
                 f'<path d="{_path(e["shadow"], at)}" fill="none" '
                 f'stroke="{SOFT}" stroke-width=".18"/>'
@@ -320,7 +331,7 @@ def sheet_html(data: dict[str, Any], title: str) -> str:
     svg, scale = plan_svg(data)
     named = floors(data)
     rooms = [[n, e["name"], e["material"], _n(float(e["up_m2"]))] for n, e in enumerate(named, 1)]
-    inside = sum(float(e["up_m2"]) for e in named if e["group"] not in AROUND)
+    inside = floor_area(data)
     groups: dict[str, int] = {}
     for e in counted(data):
         groups[e["group"]] = groups.get(e["group"], 0) + 1
@@ -331,22 +342,32 @@ def sheet_html(data: dict[str, Any], title: str) -> str:
     ][:16]
     source = ", ".join(data["sources"])
     mark = next(iter(data["sources"].values()))[:8]
+    if from_above(data):
+        what, legend, floor_part = "вид сверху", "контуры предметов, как они видны сверху", ""
+    else:
+        what = "план на высоте 1200 мм от пола"
+        legend = (
+            f"{_floor_words(data)} · тёмное — стены в разрезе, голубое — окна и двери, "
+            "тонкое серое — то, что ниже разреза"
+        )
+        floor_part = (
+            "<h2>Полы и настилы на плане</h2>"
+            + _table(["№", "Что", "Материал", "Площадь, м²"], rooms, {0, 3})
+            + f"<p>Полы и настилы объекта без площадок вокруг него: {_n(inside)} м².</p>"
+        )
     return (
         f'<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><style>{_CSS}</style></head>'
-        f"<body><h1>{_e(title)}: план на высоте 1200 мм от пола, 1:{scale}</h1>"
+        f"<body><h1>{_e(title)}: {what}, 1:{scale}</h1>"
         f'<p class="sub">Сделано из файла автора «{_e(source)}» ({mark}) · '
-        f"{datetime.now():%d.%m.%Y %H:%M} · север вверху · {_floor_words(data)} · "
-        "тёмное — стены в разрезе, голубое — окна и двери, тонкое серое — то, что ниже разреза"
+        f"{datetime.now():%d.%m.%Y %H:%M} · север вверху · {legend}"
         f'</p><div class="row"><div>{svg}</div><div class="side">'
-        "<h2>Полы и настилы на плане</h2>"
-        + _table(["№", "Что", "Материал", "Площадь, м²"], rooms, {0, 3})
-        + f"<p>Полы и настилы объекта без площадок вокруг него: {_n(inside)} м².</p>"
-        "<h2>Из чего состоит</h2>"
+        + floor_part
+        + "<h2>Из чего состоит</h2>"
         + _table(["Группа", "Предметов"], [[g, c] for g, c in groups.items()], {1})
         + "<h2>Главные материалы</h2>"
         + _table(["Материал", "К заказу"], materials, {1})
         + "<p>Полная таблица по каждому предмету — в файле объёмов. Несущие конструкции, "
-        "печь с дымоходом и электрику парной проверяет инженер.</p>"
+        "печи с дымоходами, газ и электрику проверяет инженер.</p>"
         "</div></div></body></html>"
     )
 
@@ -365,8 +386,14 @@ def issue(repo_root: Path, ifc: Path, cad_python: Path, name: str = "") -> dict[
     """
     name = name or ifc.stem
     data = measure(repo_root, ifc, cad_python)
-    title = name.replace("_", " ")
     folder = repo_root / OUT / name
+    files = write(data, folder, name)
+    return {"folder": folder, "files": files, "elements": len(counted(data)), "data": data}
+
+
+def write(data: dict[str, Any], folder: Path, name: str) -> list[str]:
+    """The table of quantities, the sheet and the measures themselves, into a folder."""
+    title = name.replace("_", " ")
     folder.mkdir(parents=True, exist_ok=True)
     files = {
         f"{name}_объёмы.xlsx": table_xlsx(data, title),
@@ -375,4 +402,4 @@ def issue(repo_root: Path, ifc: Path, cad_python: Path, name: str = "") -> dict[
     for file, content in files.items():
         (folder / file).write_bytes(content)
     (folder / RECORD).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    return {"folder": folder, "files": sorted(files), "elements": len(counted(data)), "data": data}
+    return sorted(files)

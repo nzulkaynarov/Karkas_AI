@@ -1320,6 +1320,24 @@ export interface WorkFilesView {
   columns: string[];
 }
 
+/** An object of the plot: a zone that waits for its file, or one detailed in a file. */
+export interface PlotObject {
+  name: string;
+  kind: "zone" | "object";
+  note: string;
+  /** When it came into the model of the plot, and when its present file did. */
+  since: string;
+  file_at: string;
+  files: WorkFile[];
+  waiting: WorkReturn | null;
+}
+
+export interface PlotObjectsView {
+  objects: PlotObject[];
+  /** Why the list is empty. */
+  note: string;
+}
+
 /** A release: the set of versions the ГИП approved, kept with fingerprints. */
 export interface ReleaseSummary {
   number: number;

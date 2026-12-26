@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WorkFiles } from "@/components/WorkFiles";
 import { AuthContext } from "@/lib/auth";
-import type { AuthMe, WorkFilesView, WorkReturn } from "@/types/api";
+import type { AuthMe, PlotObject, WorkFilesView, WorkReturn } from "@/types/api";
 
 const GIP: AuthMe = { name: "Алишер Юсупов", role: "gip", role_label: "ГИП", auth_enabled: true };
 const FOREMAN: AuthMe = { name: "Электрик", role: "foreman", role_label: "Прораб", auth_enabled: true };
@@ -71,10 +71,34 @@ const view = (waiting: WorkReturn | null, base: WorkReturn | null = null): WorkF
   ],
 });
 
-function respond(files: WorkFilesView) {
+const SAUNA: PlotObject = {
+  name: "Сауна и хозблок",
+  kind: "object",
+  note: "141 предмет в 15 группах. Полы и настилы 27,3 м².",
+  since: "2026-12-26T08:16:42+00:00",
+  file_at: "2026-12-26T08:16:42+00:00",
+  files: [
+    { name: "Сауна.ifc", url: "/api/objects/file/Сауна и хозблок/Сауна.ifc", view: false },
+    { name: "Сауна_план.pdf", url: "/api/objects/file/Сауна и хозблок/Сауна_план.pdf", view: true },
+  ],
+  waiting: null,
+};
+const KITCHEN: PlotObject = {
+  name: "Летняя кухня с мангалом",
+  kind: "zone",
+  note: "Пока зона: место на участке 8,0 × 2,9 м, без проработки.",
+  since: "",
+  file_at: "",
+  files: [],
+  waiting: null,
+};
+
+function respond(files: WorkFilesView, objects: PlotObject[] = [], jobs: unknown[] = []) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = String(input);
     if (url === "/api/work-files") return new Response(JSON.stringify(files));
+    if (url === "/api/objects") return new Response(JSON.stringify({ objects, note: "" }));
+    if (url === "/api/jobs") return new Response(JSON.stringify(jobs));
     return new Response(JSON.stringify({ id: "job-1", status: "queued" }));
   });
 }
@@ -139,6 +163,58 @@ describe("WorkFiles", () => {
       confirm_base_geometry: true,
       windows: false,
       new: ["Основание веранды"],
+      remove_missing: false,
+    });
+  });
+
+  it("lists the objects of the plot: what stands by its file, and the zones that wait", async () => {
+    respond(view(null), [SAUNA, KITCHEN]);
+    wrap(FOREMAN, <WorkFiles />);
+    expect(await screen.findByRole("heading", { name: "Объекты участка" })).toBeInTheDocument();
+    expect(await screen.findByText(/в модели участка с 26 декабря/)).toBeInTheDocument();
+    expect(screen.getByText(/141 предмет в 15 группах.*Файл автора от 26 декабря/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Сауна_план\.pdf/ })).toHaveAttribute("target", "_blank");
+    expect(screen.getByLabelText("Вернуть новый файл: Сауна и хозблок")).toHaveAttribute("accept", ".ifc");
+    expect(screen.getByLabelText("Вернуть файл объекта: Летняя кухня с мангалом")).toBeInTheDocument();
+  });
+
+  it("says why an object's file was not taken", async () => {
+    const failed = { id: "job-1", status: "failed", progress_pct: 10, step_message: "", error: "Файл «кухня.ifc» не читается." };
+    const fetched = respond(view(null), [KITCHEN], [failed]);
+    wrap(FOREMAN, <WorkFiles />);
+    const input = await screen.findByLabelText("Вернуть файл объекта: Летняя кухня с мангалом");
+    fireEvent.change(input, { target: { files: [new File(["x"], "кухня.ifc")] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Файл «кухня.ifc» не читается.");
+    const sent = fetched.mock.calls.find(([url]) => String(url) === "/api/objects/returns");
+    expect((sent?.[1]?.body as FormData).get("name")).toBe("Летняя кухня с мангалом");
+  });
+
+  it("writes an object into the plot only after the confirmation, with the setting the ГИП named", async () => {
+    const waiting = came({
+      section: "object",
+      number: 5,
+      files: [{ name: "Сауна_2.ifc", url: "/api/objects/returns/5/file/Сауна_2.ifc", view: false }],
+      parts: [{ key: "setting", title: "Обстановка из файла: на участок только по вашему слову", lines: ["Отмостка"] }],
+      choices: { remove_missing: false, windows: false, new: ["Отмостка"], missing: 2 },
+    });
+    const fetched = respond(view(null), [{ ...SAUNA, waiting }]);
+    wrap(GIP, <WorkFiles />);
+    expect(await screen.findByText("Сауна и хозблок: что изменено в возвращённом файле")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Взять на участок из обстановки файла: Отмостка"));
+    expect(screen.getByLabelText(/Убрать с участка всё, чего в новом файле нет\s*: 2/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Внести в модель участка" }));
+    expect(await screen.findByText("Изменение модели участка")).toBeInTheDocument();
+    expect(screen.getByText("Старый дом, пакеты и смета не меняются.")).toBeInTheDocument();
+    expect(fetched.mock.calls.some(([url]) => String(url).endsWith("/apply"))).toBe(false);
+    fireEvent.click(screen.getByLabelText(/подтверждаю изменение модели участка/));
+    fireEvent.click(screen.getByRole("button", { name: "Подтвердить и пересобрать" }));
+    await waitFor(() =>
+      expect(fetched.mock.calls.some(([url]) => String(url) === "/api/objects/returns/5/apply")).toBe(true),
+    );
+    const sent = fetched.mock.calls.find(([url]) => String(url) === "/api/objects/returns/5/apply");
+    expect(JSON.parse(String(sent?.[1]?.body))).toMatchObject({
+      confirm_base_geometry: true,
+      new: ["Отмостка"],
       remove_missing: false,
     });
   });

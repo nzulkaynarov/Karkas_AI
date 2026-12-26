@@ -1,9 +1,9 @@
 """An object's own file laid over the file of the whole plot.
 
 Runs in the CAD runtime Python:
-    /data/luna-cad/runtime/freecad/usr/bin/python zone_into_plot.py \\
+    /data/luna-cad/runtime/freecad/usr/bin/python object_into_plot_worker.py \\
         <Весь_участок.ifc> <object.ifc> <out.ifc> <building name> [--skip NAME]...
-        [--replaces NAME]...
+        [--left-out NAME]... [--replaces NAME]...
 
 A detailed object comes as a file of its own, in its own units, with its groups as storeys.
 The plot takes new objects only from a returned file of the whole plot
@@ -12,7 +12,10 @@ plot as it was given out, plus the object's elements under one building, each in
 under its name and id, in the colours and with the names of the materials of its file. Nothing
 of the plot itself is touched but what the object takes the place of (`--replaces`: the
 volume that marked its zone), which the file then lacks; what the object's file carries only
-for context (the fences, a neighbour's strip) is left out by name (`--skip`).
+for context (the fences, a neighbour's strip) is left out by name (`--skip`; `--left-out`
+is the same for a name the file may no longer have). An object that already stands on the
+plot under that building gives way to its new file: what the file kept is known by its id,
+the rest reads as taken away or as new.
 """
 
 import argparse
@@ -35,6 +38,7 @@ def main() -> None:
     parser.add_argument("out")
     parser.add_argument("building")
     parser.add_argument("--skip", action="append", default=[], metavar="NAME")
+    parser.add_argument("--left-out", action="append", default=[], metavar="NAME")
     parser.add_argument("--replaces", action="append", default=[], metavar="NAME")
     args = parser.parse_args()
 
@@ -50,11 +54,22 @@ def main() -> None:
     settings = ifcopenshell.geom.settings()
     settings.set("use-world-coords", True)
     context = f.by_type("IfcElement")[0].Representation.Representations[0].ContextOfItems
-    building = ifcopenshell.api.root.create_entity(f, ifc_class="IfcBuilding", name=args.building)
-    ifcopenshell.api.aggregate.assign_object(
-        f, products=[building], relating_object=f.by_type("IfcSite")[0]
-    )
+    left_out = {*args.skip, *args.left_out}
     groups: dict[str, object] = {}
+    building = next((b for b in f.by_type("IfcBuilding") if b.Name == args.building), None)
+    if building is None:
+        building = ifcopenshell.api.root.create_entity(
+            f, ifc_class="IfcBuilding", name=args.building
+        )
+        ifcopenshell.api.aggregate.assign_object(
+            f, products=[building], relating_object=f.by_type("IfcSite")[0]
+        )
+    else:  # the object as it stood gives way to its file
+        for part in el.get_decomposition(building):
+            if part.is_a("IfcBuildingStorey"):
+                groups[part.Name] = part
+            elif part.is_a("IfcElement"):
+                ifcopenshell.api.root.remove_product(f, product=part)
     styles: dict[int, object] = {}
     materials = {m.Name: m for m in f.by_type("IfcMaterial")}
 
@@ -78,7 +93,7 @@ def main() -> None:
 
     taken = 0
     for e in obj.by_type("IfcElement"):
-        if e.Name in args.skip or not e.Representation:
+        if e.Name in left_out or not e.Representation:
             continue
         g = ifcopenshell.geom.create_shape(settings, e).geometry
         verts, faces = np.array(g.verts).reshape(-1, 3), np.array(g.faces).reshape(-1, 3)
@@ -107,7 +122,8 @@ def main() -> None:
         )
         body = f.createIfcShapeRepresentation(context, "Body", "Tessellation", items)
         n.Representation = f.createIfcProductDefinitionShape(None, None, [body])
-        group = el.get_container(e).Name
+        holder = el.get_container(e)  # an editor may leave a thing outside every group
+        group = (holder.Name if holder is not None else "") or "Без группы"
         if group not in groups:
             groups[group] = ifcopenshell.api.root.create_entity(
                 f, ifc_class="IfcBuildingStorey", name=group
@@ -124,7 +140,7 @@ def main() -> None:
         taken += 1
     f.write(args.out)
     print(
-        f"{taken} elements of «{args.building}» in {len(groups)} groups, {len(args.skip)} left out"
+        f"{taken} elements of «{args.building}» in {len(groups)} groups, {len(left_out)} left out"
     )
 
 

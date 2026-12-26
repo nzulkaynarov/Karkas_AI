@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { StandardLink } from "@/pages/StandardPage";
-import type { ReturnPart, WorkReturn, WorkSection } from "@/types/api";
+import type { PlotObject, ReturnPart, WorkFile, WorkReturn, WorkSection } from "@/types/api";
 
 /** Lines of a part shown before «Показать все»: a tidied file brings hundreds. */
 const SHOWN = 12;
@@ -47,6 +47,149 @@ export function WorkFiles() {
             />
           ),
       )}
+      <PlotObjects canDecide={hasRole(user, "gip")} />
+    </div>
+  );
+}
+
+/** The day alone, as the person's clock has it: «с 26 декабря» reads, «с сегодня, 13:16» does not. */
+function onDay(iso: string): string {
+  const d = new Date(iso);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return formatDay(`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`);
+}
+
+/** A queued job by its id, from the list the page already follows. */
+function useJob(id: string | undefined) {
+  const jobsQ = useQuery({ queryKey: ["jobs"], queryFn: api.listJobs, enabled: Boolean(id) });
+  return id ? (jobsQ.data ?? []).find((job) => job.id === id) : undefined;
+}
+
+function FileLinks({ files }: { files: WorkFile[] }) {
+  return (
+    <ul className="flex min-w-56 flex-1 flex-col gap-1">
+      {files.map((file) => (
+        <li key={file.name}>
+          <a
+            href={file.url}
+            className="inline-flex items-center gap-2 text-label text-brand hover:underline"
+            {...(file.view ? { target: "_blank", rel: "noreferrer" } : { download: file.name })}
+          >
+            {file.view ? <Eye className="size-4" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
+            {file.name}
+            {file.view && <span className="text-body-sm text-ink-2">посмотреть</span>}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * «Объекты участка»: every object comes by a file its author detailed in their own program.
+ * A zone waits for its file; an object that stands gives its file, its plan and its quantities.
+ */
+function PlotObjects({ canDecide }: { canDecide: boolean }) {
+  const objectsQ = useQuery({ queryKey: ["plot-objects"], queryFn: api.getPlotObjects });
+  if (objectsQ.isError) {
+    return <Notice tone="danger" title="Не удалось получить объекты участка">{objectsQ.error.message}</Notice>;
+  }
+  const view = objectsQ.data;
+  return (
+    <>
+      <Card>
+        <div className="border-b border-line p-6">
+          <h2 className="text-h2 text-ink">Объекты участка</h2>
+          <p className="text-body-sm text-ink-2">
+            Каждый объект автор прорабатывает в своей программе отдельным файлом и возвращает
+            выгрузкой IFC. План и объёмы портал делает из этого файла сам.
+          </p>
+        </div>
+        {objectsQ.isPending && (
+          <p role="status" className="p-6 text-body-sm text-ink-2">
+            Читаю файл участка: в первый раз это около минуты…
+          </p>
+        )}
+        {view?.note && <p className="p-6 text-body-sm text-ink-2">{view.note}</p>}
+        {view?.objects.map((object) => <ObjectRow key={object.name} object={object} />)}
+      </Card>
+      {view?.objects.map(
+        (object) =>
+          object.waiting && (
+            <ReturnPanel
+              key={`object-${object.waiting.number}`}
+              section={{ key: "object", title: object.name, package: false }}
+              came={object.waiting}
+              canDecide={canDecide}
+            />
+          ),
+      )}
+    </>
+  );
+}
+
+function ObjectRow({ object }: { object: PlotObject }) {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const returnM = useMutation({
+    mutationFn: (file: File) => api.returnPlotObject(object.name, file),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+  const job = useJob(returnM.data?.id);
+  const stands = object.kind === "object";
+  const { waiting } = object;
+  const label = stands ? "Вернуть новый файл" : "Вернуть файл объекта";
+  const busy = returnM.isPending || (job !== undefined && job.status !== "succeeded" && job.status !== "failed");
+  return (
+    <div className="flex flex-wrap items-start gap-x-8 gap-y-3 border-b border-line p-6 last:border-b-0">
+      <div className="min-w-64 flex-[2]">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-h3 text-ink">{object.name}</h3>
+          {stands && object.since && <Badge variant="ok">в модели участка с {onDay(object.since)}</Badge>}
+          {waiting && hasRole(user, "gip") && <YourTurn />}
+        </div>
+        <p className="text-body-sm text-ink-2">
+          {object.note}
+          {stands && object.file_at && ` Файл автора от ${onDay(object.file_at)}.`}
+        </p>
+        {waiting && (
+          <p className="mt-1 text-body-sm text-ink-2">
+            Вернул {waiting.by}: {formatDay(waiting.at, true)}
+          </p>
+        )}
+      </div>
+      <FileLinks files={object.files} />
+      {hasRole(user, "foreman") && (
+        <span className="flex flex-col items-end gap-1">
+          <Button asChild variant="secondary" loading={busy}>
+            <label className="cursor-pointer">
+              <Upload aria-hidden="true" />
+              {label}
+              <input
+                type="file"
+                accept=".ifc"
+                className="sr-only"
+                aria-label={`${label}: ${object.name}`}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) returnM.mutate(file);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </Button>
+          {busy && (
+            <span role="status" className="max-w-72 text-right text-body-sm text-ink-2">
+              {job ? `${job.progress_pct}% · ${job.step_message}` : "Отправляю файл…"}
+            </span>
+          )}
+          {(returnM.isError || job?.status === "failed") && (
+            <span role="alert" className="max-w-72 text-right text-body-sm text-danger-ink">
+              {returnM.error?.message ?? job?.error ?? "Файл не принят."}
+            </span>
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -79,21 +222,7 @@ function SectionRow({ section }: { section: WorkSection }) {
           )
         )}
       </div>
-      <ul className="flex min-w-56 flex-1 flex-col gap-1">
-        {section.files.map((file) => (
-          <li key={file.name}>
-            <a
-              href={file.url}
-              className="inline-flex items-center gap-2 text-label text-brand hover:underline"
-              {...(file.view ? { target: "_blank", rel: "noreferrer" } : { download: file.name })}
-            >
-              {file.view ? <Eye className="size-4" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
-              {file.name}
-              {file.view && <span className="text-body-sm text-ink-2">посмотреть</span>}
-            </a>
-          </li>
-        ))}
-      </ul>
+      <FileLinks files={section.files} />
       {section.accepts.length > 0 && hasRole(user, "foreman") && (
         <span className="flex flex-col items-end gap-1">
           <Button asChild variant="secondary" loading={returnM.isPending}>
@@ -179,13 +308,14 @@ function ReturnPanel({
   came,
   canDecide,
 }: {
-  section: WorkSection;
+  section: Pick<WorkSection, "key" | "title" | "package">;
   came: WorkReturn;
   canDecide: boolean;
 }) {
   const qc = useQueryClient();
   const phone = useIsPhone();
   const isBase = section.key === "base";
+  const isObject = section.key === "object";
   const [removeMissing, setRemoveMissing] = useState(false);
   const [windows, setWindows] = useState(false);
   const [taken, setTaken] = useState<string[]>([]);
@@ -200,16 +330,20 @@ function ReturnPanel({
   });
   const dismissM = useMutation({
     mutationFn: () => api.dismissWorkReturn(section.key, came.number),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["work-files"] }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: [isObject ? "plot-objects" : "work-files"] }),
   });
+  const applying = useJob(applyM.data?.id);
   const { choices } = came;
   const hasChoices = choices.remove_missing || choices.windows || choices.new.length > 0 || choices.missing > 0;
   const withPackage = section.package !== false;
-  const applyLabel = isBase
-    ? "Внести в основу и пересобрать"
-    : withPackage
-      ? `Внести и пересобрать пакет «${section.title}»`
-      : "Внести и пересобрать листы";
+  const applyLabel = isObject
+    ? "Внести в модель участка"
+    : isBase
+      ? "Внести в основу и пересобрать"
+      : withPackage
+        ? `Внести и пересобрать пакет «${section.title}»`
+        : "Внести и пересобрать листы";
 
   return (
     <Card>
@@ -220,7 +354,11 @@ function ReturnPanel({
             {came.files.map((file, i) => (
               <span key={file.name}>
                 {i > 0 && ", "}
-                <a href={file.url} className="text-brand hover:underline" download={file.name}>
+                <a
+                  href={file.url}
+                  className="text-brand hover:underline"
+                  {...(file.view ? { target: "_blank", rel: "noreferrer" } : { download: file.name })}
+                >
                   {file.name}
                 </a>
               </span>
@@ -262,13 +400,14 @@ function ReturnPanel({
               checked={taken.includes(name)}
               onChange={(on) => setTaken(on ? [...taken, name] : taken.filter((n) => n !== name))}
             >
-              Взять в основу новый предмет: {name}
+              {isObject ? "Взять на участок из обстановки файла" : "Взять в основу новый предмет"}: {name}
             </Choice>
           ))}
           {choices.missing > 0 && (
             <Choice checked={removeMissing} onChange={setRemoveMissing}>
-              Убрать из основы всё, чего нет в файле: {choices.missing}. Скрытые предметы в файл не
-              попадают: сначала убедитесь, что они именно удалены.
+              {isObject ? "Убрать с участка всё, чего в новом файле нет" : "Убрать из основы всё, чего нет в файле"}
+              : {choices.missing}. Скрытые предметы в файл не попадают: сначала убедитесь, что они
+              именно удалены.
             </Choice>
           )}
         </div>
@@ -278,7 +417,7 @@ function ReturnPanel({
         {came.blocked && <p className="w-full text-body-sm text-ink">{came.blocked}</p>}
         {!canDecide ? (
           <p className="text-body-sm text-ink-2">Правку вносит ГИП.</p>
-        ) : applyM.isSuccess ? (
+        ) : applyM.isSuccess && applying?.status !== "failed" ? (
           <p role="status" className="text-body-sm text-ink">
             Правка вносится: ход работы виден вверху страницы.
           </p>
@@ -289,12 +428,16 @@ function ReturnPanel({
                 <AtComputer
                   className="flex w-full flex-col gap-3"
                   what="Внесение правки"
-                  why="Листы и ведомости пересоберутся новой версией: сверьте разницу на большом экране."
+                  why={
+                    isObject
+                      ? "Модель участка пересоберётся: сверьте разницу на большом экране."
+                      : "Листы и ведомости пересоберутся новой версией: сверьте разницу на большом экране."
+                  }
                 />
               ) : (
                 <Button
                   loading={applyM.isPending}
-                  onClick={() => (isBase ? setConfirm(true) : applyM.mutate())}
+                  onClick={() => (isBase || isObject ? setConfirm(true) : applyM.mutate())}
                 >
                   {applyLabel}
                 </Button>
@@ -304,23 +447,37 @@ function ReturnPanel({
             </Button>
             {!came.blocked && !phone && (
               <span className="text-body-sm text-ink-2">
-                {withPackage
-                  ? "Займёт около минуты. Прежняя версия останется в архиве."
-                  : "Таблица и листы обновятся сразу. Возвращённый файл сохранится."}
+                {isObject
+                  ? "Займёт несколько минут. Старый дом, пакеты и смета не меняются."
+                  : withPackage
+                    ? "Займёт около минуты. Прежняя версия останется в архиве."
+                    : "Таблица и листы обновятся сразу. Возвращённый файл сохранится."}
               </span>
             )}
           </>
         )}
-        {(applyM.isError || dismissM.isError) && (
+        {(applyM.isError || dismissM.isError || applying?.status === "failed") && (
           <p role="alert" className="w-full text-body-sm text-danger-ink">
-            {(applyM.error ?? dismissM.error)?.message}
+            {(applyM.error ?? dismissM.error)?.message ?? applying?.error ?? "Правка не внесена."}
           </p>
         )}
       </div>
 
       <BaseGeometryConfirmDialog
         open={confirm}
-        actionLabel="Правка из возвращённого файла: дом, участок и всё, что от них считается"
+        actionLabel={
+          isObject
+            ? `Объект «${section.title}» из возвращённого файла встанет в модель участка`
+            : "Правка из возвращённого файла: дом, участок и всё, что от них считается"
+        }
+        {...(isObject && {
+          title: "Изменение модели участка",
+          points: [
+            "Модель участка и её виды пересоберутся. Прежняя модель останется в архиве: вернуть её можно только вручную.",
+            "Старый дом, пакеты и смета не меняются.",
+          ],
+          consent: "Я, как ГИП, подтверждаю изменение модели участка.",
+        })}
         loading={applyM.isPending}
         onCancel={() => setConfirm(false)}
         onConfirm={() => applyM.mutate()}

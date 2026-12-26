@@ -302,6 +302,7 @@ function DecisionRow({ came }: { came: StartDecision }) {
           <Link to="/model?tab=files">Посмотреть разницу</Link>
         </Button>
         {came.section !== "base" &&
+          came.section !== "object" &&
           (check ? (
             <Button asChild variant="secondary">
               <Link to={`/tasks/${check.task}`}>Проверка ИИ-ГИП</Link>

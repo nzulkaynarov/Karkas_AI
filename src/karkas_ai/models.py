@@ -309,6 +309,35 @@ class WorkFilesView(BaseModel):
     columns: list[str] = Field(default_factory=list)
 
 
+class PlotObject(BaseModel):
+    """An object of the plot: a zone that waits for its file, or one detailed in a file."""
+
+    name: str
+    #: `zone` while only a volume marks its place, `object` once its author's file stands.
+    kind: str
+    note: str
+    #: When it came into the model of the plot, and when its present file did; empty for a zone.
+    since: str = ""
+    file_at: str = ""
+    files: list[WorkFile] = Field(default_factory=list)
+    #: The latest return nobody has decided on yet.
+    waiting: WorkReturn | None = None
+
+
+class PlotObjectsView(BaseModel):
+    objects: list[PlotObject]
+    #: Why the list is empty, in plain words.
+    note: str = ""
+
+
+class ObjectApplyRequest(BaseModel):
+    # Base Geometry Lock: the edit rewrites the model of the plot in 01_BASE_GEOMETRY.
+    confirm_base_geometry: bool = False
+    #: Things of the file's setting to take into the plot, by name.
+    new: list[str] = Field(default_factory=list)
+    remove_missing: bool = False
+
+
 class ReleaseRequest(BaseModel):
     note: str = Field(default="", max_length=300)
 

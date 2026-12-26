@@ -133,7 +133,9 @@ def register(app: FastAPI, d: Deps) -> None:
 
     @app.get("/api/work-files", response_model=WorkFilesView)
     def api_work_files() -> WorkFilesView:
-        base = [_base_view(r) for r in base_return.listing(cfg.repo_root)]
+        base = [  # an object's own file is decided on in «Объекты участка»
+            _base_view(r) for r in base_return.listing(cfg.repo_root) if not r.get("object")
+        ]
         base_waiting, base_last = _waiting(base)
         parts = []
         for section in sections.PARTS:

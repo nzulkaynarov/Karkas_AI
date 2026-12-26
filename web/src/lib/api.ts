@@ -63,6 +63,7 @@ import type {
   StartView,
   HandedAlbum,
   WorkFilesView,
+  PlotObjectsView,
   WorkReturn,
 } from "@/types/api";
 
@@ -98,6 +99,9 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Where a return is decided on, by what it is a return of; a section otherwise. */
+const RETURNS: Record<string, string> = { base: "base", object: "objects" };
+
 export const api = {
   me: () => apiFetch<AuthMe>("/api/auth/me"),
   login: (token: string) =>
@@ -129,6 +133,14 @@ export const api = {
   },
   getGeometry: () => apiFetch<GeometryStatusResponse>("/api/geometry"),
   getWorkFiles: () => apiFetch<WorkFilesView>("/api/work-files"),
+  getPlotObjects: () => apiFetch<PlotObjectsView>("/api/objects"),
+  /** An object's own file: measured and laid over the plot as a job; nothing changes yet. */
+  returnPlotObject: (name: string, file: File) => {
+    const form = new FormData();
+    form.append("name", name);
+    form.append("file", file);
+    return apiFetch<JobRecord>("/api/objects/returns", { method: "POST", body: form });
+  },
   listReleases: () => apiFetch<ReleaseSummary[]>("/api/releases"),
   getNextRelease: () => apiFetch<ReleaseNext>("/api/releases/next"),
   compareReleases: (a: number, b: number) =>
@@ -168,20 +180,19 @@ export const api = {
     return apiFetch<WorkReturn>("/api/section/returns", { method: "POST", body: form });
   },
   dismissWorkReturn: (section: string, number: number) =>
-    apiFetch<WorkReturn>(
-      `/api/${section === "base" ? "base" : "section"}/returns/${number}/dismiss`,
-      { method: "POST" },
-    ),
+    apiFetch<WorkReturn>(`/api/${RETURNS[section] ?? "section"}/returns/${number}/dismiss`, {
+      method: "POST",
+    }),
   applyWorkReturn: (
     section: string,
     number: number,
     choice: { removeMissing: boolean; windows: boolean; taken: string[] },
   ) =>
-    apiFetch<JobRecord>(`/api/${section === "base" ? "base" : "section"}/returns/${number}/apply`, {
+    apiFetch<JobRecord>(`/api/${RETURNS[section] ?? "section"}/returns/${number}/apply`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
-        section === "base"
+        section in RETURNS
           ? {
               confirm_base_geometry: true,
               windows: choice.windows,

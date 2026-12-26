@@ -666,7 +666,7 @@ f.write(sys.argv[2])
 """
 
 
-ZONE_INTO_PLOT = "02_WORK_IN_PROGRESS/D01_Architecture_Layout/zones/zone_into_plot.py"
+ZONE_INTO_PLOT = "scripts/object_into_plot_worker.py"
 _STYLES = (
     "import sys, ifcopenshell;"
     "styles = ifcopenshell.open(sys.argv[1]).by_type('IfcSurfaceStyle');"

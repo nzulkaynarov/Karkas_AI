@@ -89,10 +89,16 @@ def test_the_table_and_the_sheet_carry_the_files_own_numbers() -> None:
     assert "на 200 мм выше чистого пола" in takeoff.sheet_html(raised, "Сауна")
 
 
-def test_a_file_with_nothing_to_cut_says_so() -> None:
-    data = {**_data(), "elements": [_el("Скамья", "IfcFurniture", "Мебель")]}
-    with pytest.raises(takeoff.TakeoffError, match="план не из чего чертить"):
-        takeoff.plan_svg(data)
+def test_an_object_with_nothing_to_cut_is_drawn_from_above() -> None:
+    """A podium or a pool has no walls at 1200 mm: its file is still taken."""
+    data = {**_data(), "elements": [_el("Ступень", "IfcBuildingElementProxy", "Подиум")]}
+    assert takeoff.from_above(data) and not takeoff.from_above(_data())
+    page = takeoff.sheet_html(data, "Подиум")
+    assert "Подиум: вид сверху, 1:40" in page and "Полы и настилы на плане" not in page
+    assert page.count("<path") >= 2 and ">4000<" in page  # the step's outline and the sizes
+    only_setting = {**_data(), "elements": [_el("Забор", "IfcWall", "Вокруг")]}
+    with pytest.raises(takeoff.TakeoffError, match="нет ни одного предмета объекта"):
+        takeoff.plan_svg(only_setting)
     with pytest.raises(takeoff.TakeoffError, match="Файла «нет.ifc» нет"):
         takeoff.measure(ROOT, ROOT / "нет.ifc", FC_PYTHON)
 

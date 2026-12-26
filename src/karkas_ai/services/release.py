@@ -1,7 +1,8 @@
 """A release: the set of versions the ГИП approved, kept as files with their fingerprints.
 
 A release copies what the object is made of at that moment — the base, the tables of the
-parts, the files given out, the contractors' packages, the budget, the views — into
+parts, the files given out, the objects of the plot with their sections, the contractors'
+packages, the budget, the views — into
 `02_WORK_IN_PROGRESS/releases/<N>/` (outside Git, in the daily records backup) and writes
 `release.json` with the SHA-256 of every file. Nothing rewrites a release: `verify` reads the
 copies again and names a file that no longer matches. Two releases are compared file by
@@ -19,7 +20,7 @@ from typing import Any
 
 from openpyxl import load_workbook
 
-from karkas_ai.services import clashes, sections
+from karkas_ai.services import clashes, object_plan, object_purchase, sections
 
 RELEASES = Path("02_WORK_IN_PROGRESS/releases")
 GIVEN = Path("02_WORK_IN_PROGRESS/package_standard")
@@ -38,6 +39,7 @@ BUDGET = (
     Path("04_BUDGET_AND_PROCUREMENT/Master_Budget_KRK001.xlsx"),
     Path("04_BUDGET_AND_PROCUREMENT/budget_summary.json"),
 )
+OBJECTS = "Объекты участка"
 FINISHES = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/room_finishes.csv")
 RENDERS = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/renders")
 RENDER_TITLES = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/visuals_manifest.json")
@@ -64,6 +66,21 @@ def _sha(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _objects(repo_root: Path) -> list[tuple[str, Path]]:
+    """The objects of the plot that stand by their own files: the author's file, what was made
+    from it, and the tables, rules and files of the sections that lie over each."""
+    out: list[tuple[str, Path]] = []
+    for name in object_plan.standing(repo_root):
+        home, state = GIVEN / object_plan.slug(name), object_plan.record(repo_root, name)
+        own = [state.get("file", ""), *state.get("made", []), object_purchase.file(name)]
+        out += [(OBJECTS, home / file) for file in own if file]
+        for section in sections.objects(repo_root, name):
+            folder = repo_root / section.table.parent
+            out += [("Таблицы", p.relative_to(repo_root)) for p in sorted(folder.iterdir())]
+            out += [(OBJECTS, home / file) for file in section.files]
+    return out
+
+
 def contents(repo_root: Path) -> list[tuple[str, Path]]:
     """What a release holds now: the group each file belongs to and its place in the object."""
     out: list[tuple[str, Path]] = [("Основа", p) for p in BASE]
@@ -74,6 +91,7 @@ def contents(repo_root: Path) -> list[tuple[str, Path]]:
         for name in ("Старый_дом.ifc", "Весь_участок.ifc", "План_дома.dxf")
     ]
     out += [("Файлы для работы", GIVEN / n) for part in sections.PARTS for n in part.files]
+    out += _objects(repo_root)
     for folder in sorted((repo_root / PACKAGES).glob("PKG_*")):
         out += [
             ("Пакеты", p.relative_to(repo_root))
@@ -126,8 +144,8 @@ def make(repo_root: Path, by: str, note: str = "") -> dict[str, Any]:
     if missing:
         raise ReleaseError("Нет файлов основы: " + ", ".join(missing) + ".")
     try:
-        meets = [c.text for c in clashes.find(repo_root)]
-    except (ValueError, KeyError, StopIteration) as exc:
+        meets = [c.text for c in clashes.everywhere(repo_root)]
+    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError) as exc:
         raise ReleaseError(f"Таблицы разделов не считаются: {exc}") from exc
     root = repo_root / RELEASES
     root.mkdir(parents=True, exist_ok=True)

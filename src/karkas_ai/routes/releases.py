@@ -13,7 +13,15 @@ from pypdf import PdfReader
 
 from karkas_ai.models import ReleaseRequest
 from karkas_ai.routes.deps import Deps, _file_response, _principal
-from karkas_ai.services import ai_desk, album, clashes, object_stage, purchase, release
+from karkas_ai.services import (
+    ai_desk,
+    album,
+    clashes,
+    object_plan,
+    object_stage,
+    purchase,
+    release,
+)
 from karkas_ai.services.release import ReleaseError
 
 logger = logging.getLogger(__name__)
@@ -81,8 +89,8 @@ def register(app: FastAPI, d: Deps) -> None:
     def api_next_release() -> dict[str, Any]:
         """What a release made now would hold: the versions and the standing clashes."""
         try:
-            meets = [c.text for c in clashes.find(cfg.repo_root)]
-        except (ValueError, KeyError, StopIteration) as exc:
+            meets = [c.text for c in clashes.everywhere(cfg.repo_root)]
+        except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError) as exc:
             raise HTTPException(status_code=409, detail=f"Таблицы не считаются: {exc}") from exc
         return {
             "number": len(release.listing(cfg.repo_root)) + 1,

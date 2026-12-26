@@ -49,6 +49,9 @@ class Section:
     lines: Callable[[], dict[str, str]]  # what the column «линия» may hold: key → name
     sheets: Callable[[Plan, Rows], bytes]  # the fitter's sheets, PDF
     effect: Callable[[Plan, Rows, Rows], list[str]]  # what a change does to the materials
+    materials: Callable[[Plan, Rows], list[tuple[str, str, float]]]  # what to buy: name, unit, n
+    prices: Path  # the assumed price of each material by its name (data)
+    said: Callable[[], dict[str, Any]] = dict  # an object's own rules instead of the house's
     words: tuple[str, str, str] = ("точка", "точки", "точек")  # 1, 2 and 5 rows of the table
     about: str = ""  # what the table holds, for the person who takes the files
     led_by: tuple[str, ...] = ()  # sections of the team that lead it, beside its table's own
@@ -132,6 +135,8 @@ def _electrics(title: str = HOUSE, said: Said = dict) -> dict[str, Any]:
         "lines": lines,
         "sheets": sheets,
         "effect": _effect(count, electrical.materials, electrical.remarks),
+        "materials": lambda plan, rows: electrical.materials(count(plan, rows)),
+        "said": said,
     }
 
 
@@ -150,6 +155,8 @@ def _water(title: str = HOUSE, said: Said = dict) -> dict[str, Any]:
         "lines": dict,
         "sheets": sheets,
         "effect": _effect(count, plumbing.materials, plumbing.remarks),
+        "materials": lambda plan, rows: plumbing.materials(count(plan, rows)),
+        "said": said,
     }
 
 
@@ -159,6 +166,7 @@ ELECTRICS = Section(
     standard=section_files.ELECTRICS,
     table=Path("02_WORK_IN_PROGRESS/D02_Electrical_Automation/eo_points.csv"),
     package="PKG_01_Electrical",
+    prices=Path("02_WORK_IN_PROGRESS/D02_Electrical_Automation/eo_prices.json"),
     catalog=object_library.library,
     about="Место, прибор, высота, линия щита.",
     **_electrics(),
@@ -169,6 +177,7 @@ WATER = Section(
     standard=section_files.WATER,
     table=Path("02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/vk_points.csv"),
     package="PKG_02_MEP_HVAC",
+    prices=Path("02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/vk_prices.json"),
     catalog=plumbing.catalog,
     words=("прибор", "прибора", "приборов"),
     about="Приборы с выводами воды и канализации, радиаторы, коллекторы, вводы.",

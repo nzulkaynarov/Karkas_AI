@@ -85,6 +85,15 @@ def standing(repo_root: Path) -> list[str]:
     return names
 
 
+def record(repo_root: Path, name: str) -> dict[str, Any]:
+    """What is kept of an object that stands by its file: the file, what was made from it."""
+    try:
+        said = json.loads((repo_root / OUT / slug(name) / RECORD).read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return {}
+    return dict(said) if isinstance(said, dict) else {}
+
+
 def load(repo_root: Path, name: str) -> dict[str, Any]:
     """The plan of an object that stands by its file; says why when there is none."""
     path = repo_root / OUT / slug(name) / MEASURES

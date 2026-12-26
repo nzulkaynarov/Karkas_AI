@@ -54,8 +54,11 @@ def _state(record: dict[str, Any]) -> str:
     )
 
 
-def _clashes(repo_root: Path, over: str = "") -> list[clashes.Clash] | None:
+def _clashes(repo_root: Path, over: str | None = "") -> list[clashes.Clash] | None:
+    """The clashes of the house, of one object, or (`None`) of the house and every object."""
     try:
+        if over is None:
+            return clashes.everywhere(repo_root)
         return clashes.find(repo_root, over=over)
     except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError):
         return None  # a table that does not count is named where the table is shown
@@ -235,7 +238,7 @@ def next_release(repo_root: Path) -> dict[str, Any]:
     releases = release.listing(repo_root)
     now = release.versions(repo_root)
     titles = release.PACKAGE_TITLES
-    found = _clashes(repo_root)
+    found = _clashes(repo_root, None)
     changed: list[str] = []
     if releases:
         last = releases[0]
@@ -262,6 +265,15 @@ def next_release(repo_root: Path) -> dict[str, Any]:
             for part in sections.PARTS
             if part.package not in moved and differs(part.table)
         ]
+        for name in object_plan.standing(repo_root):  # the objects of the plot and their sections
+            file = object_plan.record(repo_root, name).get("file")
+            if file and differs(release.GIVEN / object_plan.slug(name) / file):
+                changed.append(f"{name} (файл объекта)")
+            changed += [
+                f"{part.name} (таблица)"
+                for part in sections.objects(repo_root, name)
+                if differs(part.table)
+            ]
     return {
         "number": len(releases) + 1,
         "previous": int(releases[0]["number"]) if releases else None,

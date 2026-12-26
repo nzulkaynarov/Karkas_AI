@@ -27,7 +27,7 @@ from karkas_ai.services import (
 )
 from karkas_ai.services.ceilings import Ceiling
 from karkas_ai.services.section_files import FLAT, OUTSIDE, Row
-from karkas_ai.services.sections import CEILINGS, ELECTRICS, WATER, for_object
+from karkas_ai.services.sections import CEILINGS, ELECTRICS, WATER, for_object, objects
 
 RULES = Path(__file__).resolve().parents[3] / "templates" / "sections" / "checks.json"
 
@@ -199,6 +199,15 @@ def find(repo_root: Path, given: dict[str, str] | None = None, over: str = "") -
         section_files.parse_csv(texts["water"]) if texts["water"] else [],
         ceilings.parse_csv(texts["ceilings"]) if texts["ceilings"] else [],
     )
+
+
+def everywhere(repo_root: Path) -> list[Clash]:
+    """The clashes of the house, then of every object of the plot that has sections."""
+    out = find(repo_root)
+    for name in object_plan.standing(repo_root):
+        if objects(repo_root, name):
+            out += find(repo_root, over=name)
+    return out
 
 
 def added(repo_root: Path, table: Path, text: str, over: str = "") -> list[str]:

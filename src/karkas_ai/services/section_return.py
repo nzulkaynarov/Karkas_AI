@@ -25,7 +25,7 @@ from ezdxf import recover
 from ezdxf.lldxf.const import DXFError
 from openpyxl import load_workbook
 
-from karkas_ai.services import base_plan, clashes, object_plan, section_files
+from karkas_ai.services import base_plan, clashes, object_plan, object_purchase, section_files
 from karkas_ai.services.section_files import CEILING, FLAT, FLOOR, OUTSIDE, Row, SectionFileError
 from karkas_ai.services.sections import ELECTRICS, TABLES, RoomTable, Section, by_key
 from karkas_ai.services.sections import objects as sections_over
@@ -93,6 +93,8 @@ def issue(repo_root: Path, section: Section = ELECTRICS) -> list[Row]:
     )
     (out / section.file("точки.csv")).write_text(text, encoding="utf-8")
     (out / section.file("листы.pdf")).write_bytes(section.sheets(plan, rows))
+    if section.object:  # what the object's sections take is listed anew with them
+        object_purchase.write(repo_root, section.object)
     for table in TABLES:  # what is drawn from this section's points is drawn anew
         if section.key in table.follows and (repo_root / table.table).is_file():
             table.issue(repo_root)

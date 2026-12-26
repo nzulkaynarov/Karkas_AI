@@ -168,3 +168,13 @@ def test_a_sink_may_stand_under_a_window(repo: Path) -> None:
 
     says = section_return.receive(repo, [_table(repo, edit)], "Сантехник", WATER)["difference"]
     assert says["changed"] == ["№ 1 Раковина, Кухня: вдоль 3000 → 1500"] and not says["refused"]
+
+
+def test_every_water_material_has_a_price_but_what_the_owner_or_the_gas_firm_brings() -> None:
+    root = Path(__file__).resolve().parents[1]
+    prices = json.loads((root / sections.WATER.prices).read_text(encoding="utf-8"))
+    not_ours = {"washer", "dishwasher", "boiler", "gas_input"}  # appliances and gas equipment
+    names = {str(item["name"]) for key, item in plumbing.catalog().items() if key not in not_ours}
+    names |= {str(name) for name in plumbing.reference()["materials"].values()}
+    assert names <= set(prices)
+    assert not {str(plumbing.catalog()[key]["name"]) for key in not_ours} & set(prices)

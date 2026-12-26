@@ -27,6 +27,7 @@ from karkas_ai.services import (
     base_export,
     base_return,
     object_plan,
+    object_purchase,
     object_takeoff,
     section_return,
 )
@@ -127,6 +128,18 @@ def _about(data: dict[str, Any] | None) -> str:
     )
 
 
+def _note(repo_root: Path, name: str, home: Path) -> str:
+    """What the object is, and what its sections take once it has any."""
+    about = _about(_json(home / object_takeoff.RECORD))
+    if not (home / object_purchase.file(name)).is_file():
+        return about
+    try:
+        money = object_purchase.words(object_purchase.of(repo_root, name))
+    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError):
+        return about  # a table that does not count is named where it is returned
+    return f"{about} {money}".strip()
+
+
 def listing(repo_root: Path, cad_python: Path) -> list[dict[str, Any]]:
     """The objects that stand on the plot by their own files, then the zones that wait."""
     found = index(repo_root, cad_python)
@@ -136,12 +149,12 @@ def listing(repo_root: Path, cad_python: Path) -> list[dict[str, Any]]:
         state = _json(path)
         if not state or state["name"] not in found["buildings"]:
             continue
-        files = [state["file"], *state.get("made", [])]
+        files = [state["file"], *state.get("made", []), object_purchase.file(state["name"])]
         out.append(
             {
                 "name": state["name"],
                 "kind": "object",
-                "note": _about(_json(path.parent / object_takeoff.RECORD)),
+                "note": _note(repo_root, state["name"], path.parent),
                 "since": state.get("since", ""),
                 "file_at": state.get("at", ""),
                 "files": [f for f in files if (path.parent / f).is_file()],
@@ -171,7 +184,8 @@ def listing(repo_root: Path, cad_python: Path) -> list[dict[str, Any]]:
 def file_of(repo_root: Path, name: str, file: str) -> Path:
     """A file of an object that stands on the plot: its author's, or one made from it."""
     state = kept(repo_root, name)
-    if not state or file not in (state["file"], *state.get("made", [])):
+    own = (state["file"], *state.get("made", []), object_purchase.file(name)) if state else ()
+    if file not in own:
         raise PlotObjectError("Такого файла нет.")
     path = folder(repo_root, name) / file
     if not path.is_file():

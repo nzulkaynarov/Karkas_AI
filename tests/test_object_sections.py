@@ -10,13 +10,17 @@ from typing import Any
 
 import ezdxf
 import pytest
+from openpyxl import load_workbook
 from pypdf import PdfReader
 
 from karkas_ai.services import (
     clashes,
     electrical,
     object_plan,
+    object_purchase,
+    plot_objects,
     plumbing,
+    release,
     section_files,
     section_return,
     sections,
@@ -273,6 +277,107 @@ def test_an_objects_sections_are_laid_over_one_another_over_its_own_plan(plot: P
     assert list(mine) == ["electrics", own.key]
     assert mine[own.key]["title"] == own.name and mine[own.key]["clashes"] == [met.text]
     assert mine[own.key]["fresh"] is False  # the table went on since its files were made
+
+
+def test_what_an_objects_sections_take_is_listed_with_assumed_prices(
+    plot: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(plot_objects, "_about", lambda data: "2 предмета в 1 группе.")
+    assert object_purchase.of(plot, NAME) == [] and object_purchase.write(plot, NAME) is None
+    with pytest.raises(plot_objects.PlotObjectError):
+        plot_objects.file_of(plot, NAME, object_purchase.file(NAME))
+    assert plot_objects._note(plot, NAME, _folder(plot)) == "2 предмета в 1 группе."
+    own = _electrics(plot)
+    rules = {**RULES, "purchase": [
+        {"name": "Кабель до щита бани", "unit": "м", "quantity": 20, "price": 3.5,
+         "note": "трассы нет"},
+        {"name": "Уравнивание потенциалов", "unit": "компл"},
+    ]}  # fmt: skip
+    _write(plot / own.table.with_name("eo_rules.json"), json.dumps(rules))
+    prices = {"$comment": "допущение", "Розетка, мест 2": 12, "Кабель ВВГнг(А)-LS 3×2,5": 1.5,
+              "Электрощит": 85, "Светильник": 9}  # fmt: skip
+    _write(plot / own.prices, json.dumps(prices))
+    section_return.issue(plot, own)  # the list is made with the section's files
+    path = _folder(plot) / f"{SLUG}_закупка.xlsx"
+    assert path == _folder(plot) / object_purchase.file(NAME) and path.is_file()
+    (part,) = object_purchase.of(plot, NAME)
+    assert (part.key, part.title) == ("electrics", "Электрика")
+    line = {x.name: x for x in part.lines}
+    counted = dict((n, q) for n, _, q in own.materials(object_plan.load(plot, NAME), POINTS))
+    assert line["Розетка, мест 2"].price == 12 and line["Электрощит"].quantity == 1
+    assert line["Кабель ВВГнг(А)-LS 3×2,5"].quantity == counted["Кабель ВВГнг(А)-LS 3×2,5"]
+    # a name that ends with a size takes the price of its kind; nothing else is guessed
+    assert object_purchase.price_of(prices, "Светильник 600 мм") == 9
+    assert object_purchase.price_of(prices, "Светильники") is None
+    assert line["Выключатель, клавиш 1"].price is None
+    assert "Выключатель, клавиш 1" in part.unpriced and "Уравнивание потенциалов" in part.unpriced
+    assert line["Кабель до щита бани"].note == "трассы нет"
+    priced = [x for x in part.lines if x.price is not None]
+    assert part.total == round(sum(x.quantity * x.price for x in priced if x.price), 2)
+    assert part.total >= 20 * 3.5 + 12 + 85
+    words = object_purchase.words([part])
+    assert (
+        words.startswith("Материалы разделов (электрика): ") and "USD по ценам-допущениям" in words
+    )
+    assert f"без цены — {len(part.unpriced)} " in words
+    book = load_workbook(path)
+    assert book.sheetnames == ["Итог", "Электрика"]
+    sheet = book["Электрика"]
+    rows = {r[1]: r for r in sheet.iter_rows(min_row=2, values_only=True)}
+    assert rows["Розетка, мест 2"][4] == 12 and str(rows["Розетка, мест 2"][5]).startswith("=D")
+    assert rows["Выключатель, клавиш 1"][5] is None
+    assert rows["Выключатель, клавиш 1"][6] == "цена не названа"
+    assert str(rows["Итого"][5]).startswith("=SUM(F2:F")
+    assert book["Итог"]["B5"].value == f"='Электрика'!F{sheet.max_row}"
+    # the list is a file of the object, and the object's line says what its sections take
+    assert plot_objects.file_of(plot, NAME, path.name) == path
+    assert plot_objects._note(plot, NAME, _folder(plot)) == f"2 предмета в 1 группе. {words}"
+    # a change of the table reaches the list by the same step that remakes the files
+    more = [*POINTS, Row(5, HALL, "socket_2", "север", 1200, 0, 300, "hall", x=23500, y=8200)]
+    _write(plot / own.table, section_files.rows_csv(more))
+    section_return.issue(plot, own)
+    (after,) = object_purchase.of(plot, NAME)
+    assert {x.name: x for x in after.lines}["Розетка, мест 2"].quantity == 2
+    again = load_workbook(path)["Электрика"]
+    assert {r[1]: r[3] for r in again.iter_rows(min_row=2, values_only=True)}[
+        "Розетка, мест 2"
+    ] == 2
+
+
+def test_a_release_keeps_the_objects_of_the_plot_with_their_sections(plot: Path) -> None:
+    for path in release.BASE:
+        if not (plot / path).is_file():
+            _write(plot / path, "ISO-10303-21;")
+    _write(_folder(plot) / "Баня.ifc", "ISO-10303-21;")
+    own = _electrics(plot)
+    water = sections.for_object(sections.WATER, NAME, plot)
+    sink = Row(1, HALL, "sink", "север", 1500, 0, 0, x=23800, y=8200)
+    _write(plot / water.table, section_files.rows_csv([sink]))  # 600 mm clear of the socket
+    section_return.issue(plot, own)
+    section_return.issue(plot, water)
+    house = [c.text for c in clashes.find(plot)]
+    assert clashes.everywhere(plot) == clashes.find(plot)
+    first = release.make(plot, "ГИП")
+    kept = {f["path"]: f["group"] for f in first["files"]}
+    home = (object_plan.OUT / SLUG).as_posix()
+    assert kept[f"{home}/Баня.ifc"] == release.OBJECTS
+    assert kept[f"{home}/{SLUG}_закупка.xlsx"] == release.OBJECTS
+    assert kept[f"{home}/{SLUG}_ЭО_листы.pdf"] == kept[f"{home}/{SLUG}_ВК_точки.xlsx"]
+    assert kept[own.table.as_posix()] == kept[water.table.as_posix()] == "Таблицы"
+    assert kept[own.table.with_name("eo_rules.json").as_posix()] == "Таблицы"
+    assert first["clashes"] == house and release.verify(plot, 1) == []
+    assert start.next_release(plot)["changed"] == []
+    # the object goes on: its file and a table change, the socket comes to the sink
+    _write(_folder(plot) / "Баня.ifc", "ISO-10303-21; next")
+    near = [r if r.number != 2 else replace(r, along=1100, x=23400) for r in POINTS]
+    _write(plot / own.table, section_files.rows_csv(near))
+    ahead = start.next_release(plot)
+    assert ahead["changed"] == [f"{NAME} (файл объекта)", f"{own.name} (таблица)"]
+    assert ahead["clashes"] == len(house) + 1
+    second = release.make(plot, "ГИП")
+    (met,) = [c for c in second["clashes"] if c not in house]
+    assert met.startswith(f"№ 2 Розетка, мест 2, {HALL}: 100 мм от прибора «Раковина»")
+    assert release.verify(plot, 1) == []  # the first release keeps the object as it was
 
 
 def test_the_objects_section_is_taken_and_returned_in_files_for_work(plot: Path) -> None:

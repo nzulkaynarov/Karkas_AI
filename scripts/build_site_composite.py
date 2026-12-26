@@ -105,6 +105,7 @@ def build_site_composite(
             blender_cmd=blender,
             source_unit="m",
             preview_glb=out_dir / "preview.glb",
+            screen_colours=True,
         )
 
         archived = _archive(

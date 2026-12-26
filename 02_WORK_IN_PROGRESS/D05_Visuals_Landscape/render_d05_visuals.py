@@ -44,9 +44,10 @@ def _blender_worker(cfg_path: Path) -> None:
     preview_glb = Path(cfg["preview_glb"])
 
     def true_colours() -> None:
-        """The model keeps a colour as it is picked on a screen (graphite is 0.22), and the GLB
-        hands that number over as an amount of light: every colour came out paler than it is,
-        graphite fences mid-grey and the lawn pastel. Read the numbers as screen colours."""
+        """An IFC keeps a colour as it is picked on a screen (graphite is 0.22), and a GLB made
+        straight from it hands that number over as an amount of light: every colour comes out
+        paler than it is. Read the numbers as screen colours. The whole-plot preview.glb needs
+        none of it (scripts/render_views.py already wrote it so); the old house's own does."""
         for mat in bpy.data.materials:
             nodes = mat.node_tree.nodes if mat.node_tree else ()
             for shader in (n for n in nodes if n.type == "BSDF_PRINCIPLED"):
@@ -57,7 +58,6 @@ def _blender_worker(cfg_path: Path) -> None:
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(preview_glb))
-    true_colours()
 
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not meshes:

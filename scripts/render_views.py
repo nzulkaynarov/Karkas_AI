@@ -22,7 +22,7 @@ DEFAULT_BLENDER_CMD = Path("/data/luna-cad/runtime/blender/blender")
 def _run_blender_worker(config_path: Path) -> None:
     """Execute inside Blender's embedded Python runtime."""
     import bpy
-    from mathutils import Vector
+    from mathutils import Color, Vector
 
     cfg: dict[str, Any] = json.loads(config_path.read_text(encoding="utf-8"))
     input_path = Path(cfg["input_path"])
@@ -52,6 +52,18 @@ def _run_blender_worker(config_path: Path) -> None:
     meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
     if not meshes:
         raise RuntimeError(f"No mesh objects imported from {input_path}")
+
+    if cfg.get("screen_colours"):
+        # An IFC keeps a colour as it is picked on a screen (graphite is 0.22) and its GLB hands
+        # the number over as an amount of light, so every colour came out paler than it is.
+        # Read the numbers as screen colours: the views and the preview then show the model's own.
+        for mat in bpy.data.materials:
+            nodes = mat.node_tree.nodes if mat.node_tree else ()
+            for shader in (n for n in nodes if n.type == "BSDF_PRINCIPLED"):
+                base = shader.inputs["Base Color"]
+                if not base.is_linked:
+                    lit = Color(base.default_value[:3]).from_srgb_to_scene_linear()
+                    base.default_value = (*lit, base.default_value[3])
 
     # Compute raw bounding box before scaling
     raw_min = Vector((float("inf"), float("inf"), float("inf")))
@@ -231,8 +243,12 @@ def render_model_views(
     preview_glb: Path | None = None,
     export_obj_mm: Path | None = None,
     timeout_seconds: int = 300,
+    screen_colours: bool = False,
 ) -> dict[str, Any]:
-    """Run Blender headless to render 4 views (front/top/side/iso) and optional GLB/OBJ."""
+    """Run Blender headless to render 4 views (front/top/side/iso) and optional GLB/OBJ.
+
+    `screen_colours`: the input's colours are numbers picked on a screen (a GLB straight from
+    an IFC), to be read as such for the views and the preview."""
     blender_bin = blender_cmd or Path(
         os.environ.get("KARKAS_BLENDER_CMD", str(DEFAULT_BLENDER_CMD))
     )
@@ -250,6 +266,7 @@ def render_model_views(
         "preview_glb": str(preview_glb.resolve()) if preview_glb else None,
         "export_obj_mm": str(export_obj_mm.resolve()) if export_obj_mm else None,
         "resolution": [1200, 900],
+        "screen_colours": screen_colours,
     }
 
     with tempfile.TemporaryDirectory() as tmp_dir:

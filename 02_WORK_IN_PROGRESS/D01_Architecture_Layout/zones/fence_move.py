@@ -194,7 +194,10 @@ def main() -> None:
     copy(every[canopy, post + "12"], post + "13", shifted(10610.0 - 8624.0))
 
     # the corner by the porch rests before the house's own column, where nobody walks
-    copy(every[canopy, post + "12"], post + "14", shifted(14300.0 - 8624.0))
+    def by_porch(v: np.ndarray) -> np.ndarray:  # 10 clear of the railing of the balcony
+        return v + np.array([14300.0 - 8624.0, -30.0, 0.0])
+
+    copy(every[canopy, post + "12"], post + "14", by_porch)
 
     def corner(v: np.ndarray) -> np.ndarray:  # the front beam goes on to that post
         west = v[:, 0] < 9000

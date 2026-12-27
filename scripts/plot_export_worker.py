@@ -63,6 +63,9 @@ def group_said(group: str) -> str:
     return next((short for start, short in SHORT.items() if group.startswith(start)), said(group))
 
 
+ADDED = "Добавлено владельцем"  # the group of what came after the import, until it is named
+
+
 def given(e, part: int = 1) -> tuple[str, str]:
     """Place and name the owner gave an element (its part) in their own editor, if any."""
     said_so = el.get_psets(e)["DH_Source"]
@@ -74,6 +77,9 @@ def place_of(e, part: int = 1) -> tuple[str, str, str]:
     """Building, group and name of an element, in the owner's own words."""
     building, group, name = imported_place(e)
     place, own = given(e, part)
+    if part > 1 and not place and group == ADDED:
+        # a thing that came by its author's file is of one group: its second material too
+        place, own = given(e)[0], own or given(e)[1]
     if place:
         building, _, group = place.partition(" · ")
     return building, group, own or name

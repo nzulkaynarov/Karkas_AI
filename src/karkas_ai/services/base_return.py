@@ -676,6 +676,36 @@ def _whole(parts: list[Element], name: str) -> Element:
     }
 
 
+def _unparted(name: str) -> str:
+    return re.sub(r", часть \d+$", "", name)
+
+
+def _parts_as_one(given: list[Element], returned: list[Element]) -> list[Element]:
+    """The parts of one thing as that thing, where the file holds it whole.
+
+    A thing of two materials is given out as a body for each («…, часть 2»). An editor
+    returns the bodies apart; an object's own file returns the thing as its author drew it.
+    """
+    there = {e["gid"] for e in returned} | {e["name"] for e in returned}
+    things: dict[str, list[Element]] = {}
+    for e in given:
+        things.setdefault(e.get("tag", "").partition("/")[0], []).append(e)
+    out: list[Element] = []
+    for code, parts in things.items():
+        first, *others = sorted(parts, key=lambda p: p.get("tag", ""))
+        apart = any(p["gid"] in there or p["name"] in there for p in others)
+        # the bodies of one thing carry its code and «code/02»…: two things of one code are two
+        marks = {p.get("tag", "") for p in parts}
+        if not others or apart or len(marks) < len(parts) or code not in marks:
+            out += parts
+        else:
+            # measured as one by the reader: where the bodies touch, a face is counted once
+            whole = _whole([first, *others], _unparted(first["name"]))
+            out.append({**whole, **first.get("joined", {})})
+    order = {e["gid"]: i for i, e in reversed(list(enumerate(given)))}
+    return sorted(out, key=lambda e: order[e["gid"]])
+
+
 def _of_house(name: str) -> bool:
     return bool(_base_name(name) or re.match(rf"^({'|'.join(_PIECES)}) \d\d\b", name))
 
@@ -701,6 +731,7 @@ def _split_plot(
             around.append(_whole([e], e["name"]))
     ids = {e["gid"] for e in around}
     names = {e["name"] for e in around if not _of_house(e["name"])}
+    names |= {_unparted(name) for name in names}  # a thing given out in parts, returned whole
     present = {e["name"] for e in returned["elements"]}
     by_step = {e["step"]: e for e in returned["elements"]}
 
@@ -903,6 +934,7 @@ def compare_plot(
     """
     if not returned:
         return {"objects": 0, "changes": [], "names": [], "missing": [], "new": []}
+    given = _parts_as_one(given, returned)
     pairs, gone, copies, unknown = _paired(given, returned, new)
     # a thing of another building that only shares a name with one of the plot's is not its
     # copy: an object detailed in a file of its own may call its cladding as a neighbour does

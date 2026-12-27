@@ -489,6 +489,44 @@ def test_a_renamed_part_of_the_house_is_not_taken_for_its_new_namesake() -> None
     assert [e["gid"] for e in stands] == ["n"] and new == []
 
 
+def test_a_thing_given_out_in_two_bodies_and_returned_whole_did_not_change() -> None:
+    """A table of wood on steel legs goes out as two bodies; its author's file has one table."""
+    top = _thing("Стол, часть 1", "t", 0, 0, 710, 2400, 1000, 750, step=1, tag="ST_T")
+    legs = _thing("Стол, часть 2", "l", 80, 80, 0, 2320, 920, 710, step=2, tag="ST_T/02")
+    legs["colours"] = [[0.1, 0.1, 0.1, 0.0]]
+    bench = _thing("Скамья", "b", 5000, 0, 0, 6000, 400, 450, step=3)
+    area = top["area"] + legs["area"]
+    middle = [
+        (top["middle"][i] * top["area"] + legs["middle"][i] * legs["area"]) / area for i in range(3)
+    ]
+    table = _thing("Стол", "new", 0, 0, 0, 2400, 1000, 750, step=7, area=area, middle=middle)
+    table["colours"] = [*top["colours"], *legs["colours"]]
+    given = {"elements": [top, legs, bench]}
+    file = {"elements": [table, bench]}
+    _, stood, stands, new = base_return._split_plot(file, {"elements": []}, given)
+    assert new == [] and len(stands) == 2
+    plot = base_return.compare_plot(stood, stands, new)
+    assert (plot["objects"], plot["changes"], plot["missing"], plot["names"]) == (2, [], [], [])
+    # the reader measures the two bodies as one thing: where they touch, a face counts once
+    touching = {"area": area - 0.0256, "middle": [1200.0, 500.0, 640.0]}
+    measured = [{**table, **touching, "steps": [7]}, {**bench, "steps": [3]}]
+    assert base_return.compare_plot([top, legs, bench], measured, [])["changes"] != []
+    joined = [{**top, "joined": touching}, legs, bench]
+    assert base_return.compare_plot(joined, measured, [])["changes"] == []
+    # a copy with the code of its original is another thing, never its second body
+    twin = _thing("Скамья", "b2", 7000, 0, 0, 8000, 400, 450, step=4, tag="ST_b")
+    plot = base_return.compare_plot([top, legs, bench, twin], measured, [])
+    assert [m["name"] for m in plot["missing"]] == ["Скамья"]
+    # reshaped, it is one change of the whole thing, written over its whole element
+    wider = [{**table, "box": [0, 0, 0, 2600, 1000, 750], "steps": [7]}, {**bench, "steps": [3]}]
+    (change,) = base_return.compare_plot([top, legs, bench], wider, [])["changes"]
+    assert change["name"] == "Стол" and change["edit"]["tag"] == "ST_T"
+    # an editor returns the two bodies apart: each is compared with itself, as before
+    apart = [{**e, "steps": [e["step"]]} for e in (top, legs, bench)]
+    plot = base_return.compare_plot([top, legs, bench], apart, [])
+    assert (plot["objects"], plot["changes"], plot["missing"]) == (3, [], [])
+
+
 def test_a_thing_of_another_building_with_a_neighbours_name_is_new_not_a_copy() -> None:
     """An object detailed in a file of its own may call its cladding as the sauna does."""
     sauna = "Сауна · Отделка стен"

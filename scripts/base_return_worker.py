@@ -141,6 +141,7 @@ def read(path: str) -> dict:
     settings.set("use-world-coords", True)
     app = f.by_type("IfcApplication")
     elements = []
+    bodies: dict[str, list[tuple[dict, np.ndarray, np.ndarray]]] = {}  # of one thing, by its code
     for p in f.by_type("IfcProduct"):
         row: dict = {"cls": p.is_a(), "name": p.Name or "", "gid": p.GlobalId}
         row["step"] = p.id()
@@ -161,12 +162,28 @@ def read(path: str) -> dict:
                     ]
                     points = np.array(geometry.verts).reshape(-1, 3)
                     row["area"], row["middle"] = surface(points, faces)
+                    if row.get("tag"):
+                        code = row["tag"].partition("/")[0]
+                        bodies.setdefault(code, []).append((row, points, faces))
                     row["colours"] = sorted(colour(m) for m in geometry.materials)
                     if p.is_a() in WITH_HOLES:
                         row["along"], row["holes"] = side_holes(verts, faces)
                     if p.is_a("IfcSlab"):
                         row["parts"] = parts(verts, faces)
         elements.append(row)
+    for code, parts_of in bodies.items():
+        first = next((row for row, _, _ in parts_of if row["tag"] == code), None)
+        if first is None or len({row["tag"] for row, _, _ in parts_of}) < max(2, len(parts_of)):
+            continue  # one body, or two things of one code: not the bodies of one thing
+        # a thing given out as a body for each material, measured as the one thing it is:
+        # where its bodies touch, the faces are counted once, as in its author's file
+        starts = np.cumsum([0] + [len(points) for _, points, _ in parts_of[:-1]])
+        points = np.concatenate([points for _, points, _ in parts_of])
+        faces = np.concatenate(
+            [faces + start for (_, _, faces), start in zip(parts_of, starts, strict=True)]
+        )
+        area, middle = surface(points, faces)
+        first["joined"] = {"area": area, "middle": middle}
     return {
         "schema": f.schema,
         "program": app[0].ApplicationFullName if app else "",

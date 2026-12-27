@@ -156,3 +156,16 @@ def test_a_lower_yard_beyond_the_floor_is_not_cut_off_the_plan() -> None:
     )
     svg, _ = takeoff.plan_svg(data)
     assert ">9000</text>" in svg and ">4000</text>" not in svg
+
+
+def test_a_ramp_that_climbs_to_the_floor_is_on_the_plan() -> None:
+    """Its top is level with the floor and its foot is on the ground: it is drawn, a facing of
+    the same height is not."""
+    data = _data()
+    way = [[4000.0, 0.0], [5000.0, 0.0], [5000.0, 3000.0], [4000.0, 3000.0], [4000.0, 0.0]]
+    box = [4000, 0, -30, 5000, 3000, 500]
+    data["elements"] += [
+        _el("Поверхность", "IfcCovering", "Пандус", box=box, up_m2=3.0, side_m2=0.2, shadow=[way]),
+        _el("Облицовка", "IfcCovering", "Пандус", box=box, up_m2=0.1, side_m2=6.0, shadow=[way]),
+    ]
+    assert [e["name"] for e in takeoff.sunk(data)] == ["Поверхность"]

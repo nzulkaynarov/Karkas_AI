@@ -119,12 +119,18 @@ def floor_area(data: dict[str, Any]) -> float:
 
 def sunk(data: dict[str, Any]) -> list[dict[str, Any]]:
     """What the object holds lower than its floor, the lowest first: the lining of a basin,
-    the steps down into it, a cover on the water. Foundations are not shown on a plan."""
+    the steps down into it, a cover on the water; and what climbs from below up to the floor,
+    a ramp. Foundations are not shown on a plan."""
     level = floor_level(data)
+
+    def climbs(e: dict[str, Any]) -> bool:
+        lies = e["type"] == "IfcCovering" and float(e["up_m2"]) >= float(e["side_m2"]) / 2
+        return lies and int(e["box"][2]) <= level - 200 and int(e["box"][5]) <= level + 50
+
     low = [
         e
         for e in counted(data)
-        if int(e["box"][5]) <= level - 50
+        if (int(e["box"][5]) <= level - 50 or climbs(e))
         and e["type"] != "IfcFooting"
         and e["group"] != "Фундамент"
         and e["shadow"]

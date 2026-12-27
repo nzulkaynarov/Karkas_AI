@@ -118,6 +118,27 @@ def _wires_and_water(
                             "с защитой от брызг",
                         )
                     )
+    return out + _at_the_shower(wires, water, both)
+
+
+def _at_the_shower(wires: list[Row], water: list[Row], both: tuple[str, str]) -> list[Clash]:
+    """A socket or a switch over a shower or too near it: no splash protection is enough there."""
+    r = rules()
+    devices, half = object_library.library(), r["shower_box_mm"] / 2
+    out = []
+    for trap in (f for f in water if f.key == "shower_trap" and f.room != OUTSIDE):
+        for w in wires:
+            kind = devices.get(w.key, {}).get("kind", "")
+            if w.room != trap.room or w.place in FLAT or kind not in r["shower_kinds"]:
+                continue
+            aside = (max(abs(w.x - trap.x) - half, 0), max(abs(w.y - trap.y) - half, 0))
+            gap = round((aside[0] ** 2 + aside[1] ** 2) ** 0.5)
+            if gap < r["splash_mm"] and w.height < r["shower_top_mm"]:
+                text = (
+                    f"{_what(w, devices)}, {w.room}: {gap} мм от душа (№ {trap.number}); "
+                    f"розетки и выключатели ставят не ближе {r['splash_mm']} мм"
+                )
+                out.append(Clash(both, text))
     return out
 
 

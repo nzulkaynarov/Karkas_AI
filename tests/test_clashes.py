@@ -49,6 +49,21 @@ def test_a_socket_at_a_pipe_beside_water_or_behind_a_radiator_is_named() -> None
     assert not any(x.startswith("№ 5 ") for x in said)
 
 
+def test_no_socket_stands_at_the_shower_even_a_splash_proof_one() -> None:
+    trap = [Row(1, ROOM, "shower_trap", "пол", 1000, across=1000, x=1000, y=1000)]
+    wires = [
+        Row(1, ROOM, "socket_wet_1", "запад", 900, height=1000, x=0, y=1500),  # 550 off, 50 off
+        Row(2, ROOM, "socket_wet_1", "юг", 3000, height=1000, x=3000, y=400),
+        Row(3, ROOM, "cable_outlet", "запад", 900, height=2400, x=0, y=1500),  # the fan
+        Row(4, NEXT, "socket_wet_1", "запад", 900, height=1000, x=0, y=1500),
+    ]
+    said = [c.text for c in clashes.of(HOUSE, wires, trap, []) if "от душа" in c.text]
+    assert said == [
+        "№ 1 Розетка влагозащищённая, мест 1, Кухня: 552 мм от душа (№ 1); "
+        "розетки и выключатели ставят не ближе 600 мм"
+    ]
+
+
 def test_the_house_and_the_ceiling_are_laid_over_the_points() -> None:
     said = _texts()
     assert "Электрика, № 7 Выключатель, клавиш 1, Кухня: попадает в проём window" in said

@@ -223,7 +223,10 @@ def reseat(
 
 
 def _opening_shift(before: dict[str, Any], plan: dict[str, Any], row: Row) -> float:
-    """How far the opening a point stands beside has moved along its wall, mm."""
+    """How far the edge of the opening a point stands beside has moved along its wall, mm.
+
+    The nearer edge counts: a door made wider to one side takes along only what stands there.
+    """
     now = {o["name"]: o["rect"] for w in plan.get("walls", []) for o in w["openings"]}
     near: list[tuple[float, float]] = []
     for wall in before.get("walls", []):
@@ -237,7 +240,8 @@ def _opening_shift(before: dict[str, Any], plan: dict[str, Any], row: Row) -> fl
         for o in wall["openings"]:
             gap = max(o["rect"][k] - at, at - o["rect"][k + 2], 0)
             if o["name"] in now and gap <= BESIDE:
-                near.append((gap, now[o["name"]][k] - o["rect"][k]))
+                edge = k if at < (o["rect"][k] + o["rect"][k + 2]) / 2 else k + 2
+                near.append((gap, now[o["name"]][edge] - o["rect"][edge]))
     return min(near)[1] if near else 0.0
 
 

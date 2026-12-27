@@ -176,6 +176,17 @@ def test_points_follow_their_wall_and_their_door() -> None:
     assert off == []
 
 
+def test_a_door_made_wider_takes_along_only_what_stands_at_the_moved_edge() -> None:
+    rows = [
+        sf.Row(1, "Кухня", "switch_1", "юг", along=850, height=900, x=850, y=400),
+        sf.Row(2, "Кухня", "switch_1", "юг", along=2050, height=900, x=2050, y=400),
+    ]
+    wider = _plan(3600, 900)  # from 1000–1900 to 900–1900
+    wider["walls"][0]["openings"][0]["rect"][2] = 1900
+    moved, off = sf.reseat(rows, _plan(3600, 1000), wider)
+    assert [r.along for r in moved] == [750, 2050] and off == []
+
+
 def test_a_point_a_door_lands_on_is_named() -> None:
     rows = [
         sf.Row(1, "Кухня", "socket_2", "юг", along=3000, height=300, x=3000, y=400),

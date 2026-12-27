@@ -6,7 +6,8 @@ by one length; what ties it to the house (the beams of the two canopies, the fen
 drive, the ground) grows by the same length; the canopies get more slats at their own pitch and
 the right fence one more bay. The canopy before the new house (his next word: a car must stand under
 it with ease) grows east to the old house: the bay beside the wall is 3.14 m wide and shut from
-the south, the one added is 4.2 m wide and lies straight on the drive. The lawns give way to the paving; the tiles take the old path's
+the south, the one added is 4.2 m wide and lies straight on the drive. It is for one car (his answer): its posts
+stand by the walls and leave the way free. The lawns give way to the paving; the tiles take the old path's
 place. Lengths in mm, z = 0 is the ground.
 Run in the CAD runtime Python: fence_move.py <Весь_участок.ifc> <out.ifc>
 """
@@ -30,6 +31,7 @@ import numpy as np
 INNER, WANTED = -1900.0, -3000.0  # the inner face of the fence posts: as it is and 3 m clear
 SHIFT = WANTED - INNER
 PITCH, MORE = 180.0, 6  # of the slats of the canopies
+BY_HOUSE, FRONT_BEAM = 15030.0, 15070.0  # the posts and the beam by the wall of the new house
 EAST_BEAM, TO = 9564.0, 13060.0  # the east beam of the canopy before the new house: from, to
 
 f = ifcopenshell.open(sys.argv[1])
@@ -175,16 +177,42 @@ def main() -> None:
         if g == canopy and (name in wide or slat):
             change(e, wider)
     long = "Продольная балка: столб – пилон – поперечная балка "
-    change(every[canopy, long + "06"], shifted(TO - EAST_BEAM))
-    copy(every[canopy, long + "05"], long + "07", shifted(8654.0 - 5304.0))  # over the old posts
-    post = "Столб ворот и навеса 20 × 22 "
-    copy(every[canopy, post + "12"], post + "13", shifted(13000.0 - 8624.0))
 
-    def flat(v: np.ndarray) -> np.ndarray:  # 100 wide, by the wall of the old house, not tied to it
-        v[:, 0] = 13100.0 + (v[:, 0] - 8624.0) / 2
+    def to_house(v: np.ndarray) -> np.ndarray:  # the roof goes on up to the new house
+        v[v[:, 1] > 14900, 1] += FRONT_BEAM - 14187.0 - 688.0
         return v
 
-    copy(every[canopy, post + "10"], "Столб навеса 10 × 22 у стены старого дома", flat)
+    change(every[canopy, wide[1]], by(FRONT_BEAM - 14187.0))
+    for n in ("05", "06"):
+        change(every[canopy, long + n], to_house)
+    change(every[canopy, long + "06"], shifted(TO - EAST_BEAM))
+    copy(every[canopy, long + "05"], long + "07", shifted(8654.0 - 5304.0))  # over the old posts
+    # the posts stand by the walls (the owner's word: out of the way): two by the new house, west
+    # of its step, two by the old one; nothing stands in the yard between the car and the porch
+    post = "Столб ворот и навеса 20 × 22 "
+    change(every[canopy, post + "12"], by(BY_HOUSE - 14148.0))
+    copy(every[canopy, post + "12"], post + "13", shifted(10610.0 - 8624.0))
+
+    # the corner by the porch rests before the house's own column, where nobody walks
+    copy(every[canopy, post + "12"], post + "14", shifted(14300.0 - 8624.0))
+
+    def corner(v: np.ndarray) -> np.ndarray:  # the front beam goes on to that post
+        west = v[:, 0] < 9000
+        v[west, 0], v[~west, 0] = 13200.0, 14480.0
+        return v
+
+    copy(every[canopy, wide[1]], "Поперечная балка у крыльца", corner)
+
+    def flat(dy: float) -> Change:  # 100 wide, by the wall of the old house, not tied to it
+        def moved(v: np.ndarray) -> np.ndarray:
+            v[:, 0] = 13100.0 + (v[:, 0] - 8624.0) / 2
+            v[:, 1] += dy
+            return v
+
+        return moved
+
+    copy(every[canopy, post + "10"], "Столб навеса 10 × 22 у стены старого дома 01", flat(0.0))
+    copy(every[canopy, post + "10"], "Столб навеса 10 × 22 у стены старого дома 02", flat(1780.0))
     change(every["Основание участка", "Газон участка, подложка"], longer)
     number = max(slats)
     for first in ("Ламель 11", "Ламель 42"):  # the most southern slat of either canopy

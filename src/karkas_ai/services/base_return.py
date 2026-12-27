@@ -713,6 +713,18 @@ def _split_plot(
             line.append(whole)
         return line
 
+    # where the file keeps the house's own ids, a thing of another building is never a part of
+    # the house by its name alone: a new house calls its roof «Кровля» as the old one does
+    homes = {
+        e.get("place", "").partition(" · ")[0]
+        for e in returned["elements"]
+        if e.get("gid") in house
+    } - {""}
+
+    def elsewhere(e: Element) -> bool:
+        building = e.get("place", "").partition(" · ")[0]
+        return bool(homes) and bool(building) and building not in homes
+
     mine: dict[int, list[Element]] = {}
     strange: dict[int, list[Element]] = {}
     rest: list[Element] = []
@@ -726,7 +738,9 @@ def _split_plot(
             "box" not in e
             or "area" not in e
             or e["cls"] in DERIVED
-            or any(x.get("gid") in called or _of_house(x["name"]) for x in line)
+            or any(
+                x.get("gid") in called or (_of_house(x["name"]) and not elsewhere(e)) for x in line
+            )
         ):
             # a part of the house under a new name is still that part: the portal names them
             plain = called.get(e.get("gid", ""))

@@ -457,6 +457,25 @@ def test_a_copy_taken_into_the_base_is_known_in_the_owners_own_file() -> None:
     ]
 
 
+def test_a_part_of_another_building_named_as_a_part_of_the_house_is_not_the_houses() -> None:
+    """A new house calls its roof «Кровля» as the old one does: it is a new thing of the plot."""
+    base = {"elements": [{"cls": "IfcRoof", "name": "EH_Roof", "gid": "r", "box": [0] * 6}]}
+    roof = _thing(
+        "Кровля", "r", 0, 0, 0, 9, 9, 9, step=1, tag="EH_Roof", place="Старый дом · Крыша"
+    )
+    tree = _thing("Дерево 01", "t", 0, 0, 0, 1, 1, 3, step=2)
+    other = _thing("Кровля", "n", 50, 0, 0, 59, 9, 9, step=3, place="Новый дом · Крыша")
+    given = {"elements": [roof, tree]}
+    rest, _, stands, new = base_return._split_plot({"elements": [roof, tree, other]}, base, given)
+    assert [e["gid"] for e in rest["elements"]] == ["r"]
+    assert [e["name"] for e in stands] == ["Дерево 01"]
+    assert [(e["name"], e["place"]) for e in new] == [("Кровля", "Новый дом · Крыша")]
+    # a file that lost the house's ids keeps the earlier reading: by name it is the house's
+    lost = {**roof, "gid": "x"}
+    rest, _, _, new = base_return._split_plot({"elements": [lost, tree, other]}, base, given)
+    assert len(rest["elements"]) == 2 and new == []
+
+
 def test_a_thing_of_another_building_with_a_neighbours_name_is_new_not_a_copy() -> None:
     """An object detailed in a file of its own may call its cladding as the sauna does."""
     sauna = "Сауна · Отделка стен"

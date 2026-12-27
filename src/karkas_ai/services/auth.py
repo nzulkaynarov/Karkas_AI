@@ -182,6 +182,9 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/(start|purchase/xlsx)$")),
     # The link of an album handed over, as a code a phone's camera reads.
     ("GET", re.compile(r"^/api/handed/\w+/code$")),
+    # The models as they stand today and their views: the client sees those of a release
+    # (`/api/shown`). No end of line in the rule: whatever follows the folder is closed too.
+    ("GET", re.compile(r"^/api/geometry/files")),
     # Finishes and their quantities are the team's work until the client is shown them.
     ("GET", re.compile(r"^/api/design/materials$")),
 )

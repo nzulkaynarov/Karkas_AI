@@ -177,3 +177,31 @@ def test_rebuild_transaction_keeps_changes_on_success(tmp_path: Path) -> None:
 
     assert run_rebuild_transaction(tmp_path, ok_rebuild) == "done"
     assert (tmp_path / "01_BASE_GEOMETRY" / "dream_home.ifc").read_text() == "IFC-NEW"
+
+
+def test_the_client_does_not_get_the_working_model(tmp_path: Path) -> None:
+    """The client is shown a release; the model of today and its views are the team's."""
+    client = _client(tmp_path)
+    base = tmp_path / "01_BASE_GEOMETRY"
+    (base / "views").mkdir(parents=True)
+    names = ("preview.glb", "preview_eh.glb", "yangibazar.ifc", "views/iso.png")
+    for name in names:
+        (base / name).write_bytes(b"x")
+
+    for name in names:
+        url = f"/api/geometry/files/{name}"
+        assert client.get(url, headers=_bearer(GUEST_TOKEN)).status_code == 403, name
+        assert client.head(url, headers=_bearer(GUEST_TOKEN)).status_code in (403, 405), name
+        assert client.get(url, headers=_bearer(FOREMAN_TOKEN)).status_code == 200, name
+    around = "/api/geometry/files/x%0A/../preview.glb"
+    assert client.get(around, headers=_bearer(GUEST_TOKEN)).status_code in (403, 404)
+
+    seen = client.get("/api/geometry", headers=_bearer(GUEST_TOKEN)).json()
+    assert (seen["views_urls"], seen["preview_glb_url"], seen["preview_eh_glb_url"]) == (
+        {},
+        None,
+        None,
+    )
+    team = client.get("/api/geometry", headers=_bearer(FOREMAN_TOKEN)).json()
+    assert team["views_urls"] == {"iso": "/api/geometry/files/views/iso.png"}
+    assert team["preview_glb_url"] == "/api/geometry/files/preview.glb"

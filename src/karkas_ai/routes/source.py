@@ -127,7 +127,7 @@ def register(app: FastAPI, d: Deps) -> None:
         return _file_response(path)
 
     @app.get("/api/geometry", response_model=GeometryStatusResponse)
-    def api_get_geometry() -> GeometryStatusResponse:
+    def api_get_geometry(request: Request) -> GeometryStatusResponse:
         base_dir = cfg.base_geometry_dir
         fcstd = base_dir / "base_shell.FCStd"
         report_path = base_dir / "geometry_report.json"
@@ -151,6 +151,9 @@ def register(app: FastAPI, d: Deps) -> None:
             if (base_dir / "preview_eh.glb").is_file()
             else None
         )
+        if not _principal(request).has_role("foreman"):
+            # the client is shown a release, not the work in progress: no links they cannot open
+            views_urls, preview_glb, preview_eh_glb = {}, None, None
         return GeometryStatusResponse(
             imported=fcstd.is_file() or report is not None,
             locked=fcstd.is_file(),
@@ -162,7 +165,9 @@ def register(app: FastAPI, d: Deps) -> None:
         )
 
     @app.post("/api/geometry/import", response_model=GeometryStatusResponse)
-    def api_import_geometry(payload: GeometryImportRequest) -> GeometryStatusResponse:
+    def api_import_geometry(
+        payload: GeometryImportRequest, request: Request
+    ) -> GeometryStatusResponse:
         try:
             source_path = resolve_intake_file(
                 cfg.master_context_dir,
@@ -188,7 +193,7 @@ def register(app: FastAPI, d: Deps) -> None:
         except RuntimeError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-        return api_get_geometry()
+        return api_get_geometry(request)
 
     def _base_return_view(record: dict[str, Any]) -> BaseReturnView:
         return BaseReturnView(

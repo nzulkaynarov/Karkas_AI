@@ -634,7 +634,8 @@ function HouseModelPanel({ files }: { files: IntakeFileItem[] }) {
           {geom?.stale_artifacts?.join(", ")}. Обновится при следующей пересборке.
         </Notice>
       )}
-      {geom?.imported && (
+      {/* The client gets no views here: they see those of a release on «Обзор». */}
+      {geom?.imported && Object.keys(geom.views_urls).length > 0 && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {VIEW_LABELS.map(([key, label]) =>
             geom.views_urls[key] ? (

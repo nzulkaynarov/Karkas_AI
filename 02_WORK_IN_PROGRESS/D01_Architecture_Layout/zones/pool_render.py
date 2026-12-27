@@ -5,7 +5,7 @@ blender -b --factory-startup -P pool_render.py -- <pool.json> <preview.glb> <out
 The setting is the plot's own viewing model (`01_BASE_GEOMETRY/preview.glb`): the old house, the
 veranda, the sauna, the fences and the owner's other zones. The plain volume of the pool's zone
 is taken out of it and the draft is put in its place. what: veranda, terrace, above, plan for
-the pool; table, hearth, over for the summer kitchen; lawn, yard, porch, podium for the stair
+the pool; table, hearth, over for the summer kitchen; lawn, ramp, passage, podium, east for the stair
 podium — comma separated; `fast` for the quick engine; ev=, sun=, sky= to tune the light.
 """
 
@@ -121,6 +121,10 @@ def solid(
         verts = [(x * M, y * M, y0 * M) for x, y in poly] + [
             (x * M, y * M, y1 * M) for x, y in poly
         ]
+    elif axis == "x":  # pushed along x: the polygon is in y–z
+        verts = [(y0 * M, y * M, z * M) for y, z in poly] + [
+            (y1 * M, y * M, z * M) for y, z in poly
+        ]
     else:
         verts = [(x * M, y0 * M, z * M) for x, z in poly] + [
             (x * M, y1 * M, z * M) for x, z in poly
@@ -169,6 +173,22 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         o.data.materials.append(ghost)
         o.visible_shadow = False
 print("zone volumes taken out:", gone)
+# things of the neighbours the draft changes: swap.json beside the draft gives each its new body
+swap = Path(args[0]).with_name("swap.json")
+for new in json.loads(swap.read_text(encoding="utf-8")) if swap.is_file() else []:
+    for o in [o for o in bpy.data.objects if o.type == "MESH"]:
+        pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+        ends = [f(p[i] for p in pts) / M for f in (min, max) for i in range(3)]
+        if all(abs(a - b) < 20 for a, b in zip(ends, new["was"], strict=True)):
+            mesh = bpy.data.meshes.new(new["name"])
+            mesh.from_pydata([[c * M for c in v] for v in new["verts"]], [], new["faces"])
+            for m in o.data.materials:
+                mesh.materials.append(m)
+            changed = bpy.data.objects.new(new["name"], mesh)
+            scene.collection.objects.link(changed)
+            bpy.data.objects.remove(o)
+            print("swapped:", new["name"])
+            break
 for p in zone["parts"]:
     solid(p["element"], p["poly"], p["y0"], p["y1"], p["mat"], p.get("axis", "y"))
 
@@ -287,9 +307,11 @@ if "over" in what:  # from over the pool, the whole kitchen with the sauna besid
 # the stair podium
 if "lawn" in what:  # from the lawn, as a person coming from the new house sees the wide flight
     shoot("vid_s_gazona.png", (14.2, 17.0, 1.65), Vector((21.0, 14.9, 0.7)), 24)
-if "yard" in what:  # from the lower yard, back to the podium and the sauna's steps
-    shoot("vid_iz_dvorika.png", (28.4, 13.6, 1.65), Vector((23.8, 14.8, 0.45)), 22)
-if "porch" in what:  # from the driveway side, the porch at the veranda's west door
-    shoot("vid_kryltso.png", (14.6, 13.6, 1.65), Vector((18.0, 11.2, 0.7)), 26)
+if "ramp" in what:  # from the garden south of the ramp, up along it to the sauna
+    shoot("vid_na_pandus.png", (28.5, 6.4, 1.65), Vector((26.9, 14.0, 0.6)), 24)
+if "passage" in what:  # from the podium, straight to the sauna's platform and the ramp
+    shoot("vid_s_podiuma_k_saune.png", (20.6, 15.0, 2.15), Vector((27.0, 15.9, 0.9)), 22)
 if "podium" in what:  # from over the lawn, the podium between the veranda, the pool and the sauna
     shoot("vid_sverhu.png", (15.4, 21.5, 8.0), Vector((22.6, 14.4, 0.4)), 26)
+if "east" in what:  # from over the garden's south-east, the ramp among its neighbours
+    shoot("vid_sverhu_s_yuga.png", (29.4, 5.5, 7.0), Vector((25.6, 14.6, 0.3)), 26)

@@ -78,6 +78,10 @@ def brep(part: dict) -> object:
         poly = poly[::-1]
         near = [f.createIfcCartesianPoint((float(x), float(y), float(part["y0"]))) for x, y in poly]
         far = [f.createIfcCartesianPoint((float(x), float(y), float(part["y1"]))) for x, y in poly]
+    elif part.get("axis") == "x":  # pushed along x: the polygon is in y–z
+        poly = poly[::-1]
+        near = [f.createIfcCartesianPoint((float(part["y0"]), float(y), float(z))) for y, z in poly]
+        far = [f.createIfcCartesianPoint((float(part["y1"]), float(y), float(z))) for y, z in poly]
     else:
         near = [f.createIfcCartesianPoint((float(x), float(part["y0"]), float(z))) for x, z in poly]
         far = [f.createIfcCartesianPoint((float(x), float(part["y1"]), float(z))) for x, z in poly]

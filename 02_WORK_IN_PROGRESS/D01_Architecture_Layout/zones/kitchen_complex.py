@@ -35,9 +35,12 @@ MID = HOT + 50.0  # the posts between the hearth and the table: the canopy first
 CANOPY = 0.0  # its west end, 600 beyond the hearth: the rain must not fall on the grill
 POST = 100.0
 POSTS = (MID, W - POST, CANOPY)  # where its posts stand along the zone, a pair at each
-# the owner took the two posts of the pool's side out of the plot on 27.12: that beam, 8 m long,
-# is left on the west post alone, and what carries its east end is the engineer's to say
+# the owner took the two posts of the pool's side out of the plot on 27.12, and said that the
+# canopies of the kitchen and of the barrel are one structure: the beam goes on into the front
+# beam of the barrel's frame, which stands on a post at the corner of the sauna
 TAKEN_OUT = {1, 2}
+ROOF_W, ROOF_D = W + 30.0, 3100.0  # one roof with the barrel's: up to its frame, to its north edge
+FRONT = 300.0  # the height of the beam over the pool's side: it spans 8.6 m
 GAP = 50.0  # between a flue and the roof around it, closed by an insulated pass
 FLUE, FLUE_TOP = 300.0, 4100.0  # the flues end 600 above the canopy
 TABLE = (5000.0, 950.0, 2400.0, 1000.0)  # west, south, length, width: eight seats
@@ -168,20 +171,21 @@ def build() -> dict[str, Any]:
             continue
         box(f"Стойка навеса 100 × 100, {n}", roof, "dark_metal", u, v, FLOOR, u + POST, v + POST, EDGE0, ifc="IfcColumn")  # fmt: skip
     for n, v in enumerate((0.0, back + 10), 1):  # along the zone, post to post
-        box(f"Балка навеса 100 × 200, {n}", roof, "dark_metal", c0, v, EDGE0 + 20, W, v + POST, EDGE0 + 220, ifc="IfcBeam")  # fmt: skip
+        high = FRONT if n == 1 else 200.0
+        box(f"Балка навеса 100 × {high:.0f}, {n}", roof, "dark_metal", c0, v, EDGE0 + 20, ROOF_W, v + POST, EDGE0 + 20 + high, ifc="IfcBeam")  # fmt: skip
     across = [MID + 60 + n * (W - MID - 180) / 6 for n in range(7)]  # every 0.85 m
     across += [60.0, 940.0, 1780.0]  # over the hearth, between and beside its flues
     assert all(u + 60 + GAP <= a or u >= b + GAP for u in across for a, b in flues), "a flue"
     for n, u in enumerate(across, 1):
         box(f"Прогон навеса 60 × 120, {n}", roof, "dark_metal", u, POST, EDGE0 + 220, u + 60, back + 10, EDGE0 + 340, ifc="IfcBeam")  # fmt: skip
-    box("Подшив навеса: термососна", roof, "wood_light", MID + EDGE, EDGE, EDGE0, W, D - EDGE, EDGE0 + 20, ifc="IfcCovering")  # fmt: skip
-    box("Кровля навеса: мембрана по настилу", roof, "membrane", MID + EDGE, EDGE, EDGE1 - 40, W, D - EDGE, EDGE1, ifc="IfcRoof")  # fmt: skip
+    box("Подшив навеса: термососна", roof, "wood_light", MID + EDGE, EDGE, EDGE0, ROOF_W, ROOF_D - EDGE, EDGE0 + 20, ifc="IfcCovering")  # fmt: skip
+    box("Кровля навеса: мембрана по настилу", roof, "membrane", MID + EDGE, EDGE, EDGE1 - 40, ROOF_W, ROOF_D - EDGE, EDGE1, ifc="IfcRoof")  # fmt: skip
 
     def pierced(name: str, mat: str, za: float, zb: float, ifc: str) -> None:
         """The canopy over the hearth, left open around the flues."""
         west, east, ya, yb = c0 + EDGE, MID + EDGE, fa - GAP, fb + GAP
         box(name, roof, mat, west, EDGE, za, east, ya, zb, ifc=ifc)
-        box(name, roof, mat, west, yb, za, east, D - EDGE, zb, ifc=ifc)
+        box(name, roof, mat, west, yb, za, east, ROOF_D - EDGE, zb, ifc=ifc)
         cuts = [west, *(v for a, b in flues for v in (a - GAP, b + GAP)), east]
         for a, b in zip(cuts[::2], cuts[1::2], strict=True):
             box(name, roof, mat, a, ya, za, b, yb, zb, ifc=ifc)
@@ -195,10 +199,15 @@ def build() -> dict[str, Any]:
             box(f"Проходка дымохода через кровлю, утеплённая, {n}", roof, "stove", xa, ya, EDGE0, xb, yb, EDGE1 + 100, ifc="IfcCovering")  # fmt: skip
     edge = "Кромка кровли 400, графит"
     box(edge, roof, "roof", c0, 0, EDGE0, W, EDGE, EDGE1, ifc="IfcCovering")  # to the pool
-    box(edge, roof, "roof", c0, D - EDGE, EDGE0, W, D, EDGE1, ifc="IfcCovering")  # to the fence
     box(
-        edge, roof, "roof", c0, EDGE, EDGE0, c0 + EDGE, D - EDGE, EDGE1, ifc="IfcCovering"
+        edge, roof, "roof", c0, ROOF_D - EDGE, EDGE0, W, ROOF_D, EDGE1, ifc="IfcCovering"
+    )  # to the fence
+    box(
+        edge, roof, "roof", c0, EDGE, EDGE0, c0 + EDGE, ROOF_D - EDGE, EDGE1, ifc="IfcCovering"
     )  # to the hearth
+
+    # one gutter for the whole canopy, behind its north edge, to the down pipe beyond the barrel
+    box("Жёлоб общего навеса, уклон 3 мм/м к бочке", roof, "dark_metal", c0 + EDGE, D + 60, EDGE0 + 250, ROOF_W, D + 160, EDGE0 + 340, ifc="IfcPipeSegment")  # fmt: skip
 
     # the table for eight: four chairs a side, the ends left free for the way past
     seat = "Мебель"
@@ -227,7 +236,7 @@ def build() -> dict[str, Any]:
         "ground": GROUND,
         "materials": MATERIALS,
         "line": {"from": X0 + SHIFT, "hot_to": X0 + HOT, "to": X0 + END, "front": Y0 + front},
-        "canopy": [X0 + CANOPY, Y0, X0 + W, Y0 + D],
+        "canopy": [X0 + CANOPY, Y0, X0 + ROOF_W, Y0 + ROOF_D],
         "flues": [[X0 + a, Y0 + fa, X0 + b, Y0 + fb] for a, b in flues],
         "parts": parts,
     }

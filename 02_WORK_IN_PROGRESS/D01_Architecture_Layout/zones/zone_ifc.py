@@ -34,6 +34,8 @@ COLOURS |= {
     "brick": (0.62, 0.36, 0.26), "gravel": (0.5, 0.5, 0.48), "drymix": (0.62, 0.61, 0.57),
     # the sauna's deck and the joists of its roof, by the very colours its file has
     "decking": (0.71, 0.604, 0.471), "alu": (0.604, 0.627, 0.651),
+    "polymer": (0.62, 0.62, 0.6), "grate": (0.2, 0.2, 0.21), "paver": (0.66, 0.64, 0.6),
+    "pvc_pipe": (0.75, 0.42, 0.2), "steel_dark": (0.2, 0.21, 0.22),
 }  # fmt: skip
 CLASS = {"Стены": "IfcWall", "Перегородки": "IfcWall", "Крыша": "IfcRoof", "Полы": "IfcSlab",
          "Фундамент": "IfcFooting", "Потолок": "IfcCovering", "Оборудование": "IfcFurniture"}  # fmt: skip

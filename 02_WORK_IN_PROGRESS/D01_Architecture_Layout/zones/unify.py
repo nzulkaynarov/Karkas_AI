@@ -5,7 +5,7 @@ object's own file it takes the place of. Furniture, equipment, textile, plants a
 their own. With `--doors` the doors of the new house are remade: a leaf of 900 × 2000 between
 rooms and of 700 for wet rooms, stores and the dressing room (openings 1000 and 800 × 2100, frames of 50), the
 entrance and the boiler room in glazed aluminium with a thermal break, as in the old house.
-Run in the CAD runtime Python: unify.py <object.ifc> <out.ifc> [--doors]
+Run in the CAD runtime Python: unify.py <object.ifc> <out.ifc> [--doors | --yard]
 """
 
 from __future__ import annotations
@@ -75,7 +75,9 @@ SHADES = {
     "frame_light": ("Стальной каркас с утеплителем, светлый", "facade"),
     "oak_mdf": ("МДФ влагостойкий под дуб", "oak"),
 }
-KEPT = "Старый дом"  # its colours come from its own table and the script that builds it
+#: of the file of the whole plot only what has no file of its own (`--yard`): the old house takes
+#: its colours from the script that builds it, every object from its own file
+YARD = ("Участок", "Веранда", "Двор и ограда")
 FRAME, HEAD = 50.0, 2100.0
 G, M = 500.0, 3700.0  # the floors of the ground floor and of the attic
 #: name: axis along the wall, the opening as it is and as it will be, across the wall, floor, head
@@ -254,13 +256,20 @@ def main() -> None:
     kinds: set[tuple[str, str]] = set()
     after: set[str] = set()
     for e in f.by_type("IfcElement"):
-        if not e.Representation or building(e) == KEPT:
+        if not e.Representation or ("--yard" in sys.argv and building(e) not in YARD):
             continue
         of = [m.Name for m in el.get_materials(e)]
+        several = {
+            s.Styles[0].Name
+            for r in e.Representation.Representations
+            for item in r.Items
+            for s in item.StyledByItem or ()
+        }
         for r in e.Representation.Representations:
             for item in r.Items:
                 for s in list(getattr(item, "StyledByItem", ()) or ()):
-                    was = of[0] if of else re.sub(r" \d+$", "", s.Styles[0].Name or "")
+                    said = re.sub(r" \d+$", "", s.Styles[0].Name or "")
+                    was = of[0] if of and len(several) == 1 else said  # legs of steel under a table
                     c = s.Styles[0].Styles[0].SurfaceColour
                     rgb = tuple(round(v * 255) for v in (c.Red, c.Green, c.Blue))
                     key = rule(was, e.Name, rgb)
@@ -272,7 +281,8 @@ def main() -> None:
                     s.Styles = [style(key)]
                     if standard(key)[0].startswith("Штукатурка") and "травертином" in e.Name:
                         e.Name = "Штукатурка фасада под травертин"
-                    material(e, key)
+                    if len(several) == 1 or was == of[0]:
+                        material(e, key)
     if "--doors" in sys.argv:
         doors()
     f.write(sys.argv[2])

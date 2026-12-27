@@ -138,3 +138,21 @@ def test_what_lies_lower_than_the_floor_is_shown_on_the_plan() -> None:
     page = takeoff.sheet_html(data, "Бассейн")
     assert page.count(f'fill="{takeoff.SUNK}"') == 2 and "светло-синее — то, что ниже пола" in page
     assert takeoff.floor_area(data) == 12.0  # nothing of it is a floor
+
+
+def test_a_lower_yard_beyond_the_floor_is_not_cut_off_the_plan() -> None:
+    """A podium with a yard at its foot: the sheet takes the yard in, and so does the size."""
+    data = _data()
+    data["elements"] = [e for e in data["elements"] if e["type"] == "IfcSlab"]
+    yard = [[4000.0, 0.0], [9000.0, 0.0], [9000.0, 3000.0], [4000.0, 3000.0], [4000.0, 0.0]]
+    data["elements"].append(
+        _el(
+            "Мощение дворика",
+            "IfcCovering",
+            "Дворик",
+            box=[4000, 0, -30, 9000, 3000, 5],
+            shadow=[yard],
+        )  # fmt: skip
+    )
+    svg, _ = takeoff.plan_svg(data)
+    assert ">9000</text>" in svg and ">4000</text>" not in svg

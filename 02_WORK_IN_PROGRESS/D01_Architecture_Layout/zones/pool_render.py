@@ -5,7 +5,8 @@ blender -b --factory-startup -P pool_render.py -- <pool.json> <preview.glb> <out
 The setting is the plot's own viewing model (`01_BASE_GEOMETRY/preview.glb`): the old house, the
 veranda, the sauna, the fences and the owner's other zones. The plain volume of the pool's zone
 is taken out of it and the draft is put in its place. what: veranda, terrace, above, plan for
-the pool; table, hearth, over for the summer kitchen — comma separated; `fast` for the quick engine; ev=, sun=, sky= to tune the light.
+the pool; table, hearth, over for the summer kitchen; lawn, yard, porch, podium for the stair
+podium — comma separated; `fast` for the quick engine; ev=, sun=, sky= to tune the light.
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ MATS = {
     "concrete": ((0.42, 0.41, 0.39), 0.85, 0.0, 1.0),
     "fill": ((0.4, 0.36, 0.3), 0.95, 0.0, 1.0),
     "screed": ((0.5, 0.5, 0.48), 0.9, 0.0, 1.0),
+    "gravel": ((0.38, 0.38, 0.36), 0.95, 0.0, 1.0),
+    "drymix": ((0.5, 0.49, 0.46), 0.95, 0.0, 1.0),
     "travertine": ((0.56, 0.47, 0.34), 0.6, 0.0, 1.0),
     "mosaic": ((0.05, 0.30, 0.42), 0.25, 0.0, 1.0),
     "steel": ((0.6, 0.61, 0.62), 0.25, 1.0, 1.0),
@@ -281,3 +284,12 @@ if "hearth" in what:  # from under the canopy, along the line to the hearth
     shoot("vid_ot_stola.png", (23.6, 25.5, 2.15), centre + Vector((-2.2, 1.0, 0.7)), 20)
 if "over" in what:  # from over the pool, the whole kitchen with the sauna beside it
     shoot("vid_sverhu.png", (19.5, 17.5, 8.5), centre + Vector((0.4, 0.0, 0.4)), 26)
+# the stair podium
+if "lawn" in what:  # from the lawn, as a person coming from the new house sees the wide flight
+    shoot("vid_s_gazona.png", (14.2, 17.0, 1.65), Vector((21.0, 14.9, 0.7)), 24)
+if "yard" in what:  # from the lower yard, back to the podium and the sauna's steps
+    shoot("vid_iz_dvorika.png", (28.4, 13.6, 1.65), Vector((23.8, 14.8, 0.45)), 22)
+if "porch" in what:  # from the driveway side, the porch at the veranda's west door
+    shoot("vid_kryltso.png", (14.6, 13.6, 1.65), Vector((18.0, 11.2, 0.7)), 26)
+if "podium" in what:  # from over the lawn, the podium between the veranda, the pool and the sauna
+    shoot("vid_sverhu.png", (15.4, 21.5, 8.0), Vector((22.6, 14.4, 0.4)), 26)

@@ -249,7 +249,8 @@ def plan_svg(data: dict[str, Any], plan: dict[str, Any] | None = None) -> tuple[
     level, cut = floor_level(data), int(data["cut_level"])
     named = floors(data)
     above = from_above(data)  # nothing stands at the cut: a podium, a pool, a platform
-    frame = own if above else [e for e in own if e["cut"] or e in named]
+    below = sunk(data) if named else []  # a lower yard or steps may reach beyond the floor
+    frame = own if above else [e for e in own if e["cut"] or e in named or e in below]
     if not frame:
         raise TakeoffError("В файле нет ни одного предмета объекта: план не из чего чертить.")
     x0 = min(e["box"][0] for e in frame) - 400
@@ -272,7 +273,6 @@ def plan_svg(data: dict[str, Any], plan: dict[str, Any] | None = None) -> tuple[
             f'<path d="{_path(e["shadow"], at)}" fill="{FLOOR}" '
             f'stroke="{SOFT}" stroke-width=".15"/>'
         )
-    below = sunk(data) if named else []
     for fill in (SUNK, "none"):  # under the floor: one tone, then every outline over it
         for e in below:
             body.append(

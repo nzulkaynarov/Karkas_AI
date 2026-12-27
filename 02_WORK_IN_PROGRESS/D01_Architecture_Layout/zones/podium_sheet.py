@@ -1,230 +1,179 @@
-"""The sheet of the stair podium's second draft: plan, two sections, what is assumed.
+"""The sheet of the third draft of «Лестничный подиум»: plan, two cuts, what was decided.
 
-Drawn from the same description as the model file (`podium_complex.py`); lengths in mm,
-heights from the clean floor of the old house. Run with the CAD runtime Python:
-python podium_sheet.py <out.pdf> [<out.png>]
+<cad python> podium_sheet.py <out.pdf> [<out.png>]
 """
 
 from __future__ import annotations
 
 import sys
-from pathlib import Path
-from typing import Any
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.patches import Circle, Polygon
-
-sys.path.insert(0, str(Path(__file__).parent))
 import podium_complex as pc
-from podium_layout import GARDEN_DOOR, WEST_DOOR
-from pool_layout import DECK, GREY, INK, RED, WATER, dim, rect, text
+from matplotlib.patches import Polygon
+from pool_layout import GREY, INK, RED, VERANDA, VERANDA_DOOR, dim, rect, text
 
-FILL = {
-    "concrete": "#b9b6af", "fill": "#d9cba8", "gravel": "#cfcfca", "screed": "#9c9c98",
-    "travertine": "#efe6d2", "dark_metal": "#2b2b2d",
-}  # fmt: skip
-STEP, BLUE, NEW = "#dccba6", "#2e7d9a", "#2e7d32"
-
-
-def level(z: float) -> str:
-    v = (z - pc.FLOOR) / 1000
-    return ("±" if abs(v) < 1e-9 else "+" if v > 0 else "−") + f"{abs(v):.3f}".replace(".", ",")
+WOOD, STEP, STONE, CONCRETE, FILL, LAWN = "#d9b48f", "#ecd6bd", "#e4e1da", "#b9b7b1", "#ddd2b8", "#dfe9d0"  # fmt: skip
+HOUSE = (6640.0, 15300.0, 14640.0, 24800.0)  # the new house, its porch in the south-east corner
+PORCH = (10840.0, 15300.0, 14640.0, 17670.0)
+POOL = (16140.0, 16800.0, 24140.0, 24800.0)
+SAUNA_DECK = (24140.0, 16800.0, 29800.0, 24800.0)
+SAUNA = (24940.0, 16800.0, 28940.0, 24800.0)
+OLD_HOUSE = (13314.0, 0.0, 26175.0, 10368.0)
+FENCE = 29900.0
 
 
-def tops(ax: Any, zone: dict[str, Any]) -> None:
-    """Every piece of stone that is walked on, as the model has it."""
-    for p in sorted(zone["parts"], key=lambda p: p["poly"][2][1]):
-        tread = "проступи" in p["element"]
-        if p["mat"] != "travertine" or not (tread or "Мощение" in p["element"]):
-            continue
-        xs = [x - pc.X0 for x, _ in p["poly"]]
-        box = (min(xs), p["y0"] - pc.Y0, max(xs), p["y1"] - pc.Y0)
-        colour = STEP if tread else FILL["travertine"]
-        rect(ax, box, fc=colour, ec=INK if tread else colour, lw=0.6)
+def plan(ax) -> None:  # noqa: ANN001
+    west, south, east, north = 9300.0, 9300.0, 30800.0, 18700.0
+    rect(ax, (west, south, east, north), fc=LAWN, ec="none")
+    rect(ax, (OLD_HOUSE[0], south, OLD_HOUSE[2], OLD_HOUSE[3]), fc=STONE, ec=INK, lw=1.0)
+    text(ax, 19500, 9800, "Старый дом", fontsize=9)
+    rect(ax, VERANDA, fc="#f1efe9", ec=INK, lw=1.0)
+    text(ax, 22300, 12100, "Веранда, пол 0,000", fontsize=9)
+    ax.plot(VERANDA_DOOR, [VERANDA[3]] * 2, color="#2a7f9e", lw=3)
+    text(ax, sum(VERANDA_DOOR) / 2, VERANDA[3] - 220, "дверь в сад", fontsize=7)
+    rect(ax, (HOUSE[0], HOUSE[1], HOUSE[2], north), fc=STONE, ec=INK, lw=1.0)
+    rect(ax, (PORCH[0], PORCH[1], PORCH[2], PORCH[3]), fc="#f1efe9", ec=GREY, lw=0.6)
+    text(ax, 12740, 16500, "крыльцо нового дома\n0,000", fontsize=8)
+    text(ax, 9900, 17400, "Новый дом\nс мансардой", fontsize=9)
+    rect(ax, (HOUSE[2], POOL[1], POOL[0], north), fc=WOOD, ec=GREY, lw=0.6, alpha=0.55)
+    text(ax, 15390, 17750, "настил\nдома", fontsize=7)
+    rect(ax, (POOL[0], POOL[1], POOL[2], north), fc=WOOD, ec=INK, lw=0.8, alpha=0.55)
+    text(ax, 20140, 17750, "Площадка бассейна · тот же настил, 0,000", fontsize=9)
+    rect(ax, (SAUNA_DECK[0], SAUNA_DECK[1], SAUNA_DECK[2], north), fc=WOOD, ec=GREY, lw=0.6, alpha=0.55)  # fmt: skip
+    rect(ax, (SAUNA[0], SAUNA[1], SAUNA[2], north), fc=STONE, ec=INK, lw=1.0)
+    text(ax, 26940, 17750, "Сауна и хозблок", fontsize=9)
+    text(ax, 24540, 17750, "настил\nсауны", fontsize=7, rotation=90)
+    ax.plot([FENCE, FENCE], [south, north], color=INK, lw=2.0)
+    text(ax, FENCE + 250, 12000, "забор", fontsize=7.5, rotation=90)
 
+    for box in pc.TOP:
+        rect(ax, box, fc=WOOD, ec="none")
+    for box in pc.TREADS:
+        rect(ax, box, fc=STEP, ec=INK, lw=0.5)
+    (aw, as_, ae, an), (bw, bs, _, _) = pc.TOP
+    edge = [(aw, as_), (ae, as_), (ae, an), (bw, an), (bw, bs), (aw, bs)]
+    ax.add_patch(Polygon(edge, closed=True, fc="none", ec=INK, lw=1.4))
+    for y in range(int(bs) + 140, int(an), 420):  # the boards run east–west
+        ax.plot([max(bw, aw if y < bs else bw) + 60, ae - 60], [y, y], color="#b98a5e", lw=0.35)
+    text(ax, 23200, 15350, "Подиум · настил из термоясеня, как у сауны · 0,000 · 38,5 м²", fontsize=10, weight="bold")  # fmt: skip
+    text(ax, 14600, 14760, "ступень 250: проступь 300 вдоль дома и вокруг угла подиума", fontsize=7.5)  # fmt: skip
+    rw, rs, re, rn = pc.RAMP
+    rect(ax, pc.RAMP, fc=WOOD, ec=INK, lw=1.0, alpha=0.8)
+    for y in range(int(rs) + 200, int(rn), 300):  # across the way
+        ax.plot([rw + 100, re - 100], [y, y], color="#b98a5e", lw=0.35)
+    ax.annotate("", ((rw + re) / 2, rn - 300), ((rw + re) / 2, rs + 300), arrowprops={"arrowstyle": "->", "lw": 1.0})  # fmt: skip
+    text(ax, (rw + re) / 2 + 420, (rs + rn) / 2, "пандус вверх · 1:7,2", fontsize=8, rotation=90)
+    text(ax, (rw + re) / 2, rs - 220, "−0,500 (земля)", fontsize=7)
 
-def arrow(ax: Any, tail: tuple[float, float], tip: tuple[float, float], colour: str = INK) -> None:
-    ax.annotate("", tip, tail, arrowprops={"arrowstyle": "->", "color": colour, "lw": 1.0})
-
-
-def plan(ax: Any, zone: dict[str, Any]) -> None:
-    low = -2300
-    rect(ax, (-3900, low, 11900, 8000), fc="#e3efd9", ec="none")
-    rect(ax, (-3900, low, 8090, 0), fc="#cfcfcf", ec=INK, lw=0.8)
-    text(ax, 3600, -1100, "Старый дом", fontsize=8.5, color="#333")
-    rect(ax, (-3900, 0, -925, 500), fc="#cdbfdc", ec=GREY, lw=0.4)
-    text(ax, -2600, 250, "гряда у стены", fontsize=6.5, color="#555")
-    rect(ax, (10775, low, 11715, 3292), fc="#cdbfdc", ec=GREY, lw=0.4)
-    text(ax, 11245, 1000, "гряда у забора", rotation=90, fontsize=6.5, color="#555")
-    rect(ax, (-1985, 6392, 6015, 8000), fc=DECK, ec=GREY, lw=0.5)
-    rect(ax, (-1685, 7092, 5315, 8000), fc=WATER, ec=INK, lw=0.7)
-    text(ax, 1800, 7550, "бассейн", fontsize=8)
-    rect(ax, (6015, 5142, 11675, 6392), fc="#d9b48f", ec=INK, lw=0.8)
-    text(ax, 10500, 6000, f"площадка сауны {level(pc.FLOOR)}", fontsize=7, color="#333")
-    rect(ax, (6815, 6392, 10815, 8000), fc="#cfcfcf", ec=INK, lw=0.8)
-    text(ax, 8800, 7300, "Сауна и хозблок", fontsize=8, color="#333")
-    ax.plot([8340, 9180], [6392, 6392], color=BLUE, lw=4)
-    text(ax, 8760, 6620, "дверь хозблока", fontsize=6, color=BLUE)
-    ax.plot([11825, 11825], [low, 8000], color=GREY, lw=3)
-    tops(ax, zone)
-    rect(ax, (300, 0, 8050, 3500), fc="#e4e8ea", ec=INK, lw=1.0)
-    text(ax, 4200, 1800, f"Веранда {level(pc.FLOOR)}", fontsize=9, color="#333")
-    rect(ax, (6765, 3992, 7465, 4692), fc="none", ec=INK, lw=1.0)
-    ax.add_patch(Circle((7115, 4342), 300, fc="none", ec=GREY, lw=0.6, ls="--"))
-    text(ax, 7115, 4342, "люк над\nколодцем", fontsize=5.5)
-    # the ramp
-    s, n, w, e = pc.RAMP_S, pc.RAMP_N, pc.RAMP_W, pc.RAMP_E
-    rect(ax, (w, s, e, n), fc="#b9b6af", ec=INK, lw=0.8)
-    rect(ax, (w + pc.CURB, s, e - pc.CURB, n), fc=FILL["travertine"], ec=INK, lw=0.5)
-    arrow(ax, ((w + e) / 2, s + 200), ((w + e) / 2, n - 200))
-    text(ax, (w + e) / 2 + 190, 2300, "пандус 1:12, подъём 0,5 м", rotation=90, fontsize=7.5, weight="bold")  # fmt: skip
-    text(ax, 8240, 60, "труба", fontsize=5, color="#555", ha="center")
-    rect(ax, (8195, -98, 8275, -18), fc="#777", ec=INK, lw=0.4)
-    # railings: the sauna's that stay, the new ones, the piece that goes
-    ax.plot([9515, 11635], [5162, 5162], color=INK, lw=2.2)
-    ax.plot([8050, w], [3520, 3520], color=NEW, lw=2.6)
-    for u in (w + 50, e - 50):
-        ax.plot([u, u], [s, n], color=NEW, lw=1.4)
-    ax.plot([6015, 6015, 8015], [6382, 5162, 5162], color=RED, lw=1.8, ls=":")
-    rect(ax, (8015, 4542, 9515, 5142), fc="none", ec=RED, lw=1.0, ls=":")
-    rect(ax, (-1300, 0, 300, 1510), fc="none", ec=RED, lw=1.0, ls=":")
-    text(ax, -1900, 1750, "крыльцо убрано;\nдверь закрыть наглухо", fontsize=7, color=RED)
-    text(ax, 10250, 4600, "ступени сауны\nубраны", fontsize=6.5, color=RED)
-    text(ax, 7000, 5350, "ограждение сауны снято", fontsize=6.5, color=RED)
-    # the edges of the podium, the doors, the ways
-    ax.plot([700, 700], [3500, 6392], color=INK, lw=1.0)
-    ax.plot([700, 6015], [6392, 6392], color=INK, lw=0.8)
-    ax.plot([d - pc.X0 for d in GARDEN_DOOR], [3500, 3500], color=BLUE, lw=4)
-    ax.plot([300, 300], [d - pc.Y0 for d in WEST_DOOR], color=RED, lw=3)
-    mid = sum(GARDEN_DOOR) / 2 - pc.X0
-    arrow(ax, (mid, 3300), (mid, 6700), BLUE)
-    arrow(ax, (-400, 5600), (1100, 5600))
-    arrow(ax, (5300, 5800), (7900, 5800), BLUE)
-    text(ax, 2300, 5650, f"подиум {level(pc.FLOOR)}", fontsize=10, weight="bold")
-    text(ax, -2700, 4300, f"газон {level(pc.GROUND)}", fontsize=8, color="#555")
-    text(ax, mid - 90, 3850, "выход с веранды", fontsize=6.5, color=BLUE, ha="right")
-    rect(ax, (0, 0, pc.W, pc.D), fc="none", ec=RED, lw=1.1, ls="--")
-    # sizes
-    dim(ax, 0, 350, 6050, "x", 1)
-    dim(ax, 350, 700, 6050, "x", 1)
-    dim(ax, 700, w, 4850, "x", 1)
-    dim(ax, 3500, 6392, 1300, "y", 1)
-    dim(ax, 0, 6392, -300, "y", -1)
-    dim(ax, s, n, 9900, "y", 1)
-    dim(ax, s, 0, 9700, "y", -1)
-    dim(ax, w, e, -1150, "x", -1)
-    dim(ax, w + pc.CURB, e - pc.CURB, -600, "x", 1)
-    dim(ax, 5142, 6392, 10000, "y", 1)
-    arrow(ax, (-3500, 6500), (-3500, 7500))
-    text(ax, -3500, 7700, "С", fontsize=9)
-    ax.set_xlim(-3950, 11950)
-    ax.set_ylim(low, 8000)
+    dim(ax, bw, ae, an + 1250)
+    dim(ax, aw, ae, as_ - 3950)
+    dim(ax, rw, re, rs - 600)
+    dim(ax, rs, rn, re + 500, "y")
+    dim(ax, as_, an, ae + 500, "y")
+    dim(ax, bs, an, bw + 900, "y", -1)
+    dim(ax, pc.TREADS[1][0], bw, pc.TREADS[1][1] - 500)
+    ax.plot([16000, 16000], [14300, 17100], color=RED, lw=0.8, ls="-.")
+    for y in (14200, 17200):
+        text(ax, 16000, y, "А", color=RED, fontsize=10, weight="bold")
+    ax.plot([rw - 150] * 2, [rs - 100, rn + 400], color=RED, lw=0.8, ls="-.")
+    for y in (rs - 250, rn + 520):
+        text(ax, rw - 150, y, "Б", color=RED, fontsize=10, weight="bold")
+    ax.annotate("", (30400, 18400), (30400, 17500), arrowprops={"arrowstyle": "->", "lw": 1.0})
+    text(ax, 30400, 17350, "С", fontsize=9)
+    ax.set_xlim(west, east)
+    ax.set_ylim(south, north)
     ax.set_aspect("equal")
     ax.axis("off")
-    ax.set_title("План · размеры в мм · красный пунктир — ваша зона, красные точки — что убрано, зелёное — новые ограждения и поручни", fontsize=9.5, weight="bold", loc="left")  # fmt: skip
+    ax.set_title("План · размеры в мм, север вверху · отметки от чистого пола старого дома", loc="left", fontsize=10)  # fmt: skip
 
 
-def cut(ax: Any, zone: dict[str, Any], v: float) -> None:
-    """Every body the plane y = v goes through, straight from the description."""
-    y = pc.Y0 + v
-    for p in zone["parts"]:
-        if p.get("axis") is None and p["y0"] < y < p["y1"]:
-            ax.add_patch(Polygon([(x - pc.X0, z) for x, z in p["poly"]], closed=True, fc=FILL[p["mat"]], ec=INK, lw=0.5))  # fmt: skip
+def layers(ax, a: float, b: float, top: float) -> None:  # noqa: ANN001
+    """The deck over its slab between a and b, the boards' face at `top`."""
+    under = top - pc.BOARD - pc.JOIST
+    rect(ax, (a, 0, b, under - pc.SLAB), fc=FILL, ec=GREY, lw=0.4)
+    rect(ax, (a, under - pc.SLAB, b, under), fc=CONCRETE, ec=INK, lw=0.5)
+    x = a + 120
+    while x < b - 60:
+        rect(ax, (x, under, x + 60, under + pc.JOIST), fc="#9aa0a6", ec=INK, lw=0.4)
+        x += 400
+    rect(ax, (a, top - pc.BOARD, b, top), fc=WOOD, ec=INK, lw=0.6)
 
 
-def mark(ax: Any, x: float, z: float, words: str = "", side: int = 1) -> None:
-    ax.plot([x, x + side * 260], [z, z], color=RED, lw=0.6)
-    ax.annotate("", (x + side * 80, z), (x + side * 80, z + 130), arrowprops={"arrowstyle": "->", "color": RED, "lw": 0.6})  # fmt: skip
-    text(ax, x + side * 120, z + 150, f"{level(z)}{' ' + words if words else ''}", fontsize=6.5, color=RED, ha="left" if side > 0 else "right")  # fmt: skip
-
-
-def ramp(ax: Any, zone: dict[str, Any], v: float) -> None:
-    """The bodies of the ramp where the plane y = v crosses them."""
-    y = pc.Y0 + v
-    for p in zone["parts"]:
-        if p.get("axis") != "x":
-            continue
-        ring = p["poly"]
-        hits = []
-        for (y0, z0), (y1, z1) in zip(ring, ring[1:] + ring[:1], strict=True):
-            if min(y0, y1) <= y <= max(y0, y1) and y0 != y1:
-                hits.append(z0 + (z1 - z0) * (y - y0) / (y1 - y0))
-        if len(hits) >= 2:
-            box = (p["y0"] - pc.X0, min(hits), p["y1"] - pc.X0, max(hits))
-            rect(ax, box, fc=FILL[p["mat"]], ec=INK, lw=0.5)
-
-
-def section(ax: Any, zone: dict[str, Any]) -> None:
-    """West to east through the podium."""
-    rect(ax, (-1500, -420, 11000, 0), fc="#ded5c0", ec="none")
-    cut(ax, zone, 4300.0)
-    ramp(ax, zone, 4300.0)
-    for x, z in ((3000, 500), (-1300, 0), (10000, 0)):
-        mark(ax, x, z)
-    for z in (0, pc.RISE, 2 * pc.RISE):
-        dim(ax, z, z + pc.RISE, -250, "y", -1)
-    layers = "травертин 30\nстяжка 50\nплита 120\nуплотнённая засыпка 300"
-    ax.annotate(layers, (4300, 330), (3850, 960), fontsize=6.5, ha="left", va="center", arrowprops={"arrowstyle": "-", "lw": 0.5})  # fmt: skip
-    ax.set_xlim(-1500, 11000)
-    ax.set_ylim(-430, 1600)
+def across(ax) -> None:  # noqa: ANN001
+    """Cut А–А at x = 16000, looking east: the lawn, the step, the deck, the house's deck."""
+    s2, bs, an = pc.TREADS[1][1], pc.TOP[1][1], pc.TOP[1][3]
+    rect(ax, (s2 - 1600, -700, an + 1500, 0), fc="#efe9dc", ec="none")
+    ax.plot([s2 - 1600, s2], [0, 0], color=INK, lw=0.8)
+    text(ax, s2 - 800, 70, "газон −0,500", fontsize=7, color=GREY)
+    rect(ax, (s2, -300, bs, -150), fc=FILL, ec=GREY, lw=0.4)
+    rect(ax, (s2 + pc.BOARD, -150, bs, pc.LOW - pc.BOARD), fc=CONCRETE, ec=INK, lw=0.5)
+    rect(ax, (s2, 0, s2 + pc.BOARD, pc.LOW - pc.BOARD), fc=WOOD, ec=INK, lw=0.5)
+    rect(ax, (s2, pc.LOW - pc.BOARD, bs, pc.LOW), fc=WOOD, ec=INK, lw=0.6)
+    rect(ax, (bs, pc.LOW, bs + pc.BOARD, pc.FLOOR - pc.BOARD), fc=WOOD, ec=INK, lw=0.5)
+    rect(ax, (bs + pc.BOARD, -300, bs + pc.BOARD + pc.KERB, pc.UNDER), fc=CONCRETE, ec=INK, lw=0.5)
+    layers(ax, bs + pc.BOARD + pc.KERB, an - pc.KERB, pc.FLOOR)
+    rect(ax, (an - pc.KERB, -300, an, pc.UNDER), fc=CONCRETE, ec=INK, lw=0.5)
+    rect(ax, (bs, pc.FLOOR - pc.BOARD, an, pc.FLOOR), fc=WOOD, ec=INK, lw=0.6)
+    rect(ax, (an, pc.FLOOR - 120, an + 1500, pc.FLOOR), fc=WOOD, ec=GREY, lw=0.5, alpha=0.6)
+    text(ax, an + 800, pc.FLOOR - 260, "настил нового дома", fontsize=7, color=GREY)
+    text(ax, (bs + an) / 2, pc.FLOOR + 90, "0,000 · доска 28, лаги 52, плита 120, засыпка", fontsize=7)  # fmt: skip
+    text(ax, (s2 + bs) / 2, pc.LOW + 90, "−0,250", fontsize=7)
+    dim(ax, s2, bs, -480)
+    dim(ax, bs, an, -480)
+    dim(ax, 0, pc.LOW, s2 - 250, "y", -1)
+    dim(ax, pc.LOW, pc.FLOOR, s2 - 250, "y", -1)
+    ax.set_xlim(s2 - 1700, an + 1600)
+    ax.set_ylim(-760, 800)
     ax.set_aspect("equal")
     ax.axis("off")
-    ax.set_title(
-        "Разрез по подиуму и пандусу, с запада на восток, через люк",
-        fontsize=9.5,
-        weight="bold",
-        loc="left",
-    )
+    ax.set_title("Разрез А–А: ступень и настил (смотрим на восток)", loc="left", fontsize=9.5)
 
 
-def along(ax: Any, zone: dict[str, Any]) -> None:
-    """The ramp along its length, south to north, every body of it."""
-    s, n = pc.RAMP_S, pc.RAMP_N
-    rect(ax, (s - 900, -420, n + 1500, 0), fc="#ded5c0", ec="none")
-    rect(ax, (n, 0, n + 1250, 500), fc="#d9b48f", ec=INK, lw=0.6)
-    text(ax, n + 625, 250, "площадка\nсауны", fontsize=6.5)
-    for p in zone["parts"]:
-        if p.get("axis") == "x" and p["y0"] - pc.X0 < pc.RAMP_W + 150:
-            if "стенки" in p["element"]:
-                continue
-            ax.add_patch(Polygon([(y - pc.Y0, z) for y, z in p["poly"]], closed=True, fc=FILL[p["mat"]], ec=INK, lw=0.4))  # fmt: skip
-    mark(ax, s - 700, 0)
-    mark(ax, n + 700, 500)
-    dim(ax, s, n, -330, "x", 1)
-    ax.plot([0, 0], [-100, 1300], color=RED, lw=1.0, ls="--")
-    text(ax, -60, 1330, "край вашей зоны", fontsize=6.5, color=RED)
-    text(ax, 2600, 1420, "поручни 900 и 650", fontsize=6.5)
-    ax.set_xlim(s - 900, n + 1500)
-    ax.set_ylim(-430, 1600)
+def along(ax) -> None:  # noqa: ANN001
+    """Cut Б–Б along the ramp, looking east."""
+    _, rs, _, rn = pc.RAMP
+    deep = pc.BOARD + pc.JOIST + pc.SLAB
+    rect(ax, (rs - 1200, -600, rn + 1600, 0), fc="#efe9dc", ec="none")
+    ax.plot([rs - 1200, rs], [0, 0], color=INK, lw=0.8)
+    for low, high, colour in ((-deep, -pc.BOARD - pc.JOIST, CONCRETE), (-pc.BOARD - pc.JOIST, -pc.BOARD, "#9aa0a6"), (-pc.BOARD, 0, WOOD)):  # fmt: skip
+        band = [(rs, low), (rn, pc.FLOOR + low), (rn, pc.FLOOR + high), (rs, high)]
+        ax.add_patch(Polygon(band, closed=True, fc=colour, ec=INK, lw=0.5))
+    fill = [(rs + deep * (rn - rs) / pc.FLOOR, 0), (rn, 0), (rn, pc.FLOOR - deep)]
+    ax.add_patch(Polygon(fill, closed=True, fc=FILL, ec=GREY, lw=0.4))
+    layers(ax, rn, rn + 1500, pc.FLOOR)
+    text(ax, rn + 750, pc.FLOOR + 110, "подиум 0,000", fontsize=7)
+    text(ax, rs - 600, 80, "земля −0,500", fontsize=7, color=GREY)
+    text(ax, (rs + rn) / 2, 560, "уклон 1:7,2 (14 %): подъём 500 на длине 3598; для 1:12 нужно 6,0 м", fontsize=7.5)  # fmt: skip
+    dim(ax, rs, rn, -420)
+    ax.set_xlim(rs - 1300, rn + 1700)
+    ax.set_ylim(-700, 800)
     ax.set_aspect("equal")
     ax.axis("off")
-    ax.set_title("Разрез по пандусу, с юга на север", fontsize=9.5, weight="bold", loc="left")
+    ax.set_title("Разрез Б–Б: пандус (смотрим на восток)", loc="left", fontsize=9.5)
 
 
-NOTES = """Что изменилось по вашему слову и что я допустил сам
-1. Один подъём: либо широкий сход с газона (3 подъёма по 167 мм), либо пандус. Дальше веранда, подиум, терраса бассейна, сауна и кухня — на одном уровне, без ступеней.
-2. Убраны: крыльцо у западной двери веранды, сход в нижний дворик, сам дворик и ступени у площадки сауны — на их месте поднимается пандус.
-3. Угол между подиумом, верандой и сауной поднят до общего пола, как в вашем объёме зоны: иначе там оставалась огороженная яма. Поэтому западная половина ограждения сауны (3,2 м) снята: перепада за ней больше нет.
-4. Дренажный колодец остаётся на месте под полом: над ним горловина и люк 700 × 700, закрытый тем же камнем. Лоток от водостока сауны до засыпки заменить трубой Ø110.
-5. Западная дверь веранды теперь выходит к перепаду 0,5 м без ступеней. Её надо закрыть наглухо или поставить перед ней ограждение; веранду я не менял.
-6. Пандус: уклон 1:12, длина 6,0 м, ширина в чистоте 1,0 м, бортики 100 мм, поручни с двух сторон на 900 и 650 мм. Приходит в проём, который уже есть в ограждении сауны, напротив двери хозблока. За вашу зону выходит к югу на 0,86 м; если уместить его в зону, уклон станет 1:10 — для пожилых круто.
-7. Водосточная труба на углу дома стоит в 40 мм от стенки пандуса: её слив надо повернуть от пандуса, иначе зимой у начала подъёма будет лёд.
-8. [ДОПУЩЕНИЕ] Плита 120 мм на уплотнённой засыпке, стенки пандуса 100 мм; основание и армирование подтверждает инженер. Дорожку к началу пандуса и свет не рисовал."""
+NOTES = """Что здесь ваше и что я допустил сам
+1. Контур, уровни, ступень и пандус — ваши, из файла от 27.12, миллиметр в миллиметр: верх 0,000 (пол старого дома), одна ступень 250 + 250 мм с проступью 300, пандус 2,5 × 3,6 м у восточного забора.
+2. Настил — один на подиуме, площадке бассейна и у сауны: в модели сауны это термоясень. [ДОПУЩЕНИЕ] Доска террасная 28 × 140 вдоль подиума, алюминиевые лаги 40 × 60 на регулируемых опорах с шагом 400,
+    под ними плита 120 мм на уплотнённой засыпке с бортом 200 мм по открытым краям. Торцы подиума и подступёнки закрыты той же доской. На пандусе доска лежит поперёк хода, с противоскользящими вставками.
+3. Часть вашего объёма на уровне −0,250, которая попадает внутрь цоколя нового дома (3,84 × 1,54 м под крыльцом), я не делал: её не видно. Ступень вдоль дома осталась, она ведёт на крыльцо.
+4. Ограждений и поручней нет: вы их убрали. Перепад у открытых краёв подиума и пандуса — до 0,5 м.
+5. На что посмотреть: подъём ступени 250 мм выше удобного (150–180 мм); пандус 1:7,2 круче, чем 1:12, который берут для коляски и пожилых; водосточная труба старого дома стоит вплотную к началу пандуса.
+6. Плиту, борт и основание подтверждает инженер. Свет и водоотвод с плиты (уклон 1 % от домов) не рисовал."""
 
 
 def main() -> None:
-    zone = pc.build()
     fig = plt.figure(figsize=(16.54, 11.69))
-    fig.suptitle("Лестничный подиум · один подъём и пандус · второй черновик от 27.12.2026", x=0.03, ha="left", fontsize=14, fontweight="bold")  # fmt: skip
-    plan(fig.add_axes((0.02, 0.34, 0.96, 0.59)), zone)
-    section(fig.add_axes((0.02, 0.2, 0.5, 0.125)), zone)
-    along(fig.add_axes((0.54, 0.2, 0.44, 0.125)), zone)
-    notes = fig.add_axes((0.03, 0.01, 0.94, 0.18))
+    fig.suptitle("Лестничный подиум · черновик 3 от 27.12.2026: ваш контур, настил как у сауны", x=0.03, ha="left", fontsize=14, fontweight="bold")  # fmt: skip
+    plan(fig.add_axes((0.02, 0.36, 0.96, 0.57)))
+    across(fig.add_axes((0.02, 0.19, 0.46, 0.15)))
+    along(fig.add_axes((0.5, 0.19, 0.48, 0.15)))
+    notes = fig.add_axes((0.03, 0.01, 0.94, 0.17))
     notes.axis("off")
-    notes.text(0, 1, NOTES, va="top", fontsize=8.0, linespacing=1.35, wrap=True)
+    notes.text(0, 1, NOTES, va="top", fontsize=8.2, linespacing=1.4)
     for target in sys.argv[1:]:
         fig.savefig(target, dpi=110)
 

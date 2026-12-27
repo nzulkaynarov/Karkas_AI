@@ -5,8 +5,8 @@ blender -b --factory-startup -P pool_render.py -- <pool.json> <preview.glb> <out
 The setting is the plot's own viewing model (`01_BASE_GEOMETRY/preview.glb`): the old house, the
 veranda, the sauna, the fences and the owner's other zones. The plain volume of the pool's zone
 is taken out of it and the draft is put in its place. what: veranda, terrace, above, plan for
-the pool; table, hearth, over for the summer kitchen; lawn, ramp, passage, podium, east for the stair
-podium — comma separated; `fast` for the quick engine; ev=, sun=, sky= to tune the light.
+the pool; table, hearth, over for the summer kitchen; lawn, ramp, passage, podium, east, step,
+walk, decks for the stair podium — comma separated; `fast` for the quick engine; ev=, sun=, sky= to tune the light.
 """
 
 from __future__ import annotations
@@ -55,6 +55,8 @@ MATS = {
     "stone_dark": ((0.1, 0.1, 0.1), 0.35, 0.0, 1.0),
     "membrane": ((0.12, 0.12, 0.12), 0.9, 0.0, 1.0),
     "white": ((0.75, 0.76, 0.77), 0.3, 0.8, 1.0),
+    "decking": ((0.46, 0.33, 0.19), 0.6, 0.0, 1.0),
+    "alu": ((0.5, 0.52, 0.54), 0.35, 0.9, 1.0),
 }
 
 
@@ -315,3 +317,9 @@ if "podium" in what:  # from over the lawn, the podium between the veranda, the 
     shoot("vid_sverhu.png", (15.4, 21.5, 8.0), Vector((22.6, 14.4, 0.4)), 26)
 if "east" in what:  # from over the garden's south-east, the ramp among its neighbours
     shoot("vid_sverhu_s_yuga.png", (29.4, 5.5, 7.0), Vector((25.6, 14.6, 0.3)), 26)
+if "step" in what:  # from the lawn, the one step between the new house and the veranda
+    shoot("vid_na_stupen.png", (13.2, 11.2, 1.65), Vector((17.6, 15.6, 0.5)), 22)
+if "walk" in what:  # from the porch of the new house, along the podium to the sauna
+    shoot("vid_s_kryltsa.png", (15.3, 16.0, 2.15), Vector((27.0, 15.2, 0.8)), 20)
+if "decks" in what:  # from over the kitchen, the one deck of the pool, the podium and the sauna
+    shoot("vid_nastil.png", (17.0, 29.0, 11.0), Vector((22.0, 16.5, 0.3)), 26)

@@ -32,6 +32,8 @@ COLOURS |= {
     "mosaic": (0.35, 0.62, 0.7), "steel": (0.72, 0.73, 0.74), "plastic": (0.92, 0.92, 0.9),
     "wood": (0.5, 0.36, 0.24), "pvc": (0.8, 0.82, 0.82), "cloth": (0.8, 0.78, 0.72),
     "brick": (0.62, 0.36, 0.26), "gravel": (0.5, 0.5, 0.48), "drymix": (0.62, 0.61, 0.57),
+    # the sauna's deck and the joists of its roof, by the very colours its file has
+    "decking": (0.71, 0.604, 0.471), "alu": (0.604, 0.627, 0.651),
 }  # fmt: skip
 CLASS = {"Стены": "IfcWall", "Перегородки": "IfcWall", "Крыша": "IfcRoof", "Полы": "IfcSlab",
          "Фундамент": "IfcFooting", "Потолок": "IfcCovering", "Оборудование": "IfcFurniture"}  # fmt: skip

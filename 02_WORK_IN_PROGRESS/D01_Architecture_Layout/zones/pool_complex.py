@@ -1,6 +1,9 @@
 """Draft of the zone «Бассейный комплекс», layout B: one description, every file is made from it.
 
 The basin lies across the zone, a 3.8 m terrace between the water and the summer kitchen.
+Since 27.12, by the owner's word, the terrace has the sauna's deck (thermo-ash boards on joists)
+in place of travertine, one deck with the podium; the stone stays only as the coping of the
+basin. The owner took the automatic cover and the handrail at the steps out of the plot.
 Everything is a prism: a polygon in the plane x–z pushed along y. Lengths in mm, in the frame
 of the plot (x east, y north); the clean floor of the old house stands at z = 500, and the
 terrace is level with it. Nothing outside the owner's zone is drawn or moved.
@@ -10,7 +13,6 @@ Run: python pool_complex.py <out.json>
 from __future__ import annotations
 
 import json
-import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -27,7 +29,8 @@ DEPTH = 1400.0
 BOTTOM = WATER - DEPTH
 SHELL = 250.0  # walls and bottom of the basin, reinforced concrete [ASSUMPTION: by the engineer]
 COPING, COPING_T = 300.0, 50.0  # the stone around the water
-PAVE, BED = 30.0, 50.0  # travertine on its bed
+# the deck, as the sauna's [ASSUMPTION: board 28 × 140 on aluminium joists 40 × 60 on supports]
+BOARD, JOIST, PITCH, JOIST_W = 28.0, 52.0, 400.0, 60.0
 SLAB = 120.0  # the slab of the terrace on compacted fill
 KERB = 200.0  # the edge that holds the fill on the free sides
 TREAD, RISER, TREADS = 300.0, 280.0, 4  # the steps across the east end
@@ -42,7 +45,8 @@ MATERIALS = {
     "steel": "Нержавеющая сталь",
     "plastic": "Пластик ABS",
     "wood": "Термоясень",
-    "pvc": "ПВХ-ламели покрытия",
+    "decking": "Термоясень",
+    "alu": "Алюминий",
     "water": "Вода",
     "cloth": "Уличная ткань",
 }
@@ -88,17 +92,35 @@ def ring(
     box(element, group, mat, ie, is_, za, oe, in_, zb, **more)  # east
 
 
+def pieces(
+    hole: tuple[float, float, float, float], edge: float = 0.0
+) -> list[tuple[float, float, float, float]]:
+    """The zone without a rectangle (west, south, east, north), `edge` in from the free sides."""
+    hw, hs, he, hn = hole
+    out = [(edge, edge, W, hs), (edge, hn, W, L - edge)]  # south and north of it
+    if hw > edge:
+        out.append((edge, hs, hw, hn))  # west of it
+    out.append((he, hs, W, hn))  # east of it, to the sauna's strip
+    return out
+
+
 def around(
     element: str, group: str, mat: str, hole: tuple[float, float, float, float],
     za: float, zb: float, edge: float = 0.0, **more: Any,
 ) -> None:  # fmt: skip
-    """The zone without a rectangle (west, south, east, north), `edge` in from the free sides."""
-    hw, hs, he, hn = hole
-    box(element, group, mat, edge, edge, za, W, hs, zb, **more)  # south of it
-    box(element, group, mat, edge, hn, za, W, L - edge, zb, **more)  # north of it
-    if hw > edge:
-        box(element, group, mat, edge, hs, za, hw, hn, zb, **more)  # west of it
-    box(element, group, mat, he, hs, za, W, hn, zb, **more)  # east of it, to the sauna's strip
+    for xa, ya, xb, yb in pieces(hole, edge):
+        box(element, group, mat, xa, ya, za, xb, yb, zb, **more)
+
+
+def joists(
+    element: str, group: str, hole: tuple[float, float, float, float], za: float, zb: float
+) -> None:
+    """Joists across the boards (the boards run east–west), one every PITCH or closer."""
+    for xa, ya, xb, yb in pieces(hole):
+        count = max(2, round((xb - xa - 60 - JOIST_W) / PITCH) + 1)
+        for k in range(count):
+            x = xa + 30 + (xb - xa - 60 - JOIST_W) * k / (count - 1)
+            box(element, group, "alu", x, ya + 10, za, x + JOIST_W, yb - 10, zb, ifc="IfcBeam")
 
 
 def build() -> dict[str, Any]:
@@ -106,7 +128,7 @@ def build() -> dict[str, Any]:
     shell = (U0 - SHELL, V0 - SHELL, U1 + SHELL, V1 + SHELL)
     stone = (U0 - COPING, V0 - COPING, U1 + COPING, V1 + COPING)
     top = FLOOR - COPING_T  # the walls of the basin end under the coping
-    under = FLOOR - PAVE - BED  # the top of the terrace's slab
+    under = FLOOR - BOARD - JOIST  # the top of the terrace's slab
     assert stone[0] >= 0 and stone[2] <= W, "the coping leaves the zone"
     assert WATER - RISER * (TREADS + 1) == BOTTOM, "the steps do not reach the bottom"
 
@@ -133,7 +155,7 @@ def build() -> dict[str, Any]:
     # the water is the setting of the object: seen in every view, never counted or ordered
     box("Вода бассейна", "Вокруг", "water", U0 + lining, V0 + lining, BOTTOM + lining, U1 - lining, V1 - lining, WATER)  # fmt: skip
 
-    # the terrace: a slab on compacted fill inside an edge, travertine on top
+    # the terrace: a slab on compacted fill inside an edge, the sauna's deck on joists on top
     kerb = "Борт площадки, бетон 200"
     box(kerb, base, "concrete", 0, 0, -300, W, KERB, under)  # to the podium
     box(kerb, base, "concrete", 0, L - KERB, -300, W, L, under)  # to the summer kitchen
@@ -141,21 +163,9 @@ def build() -> dict[str, Any]:
     box(kerb, base, "concrete", 0, shell[3], -300, KERB, L - KERB, under)
     around("Засыпка под плиту площадки, уплотнённая", base, "fill", shell, GROUND, under - SLAB, KERB)  # fmt: skip
     around("Плита площадки 120", base, "concrete", shell, under - SLAB, under, KERB)
-    around("Стяжка под мощение 50", base, "screed", stone, under, FLOOR - PAVE, ifc="IfcCovering")  # fmt: skip
-    around("Мощение площадки: травертин 30, противоскользящий", "Полы", "travertine", stone, FLOOR - PAVE, FLOOR)  # fmt: skip
+    joists("Лаги настила 40 × 60 на регулируемых опорах, шаг 400", "Полы", stone, under, FLOOR - BOARD)  # fmt: skip
+    around("Настил площадки: доска террасная 28 × 140, термоясень, как у сауны", "Полы", "decking", stone, FLOOR - BOARD, FLOOR, ifc="IfcSlab")  # fmt: skip
     ring("Бортовой камень чаши: травертин 300 × 50", "Полы", "travertine", clear, stone, top, FLOOR)  # fmt: skip
-
-    # the cover: slats that roll into a bench at the west end; in the file it is rolled up,
-    # so the water is seen, and it is ordered as one thing made to the size of the basin
-    cover = "Покрытие"
-    roll = [(155 + 110 * math.cos(math.radians(a)), FLOOR + 200 + 110 * math.sin(math.radians(a))) for a in range(0, 360, 30)]  # fmt: skip
-    prism("Покрытие-жалюзи автоматическое 7,0 × 3,5 м, свёрнуто в скамье", cover, "pvc", roll, V0, V1, ifc="IfcFurniture")  # fmt: skip
-    box("Короб ролеты покрытия, скамья 400", cover, "wood", 20, V0 - 150, FLOOR, 290, V1 + 150, FLOOR + 400, ifc="IfcFurniture")  # fmt: skip
-    # the handrail at the steps, on the coping of the south side
-    rail = "Поручень у ступеней Ø40"
-    for u in (U1 - TREAD * TREADS + 100, U1 - 100):
-        box(rail, fin, "steel", u - 20, V0 - 170, FLOOR, u + 20, V0 - 130, FLOOR + 900, ifc="IfcRailing")  # fmt: skip
-    box(rail, fin, "steel", U1 - TREAD * TREADS + 80, V0 - 170, FLOOR + 860, U1 - 80, V0 - 130, FLOOR + 900, ifc="IfcRailing")  # fmt: skip
 
     # for scale only, never in the file: four loungers and a table on the terrace
     for i in range(4):

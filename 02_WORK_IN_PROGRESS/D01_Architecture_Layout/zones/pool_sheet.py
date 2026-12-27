@@ -60,7 +60,7 @@ def mark(ax, x, z, lift=0.0):  # noqa: ANN001
 def plan(ax) -> None:  # noqa: ANN001
     W, L = pc.W, pc.L
     ax.add_patch(Rectangle((-2600, -1500), 2600, L + 3200, fc=LAWN, ec="none"))
-    ax.text(-1500, L / 2, "газон · в 0,87 м от зоны бассейна — зона «Новый дом с мансардой»", rotation=90, ha="center", va="center", fontsize=7.5, color=SOFT)  # fmt: skip
+    ax.text(-1500, L / 2, "настил нового дома (1,5 м), за ним «Новый дом с мансардой»", rotation=90, ha="center", va="center", fontsize=7.5, color=SOFT)  # fmt: skip
     ax.add_patch(Rectangle((0, L), W, 1700, fc="#f1efe9", ec=SOFT, lw=0.5, ls="--"))
     ax.text(W / 2, L + 850, "зона «Летняя кухня с мангалом»", ha="center", va="center", fontsize=8, color=SOFT)  # fmt: skip
     ax.add_patch(Rectangle((1985, -1500), W - 1985 + STRIP + SAUNA, 1500, fc="#f1efe9", ec=SOFT, lw=0.5, ls="--"))  # fmt: skip
@@ -73,7 +73,9 @@ def plan(ax) -> None:  # noqa: ANN001
         ax.text(W + STRIP + 250, (y0 + y1) / 2, what, ha="left", va="center", fontsize=7, color=INK)  # fmt: skip
     ax.plot([W + STRIP] * 2, [4300, 5500], color="#2a7f9e", lw=3)
 
-    ax.add_patch(Rectangle((0, 0), W, L, fc=STONE, ec=INK, lw=1.0))
+    ax.add_patch(Rectangle((0, 0), W, L, fc=WOOD, ec=INK, lw=1.0, alpha=0.55))
+    ax.add_patch(Rectangle((0, 0), W, L, fc="none", ec=INK, lw=1.0))
+    ax.text(W / 2, L - 300, "настил из термоясеня, тот же, что у сауны и на подиуме", ha="center", va="center", fontsize=7.5)  # fmt: skip
     c = pc.COPING
     ax.add_patch(Rectangle((pc.U0 - c, pc.V0 - c), pc.U1 - pc.U0 + 2 * c, pc.V1 - pc.V0 + 2 * c, fc="#f4ecd9", ec=SOFT, lw=0.5))  # fmt: skip
     ax.add_patch(Rectangle((pc.U0, pc.V0), pc.U1 - pc.U0, pc.V1 - pc.V0, fc=WATER, ec=INK, lw=1.0))  # fmt: skip
@@ -82,8 +84,6 @@ def plan(ax) -> None:  # noqa: ANN001
         ax.plot([x, x], [pc.V0, pc.V1], color=INK, lw=0.5)
     ax.annotate("", (pc.U1 - 1150, pc.V0 + 1750), (pc.U1 - 50, pc.V0 + 1750), arrowprops={"arrowstyle": "->", "lw": 0.7})  # fmt: skip
     ax.text(pc.U1 - 600, pc.V0 + 1900, "вниз", ha="center", fontsize=7)
-    ax.add_patch(Rectangle((20, pc.V0 - 150), 270, pc.V1 - pc.V0 + 300, fc=WOOD, ec=INK, lw=0.6))
-    ax.text(155, (pc.V0 + pc.V1) / 2, "скамья · ролета покрытия", rotation=90, ha="center", va="center", fontsize=6.5)  # fmt: skip
     for u in (2300, 4900):
         ax.add_patch(Rectangle((u - 150, pc.V0 - 260), 300, 260, fc="white", ec=INK, lw=0.6))
     ax.text(3600, pc.V0 - 130, "скиммеры", ha="center", va="center", fontsize=6.5)
@@ -95,8 +95,6 @@ def plan(ax) -> None:  # noqa: ANN001
     ax.add_patch(Rectangle((3000, pc.V0 + 1650), 250, 250, fc="white", ec=INK, lw=0.6))
     ax.text(3125, pc.V0 + 1350, "донный слив", ha="center", fontsize=6.5)
     ax.text(3300, pc.V0 + 2600, f"вода {pc.DEPTH / 1000:.2f} м · зеркало 24,5 м² · 34 м³".replace(".", ","), ha="center", fontsize=8)  # fmt: skip
-    ax.plot([pc.U1 - 1100, pc.U1 - 100], [pc.V0 - 150] * 2, color=INK, lw=2)
-    ax.text(pc.U1 - 600, pc.V0 - 420, "поручень", ha="center", fontsize=6.5)
     for i in range(4):  # for scale only
         ax.add_patch(Rectangle((500 + i * 950, pc.V1 + 900), 700, 2000, fc="none", ec=SOFT, lw=0.6))
     ax.add_patch(Rectangle((4900, pc.V1 + 1500), 2000, 1000, fc="none", ec=SOFT, lw=0.6))
@@ -128,7 +126,7 @@ def section(ax, along: str) -> None:  # noqa: ANN001
     """A cut through the middle of the basin: `x` looks north (А–А), `y` looks west (Б–Б)."""
     lo, hi, far = (pc.U0, pc.U1, pc.W) if along == "x" else (pc.V0, pc.V1, pc.L)
     s, top = pc.SHELL, pc.FLOOR - pc.COPING_T
-    under = pc.FLOOR - pc.PAVE - pc.BED
+    under = pc.FLOOR - pc.BOARD - pc.JOIST
     ax.add_patch(Rectangle((-2000, -2200), far + 4400, 2200, fc="#efe9dc", ec="none"))  # ground
     for a, b in ((min(pc.KERB, lo - s), lo - s), (hi + s, far - (0 if along == "x" else pc.KERB))):
         ax.add_patch(Rectangle((a, 0), b - a, under - pc.SLAB, fc=FILL, ec=SOFT, lw=0.4))
@@ -145,8 +143,6 @@ def section(ax, along: str) -> None:  # noqa: ANN001
             z = pc.WATER - pc.RISER * (k + 1)
             pts += [(hi - pc.TREAD * k, z), (hi - pc.TREAD * (k + 1), z)]
         ax.add_patch(Polygon(pts, fc=CONCRETE, ec=INK, lw=0.6))
-        ax.add_patch(Rectangle((20, pc.FLOOR), 270, 400, fc=WOOD, ec=INK, lw=0.6))
-        ax.text(155, pc.FLOOR + 480, "скамья\nс ролетой", ha="center", va="bottom", fontsize=6.5)
         ax.add_patch(Rectangle((far, 0), STRIP, pc.FLOOR, fc=WOOD, ec=INK, lw=0.5, alpha=0.6))
         ax.add_patch(Rectangle((far + STRIP, pc.FLOOR), 1500, 1500, fc="#e4e1da", ec=INK, lw=0.8))
         ax.text(far + STRIP + 750, pc.FLOOR + 750, "сауна", ha="center", va="center", fontsize=7.5)  # fmt: skip
@@ -159,7 +155,7 @@ def section(ax, along: str) -> None:  # noqa: ANN001
         ax.add_patch(Rectangle((far, 0), 1700, pc.FLOOR, fc="#f1efe9", ec=SOFT, lw=0.5, ls="--"))
         ax.text(far + 850, pc.FLOOR / 2, "летняя кухня", ha="center", va="center", fontsize=7, color=SOFT)  # fmt: skip
     for a, b in ((0, lo), (hi, far)):
-        ax.add_patch(Rectangle((a, pc.FLOOR - pc.PAVE), b - a, pc.PAVE, fc="#f4ecd9", ec=INK, lw=0.5))  # fmt: skip
+        ax.add_patch(Rectangle((a, pc.FLOOR - pc.BOARD), b - a, pc.BOARD, fc=WOOD, ec=INK, lw=0.5))  # fmt: skip
     ax.plot([lo, hi], [pc.WATER] * 2, color="#2a7f9e", lw=1.0)
     mark(ax, lo + 500, pc.WATER, -220)
     mark(ax, lo + 500, pc.BOTTOM, 220)
@@ -179,20 +175,20 @@ def section(ax, along: str) -> None:  # noqa: ANN001
 
 
 NOTES = """Что решено в черновике и что я допустил сам
-• Чаша 3,5 × 7,0 м лежит поперёк зоны: до сауны 1,5 м прохода (0,7 м мощения и 0,8 м настила сауны), от воды до летней кухни — терраса 3,8 м. Зона, сауна, её настил и веранда не тронуты.
+• Чаша 3,5 × 7,0 м лежит поперёк зоны: до сауны 1,5 м прохода (0,7 м настила площадки и 0,8 м настила сауны), от воды до летней кухни — терраса 3,8 м. Зона, сауна, её настил и веранда не тронуты.
 • Отметка 0,000 — чистый пол старого дома; терраса бассейна вровень с ним и с настилом сауны.
 • [ДОПУЩЕНИЕ] Вода 1,40 м по всей чаше, дно ровное: можно стоять взрослому, нырять нельзя.
 • [ДОПУЩЕНИЕ] Скиммерная чаша: вода на 100 мм ниже борта, два скиммера в южной стене, три возвратные форсунки и два прожектора 12 В в северной, донный слив.
-• [ДОПУЩЕНИЕ] Вход в воду — четыре ступени во всю ширину у сауны (проступь 300, подъём 280), поручень.
-• [ДОПУЩЕНИЕ] Автоматическое покрытие-жалюзи: ролета в скамье у западного торца. Защищает ребёнка только когда закрыто.
-• [ДОПУЩЕНИЕ] Отделка: чаша — стеклянная мозаика, борт и терраса — травертин с нескользящей поверхностью, как подступёнок настила сауны.
+• [ДОПУЩЕНИЕ] Вход в воду — четыре ступени во всю ширину у сауны (проступь 300, подъём 280). Поручень у ступеней и автоматическое покрытие владелец убрал 27.12: чаша открыта всегда, ребёнка у воды защищает только присмотр.
+• По слову владельца от 27.12 настил площадки — тот же, что у сауны и на подиуме: [ДОПУЩЕНИЕ] доска террасная из термоясеня 28 × 140 по алюминиевым лагам 40 × 60 на регулируемых опорах, шаг 400, поверх плиты;
+    плите нужен уклон 1 % к газону, вода уходит в щели между досками. Травертин остался только бортовым камнем чаши; чаша — стеклянная мозаика.
 • Оборудование (фильтр, насос, шкаф химии) уже стоит в хозблоке сауны, до чаши 2–4 м. Трубы, подогрев, электрика и автоматика — отдельным шагом, таблицами разделов над этим объектом.
 • Нужна подпись инженера: железобетон чаши (стены и дно 250 мм — допущение), гидроизоляция, основание и уравнивание потенциалов. Я этого не подтверждаю."""
 
 
 def main() -> None:
     fig = plt.figure(figsize=(16.54, 11.69))
-    fig.suptitle("Бассейный комплекс · вариант Б · первый черновик от 27.12.2026", x=0.03, ha="left", fontsize=14, fontweight="bold")  # fmt: skip
+    fig.suptitle("Бассейный комплекс · вариант Б · черновик 2 от 27.12.2026: настил как у сауны", x=0.03, ha="left", fontsize=14, fontweight="bold")  # fmt: skip
     plan(fig.add_axes((0.02, 0.27, 0.50, 0.66)))
     section(fig.add_axes((0.53, 0.62, 0.45, 0.31)), "x")
     section(fig.add_axes((0.53, 0.30, 0.45, 0.29)), "y")

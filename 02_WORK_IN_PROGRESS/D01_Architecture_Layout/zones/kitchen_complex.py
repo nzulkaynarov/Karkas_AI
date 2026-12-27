@@ -35,6 +35,9 @@ MID = HOT + 50.0  # the posts between the hearth and the table: the canopy first
 CANOPY = 0.0  # its west end, 600 beyond the hearth: the rain must not fall on the grill
 POST = 100.0
 POSTS = (MID, W - POST, CANOPY)  # where its posts stand along the zone, a pair at each
+# the owner took the two posts of the pool's side out of the plot on 27.12: that beam, 8 m long,
+# is left on the west post alone, and what carries its east end is the engineer's to say
+TAKEN_OUT = {1, 2}
 GAP = 50.0  # between a flue and the roof around it, closed by an insulated pass
 FLUE, FLUE_TOP = 300.0, 4100.0  # the flues end 600 above the canopy
 TABLE = (5000.0, 950.0, 2400.0, 1000.0)  # west, south, length, width: eight seats
@@ -161,6 +164,8 @@ def build() -> dict[str, Any]:
     c0 = CANOPY
     rows = (0.0, back + 10)
     for n, (u, v) in enumerate(((MID, rows[0]), (W - POST, rows[0]), (MID, rows[1]), (W - POST, rows[1]), (c0, rows[0]), (c0, rows[1])), 1):  # fmt: skip
+        if n in TAKEN_OUT:
+            continue
         box(f"Стойка навеса 100 × 100, {n}", roof, "dark_metal", u, v, FLOOR, u + POST, v + POST, EDGE0, ifc="IfcColumn")  # fmt: skip
     for n, v in enumerate((0.0, back + 10), 1):  # along the zone, post to post
         box(f"Балка навеса 100 × 200, {n}", roof, "dark_metal", c0, v, EDGE0 + 20, W, v + POST, EDGE0 + 220, ifc="IfcBeam")  # fmt: skip

@@ -1340,6 +1340,22 @@ export interface PlotObjectsView {
   note: string;
 }
 
+/** The model of the whole plot to turn on the page, and what to look at in it. */
+export interface PlotScene {
+  /** Null until the plot is built for the first time. */
+  model_url: string | null;
+  built_at: string;
+  targets: PlotTarget[];
+  /** Boxes of what else stands on the plot and may hide a building from the camera. */
+  around: number[][];
+}
+
+/** A building by its box, mm of the plot's frame: west, south, bottom, east, north, top. */
+export interface PlotTarget {
+  name: string;
+  box: number[];
+}
+
 /** A release: the set of versions the ГИП approved, kept with fingerprints. */
 export interface ReleaseSummary {
   number: number;

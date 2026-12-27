@@ -199,7 +199,7 @@ test.describe("Karkas Desk v0.2 E2E (authenticated)", () => {
     await expect(page).toHaveURL(/\/model$/);
     await page.goto("/model?tab=photos");
     const tabs = page.getByRole("tablist", { name: "Виды модели" });
-    await expect(tabs.getByRole("tab")).toHaveText(["План", "Виды", "Материалы"]);
+    await expect(tabs.getByRole("tab")).toHaveText(["План", "3D", "Виды", "Материалы", "Файлы для работы"]);
     await expect(tabs.getByRole("tab", { name: "План" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("link", { name: "Открыть редактор" })).toHaveCount(0);
     await expect(page.locator("iframe")).toHaveCount(0);

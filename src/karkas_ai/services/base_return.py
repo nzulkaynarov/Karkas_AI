@@ -705,7 +705,8 @@ def _split_plot(
     by_step = {e["step"]: e for e in returned["elements"]}
 
     def known(e: Element) -> bool:
-        return e.get("gid") in ids or e["name"] in names
+        # a part of the house under a new name keeps its id: a namesake elsewhere is not it
+        return e.get("gid") in ids or (e.get("gid") not in called and e["name"] in names)
 
     def up(e: Element) -> list[Element]:
         line = [e]

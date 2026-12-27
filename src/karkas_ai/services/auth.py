@@ -175,7 +175,7 @@ _FOREMAN_READ_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/work-files(/file/[^/]+)?$")),
     ("GET", re.compile(r"^/api/section/returns/\d+(/file/[^/]+)?$")),
     # The objects of the plot: their files and the files of a return that waits.
-    ("GET", re.compile(r"^/api/objects(/returns/\d+/file/[^/]+|/file/[^/]+/[^/]+)?$")),
+    ("GET", re.compile(r"^/api/objects(/scene|/returns/\d+/file/[^/]+|/file/[^/]+/[^/]+)?$")),
     # The releases the ГИП approved: the team reads them, only the ГИП makes one.
     ("GET", re.compile(r"^/api/releases(/next|/\d+(/file/.+|/compare/\d+|/album/\w+)?)?$")),
     # The first screen by what a person does, and the list to buy by the latest release.

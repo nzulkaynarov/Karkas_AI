@@ -6,6 +6,7 @@ import { Navigate, useSearchParams } from "react-router-dom";
 import { BaseGeometryConfirmDialog } from "@/components/BaseGeometryConfirmDialog";
 import { PageHeader } from "@/components/layout";
 import { ModelPlan } from "@/components/ModelPlan";
+import { PlotModel } from "@/components/PlotModel";
 import { MaterialsBoard, ViewsBoard } from "@/components/RoomViews";
 import { WorkFiles } from "@/components/WorkFiles";
 import {
@@ -22,12 +23,13 @@ import { hasRole, useAuth } from "@/lib/auth";
 
 const TABS = [
   ["plan", "План"],
+  ["3d", "3D"],
   ["views", "Виды"],
   ["materials", "Материалы"],
   ["files", "Файлы для работы"],
 ] as const;
 /** The team's tabs: the client sees the plan and the approved views only. */
-const TEAM_TABS: readonly string[] = ["materials", "files"];
+const TEAM_TABS: readonly string[] = ["3d", "materials", "files"];
 type ModelTab = (typeof TABS)[number][0];
 
 function isTab(value: string | null): value is ModelTab {
@@ -37,8 +39,9 @@ function isTab(value: string | null): value is ModelTab {
 /**
  * «Модель»: the house in one place — the plan with issues and element cards, the room views and
  * the finishes, and the files people take into their own programs and return. `?tab=` picks the view; `?issue=` and `?element=` open the plan on that issue or
- * opening. The 3D editor left the portal on 2026-12-23 (work plan, step 0): its former tabs
- * (`3d`, `photos`, `takeoff`, `own`) open the plan.
+ * opening. `3d` is the model of the whole plot to turn on the page. The 3D editor left the
+ * portal on 2026-12-23 (work plan, step 0): its former tabs (`photos`, `takeoff`, `own`) open
+ * the plan.
  */
 export function ModelPage() {
   const qc = useQueryClient();
@@ -72,7 +75,11 @@ export function ModelPage() {
     <>
       <PageHeader
         title="Модель"
-        sub="Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение."
+        sub={
+          tab === "3d"
+            ? "Дом и участок в объёме: поверните, приблизьте, выберите объект."
+            : "Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение."
+        }
         actions={
           isGip && (
             <Button variant="secondary" loading={rebuildM.isPending} onClick={() => setConfirmRebuild(true)}>
@@ -123,6 +130,9 @@ export function ModelPage() {
         </TabsList>
         <TabsContent value="plan" className="pt-6">
           <ModelPlan />
+        </TabsContent>
+        <TabsContent value="3d" className="pt-6">
+          <PlotModel />
         </TabsContent>
         <TabsContent value="views" className="pt-6">
           <ViewsBoard />

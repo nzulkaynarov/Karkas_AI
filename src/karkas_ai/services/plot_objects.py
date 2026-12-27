@@ -34,7 +34,7 @@ from karkas_ai.services import (
     object_takeoff,
     section_return,
 )
-from karkas_ai.services.sections import plural
+from karkas_ai.services.sections import HOUSE, plural
 from scripts.run_dh_engine import resolve_freecad_python
 
 WORKER = Path(__file__).resolve().parents[3] / "scripts" / "object_into_plot_worker.py"
@@ -82,6 +82,19 @@ def _json(path: Path) -> dict[str, Any] | None:
     return data
 
 
+def _boxes(solid: list[dict[str, Any]]) -> dict[str, list[int]]:
+    """The box of every building of the plot: west, south, bottom, east, north, top."""
+    out: dict[str, list[int]] = {}
+    for e in solid:
+        b, name = e["box"], e.get("place", "").partition(" · ")[0]
+        was = out.get(name, b)
+        out[name] = [
+            *(int(min(p, q)) for p, q in zip(was[:3], b[:3], strict=True)),
+            *(int(max(p, q)) for p, q in zip(was[3:], b[3:], strict=True)),
+        ]
+    return out
+
+
 def index(repo_root: Path, cad_python: Path) -> dict[str, Any]:
     """The zones and the buildings of the file of the whole plot, read once per file."""
     plot = repo_root / base_export.PLOT
@@ -91,7 +104,7 @@ def index(repo_root: Path, cad_python: Path) -> dict[str, Any]:
     path = repo_root / INDEX
     with _LOCK:
         kept = _json(path)
-        if kept and kept.get("plot_sha256") == sha:
+        if kept and kept.get("plot_sha256") == sha and "boxes" in kept:
             return kept
         try:
             reading = base_return.read(plot, cad_python)
@@ -104,6 +117,7 @@ def index(repo_root: Path, cad_python: Path) -> dict[str, Any]:
                 {"name": e["name"], "box": e["box"]} for e in solid if e.get("place") == ZONES
             ],
             "buildings": dict(Counter(e.get("place", "").partition(" · ")[0] for e in solid)),
+            "boxes": _boxes(solid),
         }
         path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         return data
@@ -186,6 +200,22 @@ def listing(repo_root: Path, cad_python: Path) -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+def scene(repo_root: Path, cad_python: Path) -> tuple[list[dict[str, Any]], list[list[int]]]:
+    """What a person looks at in the model of the plot: the house, the objects, the zones;
+    and the boxes of what else stands there, which may hide them (the veranda)."""
+    found = index(repo_root, cad_python)
+    records = (_json(p) for p in sorted((repo_root / OUT).glob(f"*/{RECORD}")))
+    names = [HOUSE, *(r["name"] for r in records if r)]
+    seen = [{"name": n, "box": found["boxes"][n]} for n in names if n in found["boxes"]]
+    standing = {s["name"] for s in seen}
+    seen += [
+        {"name": z["name"], "box": [int(v) for v in z["box"]]}
+        for z in found["zones"]
+        if z["name"] not in standing
+    ]
+    return seen, [box for name, box in found["boxes"].items() if name not in standing]
 
 
 def file_of(repo_root: Path, name: str, file: str) -> Path:

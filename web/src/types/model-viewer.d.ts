@@ -11,6 +11,13 @@ declare module "react" {
           "auto-rotate"?: boolean;
           "shadow-intensity"?: string;
           ar?: boolean;
+          exposure?: string;
+          "camera-target"?: string;
+          "camera-orbit"?: string;
+          "field-of-view"?: string;
+          "min-camera-orbit"?: string;
+          "max-camera-orbit"?: string;
+          "interaction-prompt"?: string;
         },
         HTMLElement
       >;

@@ -6,8 +6,10 @@ of the base, and only the one who leads the object writes it into the model of t
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -17,6 +19,8 @@ from karkas_ai.models import (
     ObjectApplyRequest,
     PlotObject,
     PlotObjectsView,
+    PlotScene,
+    PlotTarget,
     ReturnChoices,
     ReturnDecision,
     ReturnPart,
@@ -93,6 +97,29 @@ def register(app: FastAPI, d: Deps) -> None:
                 )
                 for o in found
             ]
+        )
+
+    @app.get("/api/objects/scene", response_model=PlotScene)
+    def api_plot_scene() -> PlotScene:
+        """The model of the plot as it stands and what to look at in it."""
+        base = cfg.base_geometry_dir
+        if not (base / "preview.glb").is_file():
+            return PlotScene()
+        try:
+            built = json.loads((base / "scene_inventory.json").read_text(encoding="utf-8"))
+            at = str(built.get("built_at", ""))
+        except (OSError, ValueError):
+            at = ""
+        try:
+            targets, around = plot_objects.scene(cfg.repo_root, _cad())
+        except PlotObjectError:
+            targets, around = [], []  # the model turns as a whole: nothing to pick yet
+        return PlotScene(
+            # the time in the address: a browser keeps the file until it is built anew
+            model_url=f"/api/geometry/files/preview.glb?v={quote(at)}",
+            built_at=at,
+            targets=[PlotTarget(**t) for t in targets],
+            around=around,
         )
 
     @app.get("/api/objects/file/{name}/{file}")

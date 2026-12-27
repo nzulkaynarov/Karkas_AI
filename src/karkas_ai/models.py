@@ -332,6 +332,25 @@ class PlotObjectsView(BaseModel):
     note: str = ""
 
 
+class PlotTarget(BaseModel):
+    """A building of the plot to look at, by its box in mm of the plot's frame."""
+
+    name: str
+    #: West, south, bottom, east, north, top.
+    box: list[int]
+
+
+class PlotScene(BaseModel):
+    """The model of the whole plot to turn on the page, for the team."""
+
+    #: None until the plot is built for the first time.
+    model_url: str | None = None
+    built_at: str = ""
+    targets: list[PlotTarget] = Field(default_factory=list)
+    #: The boxes of what else stands on the plot and may hide a building from the camera.
+    around: list[list[int]] = Field(default_factory=list)
+
+
 class ObjectApplyRequest(BaseModel):
     # Base Geometry Lock: the edit rewrites the model of the plot in 01_BASE_GEOMETRY.
     confirm_base_geometry: bool = False

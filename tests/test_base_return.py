@@ -7,6 +7,7 @@ import hashlib
 import re
 import shutil
 import subprocess
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -476,6 +477,18 @@ def test_a_part_of_another_building_named_as_a_part_of_the_house_is_not_the_hous
     assert len(rest["elements"]) == 2 and new == []
 
 
+def test_a_renamed_part_of_the_house_is_not_taken_for_its_new_namesake() -> None:
+    """The boiler-room door of the old house renamed as the new house already calls its own."""
+    base = {"elements": [{"cls": "IfcDoor", "name": "EH_Door_03", "gid": "d", "box": [0] * 6}]}
+    door = _thing("Дверь 03", "d", 0, 0, 0, 1, 9, 9, step=1, tag="EH_Door_03", place="Старый дом")
+    other = _thing("Дверь котельной", "n", 50, 0, 0, 51, 9, 9, step=2, place="Новый дом")
+    given = {"elements": [door, other]}
+    returned = {"elements": [{**door, "name": "Дверь котельной"}, other]}
+    rest, _, stands, new = base_return._split_plot(returned, base, given)
+    assert [(e["gid"], e["name"]) for e in rest["elements"]] == [("d", "Дверь 03")]
+    assert [e["gid"] for e in stands] == ["n"] and new == []
+
+
 def test_a_thing_of_another_building_with_a_neighbours_name_is_new_not_a_copy() -> None:
     """An object detailed in a file of its own may call its cladding as the sauna does."""
     sauna = "Сауна · Отделка стен"
@@ -556,7 +569,13 @@ def test_the_whole_plot_is_given_out_and_reads_back_without_changes(tmp_path: Pa
     stood = {
         e["gid"]: e["box"] for e in base_return.read(site, CAD_PYTHON)["elements"] if "box" in e
     }
-    now = {e["gid"]: e["box"] for e in elements if "box" in e and "часть" not in e["name"]}
+    # an object of two materials goes out as two bodies: numbered parts, or parts of one name
+    bodies = Counter(e["name"] for e in elements)
+    now = {
+        e["gid"]: e["box"]
+        for e in elements
+        if "box" in e and "часть" not in e["name"] and bodies[e["name"]] == 1
+    }
     common = stood.keys() & now.keys()
     assert len(common) > 200
     assert all(max(abs(a - b) for a, b in zip(stood[g], now[g], strict=True)) <= 1 for g in common)
@@ -705,6 +724,30 @@ f.write(sys.argv[2])
 
 
 ZONE_INTO_PLOT = "scripts/object_into_plot_worker.py"
+TRIAL_ZONE = "Пробная зона"
+_ZONE = """
+import sys
+import ifcopenshell, ifcopenshell.api.pset, ifcopenshell.api.root, ifcopenshell.util.element as el
+f = ifcopenshell.open(sys.argv[1])
+bench = min((e for e in f.by_type("IfcBuildingElementProxy")
+             if e.Representation and not e.Name.startswith("EH_")), key=lambda e: e.Name)
+zone = ifcopenshell.api.root.copy_class(f, product=bench)
+zone.Representation = bench.Representation  # a copy comes without its body
+said = f.by_id(el.get_psets(zone)["DH_Source"]["id"])
+ifcopenshell.api.pset.edit_pset(f, pset=said, properties={
+    "OwnerName": sys.argv[2], "OwnerPlace": "Участок · Зоны застройки"})
+f.write(sys.argv[1])
+"""
+
+
+def trial_zone(root: Path) -> None:
+    """A zone of the test's own in the copied model: the owner's become objects one by one."""
+    script = root / "zone.py"
+    script.write_text(_ZONE, encoding="utf-8")
+    site = str(root / base_export.SITE)
+    subprocess.run([str(CAD_PYTHON), str(script), site, TRIAL_ZONE], check=True)
+
+
 _STYLES = (
     "import sys, ifcopenshell;"
     "styles = ifcopenshell.open(sys.argv[1]).by_type('IfcSurfaceStyle');"
@@ -764,6 +807,7 @@ def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
         tmp_path / base_plan.ENGINE,
         ignore=shutil.ignore_patterns("__pycache__"),
     )
+    trial_zone(tmp_path)
     base_plan.build(tmp_path, CAD_PYTHON)
     base_export.build(tmp_path, CAD_PYTHON)
     script, mine = tmp_path / "edit.py", tmp_path / "mine.ifc"
@@ -771,7 +815,9 @@ def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
     subprocess.run(
         [str(CAD_PYTHON), str(script), str(tmp_path / base_export.PLOT), str(mine)], check=True
     )
-    before = {e["gid"]: e for e in base_return.read(site, CAD_PYTHON)["elements"]}
+    before = {
+        e["gid"]: e for e in base_return.read(tmp_path / base_export.SITE, CAD_PYTHON)["elements"]
+    }
 
     difference = base_return.check(tmp_path, CAD_PYTHON, mine)
     plot = difference["plot"]
@@ -822,13 +868,13 @@ def test_edits_around_the_house_come_into_the_base(tmp_path: Path) -> None:
     subprocess.run([str(CAD_PYTHON), str(script), str(thing)], check=True)
     lay = [str(CAD_PYTHON), str(REPO / ZONE_INTO_PLOT), str(tmp_path / base_export.PLOT)]
     lay += [str(thing), str(laid), "Баня", "--skip", "Забор для вида"]
-    subprocess.run([*lay, "--replaces", "Лестничный подиум"], check=True)
+    subprocess.run([*lay, "--replaces", TRIAL_ZONE], check=True)
     plot = base_return.check(tmp_path, CAD_PYTHON, laid)["plot"]
-    assert plot["changes"] == [] and [m["name"] for m in plot["missing"]] == ["Лестничный подиум"]
+    assert plot["changes"] == [] and [m["name"] for m in plot["missing"]] == [TRIAL_ZONE]
     assert [(n["name"], n["edit"]["place"]) for n in plot["new"]] == [
         ("Печь", "Баня · Оборудование")
     ]
-    edits = base_return.plot_edits(plot, ["Печь"], ["Лестничный подиум"])
+    edits = base_return.plot_edits(plot, ["Печь"], [TRIAL_ZONE])
     base_return.write_plot(tmp_path, CAD_PYTHON, laid, edits)
     site_now = base_return.read(tmp_path / base_export.SITE, CAD_PYTHON)["elements"]
     stove = next(e for e in site_now if e["gid"] == plot["new"][0]["edit"]["gid"])

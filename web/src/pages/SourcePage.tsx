@@ -622,11 +622,10 @@ function HouseModelPanel({ files }: { files: IntakeFileItem[] }) {
       action={<UploadButton category="inputs_measurements" label="Загрузить файл модели или обмера" />}
     >
       {bbox && geom?.report && (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <KeyFigure label="Длина, мм" value={bbox.x.toLocaleString("ru-RU")} />
-          <KeyFigure label="Ширина, мм" value={bbox.y.toLocaleString("ru-RU")} />
-          <KeyFigure label="Высота, мм" value={bbox.z.toLocaleString("ru-RU")} />
-          <KeyFigure label="Площадь, м²" value={geom.report.area_m2} />
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          <KeyFigure label="Длина участка, мм" value={bbox.x.toLocaleString("ru-RU")} />
+          <KeyFigure label="Ширина участка, мм" value={bbox.y.toLocaleString("ru-RU")} />
+          <KeyFigure label="Высшая точка от земли, мм" value={bbox.z.toLocaleString("ru-RU")} />
         </div>
       )}
       {(geom?.stale_artifacts?.length ?? 0) > 0 && (

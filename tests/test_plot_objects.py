@@ -13,7 +13,7 @@ import pytest
 
 from karkas_ai.services import base_export, base_plan, base_return, object_takeoff, start
 from karkas_ai.services import plot_objects as po
-from tests.test_base_return import _OBJECT, CAD_PYTHON, REPO, needs_cad
+from tests.test_base_return import _OBJECT, CAD_PYTHON, REPO, TRIAL_ZONE, needs_cad, trial_zone
 from tests.test_object_takeoff import _data, _el
 from tests.test_work_files import FOREMAN, GIP, GUEST, _client, _done
 
@@ -31,6 +31,7 @@ def _root(tmp_path: Path, buildings: dict[str, int], zones: list[dict[str, Any]]
         "plot_sha256": hashlib.sha256(plot.read_bytes()).hexdigest(),
         "zones": zones,
         "buildings": buildings,
+        "boxes": {name: [0, 0, 0, 4000, 3000, 2500] for name in buildings},
     }
     (tmp_path / po.INDEX).write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
     return tmp_path
@@ -345,6 +346,7 @@ def test_an_object_comes_by_its_file_and_then_by_its_next_one(
         REPO / base_plan.ENGINE, tmp_path / base_plan.ENGINE,
         ignore=shutil.ignore_patterns("__pycache__"),
     )  # fmt: skip
+    trial_zone(tmp_path)
     base_plan.build(tmp_path, CAD_PYTHON)
     base_export.build(tmp_path, CAD_PYTHON)
 
@@ -368,7 +370,7 @@ ifcopenshell.api.spatial.assign_container(f, products=[fence], relating_structur
         subprocess.run([str(CAD_PYTHON), str(script), str(thing)], check=True)
         return thing.read_bytes()
 
-    zone = "Лестничный подиум"
+    zone = TRIAL_ZONE
     assert zone in [o["name"] for o in po.listing(tmp_path, CAD_PYTHON) if o["kind"] == "zone"]
     first = po.receive(tmp_path, CAD_PYTHON, zone, thing.name, make(_OBJECT), "Владелец")
     assert first["object"]["first"] and first["object"]["takeoff"][0].startswith("1 предмет в 1")
@@ -379,8 +381,8 @@ ifcopenshell.api.spatial.assign_container(f, products=[fence], relating_structur
     po.apply(tmp_path, CAD_PYTHON, CAD_PYTHON, first["number"], "ГИП")
     stands = po.listing(tmp_path, CAD_PYTHON)[0]
     assert (stands["name"], stands["kind"], stands["waiting"]) == (zone, "object", None)
-    assert stands["files"] == ["подиум.ifc", "Лестничный_подиум_объёмы.xlsx",
-                               "Лестничный_подиум_план.pdf"]  # fmt: skip
+    assert stands["files"] == ["подиум.ifc", "Пробная_зона_объёмы.xlsx",
+                               "Пробная_зона_план.pdf"]  # fmt: skip
     state = po.kept(tmp_path, zone)
     assert state and state["left_out"] == ["Забор для вида"]
 
@@ -393,3 +395,32 @@ ifcopenshell.api.spatial.assign_container(f, products=[fence], relating_structur
     assert parts["changed"] == ["Оборудование: Печь. Сдвиг на 300 мм к востоку."]
     assert parts["left_out"] == ["Забор для вида"] and "setting" not in parts
     assert parts["place"][0] == "Габарит на участке изменился: к западу −300 мм, к востоку +300 мм."
+
+
+def test_what_to_look_at_in_the_model_of_the_plot(tmp_path: Path) -> None:
+    """The house, the objects by their own files and the zones; the client gets none of it."""
+    root = _root(tmp_path, {"Старый дом": 9, NAME: 3, "Двор и ограда": 4}, [ZONE, POOL])
+    _stands(root, _data(), [])
+    base = root / "01_BASE_GEOMETRY"
+    with _client(root) as client:
+        assert client.get("/api/objects/scene", headers=GUEST).status_code == 403
+        assert client.get("/api/objects/scene", headers=FOREMAN).json()["model_url"] is None
+        base.mkdir(exist_ok=True)
+        (base / "preview.glb").write_bytes(b"glTF")
+        at = "2026-12-27T09:30:52+00:00"
+        (base / "scene_inventory.json").write_text(json.dumps({"built_at": at}))
+        seen = client.get("/api/objects/scene", headers=FOREMAN).json()
+        assert [t["name"] for t in seen["targets"]] == ["Старый дом", NAME, "Бассейн"]
+        assert seen["targets"][1]["box"] == [0, 0, 0, 4000, 3000, 2500]  # the object, not its zone
+        assert seen["around"] == [[0, 0, 0, 4000, 3000, 2500]]  # the yard may hide them
+        assert seen["built_at"] == at
+        assert client.get(seen["model_url"], headers=FOREMAN).content == b"glTF"
+
+
+def test_the_box_of_a_building_holds_all_its_things() -> None:
+    solid = [
+        {"place": "Сауна · Стены", "box": [100, 0, 500, 900, 700, 3000]},
+        {"place": "Сауна · Фундамент", "box": [0, 50, -300, 800, 900, 500]},
+        {"place": "Участок", "box": [0, 0, 0, 9000, 9000, 10]},
+    ]
+    assert po._boxes(solid)["Сауна"] == [0, 0, -300, 900, 900, 3000]

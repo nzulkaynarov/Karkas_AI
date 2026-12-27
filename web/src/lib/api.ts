@@ -64,6 +64,7 @@ import type {
   HandedAlbum,
   WorkFilesView,
   PlotObjectsView,
+  PlotScene,
   WorkReturn,
 } from "@/types/api";
 
@@ -133,6 +134,7 @@ export const api = {
   },
   getGeometry: () => apiFetch<GeometryStatusResponse>("/api/geometry"),
   getWorkFiles: () => apiFetch<WorkFilesView>("/api/work-files"),
+  getPlotScene: () => apiFetch<PlotScene>("/api/objects/scene"),
   getPlotObjects: () => apiFetch<PlotObjectsView>("/api/objects"),
   /** An object's own file: measured and laid over the plot as a job; nothing changes yet. */
   returnPlotObject: (name: string, file: File) => {

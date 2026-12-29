@@ -28,5 +28,15 @@ UPSTREAM="${KARKAS_PASCAL_UPSTREAM:-http://127.0.0.1:3211}"
 PORT="${UPSTREAM##*:}"
 PORT="${PORT%%/*}"
 
+# After a reboot the record of the former MCP process names a number another program may hold
+# now, and Pascal refuses to start. Such a record is put aside; the other program is not touched.
+RECORD="$HOME/.pascal/run/mcp.json"
+if [ -f "$RECORD" ]; then
+  PID="$(sed -n 's/.*"pid": *\([0-9][0-9]*\).*/\1/p' "$RECORD" | head -n 1)"
+  if [ -z "$PID" ] || ! tr '\0' ' ' <"/proc/$PID/cmdline" 2>/dev/null | grep -q "pascal-mcp"; then
+    mv -f "$RECORD" "$RECORD.stale"
+  fi
+fi
+
 # The CLI version is pinned in web/package.json together with the editor packages.
 exec "$ROOT_DIR/web/node_modules/.bin/pascal" start --foreground --port "$PORT"

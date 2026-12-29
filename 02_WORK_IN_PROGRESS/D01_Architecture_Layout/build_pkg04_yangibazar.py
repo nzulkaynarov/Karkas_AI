@@ -24,7 +24,7 @@ from openpyxl.utils import get_column_letter
 from pypdf import PdfReader, PdfWriter
 from weasyprint import HTML
 
-from karkas_ai.services import ceilings, general_works
+from karkas_ai.services import ceilings, finishes, general_works
 from karkas_ai.services.general_works import UNSAID, Work
 from scripts.build_deliverable import archive_existing_files, read_draft_version
 from scripts.run_dh_engine import run_dh_pipeline
@@ -146,7 +146,7 @@ def build_bom_xlsx(survey_csv: Path, works: list[Work], out_xlsx: Path) -> None:
             "",
             "",
             f"=SUM(F2:F{tot_row - 1})" if rows else 0,
-            "Материалы потолков без работы бригады: её цену даёт подрядчик",
+            "Материалы потолков и отделки без работы бригады: её цену даёт подрядчик",
         ]
     )
     for col in range(1, len(headers) + 1):
@@ -222,7 +222,7 @@ def _work_rows(works: list[Work]) -> str:
 def build_tz_pdf(out_pdf: Path, works: list[Work]) -> None:
     """Render 01_TZ_and_RFQ.pdf: the assignment to the crew — what is ahead, what stands."""
     c = _ceilings()
-    own = [w for w in works if not w.code.startswith("ПТ-")]
+    own = [w for w in works if not w.code.startswith(("ПТ-", "ОТ-"))]
     ahead = [w for w in own if w.state == general_works.AHEAD]
     unsaid = [w for w in own if w.state == UNSAID]
     check = "".join(f"<li>{html.escape(x)}</li>" for x in (ceilings.remarks(c) if c else []))
@@ -247,7 +247,7 @@ def build_tz_pdf(out_pdf: Path, works: list[Work]) -> None:
   <h1>ЗАДАНИЕ БРИГАДЕ: ОБЩЕСТРОИТЕЛЬНЫЕ РАБОТЫ И ПОТОЛКИ. СТАРЫЙ ДОМ</h1>
   <div class="meta">
     <strong>Пакет:</strong> «Общестрой» · <strong>Объект:</strong> Дом мечты в Янгибазаре (KRK-001)<br/>
-    Дом построен. В пакете только работы, которые впереди. Количества взяты из плана дома и таблицы потолков; цены в ведомости — допущение, цену работы называет подрядчик.
+    Дом построен. В пакете только работы, которые впереди. Количества взяты из плана дома, таблицы потолков и таблицы отделки; цены в ведомости — допущение, цену работы называет подрядчик.
   </div>
 """,
     ]
@@ -261,26 +261,39 @@ def build_tz_pdf(out_pdf: Path, works: list[Work]) -> None:
             f"<tbody>{_ceiling_rows(c)}</tbody></table>"
         )
     head = "<thead><tr><th>Поз.</th><th>Работа</th><th>Объём</th><th>Примечание</th></tr></thead>"
+    finish = [w for w in works if w.code.startswith("ОТ-")]
+    if finish:
+        rooms = "".join(
+            f"<tr><td><strong>{html.escape(room)}</strong></td><td>{html.escape(f['Пол'])}</td>"
+            f"<td>{html.escape(f['Стены'])}</td></tr>"
+            for room, f in finishes.read(REPO_ROOT).items()
+        )
+        parts.append(
+            "<h2>2. Полы и стены по помещениям</h2>"
+            "<table><thead><tr><th>Помещение</th><th>Пол</th><th>Стены</th></tr></thead>"
+            f"<tbody>{rooms}</tbody></table>"
+            f"<p>Материалы, запас внутри:</p><table>{head}<tbody>{_work_rows(finish)}</tbody></table>"
+        )
     if ahead:
-        parts.append(f"<h2>2. Остальные работы впереди</h2><table>{head}"
+        parts.append(f"<h2>3. Остальные работы впереди</h2><table>{head}"
                      f"<tbody>{_work_rows(ahead)}</tbody></table>")  # fmt: skip
     if unsaid:
         parts.append(
-            "<h2>3. Не сказано, сделано ли</h2>"
+            "<h2>4. Не сказано, сделано ли</h2>"
             "<p>Эти работы стоят в ведомости, пока владелец не скажет, что они уже сделаны.</p>"
             f"<table>{head}<tbody>{_work_rows(unsaid)}</tbody></table>"
         )
     parts.append(
-        "<h2>4. Уже построено — в работы не входит</h2>"
+        "<h2>5. Уже построено — в работы не входит</h2>"
         f"<table>{head}<tbody>{_work_rows(general_works.built(works))}</tbody></table>"
         "<p>Окна и двери — в пакете «Изделия». Листы обмера в конце чертежей нужны для "
         "контрольного замера проёмов рулеткой перед заказом.</p>"
     )
     if check:
-        parts.append(f"<h2>5. Проверить до начала работ</h2><ul>{check}</ul>")
+        parts.append(f"<h2>6. Проверить до начала работ</h2><ul>{check}</ul>")
     parts.append(
         """
-  <h2>6. Порядок с другими бригадами</h2>
+  <h2>7. Порядок с другими бригадами</h2>
   <ol>
     <li>Каркас потолка закрывают листом после того, как электрик проложил кабель к светильникам и вывел его в точках с листов ПТ.</li>
     <li>Закладные под трек и ниши под ленту ставят вместе с каркасом, по размерам листов ПТ.</li>
@@ -354,13 +367,13 @@ def build_bindings_pdf(out_pdf: Path) -> None:
     <tbody>{room_rows}</tbody>
   </table>
 
-  <h2>2. Ведомость окон и дверей (eh_table.csv, замер iPhone LiDAR ±20 мм; проектные ГКЛ-двери — предварительно)</h2>
+  <h2>3. Ведомость окон и дверей (eh_table.csv, замер iPhone LiDAR ±20 мм; проектные ГКЛ-двери — предварительно)</h2>
   <table>
     <thead><tr><th>Марка</th><th>Тип проёма</th><th>Ширина × высота, мм</th><th>Шт.</th><th>Стена и отметка низа</th><th>Статус размеров</th></tr></thead>
     <tbody>{open_rows}</tbody>
   </table>
 
-  <h2>3. Стыковка со смежными разделами</h2>
+  <h2>4. Стыковка со смежными разделами</h2>
   <table>
     <thead><tr><th>Раздел</th><th>Ключевая зависимость от обмера EH</th></tr></thead>
     <tbody>

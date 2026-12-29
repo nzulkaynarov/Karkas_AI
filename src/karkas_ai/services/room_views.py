@@ -11,8 +11,6 @@ of finishes next to the design's files: nothing here reads an editor's project.
 
 from __future__ import annotations
 
-import csv
-import io
 from pathlib import Path
 from typing import Any
 
@@ -30,14 +28,16 @@ from karkas_ai.models import (
     TaskViewSlot,
 )
 from karkas_ai.services import base_plan, photo_render, task_store
+from karkas_ai.services import finishes as finish_table
 from karkas_ai.services.auth import Principal
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp"}
 MAX_VIEW_BYTES = 25 * 1024 * 1024
 STREET = "street-s"
 SHOWING = "views"
-#: The table of finishes: `помещение;пол;стены;потолок`, a room a line.
-FINISHES = Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/room_finishes.csv")
+#: The table of finishes and its reader.
+FINISHES = finish_table.TABLE
+finishes = finish_table.read
 #: What the earlier draft photos of the model were called, by view.
 _PHOTO_STREET = "Дом с юга, с высоты глаз"
 _PHOTO_ROOM = "Внутри: "
@@ -337,20 +337,6 @@ def image(
 # ---------- finishes: the rooms of the plan and the table of finishes ----------
 
 
-def finishes(repo_root: Path) -> dict[str, dict[str, str]]:
-    """Room → {«Пол», «Стены», «Потолок»: finish} from the table; no table, no finishes."""
-    path = repo_root / FINISHES
-    if not path.is_file():
-        return {}
-    out: dict[str, dict[str, str]] = {}
-    rows = csv.reader(io.StringIO(path.read_text(encoding="utf-8-sig")), delimiter=";")
-    for cells in list(rows)[1:]:
-        cells = [c.strip() for c in cells] + ["", "", "", ""]
-        if cells[0]:
-            out[cells[0]] = {"Пол": cells[1], "Стены": cells[2], "Потолок": cells[3]}
-    return out
-
-
 def materials(plan: dict[str, Any], chosen: dict[str, dict[str, str]]) -> DesignMaterials:
     """Floor, wall and ceiling finish of each room, summed by finish."""
     rooms = base_plan.rooms(plan)
@@ -358,18 +344,8 @@ def materials(plan: dict[str, Any], chosen: dict[str, dict[str, str]]) -> Design
     bare: list[str] = []
     for room in rooms:
         name = str(room["name"])
-        outline = room["outline"]
         floor = float(room["area_m2"])
-        perimeter = (
-            sum(
-                abs(outline[i][0] - outline[(i + 1) % len(outline)][0])
-                + abs(outline[i][1] - outline[(i + 1) % len(outline)][1])
-                for i in range(len(outline))
-            )
-            / 1000
-        )
-        height = base_plan.room_height(plan, room) / 1000
-        walls = max(perimeter * height - base_plan.room_openings_m2(plan, room), 0.0)
+        walls = finish_table.walls_m2(plan, room)
         of_room = chosen.get(name, {})
         finishes_ = {
             "Пол": (of_room.get("Пол", ""), floor),

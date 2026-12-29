@@ -5,7 +5,8 @@ The contractor's package «Общестрой» is counted from here. A work is 
 it stays in the estimate until somebody does) or «построено» (named for reference, never
 counted). A quantity the table leaves to the model is a word of `COUNTED`. The ceilings are
 not rows of the table: their materials come from the ceilings' own table
-(`services/ceilings.py`), so a change there changes the list by itself. Windows and doors are
+(`services/ceilings.py`), those of the floors and walls from the table of finishes
+(`services/finishes.py`), so a change there changes the list by itself. Windows and doors are
 the fabrication package's and are not repeated here.
 """
 
@@ -19,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from karkas_ai.services import base_plan, ceilings
+from karkas_ai.services import base_plan, ceilings, finishes
 
 TABLE = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/general_works.csv")
 #: Assumed prices of the ceilings' materials, by the name the ceilings' count gives them.
@@ -138,15 +139,42 @@ def ceiling_works(repo_root: Path) -> list[Work]:
     ]
 
 
+def finish_works(repo_root: Path) -> list[Work]:
+    """The materials of the floors and walls as the table of finishes takes them."""
+    chosen = finishes.read(repo_root)
+    if not any(r["Пол"] or r["Стены"] for r in chosen.values()):
+        return []
+    return [
+        Work(
+            code=f"ОТ-{n:02d}",
+            name=m.name,
+            unit=m.unit,
+            qty=m.qty,
+            price=m.price or 0.0,
+            state=AHEAD,
+            note=". ".join(
+                x
+                for x in (
+                    m.note,
+                    "Таблица отделки",
+                    "Цену называет поставщик" if m.price is None else "Цена — допущение",
+                )
+                if x
+            ),
+        )
+        for n, m in enumerate(finishes.materials(base_plan.load(repo_root), chosen), 1)
+    ]
+
+
 def load(repo_root: Path) -> list[Work]:
-    """Every work of the builder: the ceilings from their table, then the table of works."""
+    """Every work of the builder: the ceilings and the finishes, then the table of works."""
     path = repo_root / TABLE
     rows = (
         parse_csv(path.read_text(encoding="utf-8"), base_plan.load(repo_root))
         if path.is_file()
         else []
     )
-    return [*ceiling_works(repo_root), *rows]
+    return [*ceiling_works(repo_root), *finish_works(repo_root), *rows]
 
 
 def counted(works: list[Work]) -> list[Work]:

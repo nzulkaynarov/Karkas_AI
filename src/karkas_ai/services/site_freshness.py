@@ -25,13 +25,15 @@ BASE_PLAN = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/base_plan.json")
 _EO_POINTS = Path("02_WORK_IN_PROGRESS/D02_Electrical_Automation/eo_points.csv")
 #: Packages made from tables: the package's own table first, then the others it reads. A
 #: change of any of them makes the package stale. The builder's package draws the lights of
-#: the electrical table on its ceiling sheets and counts their niches.
+#: the electrical table on its ceiling sheets and counts their niches, and counts the floors
+#: and walls from the table of finishes.
 SECTION_TABLES: dict[str, tuple[Path, ...]] = {
     "PKG_01_Electrical": (_EO_POINTS,),
     "PKG_02_MEP_HVAC": (Path("02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/vk_points.csv"),),
     "PKG_04_General_Works": (
         Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/pt_ceilings.csv"),
         Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/general_works.csv"),
+        Path("02_WORK_IN_PROGRESS/D05_Visuals_Landscape/room_finishes.csv"),
         _EO_POINTS,
     ),
 }

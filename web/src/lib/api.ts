@@ -48,7 +48,7 @@ import type {
   MasterBudgetResponse,
   PackageSummary,
   PassportData,
-  PassportUpdatePayload,
+  PassportValues,
   QrStatusResponse,
   SiteSheets,
   RevisionDiffResponse,
@@ -116,11 +116,11 @@ export const api = {
   getRestart: () => apiFetch<RestartAnnouncement>("/api/ops/restart"),
   getTemplateStatus: () => apiFetch<TemplateStatus>("/api/object/template"),
   getPassport: () => apiFetch<PassportData>("/api/passport"),
-  updatePassport: (payload: PassportUpdatePayload) =>
+  updatePassport: (values: PassportValues) =>
     apiFetch<PassportData>("/api/passport", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ values }),
     }),
   listIntakeFiles: () => apiFetch<IntakeFileItem[]>("/api/intake/files"),
   uploadIntakeFile: (category: IntakeCategory, file: File) => {

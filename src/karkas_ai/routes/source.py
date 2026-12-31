@@ -19,6 +19,7 @@ from karkas_ai.models import (
     ObjectClassView,
     PassportData,
     PassportUpdateRequest,
+    PassportValuesRequest,
     WireVizDiagramItem,
 )
 from karkas_ai.routes.deps import (
@@ -30,6 +31,7 @@ from karkas_ai.services import (
     base_return,
     object_class,
     object_stage,
+    passport_service,
 )
 from karkas_ai.services.datasheet_rag_service import (
     invalidate_datasheet_cache,
@@ -93,8 +95,17 @@ def register(app: FastAPI, d: Deps) -> None:
         )
 
     @app.put("/api/passport", response_model=PassportData)
-    def api_update_passport(payload: PassportUpdateRequest) -> PassportData:
-        return update_passport(cfg.master_context_dir, payload)
+    def api_update_passport(
+        payload: PassportValuesRequest | PassportUpdateRequest, request: Request
+    ) -> PassportData:
+        """Save the passport by fields (`values`); the earlier form's body still saves."""
+        if isinstance(payload, PassportUpdateRequest):
+            return update_passport(cfg.master_context_dir, payload)
+        values = {key: entry.model_dump() for key, entry in payload.values.items()}
+        try:
+            return passport_service.write(cfg.master_context_dir, values, _principal(request).name)
+        except passport_service.PassportError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/api/intake/files", response_model=list[IntakeFileItem])
     def api_list_intake_files() -> list[IntakeFileItem]:

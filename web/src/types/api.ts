@@ -38,7 +38,27 @@ export interface PassportData {
   height_m: string;
   tbd_fields: string[];
   raw_markdown: string;
+  /** Every field of the passport in its order: the form is drawn from this list. */
+  fields: PassportField[];
+  by_fields: boolean;
 }
+
+/** One field of the passport; which fields a passport has is data on the server. */
+export interface PassportField {
+  key: string;
+  label: string;
+  group: string;
+  kind: "text" | "long" | "number" | "class";
+  unit: string;
+  required: boolean;
+  hint: string;
+  value: string;
+  /** Where the value comes from: a measure, a calculation, the owner's words. */
+  note: string;
+  unfilled: boolean;
+}
+
+export type PassportValues = Record<string, { value: string; note: string }>;
 
 export interface PassportUpdatePayload {
   object_name: string;

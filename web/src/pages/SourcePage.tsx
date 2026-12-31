@@ -41,7 +41,7 @@ import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import { roomLabel, roomNames } from "@/lib/rooms";
 import { useIsPhone } from "@/lib/useIsPhone";
-import type { IntakeCategory, IntakeFileItem, RoomPlanPuzzleReport } from "@/types/api";
+import type { IntakeCategory, IntakeFileItem, PassportField, RoomPlanPuzzleReport } from "@/types/api";
 
 const TABS = [
   ["passport", "Паспорт"],
@@ -137,39 +137,26 @@ export function SourcePage() {
 
 // ---------- passport ----------
 
-const passportSchema = z.object({
-  object_name: z.string().min(1, "Укажите название объекта"),
-  project_code: z.string().min(1, "Укажите код объекта"),
-  owner_name: z.string().min(1, "Укажите, кто ведёт объект"),
-  site_manager: z.string(),
-  location: z.string().min(1, "Укажите адрес"),
-  standards: z.string(),
-  structural_constraints: z.string(),
-  utility_limits: z.string(),
-  budget_cap: z.string(),
-  reserve_pct: z.string(),
-  target_packages: z.string(),
-  area_m2: z.string(),
-  floors: z.string(),
-  height_m: z.string(),
-});
-type PassportValues = z.infer<typeof passportSchema>;
+const NUMBER = /^\d[\d\s]*([.,]\d+)?$/;
 
-const PASSPORT_FIELDS: [keyof PassportValues, string, boolean?][] = [
-  ["object_name", "Название"],
-  ["project_code", "Код"],
-  ["location", "Адрес"],
-  ["owner_name", "Ведёт объект"],
-  ["site_manager", "Прораб"],
-  ["standards", "Нормы"],
-  ["utility_limits", "Сети: мощность, давление"],
-  ["budget_cap", "Бюджет"],
-  ["reserve_pct", "Резерв"],
-  ["target_packages", "Пакеты исполнителям"],
-  ["area_m2", "Площадь, м²"],
-  ["floors", "Этажей"],
-  ["height_m", "Высота, м"],
-];
+/** The passport's form values: a value and a note for every field, by the field's key. */
+type PassportForm = Record<string, { value: string; note: string }>;
+
+/** What the server will refuse, said under the field before the form is sent. */
+function passportSchema(fields: PassportField[]) {
+  return z.record(z.string(), z.object({ value: z.string(), note: z.string() })).superRefine((values, ctx) => {
+    for (const field of fields) {
+      const value = (values[field.key]?.value ?? "").trim();
+      if (field.kind === "number" && value && !NUMBER.test(value)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [field.key, "value"],
+          message: "Нужно число. Откуда оно — пишется в соседнем поле",
+        });
+      }
+    }
+  });
+}
 
 function PassportTab() {
   const qc = useQueryClient();
@@ -177,12 +164,20 @@ function PassportTab() {
   const canEdit = hasRole(user, "gip");
   const passportQ = useQuery({ queryKey: ["passport"], queryFn: api.getPassport });
   const sectionQ = useQuery({ queryKey: ["eh-section"], queryFn: api.getEhSection });
-  const form = useForm<PassportValues>({ resolver: zodResolver(passportSchema) });
+  const budgetQ = useQuery({ queryKey: ["budget"], queryFn: api.getBudget, retry: false });
+  const fields = React.useMemo(
+    () => (passportQ.data?.fields ?? []).filter((field) => field.kind !== "class"),
+    [passportQ.data],
+  );
+  const schema = React.useMemo(() => passportSchema(fields), [fields]);
+  const form = useForm<PassportForm>({ resolver: zodResolver(schema) });
   const { reset } = form;
 
   React.useEffect(() => {
-    if (passportQ.data) reset(passportQ.data);
-  }, [passportQ.data, reset]);
+    if (passportQ.data) {
+      reset(Object.fromEntries(fields.map((f) => [f.key, { value: f.value, note: f.note }])));
+    }
+  }, [passportQ.data, fields, reset]);
 
   const saveM = useMutation({
     mutationFn: api.updatePassport,
@@ -193,6 +188,17 @@ function PassportTab() {
   const openings = sectionQ.data?.opening_records ?? [];
   const verified = openings.filter((r) => VERIFIED_STATUSES.has(r.status)).length;
   const errors = form.formState.errors;
+  const groups = React.useMemo(() => {
+    const out: [string, PassportField[]][] = [];
+    for (const field of fields) {
+      const last = out[out.length - 1];
+      if (last && last[0] === field.group) last[1].push(field);
+      else out.push([field.group, [field]]);
+    }
+    return out;
+  }, [fields]);
+  const total = budgetQ.data?.grand_total_usd;
+  const estimate = total ? `${Math.round(total).toLocaleString("ru-RU")} $, считает портал` : "";
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*96)]">
@@ -210,20 +216,46 @@ function PassportTab() {
           onSubmit={form.handleSubmit((values) => saveM.mutate(values))}
           className="flex flex-col gap-4"
         >
-          <fieldset disabled={!canEdit} className="grid gap-4 md:grid-cols-2">
-            {PASSPORT_FIELDS.map(([name, label]) => (
-              <Field key={name} label={label} htmlFor={`passport-${name}`} error={errors[name]?.message}>
-                <Input id={`passport-${name}`} {...form.register(name)} />
-              </Field>
-            ))}
-            <Field
-              label="Конструктивные и архитектурные ограничения"
-              htmlFor="passport-structural_constraints"
-              className="md:col-span-2"
-            >
-              <Textarea id="passport-structural_constraints" {...form.register("structural_constraints")} />
-            </Field>
-          </fieldset>
+          {groups.map(([title, own]) => (
+            <fieldset key={title} disabled={!canEdit} className="grid gap-4 md:grid-cols-2">
+              <legend className="mb-3 text-label text-ink-2">{title}</legend>
+              {own.map((field) => {
+                const id = `passport-${field.key}`;
+                const error = errors[field.key]?.value?.message;
+                const label = field.unit ? `${field.label}, ${field.unit}` : field.label;
+                const hint =
+                  field.key === "budget_cap" && estimate
+                    ? `${field.hint} Смета сейчас: ${estimate}.`
+                    : field.hint || undefined;
+                if (field.kind === "long") {
+                  return (
+                    <Field key={field.key} label={label} htmlFor={id} hint={hint} error={error} className="md:col-span-2">
+                      <Textarea id={id} rows={4} {...form.register(`${field.key}.value`)} />
+                    </Field>
+                  );
+                }
+                if (field.kind === "number") {
+                  return (
+                    <Field key={field.key} label={label} htmlFor={id} hint={hint} error={error}>
+                      <div className="flex gap-2">
+                        <Input id={id} inputMode="decimal" className="w-32 shrink-0" {...form.register(`${field.key}.value`)} />
+                        <Input
+                          aria-label={`${field.label}: откуда значение`}
+                          placeholder="Откуда: замер, расчёт, ваши слова"
+                          {...form.register(`${field.key}.note`)}
+                        />
+                      </div>
+                    </Field>
+                  );
+                }
+                return (
+                  <Field key={field.key} label={label} htmlFor={id} hint={hint} error={error}>
+                    <Input id={id} {...form.register(`${field.key}.value`)} />
+                  </Field>
+                );
+              })}
+            </fieldset>
+          ))}
           <ObjectClassCard />
           {saveM.isError && (
             <Notice tone="danger" title="Паспорт не сохранён">

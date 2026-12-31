@@ -1,0 +1,42 @@
+{
+  "$comment": "The fields of an object's passport (data, read anew after an edit). The portal draws «Исходные» → «Паспорт» from this list, keeps the values in 00_MASTER_CONTEXT/passport.json and writes project_passport.md from them under the labels in `md`. kind: text, long (several lines), number (with `unit`; its `note` says where the number comes from), class (set by the class card, not typed). `required` fields hold the gate «паспорт заполнен»; an `optional` field is never counted as unfilled.",
+  "groups": [
+    {
+      "title": "Объект",
+      "fields": [
+        {"key": "object_name", "label": "Название", "md": "Object Name", "kind": "text", "required": true},
+        {"key": "project_code", "label": "Код", "md": "Project Code", "kind": "text", "required": true},
+        {"key": "object_class", "label": "Класс объекта", "md": "Object Class", "kind": "class", "required": true},
+        {"key": "area_m2", "label": "Площадь", "md": "Floor Area (m²)", "kind": "number", "unit": "м²"},
+        {"key": "floors", "label": "Этажей", "md": "Floors", "kind": "number"},
+        {"key": "height_m", "label": "Высота", "md": "Building Height (m)", "kind": "number", "unit": "м"},
+        {"key": "owner_name", "label": "Ведёт объект", "md": "Project Owner / Architect (ГИП)", "kind": "text", "required": true},
+        {"key": "site_manager", "label": "Прораб", "md": "Site Manager (PM / Прораб)", "kind": "text"}
+      ]
+    },
+    {
+      "title": "Место и нормы",
+      "fields": [
+        {"key": "location", "label": "Адрес", "md": "Location / Region", "kind": "text", "required": true},
+        {"key": "standards", "label": "Нормы", "md": "Building & Engineering Standards", "kind": "long", "required": true}
+      ]
+    },
+    {
+      "title": "Ограничения",
+      "fields": [
+        {"key": "structural_constraints", "label": "Конструкции и планировка", "md": "Structural / Architectural Constraints", "kind": "long"},
+        {"key": "utility_limits", "label": "Сети: мощность, газ, вода", "md": "Utility Limits", "kind": "long"},
+        {"key": "red_zone", "label": "Что подписывает инженер с лицензией", "md": "Red Zone Sign-Off Required", "kind": "long", "optional": true},
+        {"key": "target_packages", "label": "Пакеты исполнителям", "md": "Target Packages in Scope", "kind": "text"}
+      ]
+    },
+    {
+      "title": "Деньги и сроки",
+      "fields": [
+        {"key": "budget_cap", "label": "Потолок бюджета", "md": "Total Budget Cap", "kind": "number", "unit": "USD", "required": true, "hint": "Сумма, выше которой вы не идёте. Это ваше решение; смету портал считает сам."},
+        {"key": "reserve_pct", "label": "Резерв", "md": "Procurement / Contingency Reserve", "kind": "number", "unit": "%"},
+        {"key": "milestones", "label": "Сроки", "md": "Target Milestone Dates", "kind": "long", "optional": true}
+      ]
+    }
+  ]
+}

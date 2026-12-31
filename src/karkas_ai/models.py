@@ -36,6 +36,33 @@ class HealthResponse(BaseModel):
     active_jobs: int = 0
 
 
+class PassportField(BaseModel):
+    """One field of the passport as the screen draws it (the list of fields is data)."""
+
+    key: str
+    label: str
+    group: str
+    kind: str  # text, long, number, class
+    unit: str = ""
+    required: bool = False
+    hint: str = ""
+    value: str = ""
+    #: Where the value comes from: a measure, a calculation, the owner's words.
+    note: str = ""
+    unfilled: bool = False
+
+
+class PassportValue(BaseModel):
+    value: str = ""
+    note: str = ""
+
+
+class PassportValuesRequest(BaseModel):
+    """The passport saved by fields: only the fields given change."""
+
+    values: dict[str, PassportValue]
+
+
 class PassportData(BaseModel):
     object_name: str = ""
     project_code: str = ""
@@ -54,6 +81,10 @@ class PassportData(BaseModel):
     height_m: str = ""
     tbd_fields: list[str] = Field(default_factory=list)
     raw_markdown: str = ""
+    #: Every field of the passport in its order, for the form.
+    fields: list[PassportField] = Field(default_factory=list)
+    #: The values are kept by fields; false: still read from the markdown.
+    by_fields: bool = False
 
 
 class PassportUpdateRequest(BaseModel):

@@ -114,7 +114,10 @@ def test_a_new_file_of_the_house_keeps_the_earlier_one(
 
 def test_the_house_of_an_object_is_counted_by_its_own_rules(tmp_path: Path) -> None:
     root = _new(tmp_path)
-    assert sections.by_key("electrics", root) is sections.ELECTRICS  # no file: the shared rules
+    shared = sections.by_key("electrics", root)
+    assert isinstance(shared, sections.Section)
+    # no file: the shared rules, without what the first house buys beside its table
+    assert set(shared.said()) == {"$comment"}
     own = {"number": 3, "words": {"of_building": "бани"}}
     rules = root / sections.ELECTRICS.table.with_name("eo_rules.json")
     rules.write_text(json.dumps(own, ensure_ascii=False), encoding="utf-8")

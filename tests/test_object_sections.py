@@ -110,7 +110,8 @@ def _electrics(root: Path) -> sections.Section:
 def test_a_section_lies_over_an_object_once_its_table_exists(plot: Path) -> None:
     assert object_plan.standing(plot) == [NAME]
     assert [r["name"] for r in object_plan.load(plot, NAME)["rooms"]] == [STEAM, HALL]
-    assert sections.objects(plot) == () and sections.parts(plot) == sections.PARTS
+    assert sections.objects(plot) == ()
+    assert [p.key for p in sections.parts(plot)] == [p.key for p in sections.PARTS]
     own = _electrics(plot)
     (found,) = sections.objects(plot)
     assert (found.key, found.name) == (f"electrics@{NAME}", f"Электрика · {NAME}")

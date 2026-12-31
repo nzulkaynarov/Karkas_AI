@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from karkas_ai.services import electrical, object_purchase
+from karkas_ai.services import counted, electrical, object_purchase
 from karkas_ai.services.section_files import Row
 from karkas_ai.services.sections import ELECTRICS, Section
 
@@ -51,9 +51,11 @@ def lines(repo_root: Path, section: Section, plan: dict[str, Any], rows: list[Ro
         for name, unit, n in section.materials(plan, rows)
         if n
     ]
-    more = section.said().get("purchase", []) if section.object else []
-    if section.data is not None:  # a section of data may name such rows in its own record
-        more = [*(section.data.get("purchase") or []), *more]
+    if section.data is not None:
+        # the rows a table cannot count: the record's, or the object's own instead of them
+        more = counted.spec_of(section.data, section.said()).get("purchase") or []
+    else:
+        more = section.said().get("purchase", []) if section.object else []
     for row in more:
         price = row.get("price")
         out.append(

@@ -4,13 +4,22 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
 from pypdf import PdfReader
 
-from karkas_ai.services import base_plan, object_setup, package_bom, section_files, sections
+from karkas_ai.services import (
+    base_plan,
+    electrical,
+    object_setup,
+    package_bom,
+    section_cost,
+    section_files,
+    sections,
+)
 from karkas_ai.services.release import bom_lines
 from scripts.build_master_budget import build_master_budget
 from scripts.verify_bom import verify_bom_workbook
@@ -34,6 +43,8 @@ def _object(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     object_setup.base(root, ifc, Path("python"), "Дом у реки")
     room = base_plan.load(root)["rooms"][0]["name"]
     table = root / sections.ELECTRICS.table
+    # the object's own assumed prices: without a price table its lines carry no sum
+    shutil.copy(ROOT / sections.ELECTRICS.prices, root / sections.ELECTRICS.prices)
     table.write_text(
         section_files.rows_csv(
             [
@@ -166,3 +177,40 @@ def test_a_section_of_data_goes_into_the_package_its_record_names(
     ).pages
     text = "".join(page.extract_text() for page in pages)
     assert "СС_001" in text and "ЭО_001" in text
+
+
+def test_a_new_house_does_not_buy_what_the_first_house_keeps_in_the_shared_rules(
+    new_object: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    names = {
+        line.name
+        for part in package_bom.parts(new_object, "PKG_01_Electrical")
+        for line in part.lines
+    }
+    shared = {str(row["name"]) for row in electrical.rules()["purchase"]}
+    assert shared and not names & {n for n in shared if "Щит" in n or "Камера" in n}
+    assert all(
+        not line.later
+        for p in package_bom.parts(new_object, "PKG_01_Electrical")
+        for line in p.lines
+    )
+
+    # a section of data: the rows its table cannot count are the object's own, where it has them
+    record = json.loads((ROOT / "templates/sections/parts/low.json").read_text(encoding="utf-8"))
+    record["purchase"] = [{"name": "Запись: общий ряд", "quantity": 2, "price": 10}]
+    kept = tmp_path_factory.mktemp("parts")
+    (kept / "templates/sections/parts").mkdir(parents=True)
+    (kept / "templates/sections/parts/low.json").write_text(
+        json.dumps(record, ensure_ascii=False), encoding="utf-8"
+    )
+    monkeypatch.setattr(sections, "_ROOT", kept)
+    low = sections.by_key("low", new_object)
+    plan = base_plan.load(new_object)
+    assert [x.name for x in section_cost.lines(new_object, low, plan, [])] == ["Запись: общий ряд"]
+    rules = new_object / low.table.with_name("ss_rules.json")
+    rules.write_text(
+        json.dumps({"purchase": [{"name": "Свой ряд объекта", "quantity": 1, "price": 5}]}),
+        encoding="utf-8",
+    )
+    low = sections.by_key("low", new_object)
+    assert [x.name for x in section_cost.lines(new_object, low, plan, [])] == ["Свой ряд объекта"]

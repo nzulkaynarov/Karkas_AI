@@ -37,6 +37,7 @@ from karkas_ai.services import (
     section_files,
 )
 from karkas_ai.services.section_files import Row, Standard
+from karkas_ai.services.site_freshness import own_programs
 
 Rows = list[Row]
 Plan = dict[str, Any]
@@ -384,7 +385,12 @@ def own(part: Section | RoomTable, repo_root: Path | None) -> Section | RoomTabl
     count, rules = _rules_of(part)
     path = repo_root / part.table.with_name(rules)
     if not path.is_file():
-        return part
+        if part.key != ELECTRICS.key or own_programs(repo_root, part.package):
+            return part
+        # The shared electrical rules also name what the first house buys beside its table
+        # (its panels, its smart home, its lots): that part is read by that house's own
+        # programs, and a house without them does not take it over, like an object of the plot.
+        return replace(part, **count(HOUSE, lambda: {"$comment": "общие правила"}))
 
     def said() -> dict[str, Any]:
         if not path.is_file():

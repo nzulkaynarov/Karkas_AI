@@ -233,14 +233,14 @@ def task_pdf(pkg: str, obj: str, found: list[Part], notes: dict[str, Any]) -> by
         if unpriced:
             body += f" Без цены: {_e('; '.join(unpriced))}."
         body += "</p>"
+    signs = str(notes.get("signs") or "")
+    if signs:  # the node the portal never certifies stands before the request, not after it
+        body += f"<h2>Что подписывает инженер</h2><p>{_e(signs)}</p>"
     body += "<h2>Что прислать в ответ</h2><ul>"
     body += "<li>Цену материалов по ведомости (файл 04) и цену работы отдельной строкой.</li>"
     body += "<li>Срок работ и что нужно от заказчика к началу.</li>"
     body += "<li>Замечания к листам (файл 02) и привязкам (файл 03): что не сходится.</li></ul>"
     body += f"<h2>Итого материалы пакета</h2><p>{_usd(money(found))} USD. {_e(ASSUMED)}</p>"
-    signs = str(notes.get("signs") or "")
-    if signs:
-        body += f"<h2>Что подписывает инженер</h2><p>{_e(signs)}</p>"
     title = f"Задание и запрос цены · {PACKAGE_NAMES.get(pkg, pkg)}"
     return _pdf(title, f"{obj} · по таблицам разделов и плану дома", body)
 

@@ -65,7 +65,8 @@ def tables_of(repo_root: Path, pkg: str) -> tuple[Path, ...]:
         return SECTION_TABLES.get(pkg, ())
     from karkas_ai.services import package_bom  # it reads the sections, which read this module
 
-    return package_bom.tables(repo_root, pkg)
+    # a package nothing is made from tables for keeps the tables its programs would read
+    return package_bom.tables(repo_root, pkg) or SECTION_TABLES.get(pkg, ())
 
 
 def readers(pkg: str) -> list[str]:

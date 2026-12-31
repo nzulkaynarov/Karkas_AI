@@ -265,9 +265,15 @@ class Electrics:
     said: dict[str, Any] = field(default_factory=dict)
 
 
+#: What the house's rules say of the house alone: an object of the plot does not take it over.
+OWN = ("wiring", "purchase", "lots", "works")
+
+
 def rules_of(eo: Electrics) -> dict[str, Any]:
     """The rules a section is counted by: the house's, an object's own laid over them."""
-    return {**rules(), **eo.said} if eo.said else rules()
+    if not eo.said:
+        return rules()
+    return {**{k: v for k, v in rules().items() if k not in OWN}, **eo.said}
 
 
 def of_scene(scene: dict[str, Any]) -> Electrics:
@@ -812,12 +818,173 @@ def _ceiling_m(house: House) -> float:
     return max((float(z.get("ceilingHeight") or 2.7) for z in zones), default=2.7)
 
 
+@dataclass(frozen=True)
+class Run:
+    """One cable from its box to what it feeds: a group of light, or a point of its own."""
+
+    room: str
+    name: str
+    points: tuple[int, ...]
+    cable: str
+    metres: int
+    line: str = ""  # the panel's line it is a part of: a key of the rules' groups
+    start: str = "panel"  # the box it starts at
+    watts: int = 0
+    volts: int = 230
+
+
+def _box(eo: Electrics, key: str) -> Point | None:
+    """The box a cable starts at: the house panel, or the cabinet of that key."""
+    found = eo.points
+    if key == "panel":
+        return next((p for p in found if p.kind == "panel"), None)
+    return next((p for p in found if p.key == key), None)
+
+
+def _chain(eo: Electrics, feed: Point, points: list[Point]) -> int:
+    """Metres of one cable from the box by the ceiling, down to a point and on to the next."""
+    house, ceiling = eo.house, _ceiling_m(eo.house)
+    at, here, length, left = (feed.x, feed.z), house.drop(feed, ceiling), 0.0, list(points)
+    while left:
+        nxt = min(left, key=lambda p: abs(p.x - at[0]) + abs(p.z - at[1]))
+        drop = house.drop(nxt, ceiling)
+        length += here + abs(nxt.x - at[0]) + abs(nxt.z - at[1]) + drop
+        at, here = (nxt.x, nxt.z), drop
+        left.remove(nxt)
+    return math.ceil(length * (1 + float(rules_of(eo)["cable_reserve"])))
+
+
+def _reach(eo: Electrics, feed: Point, p: Point) -> int:
+    """Metres of a point's own cable from the box, by the ceiling and down."""
+    return _chain(eo, feed, [p])
+
+
+def light_runs(eo: Electrics) -> list[Run]:
+    """A cable of its own from the house panel to every group of light.
+
+    The rules' `wiring.light` asks for it: a relay or a dimmer in the panel then turns the
+    group, and the key on the wall is a button. `each` names the lamps that take a cable
+    apiece; a lamp the catalog gives a low voltage (`volts`) is fed from a supply in the
+    panel by `low_cable`.
+    """
+    r = rules_of(eo)
+    spec = (r.get("wiring") or {}).get("light")
+    panel = _box(eo, "panel")
+    if not spec or panel is None:
+        return []
+    items = object_library.library()
+    found: dict[tuple[str, str, int], list[Point]] = {}
+    for p in eo.points:
+        if not p.switch or p.kind in {"switch", "sensor"}:
+            continue
+        alone = any(
+            all(getattr(p, k) == v for k, v in rule.items()) for rule in spec.get("each", [])
+        )
+        found.setdefault((p.room, p.switch, p.number if alone else 0), []).append(p)
+    out = []
+    for (room, key, number), lamps in found.items():
+        volts = max(int(items.get(p.key, {}).get("volts", 0)) for p in lamps) or 230
+        line = lamps[0].group
+        low = volts < 50 and spec.get("low_cable")
+        out.append(
+            Run(
+                room,
+                key + (f" № {number}" if number else ""),
+                tuple(p.number for p in lamps),
+                str(spec["low_cable"] if low else r["groups"][line]["cable"]),
+                _chain(eo, panel, lamps),
+                line,
+                watts=sum(output(p)[1] for p in lamps),
+                volts=volts,
+            )
+        )
+    return out
+
+
+def _asked(eo: Electrics, ask: dict[str, Any]) -> list[Point]:
+    """The points of the table a rule names: by `kind`, `key`, `line`, the start of the note."""
+    want = {"group" if k == "line" else k: v for k, v in ask.items() if k != "note"}
+    note = str(ask.get("note", ""))
+    return [
+        p
+        for p in eo.points
+        if p.note.startswith(note) and all(getattr(p, k) == v for k, v in want.items())
+    ]
+
+
+def own_runs(eo: Electrics) -> list[Run]:
+    """The cables the rules' `wiring` adds beside the panel's lines: a twisted pair from the
+    house panel to every key (`buttons`), and what `more` names (a second cable to a point,
+    pairs between the cabinets)."""
+    w = rules_of(eo).get("wiring") or {}
+    out: list[Run] = []
+    panel = _box(eo, "panel")
+    if w.get("buttons") and panel is not None:
+        spec = w["buttons"]
+        out += [
+            Run(p.room, str(spec.get("name", "Кнопка")), (p.number,), str(spec["cable"]),
+                _reach(eo, panel, p))
+            for p in eo.points
+            if p.kind == "switch"
+        ]  # fmt: skip
+    for rule in w.get("more", []):
+        start = str(rule.get("from", "panel"))
+        feed = _box(eo, start)
+        for p in _asked(eo, rule["to"]) if "to" in rule else []:
+            if feed is not None:
+                out.append(
+                    Run(p.room, str(rule["what"]), (p.number,), str(rule["cable"]),
+                        _reach(eo, feed, p), start=start)
+                )  # fmt: skip
+        if rule.get("feeder"):
+            metres = int(rule["feeder"]) * (feeder_m(eo) or 0)
+            out.append(Run("", str(rule["what"]), (), str(rule["cable"]), metres, start=start))
+    return out
+
+
+def point_runs(eo: Electrics) -> list[Run]:
+    """Every cable that goes to one point alone: the points of the lines that are a star,
+    then the cables of `own_runs`. What the fitter cuts and marks one by one."""
+    out = [
+        Run(p.room, p.note, (p.number,), g.cable, _reach(eo, feed, p), g.key, g.start)
+        for g in groups(eo)
+        if rules_of(eo)["groups"][g.key].get("star")
+        for feed in [_box(eo, g.start)]
+        if feed is not None
+        for p in g.points
+    ]
+    return [*out, *own_runs(eo)]
+
+
+def controller(eo: Electrics) -> dict[str, Any] | None:
+    """How much of the light controller the table takes: relays and inputs, used and had.
+
+    A group of light takes a relay, except the dimmed ones and those fed at a voltage a
+    dimmer of its own regulates; every key of a button takes an input.
+    """
+    spec = (rules_of(eo).get("wiring") or {}).get("controller")
+    if not spec:
+        return None
+    dimmed, apart = set(spec.get("dimmed", [])), set(spec.get("no_relay_volts", []))
+    switched = [x for x in light_runs(eo) if x.name not in dimmed and x.volts not in apart]
+    keys = sum(len(controls(p)[1]) or 1 for p in eo.points if p.kind == "switch")
+    return {
+        "groups": len(switched),
+        "relays": len(switched) + int(spec.get("other_relays", 0)),
+        "relays_of": int(spec["relays"]),
+        "inputs": keys,
+        "inputs_of": int(spec["inputs"]),
+        "other": str(spec.get("other", "")),
+    }
+
+
 def groups(eo: Electrics) -> list[Group]:
     """The panel's lines: what each feeds, its cable by the walls and ceiling, its phase."""
-    house, r = eo.house, rules_of(eo)
-    ceiling = _ceiling_m(house)
+    r = rules_of(eo)
     panel = int(r.get("number", 2))  # the panel's number on the plot: 2 is the old house
     all_points = eo.points
+    runs = light_runs(eo)
+    buttons = bool((r.get("wiring") or {}).get("buttons"))
     out: list[Group] = []
     load = {f"L{k}": 0 for k in range(1, int(r.get("input", {}).get("phases", 3)) + 1)}
     rows: list[tuple[str, dict[str, Any], list[Point], int, str]] = []
@@ -837,17 +1004,18 @@ def groups(eo: Electrics) -> list[Group]:
             else (p for p in all_points if p.kind == "panel"),
             None,
         )
-        length = 0.0
-        if feed is not None:
-            at, here = [feed.x, feed.z], house.drop(feed, ceiling)
-            left = list(mine)
-            while left:
-                nxt = min(left, key=lambda p: abs(p.x - at[0]) + abs(p.z - at[1]))
-                drop = house.drop(nxt, ceiling)
-                length += here + abs(nxt.x - at[0]) + abs(nxt.z - at[1]) + drop
-                if not spec.get("star"):  # one cable from point to point, not one to each
-                    at, here = [nxt.x, nxt.z], drop
-                left.remove(nxt)
+        metres = 0
+        if feed is not None and spec.get("star"):  # a cable of its own to every point
+            metres = sum(_reach(eo, feed, p) for p in mine)
+        elif feed is not None:
+            # A group of light with a cable of its own, a key that is a button on a twisted
+            # pair: the rest of the line is one cable from point to point.
+            own = [run for run in runs if run.line == key and run.cable == spec["cable"]]
+            apart = {n for run in runs if run.line == key for n in run.points}
+            rest = [
+                p for p in mine if p.number not in apart and not (buttons and p.kind == "switch")
+            ]
+            metres = sum(run.metres for run in own) + _chain(eo, feed, rest)
         phase = min(load, key=lambda k: load[k]) if watts else "—"
         if watts:
             load[phase] += watts
@@ -860,7 +1028,7 @@ def groups(eo: Electrics) -> list[Group]:
                 spec["breaker"],
                 spec["rcd"],
                 spec["cable"],
-                math.ceil(length * (1 + r["cable_reserve"])),
+                metres,
                 phase,
                 bool(spec.get("red_zone")),
                 number,
@@ -921,8 +1089,11 @@ def light_keys(eo: Electrics) -> list[tuple[str, str, list[Point], list[Point]]]
     ]
 
 
-def materials(eo: Electrics) -> list[tuple[str, str, float]]:
-    """What to buy for the points and lines: name, unit, quantity."""
+def materials(eo: Electrics, whole: bool = False) -> list[tuple[str, str, float]]:
+    """What to buy for the points and lines: name, unit, quantity.
+
+    `whole` keeps what the rules' purchase rows buy in another form (`wiring.apart`).
+    """
     items = object_library.library()
     count: dict[tuple[str, str], float] = {}
 
@@ -946,6 +1117,12 @@ def materials(eo: Electrics) -> list[tuple[str, str, float]]:
             # Deep, so that a relay fits behind the keys.
             add("Подрозетник Ø68 глубокий 60 мм", "шт", 1)
     lines = groups(eo)
+    r = rules_of(eo)
+    for run in light_runs(eo):
+        if run.cable != r["groups"][run.line]["cable"]:  # not the line's own: counted apart
+            add(f"Кабель {run.cable}", "м", run.metres)
+    for run in own_runs(eo):
+        add(f"Кабель {run.cable}", "м", run.metres)
     for g in lines:
         add(f"Кабель {g.cable}", "м", g.cable_m)
         if g.rcd.startswith("Дифавтомат"):
@@ -955,6 +1132,10 @@ def materials(eo: Electrics) -> list[tuple[str, str, float]]:
     # One two-pole residual-current device feeds the lines of its kind on one phase.
     for rcd, _phase in {(g.rcd, g.phase) for g in lines if g.rcd.startswith("УЗО")}:
         add(rcd, "шт", 1)
+    if not whole:
+        # What the purchase rows of the rules buy instead: the panels, the keys, the supplies.
+        apart = tuple((r.get("wiring") or {}).get("apart", []))
+        count = {k: n for k, n in count.items() if not (apart and k[0].startswith(apart))}
     return [(name, unit, n) for (name, unit), n in sorted(count.items())]
 
 
@@ -1009,4 +1190,89 @@ def remarks(eo: Electrics) -> list[str]:
             p.room == want["room"] and text in p.note.lower() for p in found
         ):
             out.append(f"{want['room']}: нет точки «{want['note']}».")
+    had = controller(eo)
+    if had and had["relays"] > had["relays_of"]:
+        out.append(f"Контроллер света: реле нужно {had['relays']}, есть {had['relays_of']}.")
+    if had and had["inputs"] > had["inputs_of"]:
+        out.append(f"Контроллер света: клавиш {had['inputs']}, входов {had['inputs_of']}.")
     return out
+
+
+@dataclass(frozen=True)
+class Buy:
+    """A line of the purchase: a material of the table, or a row of the rules' `purchase`."""
+
+    lot: str  # when it is bought: the name of a lot of the rules; none named: empty
+    name: str
+    unit: str
+    quantity: float
+    price: float | None  # nobody named a price
+    note: str = ""
+    later: bool = False  # of a lot that is named and not counted into the sum
+
+
+def _amount(eo: Electrics, want: Any, listed: dict[str, float]) -> float:
+    """The quantity of a purchase row: a number, or what the table gives.
+
+    `{"of": material, "per": 305, "reserve": 0.05}`: whole packs for that much of the
+    material; `{"feeder": 1}`: metres of the line between the cabinets; `{"count": {…}}`:
+    the points whose `kind`, `key`, `line` are those and whose note starts with `note`.
+    """
+    if not isinstance(want, dict):
+        return float(want)
+    if "of" in want:
+        n = listed.get(str(want["of"]), 0) * (1 + float(want.get("reserve", 0)))
+        return float(math.ceil(n / float(want.get("per", 1)) - 1e-9))
+    if "feeder" in want:
+        return float(want["feeder"]) * (feeder_m(eo) or 0)
+    return float(len(_asked(eo, dict(want.get("count") or {}))))
+
+
+def purchase(eo: Electrics, prices: dict[str, Any]) -> list[Buy]:
+    """What to buy for the section, priced and by lots: the materials of the table, then
+    the rows of the rules' `purchase` (what a table cannot count, or buys in another form).
+
+    The rules' `lots` say when a thing is bought: a material goes to the first lot one of
+    whose `starts` begins its name, else to the lot marked `rest`; a row names its lot by
+    number. A lot marked `later` is listed and never summed. A material a row buys by the
+    pack (`of`) is left to that row.
+    """
+    r = rules_of(eo)
+    lots = r.get("lots") or []
+    rest = next((str(x["name"]) for x in lots if x.get("rest")), "")
+
+    def lot_of(name: str) -> str:
+        return next(
+            (str(x["name"]) for x in lots if name.startswith(tuple(x.get("starts", ())))), rest
+        )
+
+    def price(name: str) -> float | None:
+        return float(prices[name]) if name in prices else None
+
+    rows = r.get("purchase", [])
+    # A material a row buys by the pack is that row's: it is not priced by the metre too.
+    packed = {
+        str(q["of"]) for row in rows if isinstance(q := row.get("quantity"), dict) and "of" in q
+    }
+    out = [
+        Buy(lot_of(name), name, unit, n, price(name), "Ведомость ЭО-5")
+        for name, unit, n in materials(eo)
+        if n and name not in packed
+    ]
+    listed = {name: n for name, _unit, n in materials(eo, whole=True)}
+    for row in rows:
+        lot = lots[int(row["lot"]) - 1] if row.get("lot") and lots else {}
+        cost = row.get("price")
+        out.append(
+            Buy(
+                str(lot.get("name", "")),
+                str(row["name"]),
+                str(row.get("unit", "шт")),
+                _amount(eo, row.get("quantity", 1), listed),
+                None if cost is None else float(cost),
+                str(row.get("note", "")),
+                bool(lot.get("later")),
+            )
+        )
+    order = {str(x["name"]): k for k, x in enumerate(lots)}
+    return sorted(out, key=lambda b: order.get(b.lot, len(order)))

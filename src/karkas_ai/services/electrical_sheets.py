@@ -620,11 +620,44 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
             f'<td class="n">{lm or "—"}</td><td class="n">{watts or "—"}</td>'
             f"<td>{_e(where)}</td></tr>"
         )
-    low = "".join(
-        f'<tr><td class="n">{p.number}</td><td>{_e(p.room)}</td><td>{_e(_name(p))}</td>'
-        f"<td>{_e(_place(p, whose))}</td><td>{_e(p.note)}</td></tr>"
-        for p in all_points
-        if p.group == "low"
+    by_number = {p.number: p for p in all_points}
+    boxes_named = {"panel": f"щит {whose}"}
+
+    def start(key: str) -> str:
+        """The box a cable starts at, the way the sheets call it."""
+        item = object_library.library().get(key)
+        return boxes_named.get(key) or (str(item["name"]).lower() if item else key)
+
+    def cable_row(run: electrical.Run) -> tuple[str, int]:
+        p = by_number.get(run.points[0]) if run.points else None
+        what = run.name or (_name(p) if p else "")
+        return (
+            f'<tr><td class="n">{p.number if p else "—"}</td><td>{_e(run.room or "—")}</td>'
+            f"<td>{_e(what)}</td><td>{_e(_place(p, whose) if p else 'между щитами')}</td>"
+            f"<td>{_e(run.cable)}</td><td>{_e(start(run.start))}</td>"
+            f'<td class="n">{run.metres}</td></tr>',
+            2 if max(len(what), len(_place(p, whose)) if p else 0) > 52 else 1,
+        )
+
+    # Every cable that goes to one point alone, in the order of the table of points.
+    low_rows = [
+        cable_row(run)
+        for run in sorted(
+            electrical.point_runs(eo), key=lambda x: (not x.points, x.points[:1], x.name)
+        )
+    ]
+    low_head = (
+        "<table><tr><th>№</th><th>Помещение</th><th>Для чего</th><th>Место, мм</th>"
+        "<th>Кабель</th><th>Откуда</th><th>м</th></tr>"
+    )
+    light_runs = electrical.light_runs(eo)
+    had = electrical.controller(eo)
+    run_rows = "".join(
+        f"<tr><td>{_e(x.room)}</td><td>{_e(x.name)}</td>"
+        f"<td>{', '.join(str(n) for n in x.points)}</td><td>{_e(x.cable)}</td>"
+        f'<td class="n">{x.metres}</td><td class="n">{x.watts or "—"}</td>'
+        f'<td class="n">{x.volts} В</td></tr>'
+        for x in light_runs
     )
     smart = "".join(
         f"<h2>{_e(part['title'])}</h2><ul>"
@@ -708,25 +741,57 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
                 + "".join(f"<p>{_e(x)}</p>" for x in (r.get("light") or {}).get("notes", [])),
             )
         )
-    if smart or low:
+    if run_rows:
+        used = (
+            f"<p>Реле контроллера занято {had['relays']} из {had['relays_of']}: групп света "
+            f"{had['groups']}" + (f", {_e(had['other'])}" if had["other"] else "") + ". "
+            f"Входов занято {had['inputs']} из {had['inputs_of']}: клавиши кнопок.</p>"
+            if had
+            else ""
+        )
+        body.append(
+            sheet(
+                6,
+                "Свет: свой кабель каждой группе",
+                "<table><tr><th>Помещение</th><th>Группа</th><th>Точки</th><th>Кабель</th>"
+                "<th>Длина, м</th><th>Мощность, Вт</th><th>Питание</th></tr>"
+                f"{run_rows}</table><p>Кабель — от щита {whose} по потолку и вниз, запас "
+                "15 %. Питание ниже 230 В — от блока питания в щите.</p>" + used,
+            )
+        )
+    low_title = str(
+        words.get("low_title", "Умный дом, слаботочка, робот-пылесос: что заложить до отделки")
+    )
+    # A short list stands under the text; a long one takes sheets of its own.
+    alone = sum(n for _, n in low_rows) > 12
+    if smart or low_rows:
         body.append(
             sheet(
                 7,
-                str(
-                    words.get(
-                        "low_title",
-                        "Умный дом, слаботочка, робот-пылесос: что заложить до отделки",
-                    )
-                ),
+                low_title,
                 f'<div class="cols">{smart}</div>'
                 + (
-                    "<h2>Слаботочные точки</h2><table><tr><th>№</th><th>Помещение</th>"
-                    f"<th>Точка</th><th>Место, мм</th><th>Для чего</th></tr>{low}</table>"
-                    if low
+                    f"<h2>Точки со своим кабелем</h2>{low_head}"
+                    + "".join(row for row, _ in low_rows)
+                    + "</table>"
+                    if low_rows and not alone
                     else ""
                 ),
             )
         )
+    if alone:
+        parts_low = _sheets_of(low_rows)
+        body += [
+            sheet(
+                7,
+                "Точки со своим кабелем"
+                + (f", лист {k} из {len(parts_low)}" if len(parts_low) > 1 else ""),
+                low_head + "".join(part) + "</table>",
+                " · каждой точке один целый кабель от своего щита, без соединений по пути; "
+                "номер точки — на обоих концах",
+            )
+            for k, part in enumerate(parts_low, 1)
+        ]
     for n, name in enumerate(house.zones, 1):
         here = [p for p in all_points if p.room == name]
         if not here:

@@ -221,6 +221,7 @@ def bom_lines(path: Path) -> list[dict[str, Any]]:
                     "code": _column(words, "артикул", "поз"),
                     "unit": next((i for i, w in enumerate(words) if w.startswith("ед")), -1),
                     "note": _column(words, "примечание", "источник"),
+                    "lot": _column(words, "когда покупать"),
                 }
                 continue
             if max(at["name"], at["qty"]) >= len(cells) or at["qty"] < 0:
@@ -237,6 +238,7 @@ def bom_lines(path: Path) -> list[dict[str, Any]]:
                         "qty": float(qty),
                         "price": float(price) if isinstance(price, (int, float)) else 0.0,
                         "note": str(got["note"]).strip(),
+                        "lot": str(got["lot"]).strip(),  # when it is bought, if the list says
                     }
                 )
     book.close()

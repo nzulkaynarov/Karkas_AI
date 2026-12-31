@@ -116,7 +116,8 @@ def test_a_change_of_the_electrical_table_rebuilds_the_builders_package_too() ->
 def test_the_objects_table_reads_and_every_ceiling_material_has_a_price() -> None:
     text = (ROOT / general_works.TABLE).read_text(encoding="utf-8")
     works = general_works.parse_csv(text, _plan())
-    assert {w.state for w in works} == {AHEAD, UNSAID, BUILT}
+    # every row has a state of the three; the owner has said of each whether it is done
+    assert {AHEAD, BUILT} <= {w.state for w in works} <= {AHEAD, UNSAID, BUILT}
     assert not [w.code for w in works if w.code.startswith("OP-")]  # openings: fabrication's
     prices = json.loads((ROOT / general_works.PRICES).read_text(encoding="utf-8"))
     ref = ceilings.reference()

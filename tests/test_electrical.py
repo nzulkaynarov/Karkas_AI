@@ -221,12 +221,15 @@ def test_light_goes_in_layers_and_every_layer_has_its_key() -> None:
     bought = {name: (unit, n) for name, unit, n in electrical.materials(electrical.of_scene(scene))}
     assert bought["Трек магнитный встраиваемый"] == ("м", 2.4)
     assert bought["Светильник для магнитного трека"] == ("шт", 6)
-    assert bought["Блок питания ленты 24 В"] == ("шт", 2)
+    # the supplies stand in the panel and are bought by the rules' own rows, not by the lamp
+    assert "Блок питания ленты 24 В" not in bought
+    whole = electrical.materials(electrical.of_scene(scene), whole=True)
+    assert ("Блок питания ленты 24 В", "шт", 2) in whole
     text = electrical_sheets.sheets_html(electrical.of_scene(scene), "Дом", 7)
     assert "ЭО-6. Свет: группы и клавиши" in text and "ЭО-7. Умный дом" in text
     assert "Трек магнитный встраиваемый — 2 шт, 2,3 м" in text
     assert "длина 1152, идёт с севера на юг" in text
-    assert "Робот-пылесос" in text and "Слаботочные точки" in text
+    assert "Робот-пылесос" in text and "Свет: свой кабель каждой группе" in text
     # a lamp moved onto a key no switch has is named
     lamp = next(p for p in electrical.points(scene) if p.key == "spot")
     scene["nodes"][lamp.node_id]["metadata"]["karkas"]["switch"] = "ночной"
@@ -331,8 +334,11 @@ def test_the_line_from_the_input_to_the_house_panel_is_measured_and_long_tables_
     # the street line starts at the plot's cabinet: 4.4 m of plan, up 1.3 m and down 2.2 m
     assert lines["outdoor"].cable_m == math.ceil((2.8 + 3.6 + 1.3 + 2.2) * 1.15)
     # a cable of its own from the low-current cabinet to each of its points
-    alone = [0.4 + 3.2, 0.6 + 3.2]
-    assert lines["low"].cable_m == math.ceil((sum(alone) + 2 * (1.3 + 2.4)) * 1.15)
+    alone = [0.6 + 3.6, 0.4 + 3.6]  # in the order of the table
+    each = [math.ceil((a + 1.3 + 2.4) * 1.15) for a in alone]  # cut and marked one by one
+    assert lines["low"].cable_m == sum(each)
+    own = [x for x in electrical.point_runs(electrical.of_scene(scene)) if x.line == "low"]
+    assert [x.metres for x in own] == each and {x.start for x in own} == {"panel_low"}
     text = electrical_sheets.sheets_html(electrical.of_scene(scene), "Дом", 7)
     assert "От основного щита участка до щита дома 11 м кабеля" in text and "лист 1 из" not in text
     assert "северный фасад, 2000 от западного угла дома" in text
@@ -502,6 +508,81 @@ def test_the_contractors_package_is_counted_from_the_table(tmp_path: Path) -> No
     assert stale_packages(tmp_path) == []
     table.write_text(rows_csv(rows[:-1]), encoding="utf-8")
     assert stale_packages(tmp_path) == ["PKG_01_Electrical"]
+
+
+def _lit() -> tuple[dict[str, Any], list[Row]]:
+    """The boiler room with the house panel, two groups of light and a key for both."""
+    plan, rows = _table()
+    room = rows[0].room
+    return plan, [
+        *rows,
+        Row(13, room, "panel", "запад", 1000, 0, 1400, x=0, y=1000),
+        Row(14, room, "spot", "потолок", 600, 1000, 0, "light", "общий", x=600, y=1000),
+        Row(15, room, "led_strip", "потолок", 1200, 300, 0, "light", "лента", 1000, x=1200,
+            y=1700),
+        Row(16, room, "switch_2", "запад", 300, 0, 900, "light", x=0, y=1700,
+            note=f"Свет: {room}: общий, лента"),
+    ]  # fmt: skip
+
+
+def test_a_group_of_light_has_its_own_cable_and_a_key_is_a_button() -> None:
+    plan, rows = _lit()
+    eo = electrical.of_table(plan, rows)
+    runs = {x.name: x for x in electrical.light_runs(eo)}
+    # from the panel up 1.7 m, 0.6 m to the first lamp and 0.6 m on to the next, 15 % over
+    assert (runs["общий"].points, runs["общий"].metres) == ((12, 14), math.ceil(2.9 * 1.15))
+    assert (runs["общий"].volts, runs["общий"].cable) == (230, "ВВГнг(А)-LS 3×1,5")
+    # a strip is fed at 24 V from a supply in the panel, by a cable of its own kind
+    assert (runs["лента"].volts, runs["лента"].cable) == (24, "ВВГнг(А)-LS 2×2,5")
+    assert runs["лента"].metres == math.ceil((1.7 + 1.2 + 0.7) * 1.15)
+    light = next(g for g in electrical.groups(eo) if g.key == "light")
+    assert light.cable_m == runs["общий"].metres  # the line's own cable: its 230 V groups
+    button = next(x for x in electrical.own_runs(eo) if x.points == (16,))
+    assert (button.cable, button.metres) == ("UTP cat.6", math.ceil((1.7 + 0.7 + 2.2) * 1.15))
+    bought = {name: n for name, _unit, n in electrical.materials(eo)}
+    pairs = 2 * (electrical.feeder_m(eo) or 0)  # the two pairs between the cabinets
+    assert bought["Кабель UTP cat.6"] == button.metres + pairs
+    assert bought["Кабель ВВГнг(А)-LS 2×2,5"] == runs["лента"].metres
+    # the key, the panels and the supply are bought by the rules' rows in another form
+    assert not [n for n in bought if n.startswith(("Выключатель", "Блок питания", "Электрощит"))]
+    assert bought["Подрозетник Ø68 глубокий 60 мм"] == 1
+    # one relay for the group at 230 V and the three the rules keep; an input for each key
+    had = electrical.controller(eo)
+    assert had is not None and (had["groups"], had["relays"], had["inputs"]) == (1, 4, 2)
+    text = electrical_sheets.sheets_html(eo, "Дом", None)
+    assert "ЭО-6. Свет: свой кабель каждой группе" in text
+    assert "Реле контроллера занято 4 из 32" in text and "Кнопка без фиксации" in text
+    # an object of the plot does not take the house's wiring over: its key is a switch
+    own = electrical.of_table(plan, rows, said={"number": 3})
+    assert electrical.light_runs(own) == [] and electrical.own_runs(own) == []
+    assert "Выключатель, клавиш 2" in {name for name, _unit, _n in electrical.materials(own)}
+
+
+def test_the_purchase_is_priced_by_lots_and_follows_the_table() -> None:
+    plan, rows = _lit()
+    prices = json.loads((ROOT / D02 / "eo_prices.json").read_text(encoding="utf-8"))
+    eo = electrical.of_table(plan, rows)
+    bought = electrical.purchase(eo, prices)
+    assert [b.name for b in bought if b.price is None] == []
+    lots = list(dict.fromkeys(b.lot for b in bought))
+    assert [lot[:2] for lot in lots] == ["1.", "2.", "3.", "4."]
+    by_name = {b.name: b for b in bought}
+    # cable is bought now, a device of the panel with the panel, a lamp after the finish
+    assert by_name["Кабель ВВГнг(А)-LS 3×1,5"].lot == lots[0]
+    assert by_name["Автомат B10 1P"].lot == lots[1]
+    assert by_name["Светильник точечный встраиваемый"].lot == lots[2]
+    # the twisted pair is bought by whole coils, so its metres are not priced once more
+    assert "Кабель UTP cat.6" not in by_name
+    assert by_name["Кабель UTP cat.6, медь, бухта 305 м"].quantity == 1
+    # a row counted from the table: a button for every key, the line between the cabinets
+    assert by_name["Кнопка без фиксации с рамкой, 1–3 клавиши"].quantity == 1
+    assert by_name["Кабель к щиту дома ВВГнг(А)-LS 5×10"].quantity == electrical.feeder_m(eo)
+    more = [*rows, Row(17, rows[0].room, "switch_1", "запад", 400, 0, 900, "light", x=0, y=1600)]
+    again = {b.name: b for b in electrical.purchase(electrical.of_table(plan, more), prices)}
+    assert again["Кнопка без фиксации с рамкой, 1–3 клавиши"].quantity == 2
+    # what is put off is listed and marked: the sum leaves it out
+    assert {b.lot for b in bought if b.later} == {lots[3]}
+    assert by_name["Электрокарнизы"].later and not by_name["Автомат B10 1P"].later
 
 
 def test_every_electrical_device_has_a_price() -> None:

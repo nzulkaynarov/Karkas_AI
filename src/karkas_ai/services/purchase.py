@@ -94,7 +94,7 @@ def xlsx(repo_root: Path) -> tuple[bytes, int]:
     head = ["Пакет", "Код", "Наименование", "Ед.", "Количество", "Цена, USD (оценка)", "Сумма, USD"]
     if len(releases) > 1:
         head.append(f"Количество в выпуске {releases[1]['number']}")
-    sheet.append([*head, "Примечание"])
+    sheet.append([*head, "Примечание", "Когда покупать"])
     for pkg, lines in _lines(repo_root, record).items():
         title = f"{PACKAGE_TITLES.get(pkg, pkg)} {record['packages'][pkg]}"
         for x in lines:
@@ -103,13 +103,14 @@ def xlsx(repo_root: Path) -> tuple[bytes, int]:
             cells.append(f"=E{row}*F{row}")
             if len(releases) > 1:  # named only where the quantity is another now
                 cells.append(before.get((PACKAGE_TITLES.get(pkg, pkg), x["name"]), ""))
-            sheet.append([*cells, screen_text(x["note"])])
+            sheet.append([*cells, screen_text(x["note"]), x.get("lot", "")])
     last = sheet.max_row
     sheet.append(["Итого", "", "", "", "", "", f"=SUM(G2:G{last})" if last > 1 else 0])
     for cell in (*sheet[1], *sheet[sheet.max_row]):
         cell.font = Font(bold=True)
     sheet.freeze_panes = "A2"
-    for i, width in enumerate((22, 16, 60, 8, 12, 18, 14, 22, 50)[: sheet.max_column], start=1):
+    widths = [22, 16, 60, 8, 12, 18, 14, *([22] if len(releases) > 1 else []), 50, 34]
+    for i, width in enumerate(widths, start=1):
         sheet.column_dimensions[get_column_letter(i)].width = width
     out = io.BytesIO()
     book.save(out)

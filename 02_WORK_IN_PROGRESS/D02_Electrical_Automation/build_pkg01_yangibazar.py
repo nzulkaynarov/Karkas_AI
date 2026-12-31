@@ -84,19 +84,28 @@ def works(eo: electrical.Electrics, summary: dict[str, Any]) -> list[tuple[str, 
         kind: sum(p.kind == kind for p in eo.points)
         for kind in ("socket", "socket_wet", "switch", "light", "outlet", "sensor")
     }
+    rules = electrical.rules()
+    buttons = bool((rules.get("wiring") or {}).get("buttons"))
     bought = {name: n for name, _, n in electrical.materials(eo)}
-    power = sum(n for name, n in bought.items() if name.startswith("Кабель ВВГ"))
-    low = sum(n for name, n in bought.items() if name.startswith("Кабель UTP"))
+    cables = {name: n for name, n in bought.items() if name.startswith("Кабель ")}
+    power = sum(n for name, n in cables.items() if name.startswith("Кабель ВВГ"))
+    low = sum(n for name, n in cables.items() if name.startswith("Кабель UTP"))
+    control = sum(cables.values()) - power - low
     boxes = sum(n for name, n in bought.items() if name.startswith("Подрозетник"))
     feeders = {f["id"]: f for f in summary["feeders"]}
     pipes = feeders["F-02"]["length_m"] + feeders["F-03"]["length_m"]
     return [
         ("Разметка точек по листам ЭО-8, от угла и от чистого пола", "точек", f"{len(eo.points)}"),
         ("Прокладка силового кабеля по потолку и в стенах, со штробами", "м", f"{power:g}"),
-        ("Прокладка витой пары от слаботочного щита, каждой точке своя", "м", f"{low:g}"),
+        ("Прокладка витой пары: каждой точке своя, одной целой жилой", "м", f"{low:g}"),
+        *([("Прокладка кабелей управления и датчиков", "м", f"{control:g}")] if control else []),
         ("Установка подрозетников", "шт", f"{boxes:g}"),
         ("Розетки", "шт", f"{count['socket'] + count['socket_wet']}"),
-        ("Выключатели и датчики движения", "шт", f"{count['switch'] + count['sensor']}"),
+        (
+            "Кнопки без фиксации и датчики на потолке" if buttons else "Выключатели и датчики",
+            "шт",
+            f"{count['switch'] + count['sensor']}",
+        ),
         ("Светильники, треки и ленты", "шт", f"{count['light']}"),
         ("Выводы кабеля и слаботочные точки", "шт", f"{count['outlet']}"),
         (
@@ -108,7 +117,44 @@ def works(eo: electrical.Electrics, summary: dict[str, Any]) -> list[tuple[str, 
         ("ИБП котла и датчиков газа: установка и подключение", "компл", "1"),
         ("Заземление и уравнивание потенциалов, протокол замера", "компл", "1"),
         ("Трубы ПНД Ø50 к новому дому и сауне, до отмостки", "м", f"{pipes}"),
+        *((str(w["name"]), str(w["unit"]), f"{w['amount']:g}") for w in rules.get("works", [])),
     ]
+
+
+def _money(usd: float) -> str:
+    return f"{usd:,.0f}".replace(",", "\u00a0")
+
+
+def _buy(summary: dict[str, Any]) -> str:
+    """When the materials are bought: the lots with their sums, and what is put off."""
+    lots, later = summary.get("lots") or [], summary.get("later") or []
+    if not lots:
+        return ""
+    total = sum(float(x["usd"]) for x in lots)
+    rows = "".join(
+        f'<tr><td>{_e(x["name"])}</td><td class="n">{_money(float(x["usd"]))}</td></tr>'
+        for x in lots
+    )
+    put_off = "".join(
+        f"<tr><td>{_e(x['name'])}</td><td>{_e(x['unit'])}</td>"
+        f'<td class="n">{float(x["quantity"]):g}</td>'
+        f'<td class="n">{_money(float(x["quantity"]) * float(x["price"]))}</td>'
+        f"<td>{_e(x['note'])}</td></tr>"
+        for x in later
+    )
+    return (
+        "<h2>3. Материалы: что и когда покупать</h2>"
+        "<p>Материалы без работы, цены — оценка для черновика, цену называет поставщик. "
+        "В файле 04 у каждой строки названа её закупка.</p>"
+        "<table><tr><th>Закупка</th><th>Сумма, USD</th></tr>"
+        f'{rows}<tr><th>Всего по старому дому</th><th class="n">{_money(total)}</th></tr></table>'
+        + (
+            "<p>Позже, в сумму не входит:</p><table><tr><th>Что</th><th>Ед.</th><th>Кол-во</th>"
+            f"<th>Оценка, USD</th><th>Примечание</th></tr>{put_off}</table>"
+            if put_off
+            else ""
+        )
+    )
 
 
 def build_tz_and_rfq_pdf(eo: electrical.Electrics, summary: dict[str, Any], out: Path) -> None:
@@ -130,24 +176,29 @@ def build_tz_and_rfq_pdf(eo: electrical.Electrics, summary: dict[str, Any], out:
         + _list(
             [
                 "Счётчик — снаружи, на фасадной стене у форточки котельной.",
-                "Основной щит участка — в котельной за дверью. От него: щит дома, вся наружная "
-                "электрика, ворота; места под линии нового дома и сауны.",
+                "Основной щит участка — в котельной за дверью. От него: щит дома, наружные "
+                "розетки, ворота; места под линии нового дома и сауны. Линии каждого щита — в "
+                "файле 03.",
                 "Щит дома и слаботочный щит — в зале, справа от входа.",
                 f"По линиям дома {summary['eh_installed_kw']:g} кВт, одновременно около "
                 f"{summary['eh_simultaneous_kw']:g} кВт ({summary['eh_simultaneous_a']} А). "
                 "Коэффициенты типовые. Выделенная мощность не названа: вводной автомат и кабель "
                 "выбрать по ней.",
                 "Высота выключателей 900 мм. У каждой точки высота своя — она на листе.",
-                "В каждой коробке выключателя — ноль и защитный провод, коробка от 60 мм: "
+                "Выключатели — кнопки без фиксации: к каждой витая пара от щита дома, 230 В в "
+                "их коробки не заводится. Каждой группе света свой кабель от щита (лист ЭО-6)."
+                if (rules.get("wiring") or {}).get("buttons")
+                else "В каждой коробке выключателя — ноль и защитный провод, коробка от 60 мм: "
                 "под умное реле.",
             ]
         )
-        + "<h2>3. Заявка на цену</h2><table><tr><th>№</th><th>Работа</th><th>Ед.</th>"
+        + _buy(summary)
+        + "<h2>4. Заявка на цену</h2><table><tr><th>№</th><th>Работа</th><th>Ед.</th>"
         "<th>Объём</th><th>Цена работы, USD</th><th>Срок, дней</th></tr>"
         f"{rows}</table>"
         "<p>Длины кабеля посчитаны по потолку и вниз к точкам, с запасом 15 %. Материалы и "
         "светильники оцениваются отдельно, по файлу 04.</p>"
-        '<h2 class="red">4. Проверяет и подписывает инженер-электрик</h2>'
+        '<h2 class="red">5. Проверяет и подписывает инженер-электрик</h2>'
         + _list(
             [f"Линия {c['cid']} — {c['name']}." for c in red]
             + [
@@ -155,13 +206,13 @@ def build_tz_and_rfq_pdf(eo: electrical.Electrics, summary: dict[str, Any], out:
                 "Заземление и уравнивание потенциалов, защита от перенапряжения.",
             ]
         )
-        + "<h2>5. Сверить на месте до начала</h2>"
+        + "<h2>6. Сверить на месте до начала</h2>"
         + _list(
             list(checks["on_site"])
             + [f"Нет в чертежах, решить с заказчиком: {x}." for x in checks["not_in_model"]]
             + electrical.remarks(eo)
         )
-        + "<h2>6. Что передать по окончании</h2>"
+        + "<h2>7. Что передать по окончании</h2>"
         + _list(
             [
                 "Фотографии всех стен с кабелем до штукатурки, с рулеткой в кадре.",
@@ -176,8 +227,13 @@ def build_tz_and_rfq_pdf(eo: electrical.Electrics, summary: dict[str, Any], out:
 
 def scheme_svg(summary: dict[str, Any]) -> str:
     """The one-line scheme: the meter, the main panel, the house panel, every line in a row."""
+    # A line with no breaker carries no power (sensors, drives): it is in the journal only.
     by_panel = {
-        panel: [c for c in summary["circuits"] if c["stage"] == STAGE_1 and c["panel"] == panel]
+        panel: [
+            c
+            for c in summary["circuits"]
+            if c["stage"] == STAGE_1 and c["panel"] == panel and c["breaker"] != "—"
+        ]
         for panel in (MAIN_PANEL, HOUSE_PANEL)
     }
     f = {x["id"]: x for x in summary["feeders"]}
@@ -223,7 +279,7 @@ def scheme_svg(summary: dict[str, Any]) -> str:
     for c in main_rows:
         branch(bus, y, c)
         y += step
-    branch(bus, y, {**f["F-01"], "rcd": "", "cable": "3×10, предварительно"}, "Щит дома, ниже")
+    branch(bus, y, {**f["F-01"], "rcd": ""}, "Щит дома, ниже")
     y += step
     text(bus + 3, y + 1, "Места: ворота, калитка, свет участка, новый дом, сауна", 2.6)
     house = by_panel[HOUSE_PANEL]
@@ -236,8 +292,9 @@ def scheme_svg(summary: dict[str, Any]) -> str:
         branch(bus, y, c)
         y += step
     height = top + house_h + 4
+    # Drawn to its own size; a long panel is scaled down to stay on the sheet with the title.
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="271mm" height="{height:.0f}mm" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="271mm" height="{min(height, 150):.0f}mm" '
         f'viewBox="0 0 271 {height:.0f}" font-family="DejaVu Sans">{"".join(out)}</svg>'
     )
 
@@ -294,7 +351,8 @@ def build_schematics_bindings_pdf(summary: dict[str, Any], out: Path) -> None:
     body = (
         scheme_svg(summary)
         + f'<p class="red">Красные линии, ввод и заземление проверяет инженер-электрик. '
-        f"{LOW_PANEL} на схеме не показан: от него витая пара к каждой точке отдельно.</p>"
+        f"{LOW_PANEL} и линии без автомата (датчики, приводы) на схеме не показаны: они в "
+        "журнале ниже и на листах ЭО-7.</p>"
         "<h2>Кабельный журнал</h2><table><tr><th>Линия</th><th>Щит</th><th>Что питает</th>"
         "<th>Где</th><th>Вт</th><th>А</th><th>Автомат</th><th>Защита</th><th>Кабель</th>"
         f"<th>м</th></tr>{journal}</table>"

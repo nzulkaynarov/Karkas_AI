@@ -15,6 +15,7 @@ import shutil
 import sys
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -298,6 +299,7 @@ CIRCUITS: list[Circuit] = [
 
 
 def feeders(eo: electrical.Electrics) -> list[dict[str, object]]:
+    inp = electrical.rules()["input"]
     cable = "3×10 — предварительно, выбрать по выделенной мощности"
     return [
         {
@@ -305,7 +307,7 @@ def feeders(eo: electrical.Electrics) -> list[dict[str, object]]:
             "stage": STAGE_1,
             "from": "Счётчик на фасаде у форточки котельной",
             "to": MAIN_PANEL,
-            "cable": cable,
+            "cable": str(inp.get("cable_in") or cable),
             "length_m": INPUT_M,
             "breaker": "Вводной 2P: 40, 50 или 63 А — по выделенной мощности",
         },
@@ -314,7 +316,7 @@ def feeders(eo: electrical.Electrics) -> list[dict[str, object]]:
             "stage": STAGE_1,
             "from": MAIN_PANEL,
             "to": HOUSE_PANEL,
-            "cable": "ВВГнг(А)-LS " + cable,
+            "cable": str(inp.get("cable_feed") or "ВВГнг(А)-LS " + cable),
             "length_m": electrical.feeder_m(eo) or 0,
             "breaker": "2P, на ступень меньше вводного",
         },
@@ -339,42 +341,26 @@ def feeders(eo: electrical.Electrics) -> list[dict[str, object]]:
     ]
 
 
-# Format: (sku, name, brand, stage, unit, qty, est_price_usd, note)
-Item = tuple[str, str, str, str, str, float, float, str]
+# Format: (sku, name, brand, stage, unit, qty, est_price_usd, note[, when it is bought])
+Item = tuple[Any, ...]
+
+
+def _bought(eo: electrical.Electrics) -> list[electrical.Buy]:
+    """The purchase of the old house: the table's materials and the rows of the rules."""
+    prices = json.loads((WIP_D02 / "eo_prices.json").read_text(encoding="utf-8"))
+    bought = electrical.purchase(eo, prices)
+    unknown = [b.name for b in bought if b.price is None]
+    if unknown:
+        raise SystemExit("Нет цены в eo_prices.json: " + "; ".join(unknown))
+    return bought
 
 
 def house_items(eo: electrical.Electrics) -> list[Item]:
-    """What to buy for the old house: the sheets' own list, priced, and what it leaves out."""
-    prices = json.loads((WIP_D02 / "eo_prices.json").read_text(encoding="utf-8"))
-    listed = electrical.materials(eo)
-    unknown = [name for name, _, _ in listed if name not in prices]
-    if unknown:
-        raise SystemExit("Нет цены в eo_prices.json: " + "; ".join(unknown))
-    items: list[Item] = [
-        (f"EO-{n:02d}", name, "", STAGE_1, unit, quantity, float(prices[name]), "Ведомость ЭО-5")
-        for n, (name, unit, quantity) in enumerate(listed, 1)
-    ]
-    more: list[tuple[str, str, float, float, str]] = [
-        ("Вводной автомат 2P и рубильник", "компл", 1, 45, "Номинал — по выделенной мощности"),
-        ("Автомат 2P линии к щиту дома", "шт", 1, 18, ""),
-        ("УЗИП тип 1+2, 1P+N", "шт", 1, 90, "[Нужна подпись инженера]"),
-        ("Реле контроля напряжения 63 А", "шт", 1, 38, ""),
-        ("Реле приоритета нагрузки", "шт", 1, 45, "При одной фазе всё сразу не включить"),
-        ("Кабель ввода и линии к щиту дома, 3×10", "м",
-         INPUT_M + (electrical.feeder_m(eo) or 0), 5.5, "Сечение — по выделенной мощности"),
-        ("ИБП 1,5 кВА с аккумулятором для котла и датчиков газа", "компл", 1, 340,
-         "[Нужна подпись инженера]"),
-        ("Заземление: контур, шины, уравнивание потенциалов санузлов и котельной", "компл", 1,
-         165, "[Нужна подпись инженера], протокол замера"),
-        ("Кабель ВБШвнг(А)-LS 3×2,5 к воротам и калитке", "м", 35, 2.4, "Длина — по месту"),
-        ("Труба ПНД Ø50 с протяжкой, сигнальная лента", "м", 65, 1.6,
-         "К новому дому и сауне, до отмостки"),
-        ("Гофра, шины N и PE, зажимы, маркировка", "компл", 1, 105, ""),
-    ]  # fmt: skip
-    start = len(items) + 1
-    return items + [
-        (f"EO-{n:02d}", name, "", STAGE_1, unit, quantity, price, note)
-        for n, (name, unit, quantity, price, note) in enumerate(more, start)
+    """What to buy for the old house, by the lots the rules name; what is put off is left
+    out of the list (the task names it)."""
+    return [
+        (f"EO-{n:02d}", b.name, "", STAGE_1, b.unit, b.quantity, b.price, b.note, b.lot)
+        for n, b in enumerate((b for b in _bought(eo) if not b.later), 1)
     ]
 
 
@@ -478,8 +464,13 @@ def compute_summary(eo: electrical.Electrics) -> dict[str, object]:
         bucket["installed_kw"] = round(float(bucket["installed_kw"]) + c.power_w / 1000.0, 2)
         bucket["design_kw"] = round(float(bucket["design_kw"]) + c.design_power_w / 1000.0, 2)
 
-    bom_p1 = round(sum(q * p for _, _, _, st, _, q, p, _ in BOM_ITEMS if st == STAGE_1), 2)
-    bom_p2 = round(sum(q * p for _, _, _, st, _, q, p, _ in BOM_ITEMS if st != STAGE_1), 2)
+    bom_p1 = round(sum(q * p for _, _, _, st, _, q, p, *_ in BOM_ITEMS if st == STAGE_1), 2)
+    bom_p2 = round(sum(q * p for _, _, _, st, _, q, p, *_ in BOM_ITEMS if st != STAGE_1), 2)
+    bought = _bought(eo)
+    lots: dict[str, float] = {}
+    for b in bought:
+        if b.lot and not b.later:
+            lots[b.lot] = round(lots.get(b.lot, 0.0) + b.quantity * float(b.price or 0), 2)
 
     return {
         "object_name": "Дом мечты в Янгибазаре (KRK-001)",
@@ -506,6 +497,19 @@ def compute_summary(eo: electrical.Electrics) -> dict[str, object]:
             for c in CIRCUITS
         ],
         "feeders": feeders(eo),
+        "lots": [{"name": name, "usd": usd} for name, usd in lots.items()],
+        "later": [
+            {
+                "lot": b.lot,
+                "name": b.name,
+                "unit": b.unit,
+                "quantity": b.quantity,
+                "price": b.price,
+                "note": b.note,
+            }
+            for b in bought
+            if b.later
+        ],
         "bom_phase1_usd": bom_p1,
         "bom_phase2_usd": bom_p2,
         "bom_estimated_usd": round(bom_p1 + bom_p2, 2),
@@ -538,18 +542,21 @@ def write_bom_xlsx(target_path: Path, lines_between: list[dict[str, object]]) ->
         "Ориент. цена, USD [ASSUMPTION]",
         "Сумма, USD",
         "Примечание / Зона",
+        "Когда покупать",
     ]
     ws_bom.append(headers_bom)
     _style_header(ws_bom, 1, len(headers_bom))
 
-    for idx, (sku, name, brand, stage, unit, qty, price, note) in enumerate(BOM_ITEMS, start=2):
-        ws_bom.append([sku, name, brand, stage, unit, qty, price, f"=F{idx}*G{idx}", note])
+    for idx, (sku, name, brand, stage, unit, qty, price, note, *lot) in enumerate(
+        BOM_ITEMS, start=2
+    ):
+        when = lot[0] if lot else ""
+        ws_bom.append([sku, name, brand, stage, unit, qty, price, f"=F{idx}*G{idx}", note, when])
         ws_bom.cell(row=idx, column=7).number_format = "#,##0.00"
         ws_bom.cell(row=idx, column=8).number_format = "#,##0.00"
 
     last_item_row = len(BOM_ITEMS) + 1
     p1_row = last_item_row + 1
-    p2_row = last_item_row + 2
     tot_row = last_item_row + 3
 
     ws_bom.append(
@@ -591,7 +598,23 @@ def write_bom_xlsx(target_path: Path, lines_between: list[dict[str, object]]) ->
             "Цены [ASSUMPTION] — уточняются по запросу цены",
         ]
     )
-    for r in (p1_row, p2_row, tot_row):
+    # The old house by the lots it is bought in: each a live sum over its own rows.
+    lots = list(dict.fromkeys(item[8] for item in BOM_ITEMS if len(item) > 8 and item[8]))
+    for lot in lots:
+        ws_bom.append(
+            [
+                "",
+                f"Старый дом, закупка {lot}",
+                "",
+                "",
+                "",
+                "",
+                "",
+                f'=SUMIF(J2:J{last_item_row},"{lot}",H2:H{last_item_row})',
+                "",
+            ]
+        )
+    for r in range(p1_row, tot_row + len(lots) + 1):
         for col in range(1, len(headers_bom) + 1):
             ws_bom.cell(row=r, column=col).font = Font(bold=True)
         ws_bom.cell(row=r, column=8).number_format = "#,##0.00"

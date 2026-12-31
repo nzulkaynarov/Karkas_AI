@@ -540,6 +540,7 @@
   "kind": "light",
   "lm_m": 1200,
   "watts_m": 14,
+  "volts": 48,
   "params": {
    "length": 2
   },
@@ -565,6 +566,7 @@
   "kind": "light",
   "lm_m": 900,
   "watts_m": 10,
+  "volts": 24,
   "params": {
    "length": 2
   },
@@ -590,6 +592,7 @@
   "kind": "light",
   "lm_m": 900,
   "watts_m": 10,
+  "volts": 24,
   "params": {
    "length": 1.8
   },

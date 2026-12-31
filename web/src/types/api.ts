@@ -483,6 +483,17 @@ export interface AiProposal {
 export interface AiChatMessage {
   role: "user" | "assistant";
   content: string;
+  /** The edits this answer kept as returns: the next answer is told what became of them. */
+  returns?: number[];
+}
+
+/** An edit the ИИ-ГИП kept as a return of a section: it waits for the ГИП. */
+export interface AiKeptEdit {
+  number: number;
+  section: string;
+  title: string;
+  by: string;
+  parts: ReturnPart[];
 }
 
 export interface AiChatResponse {
@@ -491,6 +502,12 @@ export interface AiChatResponse {
   model: string;
   proposals: AiProposal[];
   llm_used: boolean;
+  /** What of the portal's data the answer was made from. */
+  looked?: string[];
+  returns?: AiKeptEdit[];
+  /** What to know of the attached files. */
+  notes?: string[];
+  seconds?: number;
 }
 
 export interface AiApplyResponse {

@@ -18,6 +18,7 @@ is traced in the portal's own Langfuse project.
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 import uuid
@@ -57,6 +58,8 @@ class LlmResult:
     trace_id: str = ""
     #: The model ran into the token limit: the text stops halfway.
     cut_off: bool = False
+    #: The tools the model asks to run before it answers: id, name, arguments (JSON text).
+    tool_calls: list[dict[str, str]] = field(default_factory=list)
 
 
 def gateway_model(cfg: Settings, model_class: ModelClass) -> str:
@@ -132,7 +135,7 @@ class LlmGateway:
     async def complete(
         self,
         model_class: ModelClass,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         *,
         task: str,
         user: str | None = None,
@@ -141,8 +144,15 @@ class LlmGateway:
         timeout_s: int | None = None,
         temperature: float = 0.2,
         metadata: dict[str, Any] | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        trace_id: str | None = None,
     ) -> LlmResult:
-        """One model answer for one instruction; raises LlmUnavailable or the model's error."""
+        """One model answer for one instruction; raises LlmUnavailable or the model's error.
+
+        With `tools` the model may ask to run some of them instead of answering
+        (`LlmResult.tool_calls`). A `trace_id` makes the call a step of the work that opened
+        that trace (`llm_trace.schedule_work`).
+        """
         import litellm
 
         route = resolve_route(self._cfg, model_class)
@@ -160,6 +170,8 @@ class LlmGateway:
         }
         if route.api_key:
             kwargs["api_key"] = route.api_key
+        if tools:
+            kwargs["tools"] = tools
         if route.via_gateway:
             # Attribution for the gateway's own log; the portal's trace is written below.
             kwargs["extra_body"] = {
@@ -170,7 +182,8 @@ class LlmGateway:
                 }
             }
 
-        trace_id = uuid.uuid4().hex
+        step = trace_id is not None
+        trace_id = trace_id or uuid.uuid4().hex
         self.waiting += 1
         try:
             await lane.acquire()
@@ -186,9 +199,18 @@ class LlmGateway:
             text = ""
             cut_off = False
             usage: dict[str, int] = {}
+            calls: list[dict[str, str]] = []
             try:
                 resp = await litellm.acompletion(**kwargs)
                 text = _THINK.sub("", resp.choices[0].message.content or "").strip()
+                calls = [
+                    {
+                        "id": str(c.id),
+                        "name": str(c.function.name),
+                        "arguments": str(c.function.arguments or "{}"),
+                    }
+                    for c in (getattr(resp.choices[0].message, "tool_calls", None) or [])
+                ]
                 cut_off = getattr(resp.choices[0], "finish_reason", None) == "length"
                 u = getattr(resp, "usage", None)
                 if u is not None:
@@ -212,7 +234,8 @@ class LlmGateway:
                     model=route.name,
                     model_class=model_class,
                     messages=messages,
-                    output=text,
+                    output=text or (json.dumps(calls, ensure_ascii=False) if calls else ""),
+                    step=step,
                     usage=usage,
                     started=started,
                     ended=ended,
@@ -230,6 +253,7 @@ class LlmGateway:
             usage=usage,
             trace_id=trace_id,
             cut_off=cut_off,
+            tool_calls=calls,
         )
 
 

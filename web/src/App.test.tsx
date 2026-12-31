@@ -290,7 +290,10 @@ describe("Karkas Desk UI", () => {
     });
 
     renderWithQuery(<AiCopilotPanel />);
-    fireEvent.click(screen.getAllByText("Окно О8 кухни 1360×1420 низ 860")[0]);
+    fireEvent.change(screen.getByLabelText("Вопрос ИИ-ГИП"), {
+      target: { value: "Окно О8 кухни 1360×1420 низ 860" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение ИИ" }));
     await waitFor(() => {
       expect(screen.getByText("Замечание: изменить проём О8")).toBeInTheDocument();
     });
@@ -299,5 +302,74 @@ describe("Karkas Desk UI", () => {
     expect(await screen.findByText("Замечание создано")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Открыть замечание" })).toHaveAttribute("href", "/issues/14");
     expect(screen.queryByText("Применено")).not.toBeInTheDocument();
+  });
+
+  it("shows an edit the ИИ-ГИП kept, and the ГИП writes it in with one button", async () => {
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      calls.push(`${init?.method ?? "GET"} ${url}`);
+      if (url.includes("/api/ai/chat")) {
+        const lines = [
+          { step: "Смотрю: таблица точек раздела" },
+          {
+            done: {
+              reply: "Правка подготовлена.\n\n- **Кабель:** +6 м",
+              provider: "gateway",
+              model: "",
+              proposals: [],
+              llm_used: true,
+              looked: ["таблицу точек «Электрика»"],
+              returns: [
+                {
+                  number: 5,
+                  section: "electrics",
+                  title: "Электрика",
+                  by: "ИИ-ГИП (черновик по просьбе: ГИП)",
+                  parts: [
+                    { key: "new", title: "Новые точки", lines: ["№ 159 Розетка, мест 2, Детская"] },
+                    {
+                      key: "money",
+                      title: "Что изменится в закупке",
+                      lines: ["Итого закупка раздела: +21,50 USD"],
+                    },
+                  ],
+                },
+              ],
+              notes: [],
+              seconds: 18,
+            },
+          },
+        ];
+        return Promise.resolve(
+          new Response(lines.map((l) => JSON.stringify(l)).join("\n") + "\n", {
+            status: 200,
+            headers: { "content-type": "application/x-ndjson" },
+          }),
+        );
+      }
+      if (url.includes("/api/section/returns/5/apply")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ id: "job-1", status: "queued" }), { status: 200 }),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+    });
+
+    renderWithQuery(<AiCopilotPanel />);
+    fireEvent.change(screen.getByLabelText("Вопрос ИИ-ГИП"), {
+      target: { value: "Добавь двойную розетку в детской" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение ИИ" }));
+
+    expect(await screen.findByText("Электрика: правка № 5")).toBeInTheDocument();
+    expect(screen.getByText("Смотрел: таблицу точек «Электрика».")).toBeInTheDocument();
+    expect(screen.getByText("Итого закупка раздела: +21,50 USD")).toBeInTheDocument();
+    expect(screen.getByText("Ждёт решения ГИП")).toBeInTheDocument();
+    expect(screen.getByText("Кабель:").tagName).toBe("STRONG");
+
+    fireEvent.click(screen.getByRole("button", { name: "Внести и пересобрать" }));
+    expect(await screen.findByText("Вносится")).toBeInTheDocument();
+    expect(calls).toContain("POST /api/section/returns/5/apply");
   });
 });

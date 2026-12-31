@@ -27,6 +27,7 @@ from karkas_ai.services.passport_service import read_passport
 logger = logging.getLogger(__name__)
 
 PROMPT_NAME = "karkas-gip-system"
+WORKER_NAME = "karkas-gip-worker"
 _VARS = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 _UNKNOWN = "не указано в паспорте"
 # Template text hash → Langfuse version, so a version is created once per edit of the text.
@@ -41,6 +42,8 @@ class SystemPrompt:
 
 # The prompt is part of the portal's code, like the object templates: not of an object's data.
 TEMPLATE_PATH = Path(__file__).resolve().parents[3] / "templates" / "prompts" / "gip_system.txt"
+#: How the ИИ-ГИП works with the portal's data and tools, added to the system prompt.
+WORKER_PATH = TEMPLATE_PATH.with_name("gip_worker.txt")
 
 
 def _value(raw: str) -> str:
@@ -73,7 +76,7 @@ def compile_prompt(
     return _VARS.sub(fill, template).strip()
 
 
-async def _langfuse_version(cfg: Settings, template: str) -> int | None:
+async def _langfuse_version(cfg: Settings, template: str, name: str = PROMPT_NAME) -> int | None:
     """The Langfuse version of this exact text, creating a new version when it changed."""
     digest = hashlib.sha256(template.encode()).hexdigest()
     if digest in _synced:
@@ -82,14 +85,14 @@ async def _langfuse_version(cfg: Settings, template: str) -> int | None:
     auth = (cfg.langfuse_public_key, cfg.langfuse_secret_key)
     base = f"{cfg.langfuse_host.rstrip('/')}/api/public/v2/prompts"
     async with httpx.AsyncClient(timeout=10, auth=auth) as client:
-        resp = await client.get(f"{base}/{PROMPT_NAME}", params={"label": "production"})
+        resp = await client.get(f"{base}/{name}", params={"label": "production"})
         if resp.status_code == 200 and resp.json().get("prompt") == template:
             version = int(resp.json()["version"])
         else:
             created = await client.post(
                 base,
                 json={
-                    "name": PROMPT_NAME,
+                    "name": name,
                     "type": "text",
                     "prompt": template,
                     "labels": ["production"],
@@ -117,3 +120,19 @@ async def system_prompt(cfg: Settings, passport: PassportData | None = None) -> 
         except (httpx.HTTPError, ValueError, KeyError) as exc:
             logger.warning("Langfuse prompt sync failed: %s", type(exc).__name__)
     return SystemPrompt(text=text, version=version)
+
+
+async def worker_prompt(cfg: Settings, person: str, scope: str) -> SystemPrompt:
+    """The system prompt of the ИИ-ГИП at work: the object's prompt, then how it uses the
+    portal's data and tools, for the person it answers. The version is the worker text's."""
+    base = await system_prompt(cfg)
+    template = WORKER_PATH.read_text(encoding="utf-8")
+    fields = {"person": person, "scope": scope}
+    text = _VARS.sub(lambda m: fields.get(m.group(1), ""), template).strip()
+    version: int | None = None
+    if llm_trace.enabled(cfg):
+        try:
+            version = await _langfuse_version(cfg, template, WORKER_NAME)
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            logger.warning("Langfuse prompt sync failed: %s", type(exc).__name__)
+    return SystemPrompt(text=f"{base.text}\n\n{text}", version=version)

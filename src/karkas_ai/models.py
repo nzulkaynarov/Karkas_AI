@@ -841,6 +841,8 @@ class AiProposal(BaseModel):
 class AiChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str
+    #: The edits this answer kept as returns: the next answer is told what became of them.
+    returns: list[int] = Field(default_factory=list)
 
 
 class AiChatRequest(BaseModel):
@@ -849,12 +851,26 @@ class AiChatRequest(BaseModel):
     session_id: str | None = None
 
 
+class AiKeptEdit(BaseModel):
+    """An edit the ИИ-ГИП kept as a return of a section: it waits for the ГИП."""
+
+    number: int
+    section: str
+    title: str
+    by: str
+    parts: list[dict[str, Any]] = Field(default_factory=list)  # key, title, lines
+
+
 class AiChatResponse(BaseModel):
     reply: str
     provider: str
     model: str
     proposals: list[AiProposal] = Field(default_factory=list)
     llm_used: bool = False
+    looked: list[str] = Field(default_factory=list)  # what of the portal's data it read
+    returns: list[AiKeptEdit] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)  # what to know of the attached files
+    seconds: float = 0.0
 
 
 class AiApplyResponse(BaseModel):

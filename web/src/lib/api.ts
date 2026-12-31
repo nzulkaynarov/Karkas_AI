@@ -374,12 +374,67 @@ export const api = {
       body: JSON.stringify({ target, confirm_base_geometry: confirmBaseGeometry }),
     }),
   getAiStatus: () => apiFetch<AiStatusResponse>("/api/ai/status"),
-  aiChat: (message: string, history: AiChatMessage[], sessionId = "karkas-desk") =>
-    apiFetch<AiChatResponse>("/api/ai/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, history, session_id: sessionId }),
-    }),
+  /**
+   * A question to the ИИ-ГИП, with files if any. `onStep` is told each thing it does while
+   * the answer is prepared (the server sends them as lines of their own).
+   */
+  aiChat: async (
+    message: string,
+    history: AiChatMessage[],
+    sessionId = "karkas-desk",
+    files: File[] = [],
+    onStep?: (step: string) => void,
+  ): Promise<AiChatResponse> => {
+    const init: RequestInit = { method: "POST", credentials: "same-origin" };
+    if (files.length) {
+      const form = new FormData();
+      form.append("message", message);
+      form.append("history", JSON.stringify(history));
+      form.append("session_id", sessionId);
+      for (const file of files) form.append("files", file);
+      init.body = form;
+      init.headers = { Accept: "application/x-ndjson" };
+    } else {
+      init.body = JSON.stringify({ message, history, session_id: sessionId });
+      init.headers = { "Content-Type": "application/json", Accept: "application/x-ndjson" };
+    }
+    const res = await fetch("/api/ai/chat", init);
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const data = (await res.json()) as { detail?: string };
+        if (data.detail) detail = data.detail;
+      } catch {
+        // ignore non-json body
+      }
+      if (res.status === 401 && typeof window !== "undefined") {
+        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+      }
+      throw new ApiError(detail, res.status);
+    }
+    const lined = (res.headers.get("content-type") ?? "").includes("ndjson");
+    if (!lined || !res.body) return (await res.json()) as AiChatResponse;
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let rest = "";
+    let done: AiChatResponse | undefined;
+    for (;;) {
+      const { value, done: ended } = await reader.read();
+      rest += decoder.decode(value ?? new Uint8Array(), { stream: !ended });
+      const lines = rest.split("\n");
+      rest = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const item = JSON.parse(line) as { step?: string; done?: AiChatResponse; error?: string };
+        if (item.step) onStep?.(item.step);
+        if (item.error) throw new ApiError(item.error, 502);
+        if (item.done) done = item.done;
+      }
+      if (ended) break;
+    }
+    if (!done) throw new ApiError("ИИ-ГИП не ответил: повторите вопрос.", 502);
+    return done;
+  },
   applyAiProposal: (proposalId: string, confirmBaseGeometry = false) =>
     apiFetch<AiApplyResponse>(`/api/ai/proposals/${proposalId}/apply`, {
       method: "POST",

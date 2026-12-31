@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,15 +17,15 @@ from karkas_ai.models import (
     AiApplyResponse,
     AiChatRequest,
     AiChatResponse,
+    AiKeptEdit,
     AiProposal,
     AiProposalDiff,
     AiStatusResponse,
     DomainCode,
     IssueLocation,
 )
-from karkas_ai.services import ai_prompt, issue_store, llm_trace
+from karkas_ai.services import ai_worker, attached, issue_store, llm_trace, section_draft
 from karkas_ai.services.auth import Principal
-from karkas_ai.services.datasheet_rag_service import search_datasheets_hybrid
 from karkas_ai.services.eh_table_service import (
     list_eh_openings,
     refresh_eh_derived_artifacts,
@@ -32,6 +34,8 @@ from karkas_ai.services.eh_table_service import (
 from karkas_ai.services.job_queue import JobQueueManager
 from karkas_ai.services.llm_gateway import LlmGateway, LlmUnavailable, install
 from karkas_ai.services.rfc_service import create_rfc
+
+logger = logging.getLogger(__name__)
 
 
 def rooms_brief(repo_root: Path) -> str:
@@ -462,98 +466,62 @@ class AiAssistantService:
     async def _try_llm_reply(
         self,
         request: AiChatRequest,
-        proposals: list[AiProposal],
-        user: str | None = None,
-    ) -> tuple[str | None, str, str, str | None]:
-        """Model answer, provider, model and, when it could not answer, the reason."""
-        provider = "gateway" if self.llm.gateway_ready else "local_only"
-        model = self.llm.model_classes().get("work", "")
+        principal: Principal,
+        files: attached.Attached | None,
+        on_step: Callable[[str], None] | None,
+    ) -> tuple[ai_worker.Work | None, str | None]:
+        """The ИИ-ГИП's work on the question and, when it could not answer, the reason."""
         try:
-            summary = self._load_electrical_summary()
-            mep = self._load_mep_summary()
-            fab = self._load_fabrication_summary()
-            budget = self._load_budget_summary()
-            # Only facts the calculations wrote; no object's numbers live in code.
-            facts = [
-                ("Пакетов собрано", budget.get("packages_complete"), budget.get("packages_total")),
-                ("Линий электрики", summary.get("eh_circuits_count"), None),
-                ("Расчётная мощность, кВт", summary.get("eh_simultaneous_kw"), None),
-                ("Перекос фаз, %", summary.get("eh_unbalance_pct"), None),
-                ("Котёл, кВт", mep.get("boiler_kw"), None),
-                ("Бойлер, л", mep.get("bkn_liters"), None),
-                ("Теплопотери, кВт", mep.get("total_heat_loss_kw"), None),
-                ("Кухня, длина мм", fab.get("kitchen_length_mm"), None),
-                ("Проёмов замерено", fab.get("openings_measured"), fab.get("openings_total")),
-                ("Смета с резервом, $", budget.get("grand_total_usd"), None),
-            ]
-            context_brief = "; ".join(
-                f"{label}: {value}" + (f" из {total}" if total is not None else "")
-                for label, value, total in facts
-                if value is not None
-            )
-            context_brief += f". Предложений «было → станет»: {len(proposals)}."
-            if proposals:
-                context_brief += " Предложения: " + "; ".join(p.title for p in proposals)
-            rooms = rooms_brief(self._cfg.repo_root)
-            if rooms:
-                context_brief += f"\nПомещения дома (по модели): {rooms}."
-
-            try:
-                rag = await search_datasheets_hybrid(self._cfg, request.message, limit=2)
-                if rag.results:
-                    rag_snips = " | ".join(
-                        f"{item.title}: {item.snippet[:160]}" for item in rag.results[:2]
-                    )
-                    context_brief += f"\nФрагменты паспортов/фактов ({rag.backend}): {rag_snips}"
-            except Exception:
-                pass
-
-            prompt = await ai_prompt.system_prompt(self._cfg)
-            messages: list[dict[str, str]] = [
-                {"role": "system", "content": f"{prompt.text}\n\nКонтекст:\n{context_brief}"},
-                *[{"role": m.role, "content": m.content} for m in request.history[-6:]],
-                {"role": "user", "content": request.message},
-            ]
-            result = await self.llm.complete(
-                "work",
-                messages,
+            history = ai_worker.told([m.model_dump() for m in request.history[-10:]], self._cfg)
+            work = await ai_worker.run(
+                self._cfg,
+                self.llm,
+                principal,
+                request.message,
+                history=history,
+                files=files.texts if files else None,
+                pictures=files.pictures if files else None,
                 task="assistant-chat",
-                user=user,
                 session_id=request.session_id,
-                max_tokens=700,
-                metadata={"prompt_name": ai_prompt.PROMPT_NAME, "prompt_version": prompt.version},
+                by=f"{section_draft.BY} (черновик по просьбе: {principal.name})",
+                on_step=on_step,
             )
-            return (result.text or None), provider, result.route.name, None
+            return work, None
         except LlmUnavailable as exc:
-            return None, provider, model, str(exc)
+            return None, str(exc)
         except Exception as exc:
-            return (
-                None,
-                provider,
-                model,
-                (
-                    f"Шлюз моделей не ответил ({type(exc).__name__}). Поручение не выполнено; "
-                    "правки размеров и пересборки работают без модели."
-                ),
+            logger.exception("ИИ-ГИП could not answer")
+            return None, (
+                f"Шлюз моделей не ответил ({type(exc).__name__}). Вопрос остался без ответа: "
+                "повторите его чуть позже."
             )
 
-    async def chat(self, request: AiChatRequest, user: str | None = None) -> AiChatResponse:
-        """Analyze user request, produce deterministic Diff proposals, and enrich with LLM reply."""
-        proposals = self._detect_proposals(request.message)
-        llm_reply: str | None = None
+    async def chat(
+        self,
+        request: AiChatRequest,
+        user: str | None = None,
+        principal: Principal | None = None,
+        files: attached.Attached | None = None,
+        on_step: Callable[[str], None] | None = None,
+    ) -> AiChatResponse:
+        """Answer at once from the portal's data; a deterministic edit proposal comes first."""
+        who = principal or Principal(name=user or "anonymous", role="foreman")
+        proposals = self._detect_proposals(request.message) if not files else []
+        work: ai_worker.Work | None = None
         unavailable: str | None = None
         provider = "gateway" if self.llm.gateway_ready else "local_only"
         model = self.llm.model_classes().get("work", "")
 
-        # Skip blocking external LLM wait when a deterministic edit proposal was matched cleanly
+        # Skip the model when a deterministic edit proposal was matched cleanly
         if not proposals:
-            llm_reply, provider, model, unavailable = await self._try_llm_reply(
-                request, proposals, user
-            )
+            work, unavailable = await self._try_llm_reply(request, who, files, on_step)
 
-        if llm_reply:
-            reply = llm_reply
+        if work is not None and (work.text or work.returns):
+            reply = work.text or "Правка подготовлена: она ниже."
+            if work.cut_off:
+                reply += "\n\nОтвет оборван на полуслове: спросите уже или по частям."
             llm_used = True
+            model = work.model or model
         elif proposals:
             titles = ", ".join(f"«{p.title}»" for p in proposals)
             red_note = (
@@ -568,12 +536,7 @@ class AiAssistantService:
             )
             llm_used = False
         else:
-            reply = (
-                f"{unavailable or 'Модель не дала ответа.'} "
-                "Правку можно описать так, чтобы её поняли без модели, например: "
-                "«Окно О8 кухни 1360×1420 низ 860», «Линия 2.03 мощность 3800 Вт», "
-                "«Создай замечание: проверить фартук кухни» или «Пересобери чертежи Старого дома»."
-            )
+            reply = unavailable or "Модель не дала ответа. Повторите вопрос."
             llm_used = False
 
         return AiChatResponse(
@@ -582,6 +545,10 @@ class AiAssistantService:
             model=model,
             proposals=proposals,
             llm_used=llm_used,
+            looked=work.looked if work else [],
+            returns=[AiKeptEdit(**r) for r in work.returns] if work else [],
+            notes=list(files.notes) if files else [],
+            seconds=work.seconds if work else 0.0,
         )
 
     def _opening_issue(self, prop: AiProposal, principal: Principal) -> AiApplyResponse:

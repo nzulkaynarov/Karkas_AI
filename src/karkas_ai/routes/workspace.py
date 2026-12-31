@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
-from collections.abc import Callable
+import logging
+from collections.abc import AsyncIterator, Callable
 from typing import Annotated, Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from pydantic import ValidationError
 
 from karkas_ai.models import (
     ActivityItem,
@@ -34,6 +37,7 @@ from karkas_ai.routes.deps import (
     _principal,
 )
 from karkas_ai.services import (
+    attached,
     issue_store,
 )
 from karkas_ai.services.activity_service import list_activity
@@ -59,6 +63,10 @@ from karkas_ai.services.roomplan_service import (
     mark_scan_applied,
     parse_roomplan_upload,
 )
+
+logger = logging.getLogger(__name__)
+# Answers being prepared for pages that listen: kept so a slow one is not collected halfway.
+_chats: set[asyncio.Task[None]] = set()
 
 
 def register(app: FastAPI, d: Deps) -> None:
@@ -108,8 +116,65 @@ def register(app: FastAPI, d: Deps) -> None:
         return ai_service.get_status()
 
     @app.post("/api/ai/chat", response_model=AiChatResponse)
-    async def api_ai_chat(payload: AiChatRequest, request: Request) -> AiChatResponse:
-        return await ai_service.chat(payload, user=_principal(request).name)
+    async def api_ai_chat(request: Request) -> Response:
+        """A question to the ИИ-ГИП, answered at once from the portal's data.
+
+        The body is JSON, or a form when files are attached (`message`, `history` as JSON,
+        `session_id`, `files`). A page that asks for `application/x-ndjson` is told each
+        thing the ИИ-ГИП does as a line of its own, then the answer.
+        """
+        principal = _principal(request)
+        given: list[tuple[str, bytes]] = []
+        try:
+            if request.headers.get("content-type", "").startswith("multipart/form-data"):
+                form = await request.form()
+                payload = AiChatRequest(
+                    message=str(form.get("message") or ""),
+                    history=json.loads(str(form.get("history") or "[]")),
+                    session_id=str(form.get("session_id") or "") or None,
+                )
+                for item in form.getlist("files"):
+                    if not isinstance(item, str):
+                        given.append((item.filename or "файл", await item.read()))
+            else:
+                payload = AiChatRequest.model_validate(await request.json())
+            files = await attached.read(cfg, given) if given else None
+        except attached.AttachedError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except (ValidationError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="Вопрос не прочитан.") from exc
+
+        if "application/x-ndjson" not in request.headers.get("accept", ""):
+            answer = await ai_service.chat(payload, principal=principal, files=files)
+            return JSONResponse(answer.model_dump(mode="json"))
+
+        told: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+
+        async def work() -> None:
+            try:
+                answer = await ai_service.chat(
+                    payload,
+                    principal=principal,
+                    files=files,
+                    on_step=lambda step: told.put_nowait({"step": step}),
+                )
+                told.put_nowait({"done": answer.model_dump(mode="json")})
+            except Exception:  # the page is told; the reason is in the log
+                logger.exception("ИИ-ГИП chat failed")
+                told.put_nowait({"error": "ИИ-ГИП не ответил: повторите вопрос."})
+
+        job = asyncio.create_task(work())
+        _chats.add(job)
+        job.add_done_callback(_chats.discard)
+
+        async def lines() -> AsyncIterator[str]:
+            while True:
+                item = await told.get()
+                yield json.dumps(item, ensure_ascii=False) + "\n"
+                if "step" not in item:
+                    return
+
+        return StreamingResponse(lines(), media_type="application/x-ndjson")
 
     @app.post("/api/ai/proposals/{proposal_id}/apply", response_model=AiApplyResponse)
     async def api_ai_apply_proposal(

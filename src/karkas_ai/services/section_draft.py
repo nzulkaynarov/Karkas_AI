@@ -1,15 +1,14 @@
 """A draft of a section made by the ИИ-ГИП: edits of the table of points, taken as a return.
 
-The ИИ-ГИП is told the walls where the parts meet (what stands on each, at which distance and
-height) and the distances code checks by, and answers in words and with the rows it would
-change. Code lays those rows over the table and reads the result exactly as it reads a table
-a person returned (`section_return`): what the reader refuses is refused here too, and the
-table itself is never touched. The draft waits for the ГИП beside the returns of people.
+The ИИ-ГИП names the rows it would change, add or take out (the tool `edit` of `ai_tools`).
+Code lays those rows over the table and reads the result exactly as it reads a table a
+person returned (`section_return`): what the reader refuses is refused here too, and the
+table itself is never touched. A kept draft waits for the ГИП beside the returns of people.
+An assignment that drafts a part is also told the walls where the parts meet (`walls`).
 """
 
 from __future__ import annotations
 
-import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,44 +16,27 @@ from typing import Any
 
 from karkas_ai.services import base_plan, clashes, plumbing, section_files, section_return, sections
 from karkas_ai.services.section_files import COLUMNS, Row, SectionFileError
-from karkas_ai.services.sections import Section
+from karkas_ai.services.sections import RoomTable, Section
 
 BY = "ИИ-ГИП"
 _GIVEN = [c for c, _ in COLUMNS if c not in ("x", "y")]  # the place is its ties, never x and y
-_BLOCK = re.compile(r"```[^\n]*\n(.*?)```", re.S)
 _OPENING = {"window": "окно", "door": "дверь"}
 _MAX_WALLS = 16000
-NOTHING = "Правок нет"
-
-FORMAT = (
-    "Ответ дай в двух частях.\n"
-    "1. Простыми словами, по одной строке на точку: что меняешь, на сколько и почему. Если "
-    "пересечение правкой этого раздела не убрать — так и скажи.\n"
-    "2. Блок, который прочтёт программа, ровно такого вида:\n"
-    "```правки\n" + ";".join(_GIVEN) + "\n<строка>\n```\n"
-    "В блоке только строки точек, которые меняются, с тем же числом ячеек. У точки, которая "
-    "уже есть, заполни номер и то, что меняешь; остальные ячейки оставь пустыми — они "
-    "останутся как в таблице. Новую точку дай с пустым номером и заполни целиком. Точек не "
-    "удаляй. «вдоль» — миллиметры "
-    "от западного угла стены, а для стен «запад» и «восток» — от северного. «высота» — "
-    "миллиметры от чистого пола до низа прибора. Прибор и линию называй ключом из таблицы. "
-    "После блока ничего не пиши и о самом блоке в тексте не говори: человек его не увидит. "
-    f"Если менять нечего, блок не пиши, а ответ начни словами «{NOTHING}» и объясни почему."
-)
 
 
 class SectionDraftError(ValueError):
-    """The answer holds no edits code can take; the message says why, for the one who asked."""
+    """The rows cannot be laid over the table; the message says why, for the one who asked."""
 
 
 @dataclass(frozen=True)
 class Trial:
-    """The answer tried on the table: nothing is kept yet."""
+    """The rows tried on the table: nothing is kept yet."""
 
-    words: str  # the answer without the block
+    words: str  # what the edit is for, in a line
     table: str  # the whole table as the specialist would return it
     says: dict[str, Any]  # the difference, as for any return
     faults: list[str]  # what to put right before a person sees it
+    base: str = ""  # the table it was laid over, as it stood then
 
 
 def part(key: str) -> Section:
@@ -71,7 +53,7 @@ def by(task_id: int) -> str:
 # --- what the ИИ-ГИП is told
 
 
-def _standing(repo_root: Path, section: Section) -> list[str]:
+def _standing(repo_root: Path, section: Section | RoomTable) -> list[str]:
     return [c.text for c in clashes.find(repo_root) if section.name in c.parts]
 
 
@@ -173,41 +155,24 @@ def walls(repo_root: Path, section: Section) -> str:
 # --- what code takes from the answer
 
 
-def _edits(answer: str) -> tuple[str, list[dict[str, str]]]:
-    blocks = [b for b in _BLOCK.findall(answer) if b.strip().lower().startswith("номер;")]
-    if not blocks:
-        raise SectionDraftError(
-            "В ответе нет блока правок, который начинается строкой «" + ";".join(_GIVEN) + "»."
-        )
-    head, *rows = [line.strip() for line in blocks[-1].strip().splitlines() if line.strip()]
-    if [h.strip().lower() for h in head.split(";")] != _GIVEN:
-        raise SectionDraftError("Первая строка блока правок должна быть: " + ";".join(_GIVEN))
-    out = []
-    for n, line in enumerate(rows, start=1):
-        cells = [c.strip() for c in line.split(";")]
-        if len(cells) != len(_GIVEN):
-            raise SectionDraftError(
-                f"Строка {n} блока правок: ячеек {len(cells)}, а нужно {len(_GIVEN)}."
-            )
-        out.append(dict(zip(_GIVEN, cells, strict=True)))
-    if not out:
-        raise SectionDraftError("В блоке правок нет ни одной строки.")
-    return _BLOCK.sub("", answer).strip(), out
+def _laid(now: list[Row], edits: list[dict[str, str]], gone: tuple[int, ...] = ()) -> str:
+    """The table as it stands with the edited rows in place; a new row has no number.
 
-
-def nothing_to_edit(answer: str) -> bool:
-    """The ИИ-ГИП says there is nothing to change, and gives no edits."""
-    return NOTHING.lower() in answer[:200].lower() and not _BLOCK.search(answer)
-
-
-def _laid(now: list[Row], edits: list[dict[str, str]]) -> str:
-    """The table as it stands with the edited rows in place; a new row has no number."""
+    A row named in `gone` is left out, as in a table a person returned without it.
+    """
     kept = {r.number: r for r in now}
+    missing = [n for n in gone if n not in kept]
+    if missing:
+        raise SectionDraftError(f"Точки № {missing[0]} в таблице нет: убирать нечего.")
     head = ";".join(c for c, _ in COLUMNS)
     lines = {r.number: section_files.rows_csv([r]).splitlines()[1] for r in now}
     fresh = []
+    for number in gone:
+        del lines[number]
     for edit in edits:
-        number = int(edit["номер"]) if edit["номер"].isdigit() else 0
+        number = int(edit["номер"]) if str(edit.get("номер", "")).isdigit() else 0
+        if number in gone:
+            raise SectionDraftError(f"Точка № {number} и меняется, и убирается: оставьте одно.")
         if number and number not in kept:
             raise SectionDraftError(f"Точки № {number} в таблице нет: новую дайте без номера.")
         was = kept.get(number)
@@ -223,15 +188,30 @@ def _laid(now: list[Row], edits: list[dict[str, str]]) -> str:
     return "\n".join([head, *(lines[n] for n in sorted(lines)), *fresh]) + "\n"
 
 
-def _file(section: Section) -> str:
-    return f"{section.standard.code}_точки_черновик.csv"
+def _file(section: Section, mark: str = "") -> str:
+    """A kept draft's file names the version of the table it was made from: written in
+    later, it changes only its own rows, whatever was added to the table meanwhile."""
+    return f"{section.standard.code}_точки_черновик{'_' + mark if mark else ''}.csv"
 
 
-def try_out(repo_root: Path, section: Section, answer: str) -> Trial:
-    """Read the answer's edits over the table as it stands; nothing is kept."""
-    words, edits = _edits(answer)
-    now = section_files.parse_csv((repo_root / section.table).read_text(encoding="utf-8"))
-    table = _laid(now, edits)
+def try_rows(
+    repo_root: Path,
+    section: Section,
+    edits: list[dict[str, str]],
+    gone: tuple[int, ...] = (),
+    words: str = "",
+) -> Trial:
+    """Lay the rows over the table as it stands and read the result as a returned table;
+    nothing is kept. `gone` are the numbers of the points to take out."""
+    unknown = sorted({k for edit in edits for k in edit} - set(_GIVEN))
+    if unknown:
+        raise SectionDraftError(
+            f"В строке есть ячейки, которых нет в таблице: {', '.join(unknown)}. "
+            f"Столбцы таблицы: {', '.join(_GIVEN)}."
+        )
+    base = (repo_root / section.table).read_text(encoding="utf-8")
+    now = section_files.parse_csv(base)
+    table = _laid(now, [{c: str(e.get(c, "")).strip() for c in _GIVEN} for e in edits], gone)
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / _file(section)
         path.write_text(table, encoding="utf-8")
@@ -239,28 +219,38 @@ def try_out(repo_root: Path, section: Section, answer: str) -> Trial:
             _, says = section_return._compare_files(repo_root, [path], False, section)
         except SectionFileError as exc:
             raise SectionDraftError(str(exc)) from exc
-    if not (says["changed"] or says["new"]):
+    if not (says["changed"] or says["new"] or says["removed"]):
         refused = "; ".join(says["refused"]) or "строки те же, что в таблице"
         raise SectionDraftError(f"Ни одна правка не принята: {refused}.")
     faults = [f"Не принято: {x}" for x in says["refused"]]
     faults += [f"Правка приносит новое пересечение: {x}" for x in says["clashes"]]
-    return Trial(words, table, says, faults)
+    return Trial(words, table, says, faults, base)
 
 
-def keep(repo_root: Path, section: Section, trial: Trial, task_id: int) -> dict[str, Any]:
-    """Take the draft as a return; an earlier draft of the same assignment nobody decided on
-    gives way to it. The table is not touched."""
-    name = by(task_id)
-    for record in section_return.listing(repo_root, section):
+def keep(
+    repo_root: Path,
+    section: Section,
+    trial: Trial,
+    task_id: int = 0,
+    name: str = "",
+    replaces: bool = False,
+) -> dict[str, Any]:
+    """Take the draft as a return; the table is not touched. An earlier draft of the same
+    assignment nobody decided on gives way to it; a draft made under a `name` of its own
+    stands beside the earlier ones unless it `replaces` them."""
+    replaces = name == "" or replaces
+    name = name or by(task_id)
+    for record in section_return.listing(repo_root, section) if replaces else []:
         if record["by"] == name and not record["applied"] and not record.get("dismissed"):
             section_return.dismiss(repo_root, int(record["number"]), f"{BY}: есть новый черновик")
+    mark = section_return.taken(repo_root, section, trial.base) if trial.base else ""
     with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / _file(section)
+        path = Path(folder) / _file(section, mark)
         path.write_text(trial.table, encoding="utf-8")
         return section_return.receive(repo_root, [path], name, section)
 
 
-def outcome(repo_root: Path, section: Section, record: dict[str, Any]) -> str:
+def outcome(repo_root: Path, section: Section | RoomTable, record: dict[str, Any]) -> str:
     """What became of the draft, in words for the one who decides."""
     before = _standing(repo_root, section)
     says = record["difference"]
@@ -282,14 +272,12 @@ def outcome(repo_root: Path, section: Section, record: dict[str, Any]) -> str:
 
 __all__ = [
     "BY",
-    "FORMAT",
     "SectionDraftError",
     "Trial",
     "by",
     "keep",
-    "nothing_to_edit",
     "outcome",
     "part",
-    "try_out",
+    "try_rows",
     "walls",
 ]

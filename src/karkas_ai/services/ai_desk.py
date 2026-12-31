@@ -15,7 +15,6 @@ import asyncio
 import logging
 import threading
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -36,10 +35,14 @@ from karkas_ai.models import (
 )
 from karkas_ai.services import (
     ai_prompt,
+    ai_tools,
+    ai_worker,
     base_plan,
     issue_store,
     llm_trace,
     section_draft,
+    section_return,
+    sections,
     task_store,
 )
 from karkas_ai.services.ai_assistant import rooms_brief
@@ -71,6 +74,11 @@ MAX_TOKENS = {"reference": 600, "fast": 500, "work": 20000, "heavy": 24000}
 TIMEOUT_S = 420
 _MAX_CONTEXT = 12000
 _DRAFT_CONTEXT = 3000  # of the object's general context, beside the walls of a draft
+_DRAFT_HOW = (
+    "Это поручение — черновик правок раздела «{part}». Подготовь его одной правкой и сохрани "
+    "(edit с keep: true): черновик ляжет возвратом рядом с возвратами людей и будет ждать "
+    "решения ГИП. Если править нечего, не сохраняй ничего и скажи почему."
+)
 
 # Assignments the ИИ-ГИП is preparing right now (in this process) and the running jobs.
 _working: set[int] = set()
@@ -157,79 +165,6 @@ def _model_layout(cfg: Settings) -> str:
     return f"{title}\n{text or 'нет данных: план дома сейчас не читается'}"
 
 
-def _release_text(cfg: Settings) -> str:
-    """The latest release and what it changed against the one before, by the kept files."""
-    from karkas_ai.services import release
-
-    made = release.listing(cfg.repo_root)
-    if not made:
-        return "выпусков ещё нет"
-    now = made[0]
-    names = release.PACKAGE_TITLES
-    lines = [
-        f"Выпуск {now['number']}, допустил {now['by']}"
-        + (f", зачем: {now['note']}" if now.get("note") else ""),
-        "Версии пакетов: "
-        + ", ".join(f"{names.get(k, k)} {v}" for k, v in now["packages"].items()),
-        f"Пересечения разделов, записанные в выпуске ({len(now['clashes'])}):",
-        *(f"- {c}" for c in now["clashes"]),
-    ]
-    seen = release.shown(cfg.repo_root) or {}
-    if isinstance(seen.get("total_usd"), int | float):
-        lines.insert(
-            2,
-            f"Смета выпуска: {round(seen['total_usd'])} USD"
-            + (f" с запасом {seen['contingency_pct']} %" if seen.get("contingency_pct") else "")
-            + "; в ней материалы и изделия по ведомостям пакетов.",
-        )
-    if len(made) > 1:
-        was = int(made[1]["number"])
-        says = release.compare(cfg.repo_root, was, int(now["number"]))
-        lines += [
-            f"Что изменилось с выпуска {was}: файлов {len(says['files'])}, "
-            f"смета по строкам ведомостей {says['money']:+} USD.",
-            *(
-                f"- {names.get(x['package'], x['package'])}: {x['name']} — "
-                f"{x['was']} → {x['now']}, {x['money']:+} USD"
-                for x in says["lines"]
-            ),
-            "Изменённые файлы: " + ", ".join(Path(f["path"]).name for f in says["files"][:40]),
-        ]
-    else:
-        lines.append("Это первый выпуск: сравнивать не с чем.")
-    return "\n".join(lines)
-
-
-def _returns_text(cfg: Settings) -> str:
-    """Every returned file that waits for a decision, with the difference code found."""
-    from karkas_ai.services import section_return, sections
-
-    waiting = task_store.waiting_returns(cfg.repo_root)
-    if not waiting:
-        return "ни один возвращённый файл не ждёт решения"
-    out = []
-    for r in waiting:
-        name = sections.by_key(r["section"]).name
-        files = ", ".join(str(f) for f in r.get("files", []))
-        says = r["difference"]
-        checked = [
-            "Портал уже проверил этот файл сам:",
-            "- каждая изменённая или новая точка стоит в своём помещении на своей стене"
-            if not says.get("refused")
-            else "- часть правок портал не принимает, они в части «Не принято»",
-            "- новых пересечений с другими разделами, проёмами и потолком правка не приносит"
-            if not says.get("clashes")
-            else "- правка приносит новые пересечения, они перечислены",
-        ]
-        out.append(
-            f"### Возврат № {r['number']}, раздел «{name}», вернул {r['by']}; файлы: {files}\n"
-            + section_return.text(says)
-            + "\n"
-            + "\n".join(checked)
-        )
-    return "\n\n".join(out)
-
-
 def build_context(
     cfg: Settings, detail: TaskDetail, ctx: task_store.TaskContext | None = None
 ) -> str:
@@ -265,9 +200,9 @@ def build_context(
         elif i.kind == "task":
             parts.append(f"## {i.label} (версия {i.version})")
         elif i.kind == "release":
-            parts.append(f"## {i.label}\n{_release_text(cfg)}")
+            parts.append(f"## {i.label}\n{ai_tools.release_text(cfg)}")
         elif i.kind == "returns":
-            parts.append(f"## {i.label}\n{_returns_text(cfg)}")
+            parts.append(f"## {i.label}\n{ai_tools.returns_text(cfg)}")
     issues = [x for x in issue_store.list_issues(cfg.wip_dir) if x.status in ACTIVE_ISSUE_STATUSES]
     if issues:
         parts.append(
@@ -345,51 +280,10 @@ def _answer_file(detail: TaskDetail, text: str, prompt_version: int | None) -> b
     return "\n".join(lines).encode("utf-8")
 
 
-async def _second_try(
-    gateway: LlmGateway,
-    ai_class: str,
-    messages: list[dict[str, str]],
-    answer: str,
-    faults: list[str],
-    detail: TaskDetail,
-    task_id: int,
-    prompt_version: int | None,
-) -> Any | None:
-    """Ask once more with what code found in the edits; None when the model does not answer."""
-    found = "\n".join(f"- {f}" for f in faults)
-    asked = [
-        *messages,
-        {"role": "assistant", "content": answer},
-        {
-            "role": "user",
-            "content": (
-                f"Портал проверил блок правок и нашёл:\n{found}\n\n"
-                "Исправь это и дай ответ заново целиком, в том же виде."
-            ),
-        },
-    ]
-    try:
-        result = await gateway.complete(
-            ai_class,  # type: ignore[arg-type]
-            asked,
-            task="ai-assignment",
-            user=detail.issued_by,
-            session_id=f"task-{task_id}",
-            max_tokens=MAX_TOKENS.get(ai_class, 1500),
-            timeout_s=TIMEOUT_S,
-            metadata={
-                "task_id": task_id,
-                "instructed_by": detail.issued_by,
-                "instruction": detail.title,
-                "prompt_name": ai_prompt.PROMPT_NAME,
-                "prompt_version": prompt_version,
-                "second_try": True,
-            },
-        )
-    except Exception as exc:  # the first answer stands
-        logger.warning("AI assignment %s second try failed: %s", task_id, type(exc).__name__)
-        return None
-    return None if result.cut_off or not result.text.strip() else result
+def _standing(cfg: Settings, work: ai_worker.Work) -> list[dict[str, Any]]:
+    """The edits this work kept that still stand: a later one may have replaced an earlier."""
+    records = [section_return.load(cfg.repo_root, r["number"]) for r in work.returns]
+    return [r for r in records if not r.get("dismissed")]
 
 
 async def _wait(ctx: task_store.TaskContext, task_id: int, reason: str) -> None:
@@ -417,6 +311,7 @@ async def run(
                 return
         context = await asyncio.to_thread(build_context, cfg, detail, ctx)
         part = _drafts(ctx, detail)
+        how = ""
         if part is not None:
             # what stands on the walls comes first: the cut of a long context never takes it
             try:
@@ -426,28 +321,50 @@ async def run(
                 await _wait(ctx, task_id, f"Черновик раздела пока не из чего готовить: {exc}")
                 return
             context = f"{told}\n\n{context[:_DRAFT_CONTEXT]}"
-        prompt = await ai_prompt.system_prompt(cfg)
+            how = _DRAFT_HOW.format(part=part.name)
         ai_class = detail.ai_class or "work"
-        messages = _messages(
-            prompt.text, detail, context, section_draft.FORMAT if part is not None else ""
-        )
+        meta = {"task_id": task_id, "instructed_by": detail.issued_by, "instruction": detail.title}
         try:
-            result = await gateway.complete(
-                ai_class,  # type: ignore[arg-type]
-                messages,
-                task="ai-assignment",
-                user=detail.issued_by,
-                session_id=f"task-{task_id}",
-                max_tokens=MAX_TOKENS.get(ai_class, 1500),
-                timeout_s=TIMEOUT_S,
-                metadata={
-                    "task_id": task_id,
-                    "instructed_by": detail.issued_by,
-                    "instruction": detail.title,
-                    "prompt_name": ai_prompt.PROMPT_NAME,
-                    "prompt_version": prompt.version,
-                },
-            )
+            if ai_class == "reference":
+                # a lookup by the local model: one ask, no tools
+                prompt = await ai_prompt.system_prompt(cfg)
+                result = await gateway.complete(
+                    "reference",
+                    _messages(prompt.text, detail, context),
+                    task="ai-assignment",
+                    user=detail.issued_by,
+                    session_id=f"task-{task_id}",
+                    max_tokens=MAX_TOKENS["reference"],
+                    timeout_s=TIMEOUT_S,
+                    metadata={
+                        **meta,
+                        "prompt_name": ai_prompt.PROMPT_NAME,
+                        "prompt_version": prompt.version,
+                    },
+                )
+                work = ai_worker.Work(
+                    text=result.text,
+                    trace_id=result.trace_id,
+                    cut_off=result.cut_off,
+                    prompt_version=prompt.version,
+                )
+            else:
+                asked = _messages("", detail, context, how)[1]["content"]
+                work = await ai_worker.run(
+                    cfg,
+                    gateway,
+                    AI_PRINCIPAL,
+                    asked,
+                    model_class=ai_class,  # type: ignore[arg-type]
+                    task="ai-assignment",
+                    session_id=f"task-{task_id}",
+                    by=section_draft.by(task_id),
+                    replaces=True,
+                    person=detail.issued_by,
+                    max_tokens=MAX_TOKENS.get(ai_class, 1500),
+                    timeout_s=TIMEOUT_S,
+                    metadata={**meta, "prompt_name": ai_prompt.WORKER_NAME},
+                )
         except LlmUnavailable as exc:
             await _wait(ctx, task_id, f"{exc} Поручение ждёт: повторите, когда шлюз ответит.")
             return
@@ -459,10 +376,11 @@ async def run(
                 f"Шлюз моделей не ответил ({type(exc).__name__}). Поручение ждёт: повторите позже.",
             )
             return
-        if not result.text.strip():
+        kept = await asyncio.to_thread(_standing, cfg, work)
+        if not work.text.strip() and not kept:
             await _wait(ctx, task_id, "Модель вернула пустой ответ. Поручение ждёт: повторите.")
             return
-        if result.cut_off:
+        if work.cut_off:
             # Half a document is not a result: a person could admit it without noticing.
             await _wait(
                 ctx,
@@ -471,52 +389,31 @@ async def run(
                 "Разделите поручение на части или повторите.",
             )
             return
-        text, files = result.text.strip(), []
-        if part is not None and section_draft.nothing_to_edit(text):
-            part = None  # the answer says why; there is no draft to keep
-        if part is not None:
-            try:
-                trial = await asyncio.to_thread(section_draft.try_out, cfg.repo_root, part, text)
-                faults = trial.faults
-            except section_draft.SectionDraftError as exc:
-                trial, faults = None, [str(exc)]
-            if faults:
-                # one more try with what code found; what it cannot mend goes to the person
-                again = await _second_try(
-                    gateway, ai_class, messages, text, faults, detail, task_id, prompt.version
-                )
-                if again is not None:
-                    try:
-                        better = await asyncio.to_thread(
-                            section_draft.try_out, cfg.repo_root, part, again.text.strip()
-                        )
-                    except section_draft.SectionDraftError:
-                        better = None
-                    if better is not None and (
-                        trial is None or len(better.faults) <= len(trial.faults)
-                    ):
-                        trial, result = better, again
-            if trial is None:
-                await _wait(
-                    ctx,
-                    task_id,
-                    f"Правки не приняты порталом, черновик не сдан: {faults[0]} Повторите.",
-                )
-                return
-            record = await asyncio.to_thread(
-                section_draft.keep, cfg.repo_root, part, trial, task_id
+        if part is not None and not kept and work.faults:
+            await _wait(
+                ctx,
+                task_id,
+                f"Правки не приняты порталом, черновик не сдан: {work.faults[-1]} Повторите.",
             )
-            said = await asyncio.to_thread(section_draft.outcome, cfg.repo_root, part, record)
-            text = f"{trial.words}\n\n{said}"
-            files = [(record["files"][0], trial.table.encode("utf-8"))]
+            return
+        text, files = work.text.strip(), []
+        for record in kept:
+            # an edit the answer kept: the draft lies beside the returns of people
+            said = await asyncio.to_thread(
+                section_draft.outcome, cfg.repo_root, sections.by_key(record["section"]), record
+            )
+            text = f"{text}\n\n{said}"
+            name = record["files"][0]
+            path = section_return.file_of(cfg.repo_root, record["number"], name)
+            files.append((name, await asyncio.to_thread(path.read_bytes)))
         await asyncio.to_thread(
             task_store.submit_result,
             ctx,
             task_id,
             AI_PRINCIPAL,
-            files=[("answer.md", _answer_file(detail, text, prompt.version)), *files],
+            files=[("answer.md", _answer_file(detail, text, work.prompt_version)), *files],
             note=text,
-            trace_id=result.trace_id,
+            trace_id=work.trace_id,
         )
     except Exception:
         logger.exception("AI assignment %s crashed", task_id)

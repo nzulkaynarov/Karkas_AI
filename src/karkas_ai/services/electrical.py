@@ -1040,6 +1040,26 @@ def groups(eo: Electrics) -> list[Group]:
     return sorted(out, key=lambda g: keys.index(g.key))
 
 
+def load(eo: Electrics) -> dict[str, float]:
+    """The power the section's lines ask of its input: installed, with each line's share
+    that works at once, and all together by the input's own share; the current by its volts."""
+    inp = rules_of(eo).get("input") or {}
+    found = groups(eo)
+    installed = sum(g.watts for g in found) / 1000
+    design = sum(g.watts * g.demand for g in found) / 1000
+    at_once = round(design, 2) * float(inp.get("together", 1))
+    volts, phases = float(inp.get("volts", 230)), int(inp.get("phases", 1))
+    per_phase = at_once * 1000 / volts / (phases if phases > 1 else 1)
+    return {
+        "installed_kw": round(installed, 2),
+        "design_kw": round(design, 2),
+        "at_once_kw": round(at_once, 2),
+        "amps": float(round(per_phase)),
+        "phases": float(phases),
+        "volts": volts,
+    }
+
+
 def feeder_m(eo: Electrics) -> int | None:
     """Metres of the line from the plot's main cabinet to the house panel, by the ceiling."""
     found = eo.points

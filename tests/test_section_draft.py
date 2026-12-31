@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +22,10 @@ HEAD = "номер;помещение;прибор;где;вдоль;попер�
 KEPT = [WIRES[0], WIRES[1], WIRES[3], WIRES[4]]  # at the drain, by the sink, behind the radiator
 
 
-def _answer(*rows: str, words: str = "Сдвигаю розетку из-за радиатора.") -> str:
-    return f"{words}\n\n```правки\n{HEAD}\n" + "\n".join(rows) + "\n```"
+def _rows(*rows: str) -> list[dict[str, str]]:
+    """Rows as the ИИ-ГИП names them: only the cells it gives."""
+    names = HEAD.split(";")
+    return [{c: v for c, v in zip(names, row.split(";"), strict=True) if v} for row in rows]
 
 
 def _house(root: Path) -> Path:
@@ -42,7 +46,9 @@ def test_the_walls_where_the_parts_meet_are_told_with_what_stands_on_them(tmp_pa
 def test_a_draft_is_kept_as_a_return_and_the_table_stays(tmp_path: Path) -> None:
     repo = _house(tmp_path)
     before = (repo / ELECTRICS.table).read_text(encoding="utf-8")
-    trial = section_draft.try_out(repo, ELECTRICS, _answer("4;;;;2700;;;;;;;"))
+    trial = section_draft.try_rows(
+        repo, ELECTRICS, _rows("4;;;;2700;;;;;;;"), words="Сдвигаю розетку из-за радиатора."
+    )
     assert trial.words == "Сдвигаю розетку из-за радиатора." and trial.faults == []
     record = section_draft.keep(repo, ELECTRICS, trial, 7)
     assert record["by"] == "ИИ-ГИП (черновик, поручение № 7)"
@@ -55,9 +61,7 @@ def test_a_draft_is_kept_as_a_return_and_the_table_stays(tmp_path: Path) -> None
     assert "Черновик принят как возврат № 1 и ждёт решения ГИП" in said
     assert "Пересечений раздела сейчас 6; с этой правкой уйдёт 1, останется 5." in said
     # the next draft of the same assignment takes the place of the one nobody decided on
-    again = section_draft.try_out(
-        repo, ELECTRICS, _answer("4;;;;2800;;;;;;;", "1;;socket_wet_1;;2300;;;;;;;")
-    )
+    again = section_draft.try_rows(repo, ELECTRICS, _rows("4;;;;2700;;;;;;;", "2;;;;3500;;;;;;;"))
     assert section_draft.keep(repo, ELECTRICS, again, 7)["number"] == 2
     first, second = (section_return.load(repo, n) for n in (1, 2))
     assert first["dismissed"]["by"] == "ИИ-ГИП: есть новый черновик"
@@ -66,16 +70,12 @@ def test_a_draft_is_kept_as_a_return_and_the_table_stays(tmp_path: Path) -> None
 
 def test_what_code_cannot_take_is_named(tmp_path: Path) -> None:
     repo = _house(tmp_path)
-    with pytest.raises(section_draft.SectionDraftError, match="нет блока правок"):
-        section_draft.try_out(repo, ELECTRICS, "Сдвигаю розетку на 600 мм.")
     with pytest.raises(section_draft.SectionDraftError, match="Точки № 99 в таблице нет"):
-        section_draft.try_out(repo, ELECTRICS, _answer("99;;;;2700;;;;;;;"))
-    with pytest.raises(section_draft.SectionDraftError, match="ячеек 3, а нужно 12"):
-        section_draft.try_out(repo, ELECTRICS, _answer("4;;2700"))
+        section_draft.try_rows(repo, ELECTRICS, _rows("99;;;;2700;;;;;;;"))
     with pytest.raises(section_draft.SectionDraftError, match="попадает в проём"):
-        section_draft.try_out(repo, ELECTRICS, _answer("1;;;;1500;;1000;;;;;"))
+        section_draft.try_rows(repo, ELECTRICS, _rows("1;;;;1500;;1000;;;;;"))
     # an edit that only trades one clash for another is taken, and named for a second try
-    trial = section_draft.try_out(repo, ELECTRICS, _answer("2;;;;3500;;;;;;;"))
+    trial = section_draft.try_rows(repo, ELECTRICS, _rows("2;;;;3500;;;;;;;"))
     assert trial.faults == [
         "Правка приносит новое пересечение: № 2 Розетка, мест 2, Кухня: 200 мм от прибора "
         "«Раковина» (№ 1); ближе 600 мм ставят с защитой от брызг"
@@ -85,15 +85,26 @@ def test_what_code_cannot_take_is_named(tmp_path: Path) -> None:
     assert not (repo / section_return.RETURNS).exists()
 
 
+def _edit(*rows: str, keep: bool = True) -> dict[str, Any]:
+    return {"section": "electrics", "rows": _rows(*rows), "keep": keep, "why": "Из-за радиатора."}
+
+
 class _Model:
-    def __init__(self, *answers: str) -> None:
+    """Answers in turn: a dict is an edit it asks the portal to try, a string its last word."""
+
+    def __init__(self, *answers: str | dict[str, Any]) -> None:
         self.answers, self.calls = list(answers), []  # type: ignore[var-annotated]
 
-    async def complete(self, model_class: str, messages: list[dict[str, str]]) -> LlmResult:
-        self.calls.append(messages)
+    async def complete(self, model_class: str, messages: list[dict[str, Any]]) -> LlmResult:
+        self.calls.append(list(messages))
         route = Route(model_class, "luna-pro", "openai/luna-pro", "", None, True, False)  # type: ignore[arg-type]
-        text = self.answers[min(len(self.calls), len(self.answers)) - 1]
-        return LlmResult(text=text, route=route, latency_ms=5, trace_id="t", cut_off=False)
+        said = self.answers[min(len(self.calls), len(self.answers)) - 1]
+        if isinstance(said, str):
+            return LlmResult(text=said, route=route, latency_ms=5, trace_id="t", cut_off=False)
+        call = {"id": f"c{len(self.calls)}", "name": "edit", "arguments": json.dumps(said)}
+        return LlmResult(
+            text="", route=route, latency_ms=5, trace_id="t", cut_off=False, tool_calls=[call]
+        )
 
 
 def _desk(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, model: _Model) -> TestClient:
@@ -110,9 +121,11 @@ def test_the_instruction_hands_in_the_draft_after_a_second_try(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = _Model(
-        "Розетку № 4 надо сдвинуть на 600 мм.",  # no edits code can read
-        _answer("4;;;;2700;;;;;;;"),
-        _answer("4;;;;2900;;;;;;;", words="Сдвигаю дальше, как просили."),
+        _edit("99;;;;2700;;;;;;;"),  # a point the table lacks: the portal says so
+        _edit("4;;;;2700;;;;;;;"),
+        "Сдвигаю розетку из-за радиатора.",
+        _edit("4;;;;2900;;;;;;;"),
+        "Сдвигаю дальше, как просили.",
     )
     table = tmp_path / ELECTRICS.table
     with _desk(monkeypatch, tmp_path, model) as client:
@@ -122,13 +135,14 @@ def test_the_instruction_hands_in_the_draft_after_a_second_try(
         task = _wait_done(client, made.json()["id"], GIP)
         assert task["state"] == "approval", task["events"][-1]
         asked = model.calls[0][1]["content"]
-        assert "```правки" in asked and "## Стены, где есть пересечения" in asked
-        assert (
-            "Портал проверил блок правок и нашёл:\n- В ответе нет блока"
-            in (model.calls[1][-1]["content"])
-        )
+        assert "edit с keep: true" in asked and "## Стены, где есть пересечения" in asked
+        assert "Не получилось: Точки № 99 в таблице нет" in model.calls[1][-1]["content"]
+        assert "Сохранено как возврат № 1" in model.calls[2][-1]["content"]
         result = task["results"][0]
-        assert [f["name"] for f in result["files"]] == ["answer.md", "ЭО_точки_черновик.csv"]
+        names = [f["name"] for f in result["files"]]
+        assert names[0] == "answer.md" and re.fullmatch(
+            r"ЭО_точки_черновик_[0-9a-f]{8}\.csv", names[1]
+        )
         assert all(c["ok"] for c in result["checks"])
         assert "```" not in result["note"]
         assert "Черновик принят как возврат № 1 и ждёт решения ГИП" in result["note"]
@@ -150,7 +164,7 @@ def test_the_instruction_hands_in_the_draft_after_a_second_try(
 def test_an_answer_without_usable_edits_is_not_handed_in(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    model = _Model("Сдвиньте розетку сами.")
+    model = _Model(_edit("99;;;;2700;;;;;;;"), "Сдвиньте розетку сами.")
     with _desk(monkeypatch, tmp_path, model) as client:
         made = client.post("/api/ai/assignments", json={"key": "draft_electrics"}, headers=GIP)
         task = _wait_done(client, made.json()["id"], GIP)

@@ -19,7 +19,7 @@ export function AssistantSheet({
       open={open}
       onClose={onClose}
       title={AI_NAME}
-      description="Готовит изменение и показывает «было → станет». В модель оно попадает, когда вы его примете."
+      description="Отвечает по данным объекта и готовит правки. В таблицы правка попадает, когда её внесёт ГИП."
       className="[&>div:last-child]:p-0"
     >
       <AiCopilotPanel onJobQueued={onJobQueued} onDataChanged={onDataChanged} />

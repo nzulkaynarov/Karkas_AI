@@ -14,6 +14,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 import shutil
 from collections.abc import Callable
 from dataclasses import replace
@@ -25,7 +26,14 @@ from ezdxf import recover
 from ezdxf.lldxf.const import DXFError
 from openpyxl import load_workbook
 
-from karkas_ai.services import base_plan, clashes, object_plan, object_purchase, section_files
+from karkas_ai.services import (
+    base_plan,
+    clashes,
+    object_plan,
+    object_purchase,
+    section_cost,
+    section_files,
+)
 from karkas_ai.services.section_files import CEILING, FLAT, FLOOR, OUTSIDE, Row, SectionFileError
 from karkas_ai.services.sections import ELECTRICS, TABLES, RoomTable, Section, by_key
 from karkas_ai.services.sections import objects as sections_over
@@ -38,6 +46,7 @@ PLAN_FILE = "План_дома.dxf"
 MOVED_MM = 5  # a smaller step is the rounding of a program, not somebody's edit
 AT_WALL_MM = 300  # farther from every wall than this: the point is not on a wall
 _MARK = "Сделано на основе версии: "
+_NAMED = re.compile(r"_([0-9a-f]{8})\.csv$")
 _WORDS = {
     "room": "помещение", "key": "прибор", "place": "где", "along": "вдоль", "across": "от севера",
     "height": "высота", "line": "линия", "control": "клавиша", "length": "длина", "turn": "поворот",
@@ -73,6 +82,19 @@ def out_of(repo_root: Path, section: Section | RoomTable) -> Path:
     """Where the section's files are given out: an object's lie in the object's folder."""
     own = getattr(section, "object", "")
     return repo_root / OUT / object_plan.slug(own) if own else repo_root / OUT
+
+
+def taken(repo_root: Path, section: Section, text: str) -> str:
+    """Keep this text of the table as a version somebody took, and give its mark: what was
+    made from it is later compared with this version, not with the table of that day."""
+    kept = repo_root / ISSUED
+    kept.mkdir(parents=True, exist_ok=True)
+    mark = _mark(text)
+    if not (kept / f"{mark}.csv").is_file():
+        (kept / f"{mark}.csv").write_text(text, encoding="utf-8")
+        house = json.dumps(plan_of(repo_root, section).get("sources") or {}, sort_keys=True)
+        (kept / f"{mark}.base.json").write_text(house, encoding="utf-8")
+    return mark
 
 
 def issue(repo_root: Path, section: Section = ELECTRICS) -> list[Row]:
@@ -422,6 +444,9 @@ def _compare_files(
             raise SectionFileError(f"«{path.name}»: нужны одна таблица (XLSX, CSV) и один DXF.")
     if table is None and drawn is None:
         raise SectionFileError("Нужна таблица точек (XLSX, CSV) или чертёж (DXF).")
+    if not mark:  # a table whose name ends with the mark of the version it was made from
+        named = [_NAMED.search(p.name) for p in files if p.suffix.lower() == ".csv"]
+        mark = next((m.group(1) for m in named if m), "")
     taken = repo_root / ISSUED / f"{mark}.csv"
     known = bool(mark) and mark.isalnum() and taken.is_file()
     rows, says = compare(plan, now, _read(taken) if known else now, table, drawn, remove, section)
@@ -434,6 +459,9 @@ def _compare_files(
         note = f"{what} изменился после того, как файл был взят: точки сверены с нынешними стенами"
         says["look"].insert(0, note)
     says["effect"] = section.effect(plan, now, rows) if rows != now else []
+    says["money"] = (
+        section_cost.difference(repo_root, section, plan, now, rows) if rows != now else []
+    )
     text = section_files.rows_csv(rows)
     met, over = rows != now, section.object  # an object's sections meet over its own plan
     says["clashes"] = clashes.added(repo_root, section.table, text, over) if met else []
@@ -564,6 +592,7 @@ _PARTS = (
     ("changed", "Изменено"), ("new", "Новые точки"), ("removed", "Убрано"),
     ("refused", "Не принято"), ("look", "Посмотреть"),
     ("effect", "Что изменится в ведомости"),
+    ("money", "Что изменится в закупке"),
     ("clashes", "Пересечения с другими разделами и домом"),
     ("cleared", "Пересечения, которые уйдут"),
 )  # fmt: skip

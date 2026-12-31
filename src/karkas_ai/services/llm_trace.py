@@ -40,15 +40,20 @@ def build_batch(
     tags: list[str],
     model: str,
     model_class: str,
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     output: str,
     usage: dict[str, int],
     started: float,
     ended: float,
     error: str | None,
     metadata: dict[str, Any],
+    step: bool = False,
 ) -> list[dict[str, Any]]:
-    """Ingestion events for one call: a trace and its one generation."""
+    """Ingestion events for one call: a trace and its one generation.
+
+    A `step` is one call of a piece of work that makes several: its generation joins the
+    trace the work opened (`schedule_work`), and the trace itself is left as it is.
+    """
     meta = {"model_class": model_class, **metadata}
     gen: dict[str, Any] = {
         "id": uuid.uuid4().hex,
@@ -70,6 +75,14 @@ def build_batch(
             "output": usage.get("output", 0),
             "unit": "TOKENS",
         }
+    generation = {
+        "id": uuid.uuid4().hex,
+        "timestamp": _iso(ended),
+        "type": "generation-create",
+        "body": gen,
+    }
+    if step:
+        return [generation]
     return [
         {
             "id": uuid.uuid4().hex,
@@ -86,12 +99,7 @@ def build_batch(
                 "metadata": meta,
             },
         },
-        {
-            "id": uuid.uuid4().hex,
-            "timestamp": _iso(ended),
-            "type": "generation-create",
-            "body": gen,
-        },
+        generation,
     ]
 
 
@@ -121,6 +129,87 @@ def schedule(cfg: Settings, **event: Any) -> None:
     task = loop.create_task(send(cfg, build_batch(**event)))
     _pending.add(task)
     task.add_done_callback(_pending.discard)
+
+
+def _later(cfg: Settings, batch: list[dict[str, Any]]) -> None:
+    if not enabled(cfg):
+        return
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    task = loop.create_task(send(cfg, batch))
+    _pending.add(task)
+    task.add_done_callback(_pending.discard)
+
+
+def schedule_work(
+    cfg: Settings,
+    *,
+    trace_id: str,
+    name: str,
+    user: str | None,
+    session_id: str | None,
+    tags: list[str],
+    asked: str,
+    output: str,
+    started: float,
+    metadata: dict[str, Any],
+) -> None:
+    """The trace of a piece of work made of several calls and tools: what was asked and
+    what was answered in the end. Sent again with the answer, it completes the same trace."""
+    _later(
+        cfg,
+        [
+            {
+                "id": uuid.uuid4().hex,
+                "timestamp": _iso(started),
+                "type": "trace-create",
+                "body": {
+                    "id": trace_id,
+                    "name": name,
+                    "userId": user or "anonymous",
+                    "sessionId": session_id or "karkas-desk",
+                    "tags": tags,
+                    "input": asked,
+                    "output": output,
+                    "metadata": metadata,
+                },
+            }
+        ],
+    )
+
+
+def schedule_tool(
+    cfg: Settings,
+    *,
+    trace_id: str,
+    name: str,
+    asked: dict[str, Any],
+    output: str,
+    started: float,
+    ended: float,
+) -> None:
+    """One tool the ИИ-ГИП used inside a piece of work: a span of that work's trace."""
+    _later(
+        cfg,
+        [
+            {
+                "id": uuid.uuid4().hex,
+                "timestamp": _iso(ended),
+                "type": "span-create",
+                "body": {
+                    "id": uuid.uuid4().hex,
+                    "traceId": trace_id,
+                    "name": f"tool:{name}",
+                    "startTime": _iso(started),
+                    "endTime": _iso(ended),
+                    "input": asked,
+                    "output": output[:4000],
+                },
+            }
+        ],
+    )
 
 
 def schedule_score(

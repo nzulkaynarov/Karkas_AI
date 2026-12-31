@@ -27,7 +27,7 @@ from karkas_ai.services import (
 )
 from karkas_ai.services.ceilings import Ceiling
 from karkas_ai.services.section_files import FLAT, OUTSIDE, Row
-from karkas_ai.services.sections import CEILINGS, ELECTRICS, WATER, for_object, objects
+from karkas_ai.services.sections import CEILINGS, ELECTRICS, WATER, for_object, kept, objects
 
 RULES = Path(__file__).resolve().parents[3] / "templates" / "sections" / "checks.json"
 
@@ -142,8 +142,16 @@ def _at_the_shower(wires: list[Row], water: list[Row], both: tuple[str, str]) ->
     return out
 
 
+#: One more part of points laid over the same plan: its name, its rows, its catalog.
+More = tuple[str, list[Row], dict[str, dict[str, Any]]]
+
+
 def _under_ceilings(
-    plan: dict[str, Any], rows: list[Ceiling], wires: list[Row], water: list[Row]
+    plan: dict[str, Any],
+    rows: list[Ceiling],
+    wires: list[Row],
+    water: list[Row],
+    more: tuple[More, ...] = (),
 ) -> list[Clash]:
     devices, fixtures = object_library.library(), plumbing.catalog()
     count = ceilings.of_table(plan, rows, wires)
@@ -152,13 +160,17 @@ def _under_ceilings(
         if not ceilings.drop(count, row):
             continue
         room = count.room(row.room)
-        for part, table, catalog in ((ELECTRICS, wires, devices), (WATER, water, fixtures)):
+        for name, table, catalog in (
+            (ELECTRICS.name, wires, devices),
+            (WATER.name, water, fixtures),
+            *more,
+        ):
             for p in table:
                 if p.room == row.room and p.place not in FLAT and p.height >= row.level:
                     out.append(
                         Clash(
-                            (CEILINGS.name, part.name),
-                            f"{part.name}, {_what(p, catalog)}, {row.room}: высота {p.height} — "
+                            (CEILINGS.name, name),
+                            f"{name}, {_what(p, catalog)}, {row.room}: высота {p.height} — "
                             f"выше лица потолка {row.level}",
                         )
                     )
@@ -177,17 +189,36 @@ def of(
     rows: list[Ceiling],
     names: tuple[str, str] = (ELECTRICS.name, WATER.name),
     base: str = "Дом",
+    more: tuple[More, ...] = (),
 ) -> list[Clash]:
     """Every place where the parts meet, as they are in these tables.
 
-    `names` are the two sections as their parts are called, `base` is what they lie over.
+    `names` are the two sections as their parts are called, `base` is what they lie over;
+    `more` are the sections kept as data: a point of theirs in an opening or above the face
+    of a ceiling is a clash like any other.
     """
     return [
         *_in_openings(plan, wires, object_library.library(), names[0], base),
         *_in_openings(plan, water, plumbing.catalog(), names[1], base),
+        *(
+            c
+            for name, table, catalog in more
+            for c in _in_openings(plan, table, catalog, name, base)
+        ),
         *_wires_and_water(plan, wires, water, names),
-        *_under_ceilings(plan, rows, wires, water),
+        *_under_ceilings(plan, rows, wires, water, more),
     ]
+
+
+def _more(repo_root: Path, given: dict[str, str], over: str = "") -> tuple[More, ...]:
+    """The tables of the sections kept as data, over the house or over an object."""
+    out = []
+    for section in kept():
+        part = for_object(section, over) if over else section
+        text = _text(repo_root, part.table, given)
+        if text:
+            out.append((part.name, section_files.parse_csv(text), part.catalog()))
+    return tuple(out)
 
 
 def _text(repo_root: Path, path: Path, given: dict[str, str]) -> str:
@@ -210,6 +241,7 @@ def find(repo_root: Path, given: dict[str, str] | None = None, over: str = "") -
             [],
             (wires.name, water.name),
             over,
+            _more(repo_root, given or {}, over),
         )
     texts = {
         part.key: _text(repo_root, part.table, given or {}) for part in (ELECTRICS, WATER, CEILINGS)
@@ -219,6 +251,7 @@ def find(repo_root: Path, given: dict[str, str] | None = None, over: str = "") -
         section_files.parse_csv(texts["electrics"]) if texts["electrics"] else [],
         section_files.parse_csv(texts["water"]) if texts["water"] else [],
         ceilings.parse_csv(texts["ceilings"]) if texts["ceilings"] else [],
+        more=_more(repo_root, given or {}),
     )
 
 

@@ -15,6 +15,8 @@ from pypdf import PdfReader
 
 from karkas_ai.services import (
     ai_tools,
+    ceilings,
+    clashes,
     counted,
     release,
     section_cost,
@@ -24,6 +26,7 @@ from karkas_ai.services import (
     start,
 )
 from karkas_ai.services.auth import Principal
+from karkas_ai.services.ceilings import Ceiling
 from karkas_ai.services.section_files import CEILING, OUTSIDE, Row
 from tests.test_section_return import HOUSE, NEXT, ROOM, repo  # noqa: F401
 
@@ -194,6 +197,23 @@ def test_the_ai_gip_reads_it_and_the_release_keeps_it(data: Path) -> None:
     assert "air" in {part["key"] for part in own}
     kept = {path.name for _, path in release.contents(data)}
     assert {"tt_points.csv", "ТТ_точки.xlsx", "ТТ_листы.pdf"} <= kept
+
+
+def test_its_points_meet_the_house_and_the_ceilings(data: Path) -> None:
+    assert clashes.find(data) == []
+    (data / ceilings.TABLE).parent.mkdir(parents=True, exist_ok=True)
+    (data / ceilings.TABLE).write_text(
+        ceilings.rows_csv([Ceiling(ROOM, "gkl", 2100)]), encoding="utf-8"
+    )
+    found = [c.text for c in clashes.find(data)]
+    assert any(
+        "Воздух, № 1 Приточная установка" in t and "выше лица потолка 2100" in t for t in found
+    )
+    in_window = section_files.rows_csv(
+        [*ROWS, Row(5, ROOM, "outlet", "юг", 1500, 0, 1200, x=1500, y=400)]
+    )
+    new = clashes.added(data, Path(TABLE), in_window)
+    assert len(new) == 1 and "Воздух, № 5 Вывод в стене" in new[0] and "проём" in new[0]
 
 
 def test_an_outside_point_is_seated_on_the_face(data: Path) -> None:

@@ -12,6 +12,11 @@ A section also lies over an object of the plot that stands by a file of its own
 object's folder beside the house's (`…/<object>/eo_points.csv`) and, beside that table, what
 the object has of its own instead of the house's (`eo_rules.json`: the lines of its panel,
 its input, what to check, how it is called on the sheets). Its key is `electrics@<object>`.
+
+A section may also be kept wholly as data (`templates/sections/parts/<key>.json`, read anew
+after an edit; counted by `services/counted.py`): its letters, layers, signs, devices, lines
+and checks are a record, so a new section is added without code. `ALL` and `PARTS` name the
+sections of code first, then the ones kept as data.
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ from typing import Any
 
 from karkas_ai.services import (
     ceilings,
+    counted,
     electrical,
     object_library,
     object_plan,
@@ -56,6 +62,7 @@ class Section:
     about: str = ""  # what the table holds, for the person who takes the files
     led_by: tuple[str, ...] = ()  # sections of the team that lead it, beside its table's own
     object: str = ""  # the object of the plot it lies over; empty: the house
+    data: dict[str, Any] | None = None  # the record of a section kept as data
 
     def file(self, what: str) -> str:
         """The name of a file given out: `ЭО_точки.xlsx`, an object's under its own name."""
@@ -196,14 +203,130 @@ CEILINGS = RoomTable(
     about="Тип, отметка, ниши карниза, люки и решётки. Светильники берутся из электрики.",
     led_by=("design",),
 )
-ALL = (ELECTRICS, WATER)  # the sections of points
+CODED = (ELECTRICS, WATER)  # the sections of points counted by code of their own
 TABLES = (CEILINGS,)
-PARTS: tuple[Section | RoomTable, ...] = (*ALL, *TABLES)  # the parts of the house
 #: A section over an object: how it is counted, and the file of the object's own rules.
 _OBJECT: dict[str, tuple[Callable[[str, Said], dict[str, Any]], str]] = {
     ELECTRICS.key: (_electrics, "eo_rules.json"),
     WATER.key: (_water, "vk_rules.json"),
 }
+_ROOT = Path(__file__).resolve().parents[3]  # the records of data are the code's own templates
+_kept: tuple[tuple[tuple[str, float], ...], tuple[Section, ...]] = ((), ())
+
+
+def _counted(record: dict[str, Any], title: str = HOUSE, said: Said = dict) -> dict[str, Any]:
+    """What is counted from the table of a section kept as data."""
+
+    def count(plan: Plan, rows: Rows) -> counted.Counted:
+        return counted.of_table(plan, rows, record, said())
+
+    def lines() -> dict[str, str]:
+        spec = counted.spec_of(record, said())
+        return {key: str(line["name"]) for key, line in spec["lines"].items()}
+
+    def sheets(plan: Plan, rows: Rows) -> bytes:
+        from karkas_ai.services import counted_sheets
+
+        return counted_sheets.sheets_pdf(count(plan, rows), title)
+
+    return {
+        "lines": lines,
+        "sheets": sheets,
+        "effect": _effect(count, counted.materials, counted.remarks),
+        "materials": lambda plan, rows: counted.materials(count(plan, rows)),
+        "said": said,
+    }
+
+
+def _of_record(record: dict[str, Any]) -> Section:
+    words = tuple(record.get("plural") or ("точка", "точки", "точек"))
+    return Section(
+        key=str(record["key"]),
+        name=str(record["name"]),
+        standard=counted.standard(record),
+        table=Path(str(record["table"])),
+        package="",  # no contractor's package is counted from a section of data yet
+        prices=Path(str(record.get("prices") or f"{record['table']}.prices.json")),
+        catalog=lambda: counted.catalog(record),
+        words=(str(words[0]), str(words[1]), str(words[2])),
+        about=str(record.get("about") or ""),
+        led_by=tuple(str(x) for x in record.get("led_by") or ()),
+        data=record,
+        **_counted(record),
+    )
+
+
+def kept() -> tuple[Section, ...]:
+    """The sections kept as data, read anew when a record changes.
+
+    A record that does not read, or one that takes the key or the letters of another
+    section, is left out and named by `refused()`: the other sections go on working.
+    """
+    global _kept
+    folder = _ROOT / counted.PARTS
+    seen = tuple((p.name, p.stat().st_mtime) for p in sorted(folder.glob("*.json")))
+    if seen != _kept[0] or not seen:
+        _kept = (seen, tuple(section for section, _ in _read_kept() if section is not None))
+    return _kept[1]
+
+
+def _read_kept() -> list[tuple[Section | None, str]]:
+    """Each record as a section, or the reason it is refused."""
+    out: list[tuple[Section | None, str]] = []
+    keys = {s.key for s in (*CODED, *TABLES)} | {"base", "object"}
+    codes = {s.standard.code for s in CODED} | {"ПТ", "АР"}
+    tables = {s.table.name for s in (*CODED, *TABLES)}
+    for path in sorted((_ROOT / counted.PARTS).glob("*.json")):
+        try:
+            record = counted.read(path)
+            taken = [
+                f"{what} «{value}» уже занято"
+                for what, value, held in (
+                    ("ключ", str(record["key"]), keys),
+                    ("буквы", str(record["code"]), codes),
+                    ("имя таблицы", Path(str(record["table"])).name, tables),
+                )
+                if value in held
+            ]
+            if "@" in str(record["key"]):
+                taken.append("в ключе не может быть «@»")
+            if taken:
+                raise counted.CountedError(f"Запись раздела «{path.name}»: {'; '.join(taken)}.")
+            section = _of_record(record)
+        except (counted.CountedError, KeyError, TypeError, ValueError) as exc:
+            out.append((None, str(exc) or f"Запись раздела «{path.name}» не читается."))
+            continue
+        keys.add(section.key)
+        codes.add(section.standard.code)
+        tables.add(section.table.name)
+        out.append((section, ""))
+    out.sort(key=lambda item: int((item[0].data or {}).get("order") or 100) if item[0] else 0)
+    return out
+
+
+def refused() -> list[str]:
+    """Why a record of data is not a section now, for the one who edits it."""
+    return [why for section, why in _read_kept() if section is None]
+
+
+def points() -> tuple[Section, ...]:
+    """Every section of points of the house: the coded ones, then the ones kept as data."""
+    return (*CODED, *kept())
+
+
+def house() -> tuple[Section | RoomTable, ...]:
+    """Every part of the house that is taken and returned."""
+    return (*points(), *TABLES)
+
+
+def __getattr__(name: str) -> Any:
+    # `sections.ALL` and `sections.PARTS` are read at every use: a record of data may have
+    # been added or edited since the process started.
+    if name == "ALL":
+        return points()
+    if name == "PARTS":
+        return house()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def for_object(section: Section, name: str, repo_root: Path | None = None) -> Section:
@@ -211,7 +334,16 @@ def for_object(section: Section, name: str, repo_root: Path | None = None) -> Se
 
     Without `repo_root` the object's own rules are not read: enough to name the section.
     """
-    count, rules = _OBJECT[section.key]
+    count: Callable[[str, Said], dict[str, Any]]
+    if section.data is not None:  # a section of data: the same record, the object's own rules
+        record = section.data
+
+        def count(title: str, said: Said) -> dict[str, Any]:
+            return _counted(record, title, said)
+
+        rules = f"{section.table.stem.split('_')[0]}_rules.json"
+    else:
+        count, rules = _OBJECT[section.key.partition("@")[0]]
     table = section.table.parent / object_plan.slug(name) / section.table.name
 
     def said() -> dict[str, Any]:
@@ -237,7 +369,7 @@ def objects(repo_root: Path, name: str | None = None) -> tuple[Section, ...]:
     for each in object_plan.standing(repo_root):
         if name is not None and each != name:
             continue
-        for section in ALL:
+        for section in points():
             own = for_object(section, each, repo_root)
             if (repo_root / own.table).is_file():
                 out.append(own)
@@ -246,7 +378,7 @@ def objects(repo_root: Path, name: str | None = None) -> tuple[Section, ...]:
 
 def parts(repo_root: Path) -> tuple[Section | RoomTable, ...]:
     """Every part that is taken and returned: the house's, then the objects' sections."""
-    return (*PARTS, *objects(repo_root))
+    return (*house(), *objects(repo_root))
 
 
 def plural(n: int, one: str, few: str, many: str) -> str:
@@ -266,7 +398,7 @@ def leads(part: Section | RoomTable) -> set[str]:
 def by_key(key: str, repo_root: Path | None = None) -> Section | RoomTable:
     """A part by its key; `electrics@<object>` is the section over that object."""
     base, _, name = key.partition("@")
-    for section in PARTS:
+    for section in house():
         if section.key != base:
             continue
         if not name:

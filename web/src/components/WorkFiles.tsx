@@ -31,6 +31,13 @@ export function WorkFiles() {
       <div className="-mb-3 flex justify-end">
         <StandardLink />
       </div>
+      {(filesQ.data?.refused ?? []).length > 0 && (
+        <Notice tone="attention" title="Запись раздела не читается: раздел не показан">
+          {(filesQ.data?.refused ?? []).map((why) => (
+            <div key={why}>{why}</div>
+          ))}
+        </Notice>
+      )}
       <Card>
         {sections.map((section) => (
           <SectionRow key={section.key} section={section} />

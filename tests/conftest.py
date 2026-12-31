@@ -131,3 +131,14 @@ def _empty_tables(migrated_database: str) -> None:
     names = ", ".join(t.name for t in metadata.sorted_tables)
     with get_engine(migrated_database).begin() as conn:
         conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture(autouse=True)
+def _no_data_sections(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A test's object has the sections of code only: the records of sections kept as data
+    (`templates/sections/parts/`) belong to the object in work; a test names its own."""
+    from karkas_ai.services import sections
+
+    monkeypatch.setattr(sections, "_ROOT", tmp_path_factory.mktemp("no_parts"))

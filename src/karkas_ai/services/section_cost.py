@@ -51,7 +51,10 @@ def lines(repo_root: Path, section: Section, plan: dict[str, Any], rows: list[Ro
         for name, unit, n in section.materials(plan, rows)
         if n
     ]
-    for row in section.said().get("purchase", []) if section.object else []:
+    more = section.said().get("purchase", []) if section.object else []
+    if section.data is not None:  # a section of data may name such rows in its own record
+        more = [*(section.data.get("purchase") or []), *more]
+    for row in more:
         price = row.get("price")
         out.append(
             Line(

@@ -309,6 +309,8 @@ class WorkFilesView(BaseModel):
     base_layers: list[str] = Field(default_factory=list)
     #: The columns of a table of points, in their order.
     columns: list[str] = Field(default_factory=list)
+    #: Why a record of a section kept as data is not a section now, for the one who edits it.
+    refused: list[str] = Field(default_factory=list)
 
 
 class PlotObject(BaseModel):

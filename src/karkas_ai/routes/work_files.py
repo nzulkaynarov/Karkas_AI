@@ -48,7 +48,6 @@ from scripts.run_dh_engine import resolve_freecad_python
 MAX_BYTES = 32 * 1024 * 1024
 BASE_FILES = ("Весь_участок.ifc", "Старый_дом.ifc", section_return.PLAN_FILE)
 ELECTRICS_FILES = sections.ELECTRICS.files
-SECTION_FILES = tuple(name for section in sections.PARTS for name in section.files)
 __all__ = ["plural", "register"]
 
 
@@ -210,12 +209,14 @@ def register(app: FastAPI, d: Deps) -> None:
             ],
             base_layers=[name for name, _ in section_files.BASE_LAYERS],
             columns=[c for c, _ in section_files.COLUMNS],
+            refused=sections.refused(),
         )
 
     @app.get("/api/work-files/file/{name}")
     def api_work_file(name: str, object: str = "") -> FileResponse:
         """A file given out; with `object`, a file of a section that lies over that object."""
-        known: tuple[str, ...] = (*BASE_FILES, *SECTION_FILES)
+        # read at every ask: a section kept as data may have been added since the start
+        known: tuple[str, ...] = (*BASE_FILES, *(n for s in sections.house() for n in s.files))
         folder = out
         if object:
             known = tuple(n for s in sections.objects(cfg.repo_root, object) for n in s.files)

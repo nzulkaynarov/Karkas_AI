@@ -1341,6 +1341,8 @@ export interface WorkFilesView {
   base_layers: string[];
   /** The columns of a table of points, in their order. */
   columns: string[];
+  /** Why a record of a section kept as data is not a section now. */
+  refused?: string[];
 }
 
 /** An object of the plot: a zone that waits for its file, or one detailed in a file. */

@@ -22,6 +22,7 @@ from karkas_ai.services import (
     base_plan,
     ceilings,
     clashes,
+    counted,
     electrical,
     finishes,
     general_works,
@@ -245,9 +246,34 @@ def _lines(ctx: Ctx, key: str) -> str:
     section = _section(ctx, key)
     plan, rows = section_return.plan_of(ctx.root, section), _rows(ctx, section)
     base = section.key.partition("@")[0]
+    if section.data is not None:
+        return _counted_lines(section, plan, rows)
     if base == sections.ELECTRICS.key:
         return _electric_lines(section, plan, rows)
     return _water_lines(section, plan, rows)
+
+
+def _counted_lines(section: Section, plan: dict[str, Any], rows: list[section_files.Row]) -> str:
+    """The lines of a section kept as data, as its own count gives them."""
+    c = counted.of_table(plan, rows, section.data or {}, section.said())
+    out = [
+        f"Линии раздела «{section.name}» по таблице, как их считает портал. Длина — путь от "
+        "начала линии вдоль осей дома до точки с запасом: количество для закупки, не трасса.",
+        "линия; материал; точек; метров",
+    ]
+    out += [
+        f"{line['name']}; {line['cable']}; {len(line['points'])}; {line['metres']}"
+        for line in counted.lines(c)
+    ]
+    out.append("Своя длина каждой точки: № точки; прибор; помещение; линия; метров")
+    names = {key: str(line["name"]) for key, line in c.spec["lines"].items()}
+    out += [
+        f"{run.number}; {run.name}; {run.room}; {names.get(run.line, run.line)}; {run.metres}"
+        for run in counted.runs(c)
+    ]
+    notes = counted.remarks(c)
+    out.append("Что проверить: " + ("; ".join(notes) if notes else "замечаний расчёта нет") + ".")
+    return "\n".join(out)
 
 
 def _materials(ctx: Ctx, key: str) -> str:
@@ -591,7 +617,11 @@ def _objects(ctx: Ctx, name: str) -> str:
 def _rules(ctx: Ctx, key: str) -> str:
     part = _part(ctx, key)
     base = part.key.partition("@")[0]
-    if base == sections.ELECTRICS.key:
+    if isinstance(part, Section) and part.data is not None:
+        record = counted.spec_of(part.data, part.said())
+        shown = {k: v for k, v in record.items() if k not in ("signs", "layers", "$comment")}
+        text = json.dumps(shown, ensure_ascii=False)
+    elif base == sections.ELECTRICS.key:
         own = part.said() if isinstance(part, Section) else {}
         r = {**electrical.rules(), **own}
         r = {k: v for k, v in r.items() if k not in ("purchase", "$comment")}
@@ -779,8 +809,9 @@ SCHEMA: list[dict[str, Any]] = [
             "description": (
                 "Данные объекта так, как их считает портал сейчас. Бери отсюда каждое число. "
                 "what: " + "; ".join(f"{k} — {v}" for k, v in TOPICS.items()) + ". "
-                "section — ключ раздела (electrics, water, ceilings; раздел объекта участка "
-                "— «electrics@Название объекта»). Можно звать несколько раз за один шаг."
+                "section — ключ раздела (electrics, water, ceilings и остальные из сводки; "
+                "раздел объекта участка — «electrics@Название объекта»). Можно звать "
+                "несколько раз за один шаг."
             ),
             "parameters": {
                 "type": "object",

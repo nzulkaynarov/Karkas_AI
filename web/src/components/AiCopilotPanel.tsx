@@ -1,11 +1,13 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   Mic,
   Paperclip,
   Send,
   Sparkles,
+  Square,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,7 +17,7 @@ import { Badge, Button, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import { domainName } from "@/lib/glossary";
-import { useDictation } from "@/lib/useDictation";
+import { useRecorder } from "@/lib/useRecorder";
 import { useIsPhone } from "@/lib/useIsPhone";
 import type { AiChatMessage, AiKeptEdit, AiProposal, JobRecord } from "@/types/api";
 
@@ -40,7 +42,34 @@ const QUICK_PROMPTS = [
 ];
 
 /** What the server reads of an attached file (`services/attached.py`). */
-const ACCEPTS = ".pdf,.docx,.pptx,.html,.xlsx,.xlsm,.csv,.txt,.md,.json,.png,.jpg,.jpeg,.webp";
+const ACCEPTS =
+  ".pdf,.docx,.pptx,.html,.xlsx,.xlsm,.csv,.txt,.md,.json," +
+  ".png,.jpg,.jpeg,.webp,.heic,.heif,.gif,.bmp,.tif,.tiff," +
+  ".ogg,.oga,.opus,.mp3,.m4a,.wav,.aac,.flac,.webm,.weba";
+
+/** A talk's own id: what was attached stays with the talk on the server by it. */
+function talkId() {
+  const random = globalThis.crypto?.randomUUID?.();
+  return random ?? `talk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+/** A small look at an attached photo; a kind the browser cannot draw keeps the clip. */
+function Thumb({ file }: { file: File }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    if (!file.type.startsWith("image/") || typeof URL.createObjectURL !== "function") return;
+    const made = URL.createObjectURL(file);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [file]);
+  return url ? (
+    <img src={url} alt="" className="size-6 rounded-sm object-cover" onError={() => setUrl("")} />
+  ) : (
+    <Paperclip className="size-3.5 text-ink-3" aria-hidden="true" />
+  );
+}
 
 /** An answer's text: paragraphs, lists and bold, nothing else of a markup is taken. */
 function Words({ text }: { text: string }) {
@@ -194,15 +223,21 @@ interface AiCopilotPanelProps {
 
 export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelProps) {
   const [input, setInput] = useState("");
+  const phone = useIsPhone();
   const [files, setFiles] = useState<File[]>([]);
   const [steps, setSteps] = useState<string[]>([]);
   const picker = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const talk = useRef(talkId());
+  /** The files the talk holds on the server: the next question sees them too. */
+  const [kept, setKept] = useState<string[]>([]);
+  const [noMic, setNoMic] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const [turns, setTurns] = useState<ChatTurn[]>([
     {
       role: "assistant",
       content:
-        "Спросите про объект: точки, кабели, материалы и цены, план, пересечения, смету, выпуск. Попросите правку — «добавь розетку», «перенеси выключатель» — и я подготовлю её с разницей в закупке. В таблицу она попадёт, когда её внесёт ГИП. К вопросу можно приложить файл.",
+        "Спросите про объект: точки, кабели, материалы и цены, план, пересечения, смету, выпуск. Попросите правку — «добавь розетку», «перенеси выключатель» — и я подготовлю её с разницей в закупке. В таблицу она попадёт, когда её внесёт ГИП. Вопрос можно сказать голосом. К нему можно приложить снимок прибора или шильдика, паспорт, таблицу, голосовую запись — скажу, подходит ли это к проекту.",
     },
   ]);
 
@@ -214,13 +249,14 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
         content: t.content,
         returns: (t.returns ?? []).map((r) => r.number),
       }));
-      return api.aiChat(msg, history, "karkas-desk", attached, (step) =>
+      return api.aiChat(msg, history, talk.current, attached, (step) =>
         setSteps((prev) => [...prev, step]),
       );
     },
     onSettled: () => setSteps([]),
     onSuccess: (res) => {
       const looked = res.looked ?? [];
+      setKept(res.kept ?? []);
       setTurns((prev) => [
         ...prev,
         {
@@ -304,14 +340,38 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
     (phrase: string) => setInput((prev) => (prev ? `${prev} ${phrase}` : phrase)),
     [],
   );
-  const {
-    supported: speechSupported,
-    listening,
-    start: startVoiceDictation,
-  } = useDictation(appendPhrase);
+  const voice = useRecorder(appendPhrase);
+  // A page gets a microphone only by https: the portal says on which port it answers so.
+  const statusQ = useQuery({ queryKey: ["ai-status"], queryFn: api.getAiStatus, enabled: noMic });
+  const securePort = statusQ.data?.https_port;
+  const secure =
+    securePort && typeof window !== "undefined"
+      ? `https://${window.location.hostname}:${securePort}${window.location.pathname}`
+      : "";
+
+  /** Files from the picker, the camera, the clipboard or dropped on the panel. */
+  function addFiles(given: File[]) {
+    const named = given.map((file) =>
+      // a snapshot from the clipboard has no name of its own
+      /^image\.\w+$/.test(file.name)
+        ? new File([file], `снимок-${Date.now().toString(36)}.${file.name.split(".").pop()}`, { type: file.type })
+        : file,
+    );
+    setFiles((prev) => [...prev, ...named.filter((f) => !prev.some((p) => p.name === f.name))]);
+  }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div
+      className="flex h-full min-h-0 flex-col"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        addFiles(Array.from(e.dataTransfer.files));
+      }}
+    >
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
         {turns.map((turn, idx) => (
           <div key={idx} className={turn.role === "user" ? "flex justify-end" : "space-y-2"}>
@@ -447,7 +507,7 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
                 key={file.name}
                 className="flex items-center gap-1 rounded-full border border-line bg-surface py-1 pr-1 pl-3 text-caption text-ink"
               >
-                <Paperclip className="size-3.5 text-ink-3" aria-hidden="true" />
+                <Thumb file={file} />
                 <span className="max-w-48 truncate">{file.name}</span>
                 <button
                   type="button"
@@ -475,7 +535,42 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
             ))}
           </div>
         )}
-        <div className="flex items-end gap-2">
+        {kept.length > 0 && files.length === 0 && (
+          <p className="text-caption text-ink-2">
+            В разговоре остаётся: {kept.join(", ")}. Следующий вопрос можно задать без файла.
+          </p>
+        )}
+        {voice.state === "listening" && (
+          <p role="status" className="text-caption text-danger-ink">
+            Слушаю: {clock(voice.seconds)} из {clock(voice.limit)}. Нажмите на квадрат, когда договорите.
+          </p>
+        )}
+        {voice.state === "writing" && (
+          <p role="status" className="text-caption text-ink-2">
+            Записываю, что услышал…
+          </p>
+        )}
+        {voice.error && (
+          <p role="alert" className="text-caption text-danger-ink">
+            {voice.error}
+          </p>
+        )}
+        {noMic && (
+          <p role="status" className="text-caption text-ink-2">
+            По этому адресу браузер не даёт странице микрофон.{" "}
+            {secure ? (
+              <>
+                Откройте портал по защищённому адресу:{" "}
+                <a href={secure} className="text-brand underline">
+                  {secure}
+                </a>
+                .{" "}
+              </>
+            ) : null}
+            Или запишите голос на телефоне и приложите запись скрепкой.
+          </p>
+        )}
+        <div className="flex flex-col gap-2">
           <Textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -488,8 +583,14 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
                 sendText(input);
               }
             }}
+            onPaste={(e) => {
+              const pasted = Array.from(e.clipboardData.files);
+              if (!pasted.length) return;
+              e.preventDefault();
+              addFiles(pasted);
+            }}
           />
-          <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
             <input
               ref={picker}
               type="file"
@@ -498,40 +599,71 @@ export function AiCopilotPanel({ onJobQueued, onDataChanged }: AiCopilotPanelPro
               className="hidden"
               aria-label="Файл к вопросу"
               onChange={(e) => {
-                const added = Array.from(e.target.files ?? []);
-                setFiles((prev) => [...prev, ...added.filter((f) => !prev.some((p) => p.name === f.name))]);
+                addFiles(Array.from(e.target.files ?? []));
                 e.target.value = "";
               }}
             />
+            {phone && (
+              <>
+                <input
+                  ref={camera}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  aria-label="Снимок к вопросу"
+                  onChange={(e) => {
+                    addFiles(Array.from(e.target.files ?? []));
+                    e.target.value = "";
+                  }}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => camera.current?.click()}
+                  title="Снять прибор, шильдик или место на объекте"
+                  aria-label="Снять камерой"
+                >
+                  <Camera className="size-4" />
+                </Button>
+              </>
+            )}
             <Button
               type="button"
               size="sm"
               variant="secondary"
               onClick={() => picker.current?.click()}
-              title="Приложить файл: PDF, таблицу, документ или снимок"
+              title="Приложить файл: снимок, PDF, таблицу, документ или голосовую запись"
               aria-label="Приложить файл"
             >
               <Paperclip className="size-4" />
             </Button>
-            {speechSupported && (
-              <Button
-                type="button"
-                size="sm"
-                variant={listening ? "danger" : "secondary"}
-                onClick={startVoiceDictation}
-                title="Голосовой ввод"
-              >
-                <Mic className="size-4" />
-              </Button>
-            )}
             <Button
               type="button"
               size="sm"
+              variant={voice.state === "listening" ? "danger" : "secondary"}
+              loading={voice.state === "writing"}
+              onClick={() => {
+                if (!voice.available) setNoMic(true);
+                else if (voice.state === "listening") voice.stop();
+                else void voice.start();
+              }}
+              title="Сказать вопрос голосом"
+              aria-label={voice.state === "listening" ? "Закончить запись" : "Сказать голосом"}
+            >
+              {voice.state === "listening" ? <Square className="size-4" /> : <Mic className="size-4" />}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="ml-auto"
               loading={chatMut.isPending}
               onClick={() => sendText(input)}
               aria-label="Отправить сообщение ИИ"
             >
               <Send className="size-4" />
+              Спросить
             </Button>
           </div>
         </div>

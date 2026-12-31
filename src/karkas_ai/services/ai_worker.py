@@ -122,6 +122,7 @@ async def run(
     history: list[dict[str, str]] | None = None,
     files: dict[str, str] | None = None,
     pictures: list[tuple[str, str]] | None = None,
+    papers: list[tuple[str, str]] | None = None,
     model_class: ModelClass = "work",
     task: str = "assistant-ask",
     session_id: str | None = None,
@@ -140,6 +141,8 @@ async def run(
     assignment's inputs, a remark of a return for rework). `history` is the talk so far.
     `person` is who asks, when it is not the principal (an assignment's instructor).
     `on_step` is told each thing it does, for a page that shows the work going on.
+    `pictures` are photos and `papers` short PDFs as they are (name, data URL): the model
+    sees them itself.
     """
     started = time.time()
     ctx = ai_tools.Ctx(cfg, principal, files=dict(files or {}), by=by, replaces=replaces)
@@ -147,11 +150,16 @@ async def run(
     prompt = await ai_prompt.worker_prompt(cfg, person or principal.name, scope)
     asked = await asyncio.to_thread(_asked, text, ctx, extra)
     content: str | list[dict[str, Any]] = asked
-    if pictures:  # a photo goes to the model as a picture, after the words
-        names = ", ".join(f"«{n}»" for n, _ in pictures)
+    if pictures or papers:  # a photo and a short document go as they are, after the words
+        seen = [
+            f"{word}: " + ", ".join(f"«{n}»" for n, _ in given)
+            for word, given in (("снимки", pictures), ("документы", papers))
+            if given
+        ]
         content = [
-            {"type": "text", "text": f"{asked}\n\nПриложены снимки: {names}."},
-            *({"type": "image_url", "image_url": {"url": url}} for _, url in pictures),
+            {"type": "text", "text": f"{asked}\n\nПриложены {'; '.join(seen)}."},
+            *({"type": "image_url", "image_url": {"url": url}} for _, url in pictures or []),
+            *({"type": "file", "file": {"file_data": url}} for _, url in papers or []),
         ]
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": prompt.text},
@@ -162,7 +170,7 @@ async def run(
     tags = ["client:karkas-desk", f"feature:{task}", f"class:{model_class}"]
     meta = {
         "prompt_version": prompt.version,
-        "files": [*ctx.files, *(n for n, _ in pictures or [])],
+        "files": [*ctx.files, *(n for n, _ in [*(pictures or []), *(papers or [])])],
         **(metadata or {}),
     }
 

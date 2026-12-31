@@ -9,6 +9,7 @@ difference says what was asked. `scripts/ai_control.py` asks them of a running p
 
 from __future__ import annotations
 
+import io
 import json
 import re
 from pathlib import Path
@@ -46,6 +47,35 @@ FACTS = (
 )
 CABLE = "3×2,5"
 ROOM = "Кухня"
+
+
+def picture(what: str) -> bytes:
+    """A photo for a question, drawn here: the face of a device as a phone would take it."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    if what != "breaker_c25":
+        raise ValueError(f"no such picture: {what}")
+    image = Image.new("RGB", (900, 1200), (235, 235, 230))
+    draw = ImageDraw.Draw(image)
+
+    def font(size: int) -> Any:
+        return ImageFont.load_default(size=size)
+
+    draw.rectangle((250, 150, 650, 1050), fill=(250, 250, 248), outline=(60, 60, 60), width=6)
+    for y, size, text in (
+        (200, 40, "ABC Electric"),
+        (280, 48, "MCB-63N"),
+        (380, 110, "C25"),
+        (540, 44, "230/400V~"),
+        (630, 44, " 6000"),
+        (720, 34, "IEC 60898-1"),
+    ):
+        draw.text((300, y), text, font=font(size), fill=(20, 20, 20))
+    draw.rectangle((300, 620, 470, 690), outline=(20, 20, 20), width=4)
+    draw.rectangle((390, 820, 510, 980), fill=(40, 90, 160))
+    out = io.BytesIO()
+    image.rotate(4, expand=True, fillcolor=(235, 235, 230)).save(out, format="JPEG", quality=80)
+    return out.getvalue()
 
 
 def load(repo_root: Path) -> list[dict[str, Any]]:
@@ -163,4 +193,4 @@ def standing(repo_root: Path, numbers: list[int]) -> list[int]:
     return out
 
 
-__all__ = ["FACTS", "QUESTIONS", "check", "facts", "load", "said", "standing"]
+__all__ = ["FACTS", "QUESTIONS", "check", "facts", "load", "picture", "said", "standing"]

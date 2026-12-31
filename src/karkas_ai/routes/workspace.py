@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator, Callable
+from pathlib import PurePath
 from typing import Annotated, Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -38,6 +39,7 @@ from karkas_ai.routes.deps import (
 )
 from karkas_ai.services import (
     attached,
+    heard,
     issue_store,
 )
 from karkas_ai.services.activity_service import list_activity
@@ -50,6 +52,7 @@ from karkas_ai.services.eh_table_service import (
 from karkas_ai.services.intake_service import (
     sanitize_filename,
 )
+from karkas_ai.services.llm_gateway import LlmUnavailable
 from karkas_ai.services.revision_diff_service import (
     get_package_bom_preview,
     get_package_revision_diff,
@@ -115,6 +118,31 @@ def register(app: FastAPI, d: Deps) -> None:
     def api_ai_status() -> AiStatusResponse:
         return ai_service.get_status()
 
+    @app.post("/api/ai/heard")
+    async def api_ai_heard(request: Request, audio: UploadFile) -> dict[str, str]:
+        """What a person said into the microphone, as text for the question's field.
+
+        Nothing is asked of the ИИ-ГИП yet: the person reads what was heard, corrects it
+        and sends it as any typed question.
+        """
+        principal = _principal(request)
+        said = (audio.content_type or "").split(";")[0].strip().lower()
+        kind = heard.RECORDED.get(said) or PurePath(audio.filename or "").suffix.lower()
+        try:
+            text = await heard.write_down(
+                cfg, ai_service.llm, await audio.read(), kind, user=principal.name
+            )
+        except heard.HeardError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except LlmUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except Exception as exc:  # the model's own refusal of a recording
+            logger.exception("speech was not written down")
+            raise HTTPException(
+                status_code=502, detail="Запись не распозналась: скажите ещё раз или напишите."
+            ) from exc
+        return {"text": text}
+
     @app.post("/api/ai/chat", response_model=AiChatResponse)
     async def api_ai_chat(request: Request) -> Response:
         """A question to the ИИ-ГИП, answered at once from the portal's data.
@@ -138,7 +166,14 @@ def register(app: FastAPI, d: Deps) -> None:
                         given.append((item.filename or "файл", await item.read()))
             else:
                 payload = AiChatRequest.model_validate(await request.json())
-            files = await attached.read(cfg, given) if given else None
+
+            async def hear(name: str, data: bytes, kind: str) -> str:
+                return await heard.write_down(
+                    cfg, ai_service.llm, data, kind, user=principal.name, session_id=talk
+                )
+
+            talk = payload.session_id
+            files = await attached.read(cfg, given, hear) if given else None
         except attached.AttachedError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except (ValidationError, ValueError) as exc:

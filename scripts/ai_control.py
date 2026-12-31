@@ -1,6 +1,6 @@
 """The standing check of the ИИ-ГИП: ten questions asked of a running portal.
 
-uv run python scripts/ai_control.py                 # the check instance, all ten
+uv run python scripts/ai_control.py                 # the check instance, all eleven
 uv run python scripts/ai_control.py --only cable release
 uv run python scripts/ai_control.py --base http://127.0.0.1:8090 --root . --no-edits
 
@@ -17,6 +17,7 @@ import argparse
 import json
 import sys
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,15 @@ from typing import Any
 import httpx
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _bytes(given: dict[str, str]) -> bytes:
+    """A question's file: its text, or a photo the check draws (`draw`)."""
+    if given.get("draw"):
+        return ai_control.picture(given["draw"])
+    return given["text"].encode("utf-8")
+
+
 for folder in (REPO_ROOT, REPO_ROOT / "src"):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
@@ -43,16 +53,18 @@ def _token() -> str:
 
 def _ask(client: httpx.Client, question: dict[str, Any]) -> tuple[dict[str, Any], float]:
     started = time.time()
+    # a talk of its own: what one question attaches is not before the next one
+    talk = f"ai-control-{question['key']}-{uuid.uuid4().hex[:8]}"
     given = question.get("file")
     if given:
         resp = client.post(
             "/api/ai/chat",
-            data={"message": question["question"], "session_id": "ai-control"},
-            files=[("files", (given["name"], given["text"].encode("utf-8")))],
+            data={"message": question["question"], "session_id": talk},
+            files=[("files", (given["name"], _bytes(given)))],
         )
     else:
         resp = client.post(
-            "/api/ai/chat", json={"message": question["question"], "session_id": "ai-control"}
+            "/api/ai/chat", json={"message": question["question"], "session_id": talk}
         )
     if resp.status_code != 200:
         return {"reply": f"HTTP {resp.status_code}: {resp.text[:200]}"}, time.time() - started

@@ -55,6 +55,7 @@ def build_batch(
     trace the work opened (`schedule_work`), and the trace itself is left as it is.
     """
     meta = {"model_class": model_class, **metadata}
+    messages = [_light(m) for m in messages]
     gen: dict[str, Any] = {
         "id": uuid.uuid4().hex,
         "traceId": trace_id,
@@ -101,6 +102,28 @@ def build_batch(
         },
         generation,
     ]
+
+
+def _light(message: dict[str, Any]) -> dict[str, Any]:
+    """A message as the trace keeps it: a picture, a recording or a document a person
+    attached is named by its size, its bytes are not written anywhere."""
+    content = message.get("content")
+    if not isinstance(content, list):
+        return message
+    parts: list[Any] = []
+    for part in content:
+        kind = part.get("type") if isinstance(part, dict) else None
+        held = {
+            "image_url": lambda p: (p.get("image_url") or {}).get("url"),
+            "input_audio": lambda p: (p.get("input_audio") or {}).get("data"),
+            "file": lambda p: (p.get("file") or {}).get("file_data"),
+        }.get(str(kind))
+        data = held(part) if held else None
+        if isinstance(data, str) and len(data) > 2000:
+            parts.append({"type": "text", "text": f"[{kind}: {len(data) * 3 // 4 // 1024} КБ]"})
+        else:
+            parts.append(part)
+    return {**message, "content": parts}
 
 
 async def send(cfg: Settings, batch: list[dict[str, Any]]) -> None:

@@ -378,6 +378,26 @@ export const api = {
    * A question to the ИИ-ГИП, with files if any. `onStep` is told each thing it does while
    * the answer is prepared (the server sends them as lines of their own).
    */
+  /** What was said on a recording, as text for the question's field. */
+  aiHeard: async (audio: Blob, name: string): Promise<{ text: string }> => {
+    const form = new FormData();
+    form.append("audio", audio, name);
+    const res = await fetch("/api/ai/heard", { method: "POST", credentials: "same-origin", body: form });
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const data = (await res.json()) as { detail?: string };
+        if (data.detail) detail = data.detail;
+      } catch {
+        // ignore non-json body
+      }
+      if (res.status === 401 && typeof window !== "undefined") {
+        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+      }
+      throw new ApiError(detail, res.status);
+    }
+    return (await res.json()) as { text: string };
+  },
   aiChat: async (
     message: string,
     history: AiChatMessage[],

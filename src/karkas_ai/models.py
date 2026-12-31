@@ -807,6 +807,8 @@ class AiStatusResponse(BaseModel):
     gateway_ready: bool = False
     # Kind of instruction → gateway model name (reference, work, heavy, fast)
     model_classes: dict[str, str] = Field(default_factory=dict)
+    # The port the portal also answers on by https; a page gets a microphone only there
+    https_port: int | None = None
     # Requests to models in flight and waiting for a free lane right now
     in_flight: int = 0
     waiting: int = 0
@@ -870,6 +872,7 @@ class AiChatResponse(BaseModel):
     looked: list[str] = Field(default_factory=list)  # what of the portal's data it read
     returns: list[AiKeptEdit] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)  # what to know of the attached files
+    kept: list[str] = Field(default_factory=list)  # the files the talk holds, by name
     seconds: float = 0.0
 
 

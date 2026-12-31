@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -37,6 +38,10 @@ from karkas_ai.services.rfc_service import create_rfc
 
 logger = logging.getLogger(__name__)
 
+_TALK_S = 3 * 3600  # a talk keeps what was attached this long after its last question
+_TALKS = 40  # talks kept at once; the one silent longest gives way
+_NO_TALK = "karkas-desk"  # what a page sends that names no talk of its own
+
 
 def rooms_brief(repo_root: Path) -> str:
     """Rooms of the EH house with names and areas, from the plan section (names from IfcSpace)."""
@@ -59,6 +64,8 @@ class AiAssistantService:
         self._jobs = job_queue
         self._lock = threading.Lock()
         self._proposals: dict[str, AiProposal] = {}
+        # what was attached in a talk, by who talks and the talk's id: (when, the files)
+        self._talks: dict[tuple[str, str], tuple[float, attached.Attached]] = {}
         self.llm = LlmGateway(cfg, gpu_gate=job_queue.gpu_gate)
         install(self.llm)
 
@@ -73,6 +80,7 @@ class AiAssistantService:
             concurrency_limit=self._jobs.concurrency_limit,
             gateway_ready=self.llm.gateway_ready,
             model_classes=classes,
+            https_port=self._cfg.https_port or None,
             in_flight=self.llm.in_flight,
             waiting=self.llm.waiting,
         )
@@ -463,6 +471,43 @@ class AiAssistantService:
 
         return proposals
 
+    def _in_talk(
+        self, principal: Principal, session_id: str | None, files: attached.Attached | None
+    ) -> attached.Attached | None:
+        """The files of this question with the ones attached earlier in the same talk.
+
+        A person asks «а на другую линию?» without the photo: the talk still holds it. Kept
+        in memory only, for `_TALK_S` after the last question, the latest `MAX_FILES`.
+        """
+        if not session_id or session_id == _NO_TALK:
+            return files
+        key, now = (principal.name, session_id), time.time()
+        with self._lock:
+            for old in [k for k, (at, _) in self._talks.items() if now - at > _TALK_S]:
+                del self._talks[old]
+            before = self._talks.get(key, (now, attached.Attached()))[1]
+            if files is None and not (before.texts or before.pictures or before.papers):
+                return None
+            new = files or attached.Attached()
+            names = {*new.texts, *(n for n, _ in new.pictures), *(n for n, _ in new.papers)}
+            held = [
+                *(("text", n, t) for n, t in before.texts.items() if n not in names),
+                *(("picture", n, u) for n, u in before.pictures if n not in names),
+                *(("paper", n, u) for n, u in before.papers if n not in names),
+            ]
+            room = max(0, attached.MAX_FILES - len(names))
+            held = held[len(held) - room :] if room else []
+            both = attached.Attached(
+                texts={**{n: v for k, n, v in held if k == "text"}, **new.texts},
+                pictures=[*((n, v) for k, n, v in held if k == "picture"), *new.pictures],
+                papers=[*((n, v) for k, n, v in held if k == "paper"), *new.papers],
+                notes=list(new.notes),
+            )
+            self._talks[key] = (now, both)
+            while len(self._talks) > _TALKS:
+                del self._talks[min(self._talks, key=lambda k: self._talks[k][0])]
+        return both
+
     async def _try_llm_reply(
         self,
         request: AiChatRequest,
@@ -481,6 +526,7 @@ class AiAssistantService:
                 history=history,
                 files=files.texts if files else None,
                 pictures=files.pictures if files else None,
+                papers=files.papers if files else None,
                 task="assistant-chat",
                 session_id=request.session_id,
                 by=f"{section_draft.BY} (черновик по просьбе: {principal.name})",
@@ -506,6 +552,7 @@ class AiAssistantService:
     ) -> AiChatResponse:
         """Answer at once from the portal's data; a deterministic edit proposal comes first."""
         who = principal or Principal(name=user or "anonymous", role="foreman")
+        files = self._in_talk(who, request.session_id, files)
         proposals = self._detect_proposals(request.message) if not files else []
         work: ai_worker.Work | None = None
         unavailable: str | None = None
@@ -548,6 +595,11 @@ class AiAssistantService:
             looked=work.looked if work else [],
             returns=[AiKeptEdit(**r) for r in work.returns] if work else [],
             notes=list(files.notes) if files else [],
+            kept=(
+                [*files.texts, *(n for n, _ in files.pictures), *(n for n, _ in files.papers)]
+                if files and request.session_id and request.session_id != _NO_TALK
+                else []
+            ),
             seconds=work.seconds if work else 0.0,
         )
 

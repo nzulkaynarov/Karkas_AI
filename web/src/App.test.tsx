@@ -372,4 +372,82 @@ describe("Karkas Desk UI", () => {
     expect(await screen.findByText("Вносится")).toBeInTheDocument();
     expect(calls).toContain("POST /api/section/returns/5/apply");
   });
+
+  it("takes a question said by voice, a pasted photo, and keeps the talk's files", async () => {
+    const sent: { url: string; body: unknown }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      sent.push({ url, body: init?.body });
+      if (url.includes("/api/ai/heard")) {
+        return Promise.resolve(new Response(JSON.stringify({ text: "Подойдёт на линию кухни?" }), { status: 200 }));
+      }
+      if (url.includes("/api/ai/status")) {
+        return Promise.resolve(new Response(JSON.stringify({ https_port: 8443 }), { status: 200 }));
+      }
+      if (url.includes("/api/ai/chat")) {
+        const done = {
+          reply: "Не подходит.",
+          provider: "gateway",
+          model: "",
+          proposals: [],
+          llm_used: true,
+          looked: ["расчёт линий «Электрика»"],
+          returns: [],
+          notes: [],
+          kept: ["шильдик.png"],
+        };
+        return Promise.resolve(new Response(JSON.stringify(done), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+    });
+
+    // a page with no microphone (a plain http address) is told where there is one
+    const { unmount } = renderWithQuery(<AiCopilotPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Сказать голосом" }));
+    expect(await screen.findByRole("link", { name: /^https:\/\/localhost:8443/ })).toBeInTheDocument();
+    expect(screen.getByText(/приложите запись скрепкой/)).toBeInTheDocument();
+    unmount();
+
+    // a page with one records, and what was heard lands in the question's field
+    class Recorder {
+      static isTypeSupported = (kind: string) => kind === "audio/mp4";
+      state = "inactive";
+      mimeType = "audio/mp4";
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({ data: new Blob(["speech"]) });
+        this.onstop?.();
+      }
+    }
+    vi.stubGlobal("MediaRecorder", Recorder);
+    const stream = { getTracks: () => [{ stop: vi.fn() }] };
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn(() => Promise.resolve(stream)) },
+    });
+    renderWithQuery(<AiCopilotPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Сказать голосом" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Закончить запись" }));
+    await waitFor(() => expect(screen.getByLabelText("Вопрос ИИ-ГИП")).toHaveValue("Подойдёт на линию кухни?"));
+    const heard = sent.find((call) => call.url.includes("/api/ai/heard"))?.body as FormData;
+    expect((heard.get("audio") as File).name).toBe("запись.m4a");
+
+    // a snapshot from the clipboard gets a name and goes with the question
+    const photo = new File(["x"], "image.png", { type: "image/png" });
+    fireEvent.paste(screen.getByLabelText("Вопрос ИИ-ГИП"), { clipboardData: { files: [photo] } });
+    expect(await screen.findByText(/^снимок-\w+\.png$/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение ИИ" }));
+    expect(await screen.findByText("Не подходит.")).toBeInTheDocument();
+    expect(screen.getByText(/В разговоре остаётся: шильдик\.png/)).toBeInTheDocument();
+    const asked = sent.find((call) => call.url.includes("/api/ai/chat"))?.body as FormData;
+    expect(String(asked.get("session_id"))).not.toBe("karkas-desk");
+    expect((asked.get("files") as File).name).toMatch(/^снимок-/);
+    Reflect.deleteProperty(navigator, "mediaDevices");
+    vi.unstubAllGlobals();
+  });
 });

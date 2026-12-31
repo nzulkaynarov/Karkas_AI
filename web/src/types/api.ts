@@ -451,6 +451,8 @@ export interface AiStatusResponse {
   concurrency_limit: number;
   gateway_ready?: boolean;
   model_classes?: Record<string, string>;
+  /** The port the portal also answers on by https; a page gets a microphone only there. */
+  https_port?: number | null;
   in_flight?: number;
   waiting?: number;
 }
@@ -507,6 +509,8 @@ export interface AiChatResponse {
   returns?: AiKeptEdit[];
   /** What to know of the attached files. */
   notes?: string[];
+  /** The files the talk holds: the next question sees them too. */
+  kept?: string[];
   seconds?: number;
 }
 

@@ -135,6 +135,7 @@ _FOREMAN_WRITE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/lidar/upload$")),
     ("POST", re.compile(r"^/api/lidar/demo$")),
     ("POST", re.compile(r"^/api/ai/chat$")),
+    ("POST", re.compile(r"^/api/ai/heard$")),
     ("POST", re.compile(r"^/api/webhooks/field-voice-rfc$")),
     ("POST", re.compile(r"^/api/packages/[^/]+/verify-bom$")),
     ("POST", re.compile(r"^/api/tasks/\d+/inputs/confirm$")),

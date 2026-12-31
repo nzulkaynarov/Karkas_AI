@@ -5,6 +5,7 @@
   "code": "СС",
   "order": 10,
   "table": "02_WORK_IN_PROGRESS/D02_Electrical_Automation/ss_points.csv",
+  "package": "PKG_01_Electrical",
   "prices": "02_WORK_IN_PROGRESS/D02_Electrical_Automation/ss_prices.json",
   "about": "Сеть, камеры, панели, датчики и защита от протечек.",
   "plural": ["точка", "точки", "точек"],

@@ -5,6 +5,7 @@
   "code": "ОВ",
   "order": 20,
   "table": "02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/ov_points.csv",
+  "package": "PKG_02_MEP_HVAC",
   "prices": "02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/ov_prices.json",
   "about": "Вытяжка из мокрых комнат.",
   "plural": ["точка", "точки", "точек"],

@@ -163,7 +163,7 @@ def test_a_returned_table_is_shown_and_written_in_on_the_gips_word(
         assert client.post(url, headers=GIP, json={}).status_code == 409
 
 
-def test_an_object_without_programs_of_its_own_writes_the_table_in_alone(
+def test_an_object_without_programs_of_its_own_gets_its_package_from_the_table(
     repo: Path,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -182,8 +182,16 @@ def test_an_object_without_programs_of_its_own_writes_the_table_in_alone(
             client, client.post("/api/section/returns/1/apply", headers=GIP, json={}).json()
         )
         assert job["status"] == "succeeded", job
-        assert job["result"] == {"packages_rebuilt": []}
+        assert job["result"] == {"packages_rebuilt": ["PKG_01_Electrical (v1.0)"]}
         assert _now(repo)[1].height == 1100
+        made = sorted(
+            p.name for p in (repo / "03_DELIVERABLES/PKG_01_Electrical").glob("*_v1.0.pdf")
+        )
+        assert made == [
+            "01_TZ_and_RFQ_v1.0.pdf",
+            "02_Drawings_v1.0.pdf",
+            "03_Schematics_Bindings_v1.0.pdf",
+        ]
 
 
 def test_ceilings_are_taken_and_returned_in_the_same_place(

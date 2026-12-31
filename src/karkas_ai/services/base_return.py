@@ -1310,10 +1310,10 @@ def _check_file(
 
 
 def _apply_file(
-    repo_root: Path, cad_python: Path, record: dict[str, Any], by: str
+    repo_root: Path, cad_python: Path, record: dict[str, Any], by: str, status_base_url: str
 ) -> dict[str, Any]:
     """The returned file becomes the house; the plan, the points and the files follow it."""
-    from karkas_ai.services import object_setup
+    from karkas_ai.services import object_setup, package_bom
     from karkas_ai.services.rebuild_tx import run_rebuild_transaction
 
     number = int(record["number"])
@@ -1329,6 +1329,8 @@ def _apply_file(
         except object_setup.SetupError as exc:
             raise BaseReturnError(str(exc)) from exc
         object_setup.files(repo_root)
+        # the sheets follow the new walls: so do the packages made from the tables
+        done["packages"] = package_bom.rebuild(repo_root, status_base_url)
         return done
 
     done = run_rebuild_transaction(repo_root, write)
@@ -1340,7 +1342,7 @@ def _apply_file(
         "base_sha256": hashlib.sha256((repo_root / BASE).read_bytes()).hexdigest(),
     }
     _store(repo_root, record)
-    return {"packages_rebuilt": [], "points_off": done["moved"]}
+    return {"packages_rebuilt": done["packages"], "points_off": done["moved"]}
 
 
 def accept(
@@ -1412,7 +1414,9 @@ def apply(
             "Основа с тех пор изменилась: сравните файл с ней заново, прежде чем вносить."
         )
     if record.get("house_file"):
-        return _apply_file(repo_root, resolve_freecad_python(freecad_cmd), record, by)
+        return _apply_file(
+            repo_root, resolve_freecad_python(freecad_cmd), record, by, status_base_url
+        )
     plot = record.get("plot") or {"changes": [], "missing": [], "new": []}
     edits = plot_edits(plot, take or [], remove)
     rows = [r for change in record["changes"] for r in change["table"]]

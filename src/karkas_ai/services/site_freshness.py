@@ -39,6 +39,35 @@ SECTION_TABLES: dict[str, tuple[Path, ...]] = {
 }
 
 
+_PROGRAMS = {
+    "PKG_01_Electrical": ("D02_Electrical_Automation", "calc_electrical", "build_pkg01"),
+    "PKG_02_MEP_HVAC": ("D03_MEP_HVAC_Plumbing", "calc_mep", "build_pkg02"),
+    "PKG_03_Fabrication": ("D04_Custom_Fabrication", "calc_fabrication", "build_pkg03"),
+    "PKG_04_General_Works": ("D01_Architecture_Layout", "build_pkg04"),
+}
+
+
+def own_programs(repo_root: Path, pkg: str) -> bool:
+    """Whether this object counts the package by programs of its own.
+
+    Only the pilot does. Any other object has none: what its sections take is counted from
+    their tables, and an edit of a table remakes the section's files alone.
+    """
+    folder, *names = _PROGRAMS.get(pkg, ("", ""))
+    wip = repo_root / "02_WORK_IN_PROGRESS" / folder
+    return bool(folder) and all((wip / f"{name}_yangibazar.py").is_file() for name in names)
+
+
+def tables_of(repo_root: Path, pkg: str) -> tuple[Path, ...]:
+    """The tables a package reads: the pilot's by what its programs read, any other object's
+    by the sections that go into the package."""
+    if own_programs(repo_root, pkg):
+        return SECTION_TABLES.get(pkg, ())
+    from karkas_ai.services import package_bom  # it reads the sections, which read this module
+
+    return package_bom.tables(repo_root, pkg)
+
+
 def readers(pkg: str) -> list[str]:
     """The other packages that read this package's own table: they are rebuilt with it."""
     own = SECTION_TABLES.get(pkg, ())[:1]
@@ -63,7 +92,7 @@ def current_sources(base_dir: Path) -> dict[str, str]:
 def package_sources(repo_root: Path, pkg: str) -> dict[str, str]:
     """What a package is built from now: the base models and the tables it reads."""
     sources = current_sources(repo_root / "01_BASE_GEOMETRY")
-    for table in SECTION_TABLES.get(pkg, ()):
+    for table in tables_of(repo_root, pkg):
         if (repo_root / table).is_file():
             sources[table.name] = sha256_file(repo_root / table)
     return sources

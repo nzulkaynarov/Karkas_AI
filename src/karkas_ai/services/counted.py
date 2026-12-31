@@ -31,7 +31,7 @@ CEILING_MM = 2700  # a plan that names no ceiling
 KEYS = {
     "key", "name", "code", "order", "table", "prices", "about", "plural", "led_by", "layers",
     "signs", "devices", "lines", "default", "line_title", "height_note", "how", "reserve",
-    "route", "packs", "notes", "sheets", "purchase", "$comment",
+    "route", "packs", "notes", "sheets", "purchase", "package", "$comment",
 }  # fmt: skip
 
 

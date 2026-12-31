@@ -13,6 +13,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import ValidationError
 
+from karkas_ai.glossary import PACKAGE_NAMES
 from karkas_ai.models import (
     ActivityItem,
     AiApplyRequest,
@@ -42,18 +43,21 @@ from karkas_ai.services import (
     base_plan,
     heard,
     issue_store,
+    package_bom,
 )
 from karkas_ai.services.activity_service import list_activity
 from karkas_ai.services.datasheet_rag_service import (
     search_datasheets_hybrid,
 )
 from karkas_ai.services.eh_table_service import (
+    own_programs,
     refresh_eh_derived_artifacts,
 )
 from karkas_ai.services.intake_service import (
     sanitize_filename,
 )
 from karkas_ai.services.llm_gateway import LlmUnavailable
+from karkas_ai.services.rebuild_tx import run_rebuild_transaction
 from karkas_ai.services.revision_diff_service import (
     get_package_bom_preview,
     get_package_revision_diff,
@@ -93,6 +97,19 @@ def register(app: FastAPI, d: Deps) -> None:
     @app.post("/api/jobs/rebuild", response_model=JobRecord)
     async def api_enqueue_rebuild(payload: RebuildJobRequest) -> JobRecord:
         packages_only = payload.target == "packages_only"
+        if packages_only and not any(own_programs(cfg.repo_root, pkg) for pkg in PACKAGE_NAMES):
+            # no programs written for this house: its packages come from the sections' tables
+            return job_queue.enqueue(
+                kind="rebuild_packages",
+                title="Пересборка пакетов по таблицам разделов",
+                resource="cpu",
+                fn=lambda cb: {
+                    "packages_rebuilt": run_rebuild_transaction(
+                        cfg.repo_root,
+                        lambda: package_bom.rebuild(cfg.repo_root, cfg.status_base_url),
+                    )
+                },
+            )
         if base_plan.file_names(cfg.repo_root):
             raise HTTPException(
                 status_code=409,

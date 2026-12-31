@@ -35,6 +35,7 @@ from karkas_ai.services import (
     base_return,
     issue_store,
     object_plan,
+    package_bom,
     section_files,
     section_return,
     sections,
@@ -81,7 +82,8 @@ def register(app: FastAPI, d: Deps) -> None:
         code = part.files[0].split("_")[0]
         if isinstance(part, sections.Section):
             code = part.standard.code  # an object's files start with the object's name
-        pkg = f", пакет «{package_name(part.package)}»" if part.package else ""
+        named = package_bom.of(cfg.repo_root, part)
+        pkg = f", пакет «{package_name(named)}»" if named else ""
         return f"листы {code}{pkg}"
 
     def _decision(value: dict[str, Any] | None) -> ReturnDecision | None:
@@ -185,7 +187,7 @@ def register(app: FastAPI, d: Deps) -> None:
                     object=over,
                     accepts=list(section.accepts),
                     several=len(section.accepts) > 2,
-                    package=bool(section.package),
+                    package=bool(package_bom.of(cfg.repo_root, section)),
                     waiting=waiting,
                     last_applied=last,
                     **standard,
@@ -301,9 +303,17 @@ def register(app: FastAPI, d: Deps) -> None:
         by = principal.name
 
         def alone(before: Callable[[], object]) -> dict[str, Any]:
-            """A part no package is counted from: its table and files, nothing else."""
-            run_rebuild_transaction(cfg.repo_root, before)
-            return {"packages_rebuilt": []}
+            """No programs of the object's own: the table, the files and, where the part
+            goes into a package, that package made anew from the tables."""
+            pkg = package_bom.from_tables(cfg.repo_root, section)
+
+            def work() -> list[str]:
+                before()
+                if not pkg:
+                    return []
+                return package_bom.rebuild(cfg.repo_root, cfg.status_base_url, only=pkg)
+
+            return {"packages_rebuilt": run_rebuild_transaction(cfg.repo_root, work)}
 
         def run(cb: Callable[[int, str], None]) -> dict[str, Any]:
             result = section_return.apply(
@@ -339,7 +349,7 @@ def register(app: FastAPI, d: Deps) -> None:
         return job_queue.enqueue(
             kind="apply_section_return",
             title=f"{section.name}: внести правку и пересобрать листы"
-            + (" и пакет" if section.package else ""),
+            + (" и пакет" if package_bom.of(cfg.repo_root, section) else ""),
             resource="cpu",
             fn=run,
         )

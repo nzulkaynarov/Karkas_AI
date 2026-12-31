@@ -28,6 +28,7 @@ from karkas_ai.services import (
     general_works,
     object_plan,
     object_purchase,
+    package_bom,
     plumbing,
     section_cost,
     section_draft,
@@ -302,7 +303,7 @@ def _materials(ctx: Ctx, key: str) -> str:
     unpriced = [x.name for x in found if x.price is None]
     if unpriced:
         out.append("Без цены: " + "; ".join(unpriced))
-    if section.package:
+    if package_bom.of(ctx.root, section):
         out.append(
             "В бюджет объекта раздел входит пакетом, по его ведомости материалов (data budget)."
         )

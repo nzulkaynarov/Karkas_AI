@@ -137,6 +137,24 @@ def _read_pkg04_shell_and_volumes(repo_root: Path) -> tuple[float, float, list[d
     return round(shell_total, 2), round(openings_excluded, 2), volumes
 
 
+def _from_tables(repo_root: Path, pkg: str) -> float | None:
+    """The money of a package this object counts from tables: its list of materials,
+    quantity by price. None where the object counts the package by programs of its own."""
+    from karkas_ai.services.release import bom_lines
+    from karkas_ai.services.site_freshness import own_programs
+
+    if own_programs(repo_root, pkg):
+        return None
+    lines = bom_lines(repo_root / "03_DELIVERABLES" / pkg / "04_BOM_Spec.xlsx")
+    return round(sum(line["qty"] * line["price"] for line in lines), 2)
+
+
+def _signs(repo_root: Path, pkg: str) -> str:
+    """What a licensed engineer signs in the package, from the data beside the code."""
+    said = _read_json(repo_root / "templates" / "packages.json").get(pkg) or {}
+    return str(said.get("signs") or "")
+
+
 def _package_meta_status(repo_root: Path, pkg: str) -> tuple[str | None, int, str]:
     """Return (version, completeness_pct, status_label) without importing heavy PDF libs."""
     pkg_dir = repo_root / "03_DELIVERABLES" / pkg
@@ -212,6 +230,17 @@ def build_master_budget(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
     complete_cnt = 0
 
     for pkg, title, p1, p2, risk in specs:
+        counted = _from_tables(repo_root, pkg)
+        if counted is not None:  # no programs of its own: the words of the pilot do not fit
+            from karkas_ai.services import package_bom
+
+            p1, p2 = counted, 0.0
+            title = (
+                "Материалы по таблицам разделов и плану дома"
+                if package_bom.tables(repo_root, pkg)
+                else "Пока не считается: у пакета нет таблицы раздела"
+            )
+            risk = _signs(repo_root, pkg)
         ver, pct, status_label = _package_meta_status(repo_root, pkg)
         if pct == 100:
             complete_cnt += 1

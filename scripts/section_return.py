@@ -22,7 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO_ROOT / "src"), str(REPO_ROOT)]
 
 from karkas_ai.config import get_settings  # noqa: E402
-from karkas_ai.services import section_return, sections  # noqa: E402
+from karkas_ai.services import package_bom, section_return, sections  # noqa: E402
 from karkas_ai.services.eh_table_service import own_programs, refresh_eh_derived_artifacts  # noqa: E402
 from karkas_ai.services.rebuild_tx import run_rebuild_transaction  # noqa: E402
 from karkas_ai.services.section_files import SectionFileError  # noqa: E402
@@ -65,9 +65,17 @@ def main() -> int:
         section = sections.by_key(section_return.load(args.root, args.number)["section"], args.root)
 
         def alone(before: Callable[[], object]) -> dict[str, Any]:
-            """A part no package is counted from: its table and files, nothing else."""
-            run_rebuild_transaction(args.root, before)
-            return {"packages_rebuilt": []}
+            """No programs of the object's own: the table, the files and, where the part
+            goes into a package, that package made anew from the tables."""
+            pkg = package_bom.from_tables(args.root, section)
+
+            def work() -> list[str]:
+                before()
+                if not pkg:
+                    return []
+                return package_bom.rebuild(args.root, cfg.status_base_url, only=pkg)
+
+            return {"packages_rebuilt": run_rebuild_transaction(args.root, work)}
 
         result = section_return.apply(
             args.root,

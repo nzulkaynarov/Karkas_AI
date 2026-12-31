@@ -24,6 +24,7 @@ from karkas_ai.services import (
     base_return,
     clashes,
     object_plan,
+    package_bom,
     plot_objects,
     purchase,
     release,
@@ -284,7 +285,7 @@ def next_release(repo_root: Path) -> dict[str, Any]:
         changed += [
             f"{part.name} (таблица)"
             for part in sections.PARTS
-            if part.package not in moved and differs(part.table)
+            if package_bom.of(repo_root, part) not in moved and differs(part.table)
         ]
         for name in object_plan.standing(repo_root):  # the objects of the plot and their sections
             file = object_plan.record(repo_root, name).get("file")

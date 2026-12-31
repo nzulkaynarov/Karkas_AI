@@ -84,13 +84,26 @@ def _fresh(repo_root: Path, part: sections.Section | sections.RoomTable) -> bool
 
 
 def own(repo_root: Path, principal: Principal) -> list[dict[str, Any]]:
-    """The parts this person leads: when their files were made, their returns, what meets them."""
+    """The parts this person leads: when their files were made, their returns, what meets them.
+
+    A part nobody of the team answers for is led by the one who leads the object (`stand_in`):
+    absence never stops the work, so the ГИП takes its files and returns them like its lead.
+    """
     mine = {key.removeprefix("domain:") for key in principal.acts_for if key.startswith("domain:")}
-    parts = [
-        p
-        for p in sections.parts(repo_root)
-        if sections.leads(p) & mine and (repo_root / p.table).is_file()
-    ]
+    led: set[str] = set()
+    if principal.has_role("gip"):
+        for member in team.active_principals():
+            led |= {k.removeprefix("domain:") for k in member.acts_for if k.startswith("domain:")}
+    parts = []
+    alone: set[str] = set()
+    for p in sections.parts(repo_root):
+        if not (repo_root / p.table).is_file():
+            continue
+        if sections.leads(p) & mine:
+            parts.append(p)
+        elif principal.has_role("gip") and not sections.leads(p) & led:
+            parts.append(p)
+            alone.add(p.key)
     if not parts:
         return []
     found = _clashes(repo_root)
@@ -111,10 +124,17 @@ def own(repo_root: Path, principal: Principal) -> list[dict[str, Any]]:
                 if given.is_file()
                 else None,
                 "fresh": _fresh(repo_root, part),
+                "stand_in": part.key in alone,
+                # their own returns, and the drafts the ИИ-ГИП made at their word
                 "returned": [
-                    {"number": r["number"], "at": r["at"], "state": _state(r)}
+                    {
+                        "number": r["number"],
+                        "at": r["at"],
+                        "state": _state(r),
+                        "draft": r["by"] != principal.name,
+                    }
                     for r in section_return.listing(repo_root, part)
-                    if r["by"] == principal.name
+                    if r["by"] == principal.name or r["by"].endswith(f": {principal.name})")
                 ][:KEPT],
                 "clashes": meets[:KEPT],
                 "clashes_all": meets,

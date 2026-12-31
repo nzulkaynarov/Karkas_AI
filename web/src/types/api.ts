@@ -1398,9 +1398,17 @@ export interface StartOwn {
   given_at: string | null;
   /** The files were made from the table and the house as they are now; null where not kept. */
   fresh: boolean | null;
-  returned: { number: number; at: string; state: "waiting" | "applied" | "dismissed" }[];
+  /** Their own returns and the drafts the ИИ-ГИП made at their word (`draft`). */
+  returned: {
+    number: number;
+    at: string;
+    state: "waiting" | "applied" | "dismissed";
+    draft?: boolean;
+  }[];
   clashes: string[];
   clashes_all: string[];
+  /** Nobody of the team answers for the part: the one who leads the object leads it. */
+  stand_in?: boolean;
 }
 
 /** A returned file that waits for the decision of the one who leads the object. */

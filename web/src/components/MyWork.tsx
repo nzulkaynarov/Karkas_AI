@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Eye, Upload } from "lucide-react";
+import { Download, Eye, Sparkles, Upload } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -20,6 +20,7 @@ import {
   formatUsd,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useAsk } from "@/lib/ask";
 import { hasRole, useAuth } from "@/lib/auth";
 import { copyText } from "@/lib/utils";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -63,9 +64,30 @@ export function MyWork() {
   const given = new Map((filesQ.data?.sections ?? []).map((s) => [s.key, s]));
   return (
     <>
-      {own.map((part) => (
-        <OwnPart key={part.key} part={part} files={given.get(part.key)} />
-      ))}
+      {own
+        .filter((part) => !part.stand_in)
+        .map((part) => (
+          <OwnPart key={part.key} part={part} files={given.get(part.key)} />
+        ))}
+      {own.some((part) => part.stand_in) && (
+        <Card>
+          <div className="p-6">
+            <h2 className="text-h2 text-ink">Разделы: ведёте вы</h2>
+            <p className="text-body-sm text-ink-2">
+              За эти разделы в команде никто не отвечает. Возьмите файлы и верните правку сами или
+              попросите её у ИИ-ГИП.{" "}
+              <Link to="/help#work" className="text-brand hover:underline">
+                Как работать с разделом
+              </Link>
+            </p>
+          </div>
+          {own
+            .filter((part) => part.stand_in)
+            .map((part) => (
+              <PartRow key={part.key} part={part} files={given.get(part.key)} />
+            ))}
+        </Card>
+      )}
       {start.decisions && start.next_release && (
         <Decisions waiting={start.decisions} next={start.next_release} />
       )}
@@ -85,9 +107,31 @@ function Column({ title, children }: { title: string; children: ReactNode }) {
 
 const LIST = "mt-2 list-disc space-y-1 pl-5 text-body-sm text-ink";
 
-function OwnPart({ part, files }: { part: StartOwn; files?: WorkSection }) {
+/** The files of a part to take into one's own program. */
+function PartFiles({ files }: { files?: WorkSection }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {(files?.files ?? []).map((file) => (
+        <li key={file.name} className="text-body-sm text-ink-2">
+          <a
+            href={file.url}
+            className="inline-flex items-center gap-2 text-label text-brand hover:underline"
+            {...(file.view ? { target: "_blank", rel: "noreferrer" } : { download: file.name })}
+          >
+            {file.view ? <Eye className="size-4" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
+            {file.name}
+          </a>{" "}
+          — {FILE_IS[file.name.split(".").pop() ?? ""] ?? "файл"}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** «Вернуть файл» of a part: the file is kept and compared, nothing is changed. */
+function ReturnFile({ part, files, quiet }: { part: StartOwn; files: WorkSection; quiet?: boolean }) {
   const qc = useQueryClient();
-  const [all, setAll] = useState(false);
+  const { user } = useAuth();
   const returnM = useMutation({
     mutationFn: (sent: File[]) => api.returnWorkFiles(part.key, sent),
     onSuccess: () => {
@@ -95,6 +139,101 @@ function OwnPart({ part, files }: { part: StartOwn; files?: WorkSection }) {
       void qc.invalidateQueries({ queryKey: ["work-files"] });
     },
   });
+  return (
+    <>
+      <Button asChild variant={quiet ? "secondary" : "primary"} loading={returnM.isPending}>
+        <label className="cursor-pointer">
+          <Upload aria-hidden="true" />
+          Вернуть файл
+          <input
+            type="file"
+            accept={files.accepts.join(",")}
+            multiple={files.several}
+            className="sr-only"
+            aria-label={`Вернуть файл: ${part.title}`}
+            onChange={(e) => {
+              const sent = Array.from(e.target.files ?? []);
+              if (sent.length) returnM.mutate(sent);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      </Button>
+      {returnM.isPending && (
+        <span role="status" className="text-body-sm text-ink-2">
+          Сравниваю с тем, что лежит в портале…
+        </span>
+      )}
+      {returnM.isSuccess && (
+        <span role="status" className="max-w-72 text-right text-body-sm text-ink-2">
+          {hasRole(user, "gip")
+            ? `Возврат № ${returnM.data.number} принят: разница — в блоке «Ждёт вашего решения».`
+            : `Возврат № ${returnM.data.number} принят и ждёт решения ГИП.`}
+        </span>
+      )}
+      {returnM.isError && (
+        <span role="alert" className="max-w-72 text-right text-body-sm text-danger-ink">
+          {returnM.error.message}
+        </span>
+      )}
+    </>
+  );
+}
+
+function AskAi() {
+  const ask = useAsk();
+  return (
+    <Button variant="quiet" onClick={ask}>
+      <Sparkles aria-hidden="true" />
+      Попросить правку у ИИ-ГИП
+    </Button>
+  );
+}
+
+const returnedWord = (r: StartOwn["returned"][number]) =>
+  `${r.draft ? "Черновик ИИ-ГИП" : "Возврат"} № ${r.number}`;
+
+/** A part nobody of the team answers for, as a row for the one who leads the object. */
+function PartRow({ part, files }: { part: StartOwn; files?: WorkSection }) {
+  const last = part.returned[0];
+  return (
+    <div className="flex flex-wrap items-start gap-x-8 gap-y-3 border-t border-line p-6">
+      <div className="min-w-56 flex-[2]">
+        <h3 className="text-h3 text-ink">{part.title}</h3>
+        <p className="text-body-sm text-ink-2">
+          {part.size}
+          {part.given_at ? `. Файлы выданы ${formatDay(part.given_at)}` : ""}
+          {part.fresh === false ? ": с тех пор изменился дом или таблица" : ""}.
+        </p>
+        {last && (
+          <p className="mt-1 text-body-sm text-ink">
+            {returnedWord(last)}, {formatDay(last.at, true)} —{" "}
+            <Badge variant={RETURN_STATE[last.state].tone}>{RETURN_STATE[last.state].word}</Badge>
+          </p>
+        )}
+        <p className="mt-1 text-body-sm text-ink-2">
+          {part.clashes_all.length === 0 ? (
+            "Пересечений с другими разделами и домом нет."
+          ) : (
+            <Link to="/model?tab=files" className="text-brand hover:underline">
+              Пересечений с другими разделами и домом: {part.clashes_all.length}
+            </Link>
+          )}
+        </p>
+      </div>
+      <div className="min-w-56 flex-1">
+        <PartFiles files={files} />
+      </div>
+      <span className="flex flex-col items-end gap-1">
+        {files && files.accepts.length > 0 && <ReturnFile part={part} files={files} quiet />}
+        <AskAi />
+      </span>
+    </div>
+  );
+}
+
+function OwnPart({ part, files }: { part: StartOwn; files?: WorkSection }) {
+  const [all, setAll] = useState(false);
   const given = part.given_at ? ` Файлы выданы ${formatDay(part.given_at)}` : "";
   const since =
     !given || part.fresh === null
@@ -113,66 +252,25 @@ function OwnPart({ part, files }: { part: StartOwn; files?: WorkSection }) {
             {since}
           </p>
         </div>
-        {files && files.accepts.length > 0 && (
-          <span className="flex flex-col items-end gap-1">
-            <Button asChild loading={returnM.isPending}>
-              <label className="cursor-pointer">
-                <Upload aria-hidden="true" />
-                Вернуть файл
-                <input
-                  type="file"
-                  accept={files.accepts.join(",")}
-                  multiple={files.several}
-                  className="sr-only"
-                  aria-label={`Вернуть файл: ${part.title}`}
-                  onChange={(e) => {
-                    const sent = Array.from(e.target.files ?? []);
-                    if (sent.length) returnM.mutate(sent);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-            </Button>
-            {returnM.isPending && (
-              <span role="status" className="text-body-sm text-ink-2">
-                Сравниваю с тем, что лежит в портале…
-              </span>
-            )}
-            {returnM.isSuccess && (
-              <span role="status" className="text-body-sm text-ink-2">
-                Возврат № {returnM.data.number} принят и ждёт решения ГИП.
-              </span>
-            )}
-            {returnM.isError && (
-              <span role="alert" className="max-w-72 text-right text-body-sm text-danger-ink">
-                {returnM.error.message}
-              </span>
-            )}
-          </span>
-        )}
+        <span className="flex flex-col items-end gap-1">
+          {files && files.accepts.length > 0 && <ReturnFile part={part} files={files} />}
+          <AskAi />
+        </span>
       </div>
       <div className="flex flex-wrap">
         <Column title="Взять в работу">
-          <ul className="mt-2 flex flex-col gap-1">
-            {(files?.files ?? []).map((file) => (
-              <li key={file.name} className="text-body-sm text-ink-2">
-                <a
-                  href={file.url}
-                  className="inline-flex items-center gap-2 text-label text-brand hover:underline"
-                  {...(file.view ? { target: "_blank", rel: "noreferrer" } : { download: file.name })}
-                >
-                  {file.view ? <Eye className="size-4" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
-                  {file.name}
-                </a>{" "}
-                — {FILE_IS[file.name.split(".").pop() ?? ""] ?? "файл"}
-              </li>
-            ))}
-            <li className="mt-1 text-body-sm">
-              <Link to="/standard" className="text-label text-brand hover:underline">
-                Правила файлов: стандарт пакета
-              </Link>
-            </li>
-          </ul>
+          <div className="mt-2">
+            <PartFiles files={files} />
+          </div>
+          <p className="mt-2 text-body-sm">
+            <Link to="/help#work" className="text-label text-brand hover:underline">
+              Как работать с разделом
+            </Link>
+            {" · "}
+            <Link to="/standard" className="text-label text-brand hover:underline">
+              Правила файлов
+            </Link>
+          </p>
         </Column>
         <Column title="Вы вернули">
           {part.returned.length === 0 ? (
@@ -181,7 +279,7 @@ function OwnPart({ part, files }: { part: StartOwn; files?: WorkSection }) {
             <ul className={LIST}>
               {part.returned.map((r) => (
                 <li key={r.number}>
-                  Возврат № {r.number}, {formatDay(r.at, true)} —{" "}
+                  {returnedWord(r)}, {formatDay(r.at, true)} —{" "}
                   <Badge variant={RETURN_STATE[r.state].tone}>{RETURN_STATE[r.state].word}</Badge>
                 </li>
               ))}

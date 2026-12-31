@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MyWork } from "@/components/MyWork";
+import { AskContext } from "@/lib/ask";
 import { AuthContext } from "@/lib/auth";
 import type { AuthMe, StartView } from "@/types/api";
 
@@ -94,6 +95,64 @@ describe("MyWork", () => {
     // nothing of the one who leads the object, nothing of supply
     expect(screen.queryByText("Ждёт вашего решения")).not.toBeInTheDocument();
     expect(screen.queryByText(/Закупка/)).not.toBeInTheDocument();
+  });
+
+  it("gives the one who leads the object every part nobody answers for", async () => {
+    const ask = vi.fn();
+    serve({
+      "/api/start": {
+        ...NOBODY,
+        own: [
+          {
+            key: "electrics",
+            title: "Электрика",
+            size: "158 точек",
+            given_at: "2026-12-31T08:00:00+00:00",
+            fresh: true,
+            returned: [{ number: 5, at: "2026-12-31T10:40:00+00:00", state: "waiting", draft: true }],
+            clashes: [],
+            clashes_all: [],
+            stand_in: true,
+          },
+        ],
+        decisions: [],
+        next_release: { number: 4, previous: 3, packages: [], changed: [], clashes: 0 },
+      },
+      "/api/work-files": {
+        sections: [
+          {
+            key: "electrics",
+            title: "Электрика",
+            note: "",
+            files: [{ name: "ЭО_точки.xlsx", url: "/api/work-files/file/ЭО_точки.xlsx", view: false }],
+            accepts: [".xlsx", ".csv", ".dxf"],
+            several: true,
+            waiting: null,
+            last_applied: null,
+          },
+        ],
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AuthContext.Provider value={{ user: GIP, logout: () => undefined }}>
+          <AskContext.Provider value={ask}>
+            <MemoryRouter>
+              <MyWork />
+            </MemoryRouter>
+          </AskContext.Provider>
+        </AuthContext.Provider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Разделы: ведёте вы" })).toBeInTheDocument();
+    expect(screen.queryByText(/Ваш раздел/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Электрика" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "ЭО_точки.xlsx" })).toHaveAttribute("download");
+    expect(screen.getByLabelText("Вернуть файл: Электрика")).toHaveAttribute("accept", ".xlsx,.csv,.dxf");
+    expect(screen.getByText(/Черновик ИИ-ГИП № 5/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Как работать с разделом" })).toHaveAttribute("href", "/help#work");
+    fireEvent.click(screen.getByRole("button", { name: "Попросить правку у ИИ-ГИП" }));
+    expect(ask).toHaveBeenCalledOnce();
   });
 
   it("shows the one who leads the object what waits and what gathered for a release", async () => {

@@ -95,6 +95,12 @@ def test_the_gip_sees_what_waits_what_gathered_and_what_to_buy(repo: Path) -> No
         files = [("files", ("ЭО_точки.xlsx", back.read_bytes()))]
         assert client.post("/api/section/returns", headers=FOREMAN, files=files).status_code == 200
         seen = client.get("/api/start", headers=GIP).json()
+        # nobody of the team answers for a part: the one who leads the object leads them all
+        assert {(p["key"], p["stand_in"]) for p in seen["own"]} == {
+            ("electrics", True),
+            ("water", True),
+            ("ceilings", True),
+        }
         (waits,) = seen["decisions"]
         assert (waits["section"], waits["title"], waits["number"]) == ("electrics", "Электрика", 1)
         assert (waits["by"], waits["check"]) == ("Прораб", None)

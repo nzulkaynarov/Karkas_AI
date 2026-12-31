@@ -33,6 +33,7 @@ from karkas_ai.services import (
     team,
 )
 from karkas_ai.services.auth import Principal
+from karkas_ai.services.base_plan import BasePlanError
 
 SUPPLY = "supply"  # the section of the object template whose people buy
 CHECK = "ai:return_check"  # the frequent instruction of the ИИ-ГИП that reads the returns
@@ -60,7 +61,7 @@ def _clashes(repo_root: Path, over: str | None = "") -> list[clashes.Clash] | No
         if over is None:
             return clashes.everywhere(repo_root)
         return clashes.find(repo_root, over=over)
-    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError):
+    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError, BasePlanError):
         return None  # a table that does not count is named where the table is shown
 
 

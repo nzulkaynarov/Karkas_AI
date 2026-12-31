@@ -21,6 +21,7 @@ from typing import Any
 from openpyxl import load_workbook
 
 from karkas_ai.services import clashes, object_plan, object_purchase, sections
+from karkas_ai.services.base_plan import BasePlanError
 
 RELEASES = Path("02_WORK_IN_PROGRESS/releases")
 GIVEN = Path("02_WORK_IN_PROGRESS/package_standard")
@@ -140,12 +141,14 @@ def listing(repo_root: Path) -> list[dict[str, Any]]:
 def make(repo_root: Path, by: str, note: str = "") -> dict[str, Any]:
     """Freeze the object as it is now; the clashes standing at that moment are written down."""
     files = contents(repo_root)
-    missing = [str(p) for p in BASE if not (repo_root / p).is_file()]
+    # The house and its plan are what every release stands on; the file of the whole plot is
+    # kept when the object has one (an object set up from its author's file has none yet).
+    missing = [str(p) for p in (BASE[0], PLAN) if not (repo_root / p).is_file()]
     if missing:
         raise ReleaseError("Нет файлов основы: " + ", ".join(missing) + ".")
     try:
         meets = [c.text for c in clashes.everywhere(repo_root)]
-    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError) as exc:
+    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError, BasePlanError) as exc:
         raise ReleaseError(f"Таблицы разделов не считаются: {exc}") from exc
     root = repo_root / RELEASES
     root.mkdir(parents=True, exist_ok=True)

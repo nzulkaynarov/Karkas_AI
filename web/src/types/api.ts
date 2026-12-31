@@ -121,6 +121,8 @@ export interface GeometryStatusResponse {
   preview_eh_glb_url?: string | null;
   /** Site-wide artifacts built from older base models: rebuild before trusting them. */
   stale_artifacts?: string[];
+  /** The house's own file, where the house came as its author's file; else empty. */
+  house_file?: string;
 }
 
 export interface MandatorySlotStatus {
@@ -395,6 +397,8 @@ export interface EhSectionOpening {
   name: string;
   kind: string;
   bbox: [number, number, number, number];
+  /** The opening's mark where the plan gives one; else it is read from the name. */
+  mark?: string;
 }
 
 /** An opening with no window or door (an open passage): its wall and plan box, mm. */

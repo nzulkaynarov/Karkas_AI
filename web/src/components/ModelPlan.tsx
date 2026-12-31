@@ -57,7 +57,9 @@ export function ModelPlan() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 flex-1 basis-80 text-body-sm text-ink-2">
-          Коснитесь помещения или проёма. Пунктир — ещё не обмерено.
+          {section && section.opening_records.length === 0 && section.openings.length > 0
+            ? "Коснитесь помещения. Проёмы — как в файле дома, на месте не обмерены."
+            : "Коснитесь помещения или проёма. Пунктир — ещё не обмерено."}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           {section && section.wall_polys.length > 0 && (

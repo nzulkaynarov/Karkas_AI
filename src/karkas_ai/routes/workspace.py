@@ -39,6 +39,7 @@ from karkas_ai.routes.deps import (
 )
 from karkas_ai.services import (
     attached,
+    base_plan,
     heard,
     issue_store,
 )
@@ -92,6 +93,13 @@ def register(app: FastAPI, d: Deps) -> None:
     @app.post("/api/jobs/rebuild", response_model=JobRecord)
     async def api_enqueue_rebuild(payload: RebuildJobRequest) -> JobRecord:
         packages_only = payload.target == "packages_only"
+        if base_plan.file_names(cfg.repo_root):
+            raise HTTPException(
+                status_code=409,
+                detail="Дом этого объекта пришёл файлом автора: пересобирать по таблице размеров "
+                "нечего. Новый файл дома возвращается в «Модель» → «Файлы для работы» → "
+                "«Дом и участок».",
+            )
         if not packages_only and not payload.confirm_base_geometry:
             raise HTTPException(status_code=428, detail=BASE_GEOMETRY_CONFIRM_DETAIL)
         title = (

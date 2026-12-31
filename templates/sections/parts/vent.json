@@ -6,7 +6,7 @@
   "order": 20,
   "table": "02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/ov_points.csv",
   "prices": "02_WORK_IN_PROGRESS/D03_MEP_HVAC_Plumbing/ov_prices.json",
-  "about": "Вытяжка из мокрых комнат. Черновик от 31.12: два вентилятора там, где электрика уже подвела к ним кабель.",
+  "about": "Вытяжка из мокрых комнат.",
   "plural": ["точка", "точки", "точек"],
   "layers": [["ОВ_Вытяжка", 1], ["ОВ_Приток", 5]],
   "default": "Вентилятор",

@@ -25,6 +25,7 @@ from karkas_ai.services import (
     plumbing,
     section_files,
 )
+from karkas_ai.services.base_plan import BasePlanError
 from karkas_ai.services.ceilings import Ceiling
 from karkas_ai.services.section_files import FLAT, OUTSIDE, Row
 from karkas_ai.services.sections import CEILINGS, ELECTRICS, WATER, for_object, kept, objects
@@ -269,7 +270,7 @@ def added(repo_root: Path, table: Path, text: str, over: str = "") -> list[str]:
     try:
         before = {c.text for c in find(repo_root, over=over)}
         after = find(repo_root, {table.as_posix(): text}, over)
-    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError):
+    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError, BasePlanError):
         return []  # a table that does not count is named by its own check
     return [c.text for c in after if c.text not in before]
 
@@ -290,6 +291,6 @@ def cleared(repo_root: Path, table: Path, text: str, over: str = "") -> list[str
     try:
         before = find(repo_root, over=over)
         after = {_which(c.text) for c in find(repo_root, {table.as_posix(): text}, over)}
-    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError):
+    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError, BasePlanError):
         return []
     return [c.text for c in before if _which(c.text) not in after]

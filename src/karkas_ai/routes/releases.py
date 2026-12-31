@@ -22,6 +22,7 @@ from karkas_ai.services import (
     purchase,
     release,
 )
+from karkas_ai.services.base_plan import BasePlanError
 from karkas_ai.services.release import ReleaseError
 
 logger = logging.getLogger(__name__)
@@ -90,7 +91,13 @@ def register(app: FastAPI, d: Deps) -> None:
         """What a release made now would hold: the versions and the standing clashes."""
         try:
             meets = [c.text for c in clashes.everywhere(cfg.repo_root)]
-        except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError) as exc:
+        except (
+            ValueError,
+            KeyError,
+            StopIteration,
+            object_plan.ObjectPlanError,
+            BasePlanError,
+        ) as exc:
             raise HTTPException(status_code=409, detail=f"Таблицы не считаются: {exc}") from exc
         return {
             "number": len(release.listing(cfg.repo_root)) + 1,

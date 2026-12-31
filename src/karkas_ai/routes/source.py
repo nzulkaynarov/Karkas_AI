@@ -28,6 +28,7 @@ from karkas_ai.routes.deps import (
     _principal,
 )
 from karkas_ai.services import (
+    base_plan,
     base_return,
     object_class,
     object_stage,
@@ -173,6 +174,7 @@ def register(app: FastAPI, d: Deps) -> None:
             preview_glb_url=preview_glb,
             preview_eh_glb_url=preview_eh_glb,
             stale_artifacts=stale_site_artifacts(cfg.repo_root),
+            house_file="".join(base_plan.file_names(cfg.repo_root)),
         )
 
     @app.post("/api/geometry/import", response_model=GeometryStatusResponse)
@@ -259,12 +261,15 @@ def register(app: FastAPI, d: Deps) -> None:
         if section_path.is_file():
             data = json.loads(section_path.read_text(encoding="utf-8"))
         else:
-            data = {
-                "bounds_mm": [0, 0, 13000, 10300],
-                "wall_polys": [],
-                "openings": [],
-                "rooms": [],
-            }
+            try:  # a house that came as its author's file: the plan of the house itself
+                data = base_plan.as_section(base_plan.load(cfg.repo_root))
+            except base_plan.BasePlanError:
+                data = {
+                    "bounds_mm": [0, 0, 13000, 10300],
+                    "wall_polys": [],
+                    "openings": [],
+                    "rooms": [],
+                }
         return EhSectionResponse(
             bounds_mm=data.get("bounds_mm", [0, 0, 13000, 10300]),
             wall_polys=data.get("wall_polys", []),

@@ -23,7 +23,7 @@ sys.path[:0] = [str(REPO_ROOT / "src"), str(REPO_ROOT)]
 
 from karkas_ai.config import get_settings  # noqa: E402
 from karkas_ai.services import section_return, sections  # noqa: E402
-from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts  # noqa: E402
+from karkas_ai.services.eh_table_service import own_programs, refresh_eh_derived_artifacts  # noqa: E402
 from karkas_ai.services.rebuild_tx import run_rebuild_transaction  # noqa: E402
 from karkas_ai.services.section_files import SectionFileError  # noqa: E402
 
@@ -74,7 +74,7 @@ def main() -> int:
             args.number,
             args.by,
             alone
-            if not section.package
+            if not section.package or not own_programs(args.root, section.package)
             else lambda before: refresh_eh_derived_artifacts(
                 repo_root=args.root,
                 freecad_cmd=cfg.freecad_cmd,

@@ -6,7 +6,7 @@
   "order": 10,
   "table": "02_WORK_IN_PROGRESS/D02_Electrical_Automation/ss_points.csv",
   "prices": "02_WORK_IN_PROGRESS/D02_Electrical_Automation/ss_prices.json",
-  "about": "Сеть, камеры, панели, датчики и защита от протечек. Черновик от 31.12: точки взяты из таблицы электрики, где пока стоят их кабели.",
+  "about": "Сеть, камеры, панели, датчики и защита от протечек.",
   "plural": ["точка", "точки", "точек"],
   "layers": [["СС_Сеть", 5], ["СС_Датчики", 3], ["СС_Щиты", 7]],
   "default": "Вывод",

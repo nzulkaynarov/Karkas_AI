@@ -34,6 +34,7 @@ from karkas_ai.services import (
     object_takeoff,
     section_return,
 )
+from karkas_ai.services.base_plan import BasePlanError
 from karkas_ai.services.sections import HOUSE, plural
 from scripts.run_dh_engine import resolve_freecad_python
 
@@ -156,7 +157,7 @@ def _note(repo_root: Path, name: str, home: Path) -> str:
         return about
     try:
         money = object_purchase.words(object_purchase.of(repo_root, name))
-    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError):
+    except (ValueError, KeyError, StopIteration, object_plan.ObjectPlanError, BasePlanError):
         return about  # a table that does not count is named where it is returned
     return f"{about} {money}".strip()
 

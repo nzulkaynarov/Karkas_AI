@@ -15,9 +15,10 @@ const amount = (n: number) => n.toLocaleString("ru-RU");
 
 /** «Электрика v1.8 · Отопление и вода v1.7»: the versions of a release in one line. */
 function versions(packages: Record<string, string>, titles: Record<string, string>) {
-  return Object.entries(packages)
+  const line = Object.entries(packages)
     .map(([key, version]) => `${titles[key] ?? key} ${version}`)
     .join(" · ");
+  return line || "Дом, таблицы разделов и файлы для работы; пакетов пока нет";
 }
 
 /**

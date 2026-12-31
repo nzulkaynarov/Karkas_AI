@@ -38,6 +38,26 @@ CELL_BORDER = Border(left=THIN_SIDE, right=THIN_SIDE, top=THIN_SIDE, bottom=THIN
 CONTINGENCY_RATE = 0.15
 
 
+def _object(repo_root: Path) -> tuple[str, str]:
+    """The object's short name and its code, as its passport gives them."""
+    from karkas_ai.services.passport_service import read_passport
+
+    try:
+        passport = read_passport(repo_root / "00_MASTER_CONTEXT")
+    except OSError:
+        return "Объект", ""
+    name = passport.object_name.split(" (")[0].strip()
+    code = passport.project_code.strip()
+    if not name or name.startswith("["):
+        name = "Объект"
+    return name, "" if code.startswith("[") else code
+
+
+def _object_name(repo_root: Path) -> str:
+    name, code = _object(repo_root)
+    return f"{name} ({code})" if code else name
+
+
 def _read_json(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
@@ -229,10 +249,11 @@ def build_master_budget(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
         xlsx_path=xlsx_path,
         package_rows=package_rows,
         pkg04_volumes=pkg04_volumes,
+        code=_object(repo_root)[1],
     )
 
     summary: dict[str, Any] = {
-        "object_name": "Дом мечты в Янгибазаре (KRK-001)",
+        "object_name": _object_name(repo_root),
         "generated_at": datetime.now(tz=UTC).isoformat(),
         "contingency_pct": int(CONTINGENCY_RATE * 100),
         "packages_complete": complete_cnt,
@@ -258,11 +279,13 @@ def _write_master_xlsx(
     xlsx_path: Path,
     package_rows: list[dict[str, Any]],
     pkg04_volumes: list[dict[str, Any]],
+    code: str = "",
 ) -> None:
     wb = openpyxl.Workbook()
 
     ws1 = wb.active
-    ws1.title = "Сводная_Смета_KRK001"
+    mark = "".join(ch for ch in code if ch.isalnum())
+    ws1.title = f"Сводная_Смета_{mark}"[:31] if mark else "Сводная_Смета"
     headers1 = [
         "Код пакета",
         "Раздел / Контур работ",
@@ -338,7 +361,7 @@ def _write_master_xlsx(
     ws1.append(
         [
             "ИТОГО",
-            "ИТОГО БЮДЖЕТ KRK-001 С РЕЗЕРВОМ 15%",
+            f"ИТОГО БЮДЖЕТ {code} С РЕЗЕРВОМ 15%".replace("  ", " "),
             "",
             f"=SUM(D{r_sub}:D{r_res})",
             f"=SUM(E{r_sub}:E{r_res})",

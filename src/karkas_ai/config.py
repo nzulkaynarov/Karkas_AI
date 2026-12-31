@@ -190,6 +190,9 @@ class Settings(BaseSettings):
         default=None,
         validation_alias="PAPERLESS_TOKEN",
     )
+    # Several portals on one host share the host's cookies: each object's portal names its own,
+    # so signing in to one never signs a person out of another.
+    session_cookie: str = Field(default="karkas_session", validation_alias="KARKAS_SESSION_COOKIE")
     auth_tokens: str = Field(
         default="",
         validation_alias="KARKAS_AUTH_TOKENS",

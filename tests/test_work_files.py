@@ -127,6 +127,7 @@ def test_a_returned_table_is_shown_and_written_in_on_the_gips_word(
         return {"packages_rebuilt": ["PKG_01_Electrical (v9.9)"]}
 
     monkeypatch.setattr(work_files, "refresh_eh_derived_artifacts", rebuild)
+    monkeypatch.setattr(work_files, "own_programs", lambda root, pkg: True)  # the pilot
     back = _table(repo, edit)
     with _client(repo) as client:
         files = [("files", ("ЭО_точки.xlsx", back.read_bytes()))]
@@ -162,6 +163,29 @@ def test_a_returned_table_is_shown_and_written_in_on_the_gips_word(
         assert client.post(url, headers=GIP, json={}).status_code == 409
 
 
+def test_an_object_without_programs_of_its_own_writes_the_table_in_alone(
+    repo: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def rebuild(**_: Any) -> dict[str, Any]:
+        raise AssertionError("no package is counted by a program this object does not have")
+
+    def edit(ws: Any) -> None:
+        ws["G2"] = 1100
+
+    monkeypatch.setattr(work_files, "refresh_eh_derived_artifacts", rebuild)
+    back = _table(repo, edit)
+    with _client(repo) as client:
+        files = [("files", ("ЭО_точки.xlsx", back.read_bytes()))]
+        assert client.post("/api/section/returns", headers=FOREMAN, files=files).status_code == 200
+        job = _done(
+            client, client.post("/api/section/returns/1/apply", headers=GIP, json={}).json()
+        )
+        assert job["status"] == "succeeded", job
+        assert job["result"] == {"packages_rebuilt": []}
+        assert _now(repo)[1].height == 1100
+
+
 def test_ceilings_are_taken_and_returned_in_the_same_place(
     repo: Path,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
@@ -174,6 +198,7 @@ def test_ceilings_are_taken_and_returned_in_the_same_place(
         return {"packages_rebuilt": ["PKG_04_General_Works (v9.9)"]}
 
     monkeypatch.setattr(work_files, "refresh_eh_derived_artifacts", rebuild)
+    monkeypatch.setattr(work_files, "own_programs", lambda root, pkg: True)  # the pilot
     (repo / ceilings.TABLE).parent.mkdir(parents=True, exist_ok=True)
     (repo / ceilings.TABLE).write_text(
         ceilings.rows_csv([Ceiling(ROOM, "gkl", 2600)]), encoding="utf-8"
@@ -214,6 +239,7 @@ def test_an_edit_that_runs_into_another_part_opens_an_issue_for_the_gip(
         return {"packages_rebuilt": []}
 
     monkeypatch.setattr(work_files, "refresh_eh_derived_artifacts", rebuild)
+    monkeypatch.setattr(work_files, "own_programs", lambda root, pkg: True)  # the pilot
     socket = _now(repo)[1]  # the plumber sets a radiator over the electrician's socket
     over = Row(
         0, socket.room, "radiator", socket.place, socket.along, length=1000, x=socket.x, y=socket.y

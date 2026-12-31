@@ -52,6 +52,33 @@ def build(repo_root: Path, cad_python: Path, timeout_s: int = 120) -> dict[str, 
     return plan
 
 
+def from_file(repo_root: Path, ifc: Path, cad_python: Path, name: str) -> dict[str, Any]:
+    """Write the plan of a house whose base is its author's file, read from the file's bodies.
+
+    The house of the pilot is built from a table of sizes; any other object brings the file
+    its author drew. The rooms, walls and openings are found on the bodies themselves, as for
+    an object of the plot, and the plan names its building: the sheets are titled by it.
+    """
+    from karkas_ai.services import object_plan, object_takeoff
+
+    try:
+        data = object_takeoff.measure(repo_root, ifc, cad_python)
+    except object_takeoff.TakeoffError as exc:
+        raise BasePlanError(f"Файл основы не читается: {exc}") from exc
+    plan = object_plan.of(data, name, repo_root)
+    if plan is None:
+        raise BasePlanError(
+            "В файле основы не нашлось помещений: нужны стены, которые замыкают комнаты, и пол."
+        )
+    plan["name"] = name
+    plan["from_file"] = ifc.name
+    plan["sources"] = site_freshness.current_sources(repo_root / "01_BASE_GEOMETRY")
+    path = repo_root / PLAN
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
+    return plan
+
+
 def load(repo_root: Path) -> dict[str, Any]:
     path = repo_root / PLAN
     if not path.is_file():
@@ -63,6 +90,65 @@ def load(repo_root: Path) -> dict[str, Any]:
     if not isinstance(plan, dict) or not plan.get("rooms"):
         raise BasePlanError("В плане дома нет помещений: нужна пересборка модели.")
     return plan
+
+
+def given_file(plan: dict[str, Any]) -> str:
+    """The name the house's own file is given out under; none for a house built from a table."""
+    if not plan.get("from_file"):
+        return ""
+    return str(plan.get("name") or "Дом").replace(" ", "_") + ".ifc"
+
+
+def file_names(repo_root: Path) -> tuple[str, ...]:
+    """The house's own file among the files for work, where the house came as a file."""
+    try:
+        name = given_file(load(repo_root))
+    except BasePlanError:
+        return ()
+    return (name,) if name else ()
+
+
+_KINDS = {"door": "IfcDoor", "window": "IfcWindow"}
+
+
+def as_section(plan: dict[str, Any]) -> dict[str, Any]:
+    """The plan in the shape «Модель» → «План» draws: wall outlines, openings, rooms.
+
+    The pilot's screen plan is a slice of its model kept beside the electrics; a house that
+    came as its author's file has none, and its plan is drawn from the plan of the house.
+    """
+    openings: list[dict[str, Any]] = []
+    passages: list[dict[str, Any]] = []
+    count = {"IfcDoor": 0, "IfcWindow": 0}
+    for wall in plan.get("walls", []):
+        for opening in wall.get("openings", []):
+            kind = _KINDS.get(str(opening.get("kind")))
+            item = {"name": str(opening.get("name") or ""), "bbox": list(opening["rect"])}
+            if kind:
+                count[kind] += 1  # a file gives no marks: doors and windows in the walls' order
+                mark = f"{'Д' if kind == 'IfcDoor' else 'О'}{count[kind]}"
+                openings.append({**item, "kind": kind, "mark": mark})
+            else:
+                passages.append({**item, "kind": "IfcOpeningElement", "wall": wall.get("name")})
+    return {
+        "bounds_mm": list(plan.get("outline") or [0, 0, 0, 0]),
+        "wall_polys": [
+            {"ext": part.get("outer", []), "holes": part.get("holes", [])}
+            for part in plan.get("wall_section", [])
+        ],
+        "openings": openings,
+        "passages": passages,
+        "rooms": [
+            {
+                "num": int(room["number"]),
+                "name": str(room["name"]),
+                "bounds": list(room["rect"]),
+                "center": list(room["label"]),
+                "area_m2": room.get("area_m2"),
+            }
+            for room in rooms(plan)
+        ],
+    }
 
 
 def rooms(plan: dict[str, Any]) -> list[dict[str, Any]]:

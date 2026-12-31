@@ -31,6 +31,7 @@ from karkas_ai.models import (
 )
 from karkas_ai.routes.deps import BASE_GEOMETRY_CONFIRM_DETAIL, Deps, _file_response, _principal
 from karkas_ai.services import (
+    base_plan,
     base_return,
     issue_store,
     object_plan,
@@ -38,7 +39,7 @@ from karkas_ai.services import (
     section_return,
     sections,
 )
-from karkas_ai.services.eh_table_service import refresh_eh_derived_artifacts
+from karkas_ai.services.eh_table_service import own_programs, refresh_eh_derived_artifacts
 from karkas_ai.services.object_template import TemplateError
 from karkas_ai.services.rebuild_tx import run_rebuild_transaction
 from karkas_ai.services.section_files import SectionFileError
@@ -197,7 +198,7 @@ def register(app: FastAPI, d: Deps) -> None:
                     title="Дом и участок",
                     note="Для SketchUp. Стены, двери, окна, кровля, двор. Возвращается "
                     "выгрузкой IFC. План в DXF — подложка для нового раздела.",
-                    files=_files(BASE_FILES),
+                    files=_files((*base_plan.file_names(cfg.repo_root), *BASE_FILES)),
                     accepts=[".ifc"],
                     waiting=base_waiting,
                     last_applied=base_last,
@@ -216,7 +217,11 @@ def register(app: FastAPI, d: Deps) -> None:
     def api_work_file(name: str, object: str = "") -> FileResponse:
         """A file given out; with `object`, a file of a section that lies over that object."""
         # read at every ask: a section kept as data may have been added since the start
-        known: tuple[str, ...] = (*BASE_FILES, *(n for s in sections.house() for n in s.files))
+        known: tuple[str, ...] = (
+            *BASE_FILES,
+            *base_plan.file_names(cfg.repo_root),
+            *(n for s in sections.house() for n in s.files),
+        )
         folder = out
         if object:
             known = tuple(n for s in sections.objects(cfg.repo_root, object) for n in s.files)
@@ -306,7 +311,7 @@ def register(app: FastAPI, d: Deps) -> None:
                 number,
                 by,
                 alone
-                if not section.package
+                if not section.package or not own_programs(cfg.repo_root, section.package)
                 else lambda before: refresh_eh_derived_artifacts(
                     repo_root=cfg.repo_root,
                     freecad_cmd=cfg.freecad_cmd,

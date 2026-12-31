@@ -56,6 +56,8 @@ export function ModelPage() {
 
   const geometryQ = useQuery({ queryKey: ["geometry"], queryFn: api.getGeometry });
   const stale = geometryQ.data?.stale_artifacts ?? [];
+  // A house that came as its author's file has no table of sizes to rebuild it from.
+  const fromFile = Boolean(geometryQ.data?.house_file);
 
   const [confirmRebuild, setConfirmRebuild] = useState(false);
   const rebuildM = useMutation({
@@ -78,10 +80,12 @@ export function ModelPage() {
         sub={
           tab === "3d"
             ? "Дом и участок в объёме: поверните, приблизьте, выберите объект."
-            : "Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение."
+            : fromFile
+              ? "План прочитан из файла дома. Новый файл дома возвращается во вкладке «Файлы для работы»."
+              : "Нажмите на окно или дверь на плане, чтобы увидеть размеры и предложить изменение."
         }
         actions={
-          isGip && (
+          isGip && !fromFile && (
             <Button variant="secondary" loading={rebuildM.isPending} onClick={() => setConfirmRebuild(true)}>
               <RefreshCw aria-hidden="true" />
               Пересобрать модель

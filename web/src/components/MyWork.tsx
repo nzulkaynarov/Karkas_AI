@@ -318,7 +318,9 @@ function Decisions({ waiting, next }: { waiting: StartDecision[]; next: StartNex
   const [asking, setAsking] = useState(false);
   const since =
     next.previous === null
-      ? `Выпусков ещё нет. В первый войдут: ${next.packages.join(" · ")}.`
+      ? next.packages.length > 0
+        ? `Выпусков ещё нет. В первый войдут: ${next.packages.join(" · ")}.`
+        : "Выпусков ещё нет. В первый войдут дом, таблицы разделов и файлы для работы; пакетов пока нет."
       : next.changed.length > 0
         ? `С выпуска ${next.previous} изменились: ${next.changed.join(", ")}.`
         : `С выпуска ${next.previous} ничего не изменилось.`;

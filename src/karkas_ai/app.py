@@ -32,7 +32,6 @@ from karkas_ai.services import (
 from karkas_ai.services.ai_assistant import AiAssistantService
 from karkas_ai.services.auth import (
     ROLE_LABELS,
-    SESSION_COOKIE,
     AuthConfigError,
     Principal,
     access_allows,
@@ -151,7 +150,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return local_principal
         header = request.headers.get("authorization", "")
         bearer = header[7:].strip() if header.lower().startswith("bearer ") else None
-        cookie = request.cookies.get(SESSION_COOKIE)
+        cookie = request.cookies.get(cfg.session_cookie)
         found = lookup_token(tokens, bearer) or lookup_token(tokens, cookie)
         if found is not None:
             return found
@@ -217,7 +216,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if principal is None:
             raise HTTPException(status_code=401, detail="Неверный токен доступа.")
         response.set_cookie(
-            SESSION_COOKIE,
+            cfg.session_cookie,
             payload.token.strip(),
             max_age=SESSION_MAX_AGE_S,
             httponly=True,
@@ -230,8 +229,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def api_logout(request: Request, response: Response) -> dict[str, bool]:
         principal = getattr(request.state, "principal", None)
         if principal is not None and principal.member_id is not None:
-            team.end_session(request.cookies.get(SESSION_COOKIE))
-        response.delete_cookie(SESSION_COOKIE, path="/")
+            team.end_session(request.cookies.get(cfg.session_cookie))
+        response.delete_cookie(cfg.session_cookie, path="/")
         return {"ok": True}
 
     @app.get("/api/auth/me", response_model=AuthMeResponse)
@@ -260,7 +259,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if principal is None:  # pragma: no cover - the session was just written
             raise HTTPException(status_code=410, detail="Вход не удался. Попросите новую ссылку.")
         response.set_cookie(
-            SESSION_COOKIE,
+            cfg.session_cookie,
             session,
             max_age=team.SESSION_DAYS * 24 * 3600,
             httponly=True,

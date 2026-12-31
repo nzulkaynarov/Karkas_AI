@@ -419,5 +419,6 @@ def issue(repo_root: Path) -> Ceilings:
     out = repo_root / OUT
     out.mkdir(parents=True, exist_ok=True)
     (out / FILES[0]).write_bytes(table_xlsx(list(c.rows)))
-    (out / FILES[1]).write_bytes(ceiling_sheets.sheets_pdf(c, "Старый дом"))
+    title = str(base_plan.load(repo_root).get("name") or "Старый дом")
+    (out / FILES[1]).write_bytes(ceiling_sheets.sheets_pdf(c, title))
     return c

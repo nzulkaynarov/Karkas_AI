@@ -486,6 +486,26 @@ def _bump_draft_versions(repo_root: Path, pkgs: list[str]) -> None:
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+#: The programs written for the pilot's house, kept among its data: they count its packages.
+_PROGRAMS = {
+    "PKG_01_Electrical": ("D02_Electrical_Automation", "calc_electrical", "build_pkg01"),
+    "PKG_02_MEP_HVAC": ("D03_MEP_HVAC_Plumbing", "calc_mep", "build_pkg02"),
+    "PKG_03_Fabrication": ("D04_Custom_Fabrication", "calc_fabrication", "build_pkg03"),
+    "PKG_04_General_Works": ("D01_Architecture_Layout", "build_pkg04"),
+}
+
+
+def own_programs(repo_root: Path, pkg: str) -> bool:
+    """Whether this object counts the package by programs of its own.
+
+    Only the pilot does. Any other object has none: what its sections take is counted from
+    their tables, and an edit of a table remakes the section's files alone.
+    """
+    folder, *names = _PROGRAMS.get(pkg, ("", ""))
+    wip = repo_root / "02_WORK_IN_PROGRESS" / folder
+    return bool(folder) and all((wip / f"{name}_yangibazar.py").is_file() for name in names)
+
+
 def refresh_eh_derived_artifacts(
     repo_root: Path,
     freecad_cmd: Path,

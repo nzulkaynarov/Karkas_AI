@@ -7,11 +7,25 @@ import type { EhSectionResponse, IssueLocation, IssueSummary } from "@/types/api
 export const OPENING_SNAP_MM = 700;
 /** Opening record statuses that carry verified dimensions; others are drawn dashed. */
 export const VERIFIED_STATUSES = new Set(["замер", "решение"]);
-const VIEW_BOX = "12200 -11400 15200 12400";
+const PILOT_VIEW_MM = [15200, 12400]; // the view the sizes of text and lines were chosen for
+
+/** The plan with room around it: the house's own bounds, whatever house it is. */
+function viewOf(bounds: number[]): { box: string; k: number } {
+  const [x0, y0, x1, y1] = bounds;
+  const pad = Math.max(x1 - x0, y1 - y0) * 0.085;
+  const width = x1 - x0 + 2 * pad;
+  const height = y1 - y0 + 2 * pad;
+  return {
+    box: `${Math.round(x0 - pad)} ${Math.round(-y1 - pad)} ${Math.round(width)} ${Math.round(height)}`,
+    // the plan is fitted by its longer side: a tall narrow house is as large as its height lets
+    k: width > 0 ? Math.max(width / PILOT_VIEW_MM[0], height / PILOT_VIEW_MM[1]) : 1,
+  };
+}
 
 type Opening = EhSectionResponse["openings"][number];
 
 export function openingMark(op: Opening): string {
+  if (op.mark) return op.mark;
   const num = op.name.split("_").pop()?.replace(/^0/, "") ?? "";
   return op.kind === "IfcWindow" ? `О${num}` : `Д${num}`;
 }
@@ -122,6 +136,8 @@ export function PlanView({
   onPlace?: (location: Partial<IssueLocation>) => void;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const view = useMemo(() => viewOf(section.bounds_mm), [section.bounds_mm]);
+  const k = view.k; // a smaller house is drawn larger: text and lines keep their share of it
   const statusByElement = useMemo(() => {
     const map = new Map<string, string>();
     for (const rec of section.opening_records) {
@@ -145,16 +161,17 @@ export function PlanView({
   return (
     <svg
       ref={svgRef}
-      viewBox={VIEW_BOX}
+      viewBox={view.box}
       className={`${className} rounded-md bg-sunken ${placing ? "cursor-crosshair ring-2 ring-brand" : ""}`}
       role="img"
-      aria-label="План Старого дома"
+      aria-label="План дома"
       onClick={handleClick}
     >
       {section.rooms.map((rm) => {
         const [x0, y0, x1, y1] = rm.bounds;
         const active = selectedRoom === rm.num;
-        const small = rm.num === 4 || rm.num === 6 || rm.num === 7;
+        const small = rm.area_m2 < 5.2;
+        const boiler = (rm.name ?? "").includes("Котельн"); // gas: a licensed engineer's to sign
         return (
           <g
             key={rm.num}
@@ -168,15 +185,15 @@ export function PlanView({
               y={-y1}
               width={x1 - x0}
               height={y1 - y0}
-              fill={active ? "var(--color-brand-tint)" : rm.num === 6 ? "var(--color-danger-tint)" : "var(--color-surface)"}
+              fill={active ? "var(--color-brand-tint)" : boiler ? "var(--color-danger-tint)" : "var(--color-surface)"}
               stroke={active ? "var(--color-brand)" : "var(--color-line)"}
-              strokeWidth={active ? 55 : 18}
+              strokeWidth={(active ? 55 : 18) * k}
             />
             <text
               x={rm.center[0]}
-              y={-rm.center[1] - 120}
+              y={-rm.center[1] - 120 * k}
               textAnchor="middle"
-              fontSize={small ? 200 : 250}
+              fontSize={(small ? 200 : 250) * k}
               fontWeight="bold"
               fill="var(--color-ink)"
             >
@@ -184,9 +201,9 @@ export function PlanView({
             </text>
             <text
               x={rm.center[0]}
-              y={-rm.center[1] + 150}
+              y={-rm.center[1] + 150 * k}
               textAnchor="middle"
-              fontSize={small ? 150 : 180}
+              fontSize={(small ? 150 : 180) * k}
               fill="var(--color-ink-2)"
             >
               {rm.name ? `${rm.name} · ${rm.area_m2} м²` : `${rm.area_m2} м²`}
@@ -201,14 +218,14 @@ export function PlanView({
           fill="var(--color-line)"
           fillRule="evenodd"
           stroke="var(--color-ink-2)"
-          strokeWidth={28}
+          strokeWidth={28 * k}
         />
       ))}
       {section.openings.map((op) => {
         const [x0, y0, x1, y1] = op.bbox;
         const [cx, cy] = openingCenter(op);
-        const w = Math.max(x1 - x0, 260);
-        const h = Math.max(y1 - y0, 260);
+        const w = Math.max(x1 - x0, 260 * k);
+        const h = Math.max(y1 - y0, 260 * k);
         const verified = VERIFIED_STATUSES.has(statusByElement.get(op.name) ?? "");
         const mark = openingMark(op);
         const fill = verified ? "var(--color-ok-tint)" : op.kind === "IfcWindow" ? "var(--color-attention-tint)" : "var(--color-attention-tint)";
@@ -227,13 +244,13 @@ export function PlanView({
             <title>{verified ? `${mark}: открыть карточку` : `${mark}: ещё не обмерен`}</title>
             {selectedElement === mark && (
               <rect
-                x={cx - w / 2 - 120}
-                y={-(cy + h / 2) - 120}
-                width={w + 240}
-                height={h + 240}
+                x={cx - w / 2 - 120 * k}
+                y={-(cy + h / 2) - 120 * k}
+                width={w + 240 * k}
+                height={h + 240 * k}
                 fill="none"
                 stroke="var(--color-ink)"
-                strokeWidth={45}
+                strokeWidth={45 * k}
               />
             )}
             <rect
@@ -243,10 +260,10 @@ export function PlanView({
               height={h}
               fill={fill}
               stroke={stroke}
-              strokeWidth={26}
-              strokeDasharray={verified ? undefined : "90 60"}
+              strokeWidth={26 * k}
+              strokeDasharray={verified ? undefined : `${90 * k} ${60 * k}`}
             />
-            <text x={cx} y={-cy + 55} textAnchor="middle" fontSize={165} fontWeight="bold" fill={stroke}>
+            <text x={cx} y={-cy + 55 * k} textAnchor="middle" fontSize={165 * k} fontWeight="bold" fill={stroke}>
               {mark}
             </text>
           </g>
@@ -263,10 +280,10 @@ export function PlanView({
         >
           <title>{`${issue.number} ${issue.title} — ${ISSUE_STATUS_LABEL[issue.status]}`}</title>
           {issue.id === highlightIssueId && (
-            <circle cx={x} cy={-y} r={420} fill="none" stroke="var(--color-ink)" strokeWidth={50} />
+            <circle cx={x} cy={-y} r={420 * k} fill="none" stroke="var(--color-ink)" strokeWidth={50 * k} />
           )}
-          <circle cx={x} cy={-y} r={250} fill={ISSUE_PIN_COLOR[issue.status]} stroke="var(--color-surface)" strokeWidth={50} />
-          <text x={x} y={-y + 80} textAnchor="middle" fontSize={220} fontWeight="bold" fill="var(--color-surface)">
+          <circle cx={x} cy={-y} r={250 * k} fill={ISSUE_PIN_COLOR[issue.status]} stroke="var(--color-surface)" strokeWidth={50 * k} />
+          <text x={x} y={-y + 80 * k} textAnchor="middle" fontSize={220 * k} fontWeight="bold" fill="var(--color-surface)">
             {issue.id}
           </text>
         </g>

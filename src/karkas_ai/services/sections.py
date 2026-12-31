@@ -101,6 +101,11 @@ class RoomTable:
     returned: str = "Возвращается таблица."
 
 
+def _named(plan: Plan, title: str) -> str:
+    """The building's name on the sheets: the plan's own where it names its building."""
+    return str(plan.get("name") or title)
+
+
 def _effect(
     count: Callable[[Plan, Rows], Any],
     materials: Callable[[Any], list[tuple[str, str, float]]],
@@ -136,7 +141,7 @@ def _electrics(title: str = HOUSE, said: Said = dict) -> dict[str, Any]:
     def sheets(plan: Plan, rows: Rows) -> bytes:
         from karkas_ai.services import electrical_sheets
 
-        return electrical_sheets.sheets_pdf(count(plan, rows), title)
+        return electrical_sheets.sheets_pdf(count(plan, rows), _named(plan, title))
 
     return {
         "lines": lines,
@@ -156,7 +161,7 @@ def _water(title: str = HOUSE, said: Said = dict) -> dict[str, Any]:
     def sheets(plan: Plan, rows: Rows) -> bytes:
         from karkas_ai.services import plumbing_sheets
 
-        return plumbing_sheets.sheets_pdf(count(plan, rows), title)
+        return plumbing_sheets.sheets_pdf(count(plan, rows), _named(plan, title))
 
     return {
         "lines": dict,
@@ -227,7 +232,7 @@ def _counted(record: dict[str, Any], title: str = HOUSE, said: Said = dict) -> d
     def sheets(plan: Plan, rows: Rows) -> bytes:
         from karkas_ai.services import counted_sheets
 
-        return counted_sheets.sheets_pdf(count(plan, rows), title)
+        return counted_sheets.sheets_pdf(count(plan, rows), _named(plan, title))
 
     return {
         "lines": lines,
@@ -334,16 +339,7 @@ def for_object(section: Section, name: str, repo_root: Path | None = None) -> Se
 
     Without `repo_root` the object's own rules are not read: enough to name the section.
     """
-    count: Callable[[str, Said], dict[str, Any]]
-    if section.data is not None:  # a section of data: the same record, the object's own rules
-        record = section.data
-
-        def count(title: str, said: Said) -> dict[str, Any]:
-            return _counted(record, title, said)
-
-        rules = f"{section.table.stem.split('_')[0]}_rules.json"
-    else:
-        count, rules = _OBJECT[section.key.partition("@")[0]]
+    count, rules = _rules_of(section)
     table = section.table.parent / object_plan.slug(name) / section.table.name
 
     def said() -> dict[str, Any]:
@@ -363,6 +359,41 @@ def for_object(section: Section, name: str, repo_root: Path | None = None) -> Se
     )
 
 
+def _rules_of(section: Section) -> tuple[Callable[[str, Said], dict[str, Any]], str]:
+    """How a section is counted and the name of the file of an object's own rules."""
+    if section.data is None:
+        return _OBJECT[section.key.partition("@")[0]]
+    record = section.data
+
+    def count(title: str, said: Said) -> dict[str, Any]:
+        return _counted(record, title, said)
+
+    return count, f"{section.table.stem.split('_')[0]}_rules.json"
+
+
+def own(part: Section | RoomTable, repo_root: Path | None) -> Section | RoomTable:
+    """The house's section with what this object says for itself.
+
+    The rules beside the code are the defaults of every object. An object whose house is
+    counted otherwise keeps a file of rules beside the section's table (`eo_rules.json`,
+    `vk_rules.json`, `<letters>_rules.json`: the file an object of the plot keeps too), read
+    anew at every count. Without the file the section is the shared one.
+    """
+    if repo_root is None or not isinstance(part, Section) or part.object:
+        return part
+    count, rules = _rules_of(part)
+    path = repo_root / part.table.with_name(rules)
+    if not path.is_file():
+        return part
+
+    def said() -> dict[str, Any]:
+        if not path.is_file():
+            return {}
+        return dict(json.loads(path.read_text(encoding="utf-8")))
+
+    return replace(part, **count(HOUSE, said))
+
+
 def objects(repo_root: Path, name: str | None = None) -> tuple[Section, ...]:
     """The sections that lie over objects of the plot: those whose tables exist."""
     out = []
@@ -378,7 +409,7 @@ def objects(repo_root: Path, name: str | None = None) -> tuple[Section, ...]:
 
 def parts(repo_root: Path) -> tuple[Section | RoomTable, ...]:
     """Every part that is taken and returned: the house's, then the objects' sections."""
-    return (*house(), *objects(repo_root))
+    return (*(own(part, repo_root) for part in house()), *objects(repo_root))
 
 
 def plural(n: int, one: str, few: str, many: str) -> str:
@@ -402,7 +433,7 @@ def by_key(key: str, repo_root: Path | None = None) -> Section | RoomTable:
         if section.key != base:
             continue
         if not name:
-            return section
+            return own(section, repo_root)
         if isinstance(section, Section):
             return for_object(section, name, repo_root)
     raise section_files.SectionFileError(f"Раздела «{key}» нет.")

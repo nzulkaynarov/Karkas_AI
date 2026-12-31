@@ -1221,6 +1221,8 @@ def check(repo_root: Path, cad_python: Path, ifc: Path) -> dict[str, Any]:
         plan: dict[str, Any] | None = base_plan.load(repo_root)
     except base_plan.BasePlanError:
         plan = None
+    if plan is not None and plan.get("from_file"):
+        return _check_file(repo_root, cad_python, ifc, plan)
     tbl = table(repo_root)
     plot = repo_root / base_export.PLOT
     files = [base, ifc, *([plot] if plot.is_file() else [])]
@@ -1243,6 +1245,102 @@ def check(repo_root: Path, cad_python: Path, ifc: Path) -> dict[str, Any]:
     difference["base_sha256"] = hashlib.sha256(base.read_bytes()).hexdigest()
     difference["site_sha256"] = _site_hash(repo_root)
     return difference
+
+
+def _check_file(
+    repo_root: Path, cad_python: Path, ifc: Path, plan: dict[str, Any]
+) -> dict[str, Any]:
+    """A new file of a house that came as its author's file, against the plan as it stands.
+
+    Such a house has no table of sizes: the file itself is the base. The difference says
+    what became of the rooms and which points of the sections the new walls leave off; on the
+    word of the one who leads the object the file takes the place of the one before.
+    """
+    from karkas_ai.services import object_plan, object_takeoff, plot_objects, sections
+    from karkas_ai.services import section_files as files
+
+    base = repo_root / BASE
+    checks: list[dict[str, Any]] = []
+    new: dict[str, Any] | None = None
+    try:
+        data = object_takeoff.measure(repo_root, ifc, cad_python)
+    except object_takeoff.TakeoffError as exc:
+        checks.append({"ok": False, "text": f"Файл не читается: {exc}"})
+    else:
+        checks.append({"ok": True, "text": "Файл читается."})
+        new = object_plan.of(data, str(plan.get("name") or ""), repo_root)
+        if new is None:
+            checks.append({"ok": False, "text": object_plan.why_not(data)})
+        else:
+            checks.append({"ok": True, "text": f"Помещений в файле: {len(new['rooms'])}."})
+    lines = plot_objects._room_lines(new, plan) if new is not None else []
+    off: list[str] = []
+    if new is not None:
+        for section in sections.points():
+            path = repo_root / section.table
+            if path.is_file():
+                rows = files.parse_csv(path.read_text(encoding="utf-8"))
+                off += [f"{section.name}: {x}" for x in files.reseat(rows, plan, new)[1]]
+    return {
+        "house_file": True,
+        "differs": hashlib.sha256(ifc.read_bytes()).hexdigest()
+        != hashlib.sha256(base.read_bytes()).hexdigest(),
+        "checks": checks,
+        "changes": [
+            {
+                "name": "",
+                "title": line.rstrip("."),
+                "lines": [],
+                "needs": [],
+                "table": [],
+                "new_opening": [],
+            }
+            for line in lines
+        ],
+        "points_off": off,
+        "missing": [],
+        "outside": [],
+        "plot": None,
+        "derived_absent": {"openings": 0, "spaces": 0},
+        "rooms": [],
+        "table_note": "",
+        "base_sha256": hashlib.sha256(base.read_bytes()).hexdigest(),
+        "site_sha256": _site_hash(repo_root),
+    }
+
+
+def _apply_file(
+    repo_root: Path, cad_python: Path, record: dict[str, Any], by: str
+) -> dict[str, Any]:
+    """The returned file becomes the house; the plan, the points and the files follow it."""
+    from karkas_ai.services import object_setup
+    from karkas_ai.services.rebuild_tx import run_rebuild_transaction
+
+    number = int(record["number"])
+    if not record.get("differs"):
+        raise BaseReturnError("Вносить нечего: это тот же файл, что уже стоит основой.")
+    if any(not c["ok"] for c in record["checks"]):
+        raise BaseReturnError("Файл не прошёл приём: исправьте выгрузку и верните её снова.")
+    name = str(base_plan.load(repo_root).get("name") or "")
+
+    def write() -> dict[str, Any]:
+        try:
+            done = object_setup.base(repo_root, file_of(repo_root, number), cad_python, name)
+        except object_setup.SetupError as exc:
+            raise BaseReturnError(str(exc)) from exc
+        object_setup.files(repo_root)
+        return done
+
+    done = run_rebuild_transaction(repo_root, write)
+    record["applied"] = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "by": by,
+        "rows": [],
+        "plot_edits": 0,
+        "base_sha256": hashlib.sha256((repo_root / BASE).read_bytes()).hexdigest(),
+    }
+    _store(repo_root, record)
+    return {"packages_rebuilt": [], "points_off": done["moved"]}
 
 
 def accept(
@@ -1313,6 +1411,8 @@ def apply(
         raise BaseReturnError(
             "Основа с тех пор изменилась: сравните файл с ней заново, прежде чем вносить."
         )
+    if record.get("house_file"):
+        return _apply_file(repo_root, resolve_freecad_python(freecad_cmd), record, by)
     plot = record.get("plot") or {"changes": [], "missing": [], "new": []}
     edits = plot_edits(plot, take or [], remove)
     rows = [r for change in record["changes"] for r in change["table"]]
@@ -1458,6 +1558,11 @@ def sections(difference: dict[str, Any]) -> list[dict[str, Any]]:
         lines.append(" ".join([change["title"] + ".", *change["lines"]]))
         lines += [f"Нужно: {need}" for need in change["needs"]]
     part("changed", "Дом: было → стало", lines)
+    if difference.get("house_file") and difference.get("differs") and not lines:
+        part(
+            "same_rooms", "Дом: было → стало", ["Помещения те же: размеры в чистоте не изменились."]
+        )
+    part("points", "Точки разделов после правки", list(difference.get("points_off") or []))
     part(
         "rooms",
         "Помещения в чистоте после правки",
@@ -1526,6 +1631,8 @@ def writes_anything(difference: dict[str, Any]) -> bool:
     """Whether the file changes the base without anything added by choice."""
     plot = difference.get("plot") or {}
     rows = any(change["table"] for change in difference["changes"])
+    if difference.get("house_file"):  # the file itself is the base: any other file changes it
+        return bool(difference.get("differs"))
     return bool(rows or plot.get("changes") or plot.get("names"))
 
 

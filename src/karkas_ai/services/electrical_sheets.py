@@ -196,13 +196,35 @@ def _plan(house: House, shown: list[Point], tags: dict[str, str]) -> str:
             CEILING: (4.2, -1.2),
         }[side]
         lx, ly = px + dx, py + dy
+
+        def taken_at(lx: float, ly: float, half: float = half, p: Point = p) -> bool:
+            return any(abs(lx - a) < half + h and abs(ly - b) < 5 for a, b, h in taken) or any(
+                abs(lx - a) < half + 1.8 and abs(ly + 0.4 - b) < 4.2
+                for a, b, i in signs
+                if i != p.node_id or not i
+            )
+
+        if p.room == OUTSIDE and side in {"север", "юг"} and taken_at(lx, ly):
+            # Beside a facade there is one row for the numbers: a number that finds its
+            # place taken steps along the facade, and a thin line ties it to its sign.
+            step = 2 * half + 1.2
+            lx = next(
+                (
+                    lx + k * step
+                    for n in range(1, 9)
+                    for k in (n, -n)
+                    if 2 < lx + k * step < width - 2 and not taken_at(lx + k * step, ly)
+                ),
+                lx,
+            )
+            tip = ly - 3.2 if side == "север" else ly + 3.6
+            marks.append(
+                f'<path d="M{px:.2f} {py + (dy * 0.45):.2f}L{lx:.2f} {tip:.2f}" '
+                'stroke="#77736a" stroke-width=".2" fill="none"/>'
+            )
         # Two devices one above another: their numbers step aside, not over each other
         # and not over the sign of a neighbour.
-        while any(abs(lx - a) < half + h and abs(ly - b) < 5 for a, b, h in taken) or any(
-            abs(lx - a) < half + 1.8 and abs(ly + 0.4 - b) < 4.2
-            for a, b, i in signs
-            if i != p.node_id or not i
-        ):
+        while taken_at(lx, ly):
             ly += -5.4 if side == "юг" else 5.4
         taken.append((lx, ly, half))
         marks.append(_label(lx, ly, str(p.number), 2.9, "#0f4c81", bold=True))

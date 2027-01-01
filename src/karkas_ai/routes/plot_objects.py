@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 from karkas_ai.models import (
     JobRecord,
     ObjectApplyRequest,
+    OwnPortal,
     PlotObject,
     PlotObjectsView,
     PlotScene,
@@ -28,7 +29,7 @@ from karkas_ai.models import (
     WorkReturn,
 )
 from karkas_ai.routes.deps import BASE_GEOMETRY_CONFIRM_DETAIL, Deps, _file_response, _principal
-from karkas_ai.services import plot_objects
+from karkas_ai.services import own_objects, plot_objects
 from karkas_ai.services.plot_objects import PlotObjectError
 from scripts.run_dh_engine import resolve_freecad_python
 
@@ -71,6 +72,12 @@ def register(app: FastAPI, d: Deps) -> None:
             dismissed=_decision(record.get("dismissed")),
         )
 
+    def _own(name: str) -> OwnPortal | None:
+        found = own_objects.of_house(cfg.objects_home, name, but=cfg.repo_root)
+        return (
+            OwnPortal(**{k: found[k] for k in ("name", "code", "http", "https")}) if found else None
+        )
+
     @app.get("/api/objects", response_model=PlotObjectsView)
     def api_plot_objects() -> PlotObjectsView:
         try:
@@ -94,6 +101,7 @@ def register(app: FastAPI, d: Deps) -> None:
                         for name in o["files"]
                     ],
                     waiting=_view(o["waiting"]) if o["waiting"] else None,
+                    own=_own(o["name"]),
                 )
                 for o in found
             ]

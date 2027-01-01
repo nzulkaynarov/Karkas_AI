@@ -167,6 +167,11 @@ class Settings(BaseSettings):
     telegram_api: str = Field(
         default="https://api.telegram.org", validation_alias="KARKAS_TELEGRAM_API"
     )
+    objects_home: Path = Field(
+        default=Path("/data/karkas_ai/objects"),
+        validation_alias="KARKAS_OBJECTS_HOME",
+        description="Where the objects led apart keep their roots and the list of them.",
+    )
     ai_routines_interval_s: float = Field(
         default=30.0,
         validation_alias="KARKAS_AI_ROUTINES_INTERVAL_S",

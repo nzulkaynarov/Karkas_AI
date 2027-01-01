@@ -55,7 +55,8 @@ def lines(repo_root: Path, section: Section, plan: dict[str, Any], rows: list[Ro
         # the rows a table cannot count: the record's, or the object's own instead of them
         more = counted.spec_of(section.data, section.said()).get("purchase") or []
     else:
-        more = section.said().get("purchase", []) if section.object else []
+        # an object's own rules name them, for a building of the plot and for a house alike
+        more = section.said().get("purchase", [])
     for row in more:
         price = row.get("price")
         out.append(

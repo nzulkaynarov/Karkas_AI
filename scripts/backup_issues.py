@@ -151,6 +151,11 @@ def main() -> int:
         default=Path(os.environ.get("KARKAS_RECORDS_BACKUP_DIR", DEFAULT_DEST)),
     )
     parser.add_argument("--keep", type=int, default=30, help="number of backups to keep")
+    parser.add_argument(
+        "--no-model",
+        action="store_true",
+        help="leave the Pascal store out: an object led apart has no project in it",
+    )
     args = parser.parse_args()
     if args.keep < 1:
         parser.error("--keep must be at least 1")
@@ -171,13 +176,20 @@ def main() -> int:
         base_return_files=cfg.wip_dir / "base_returns",
         section_return_files=cfg.wip_dir / "section_returns",
         release_files=cfg.wip_dir / "releases",
-        pascal_data=PASCAL_DATA,
+        pascal_data=None if args.no_model else PASCAL_DATA,
     )
-    if not (result / "pascal" / PASCAL_DB).is_file():
+    if not args.no_model and not (result / "pascal" / PASCAL_DB).is_file():
         print(
             f"No Pascal store at {PASCAL_DATA}: the 3D model is not in this copy.", file=sys.stderr
         )
     print(f"Record store backed up to {result}")
+    if args.dest == DEFAULT_DEST and cfg.repo_root.resolve() == REPO_ROOT:
+        # the daily run of the first object: the objects led apart are copied with it
+        return subprocess.run(  # noqa: S603 — this checkout's own script
+            [sys.executable, str(REPO_ROOT / "scripts" / "object_desk.py"), "backup-all"],
+            cwd=REPO_ROOT,
+            check=False,
+        ).returncode
     return 0
 
 

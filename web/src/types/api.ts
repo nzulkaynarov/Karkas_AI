@@ -1379,6 +1379,16 @@ export interface PlotObject {
   file_at: string;
   files: WorkFile[];
   waiting: WorkReturn | null;
+  /** Where its sections, packages and releases are led, when it is an object of its own. */
+  own?: OwnPortal | null;
+}
+
+/** The portal of an object led apart: it answers on the same server, on ports of its own. */
+export interface OwnPortal {
+  name: string;
+  code: string;
+  http: number;
+  https: number;
 }
 
 export interface PlotObjectsView {

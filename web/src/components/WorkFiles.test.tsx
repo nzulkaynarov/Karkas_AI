@@ -178,6 +178,17 @@ describe("WorkFiles", () => {
     expect(screen.getByLabelText("Вернуть файл объекта: Летняя кухня с мангалом")).toBeInTheDocument();
   });
 
+  it("names the portal of a building that is led as an object of its own", async () => {
+    const own = { name: "Сауна и хозблок", code: "KRK-002", http: 8202, https: 8602 };
+    respond(view(null), [{ ...SAUNA, own }, KITCHEN]);
+    wrap(FOREMAN, <WorkFiles />);
+    const link = await screen.findByRole("link", { name: "Сауна и хозблок (KRK-002)" });
+    // the same server the page came from, on the object's own port
+    expect(link).toHaveAttribute("href", `http://${window.location.hostname}:8202/`);
+    expect(screen.getByText(/ведутся в его собственном портале/)).toBeInTheDocument();
+    expect(screen.getAllByText(/ведутся в его собственном портале/)).toHaveLength(1);
+  });
+
   it("says why an object's file was not taken", async () => {
     const failed = { id: "job-1", status: "failed", progress_pct: 10, step_message: "", error: "Файл «кухня.ifc» не читается." };
     const fetched = respond(view(null), [KITCHEN], [failed]);

@@ -344,6 +344,15 @@ class WorkFilesView(BaseModel):
     refused: list[str] = Field(default_factory=list)
 
 
+class OwnPortal(BaseModel):
+    """The portal of an object led apart: its name, code and the ports it answers on."""
+
+    name: str
+    code: str = ""
+    http: int
+    https: int
+
+
 class PlotObject(BaseModel):
     """An object of the plot: a zone that waits for its file, or one detailed in a file."""
 
@@ -357,6 +366,8 @@ class PlotObject(BaseModel):
     files: list[WorkFile] = Field(default_factory=list)
     #: The latest return nobody has decided on yet.
     waiting: WorkReturn | None = None
+    #: Where its sections, packages and releases are led, when it is an object of its own.
+    own: OwnPortal | None = None
 
 
 class PlotObjectsView(BaseModel):

@@ -8,7 +8,8 @@ the plan of its house (read from the file its author drew) and its tables are da
     uv run python scripts/object_desk.py start <key> [--host 0.0.0.0]
     uv run python scripts/object_desk.py stop <key>
     uv run python scripts/object_desk.py base <key> <house.ifc>   # a new file of the house
-    uv run python scripts/object_desk.py backup <key>
+    uv run python scripts/object_desk.py backup <key>             # records and own folders
+    uv run python scripts/object_desk.py backup-all               # every object; the daily run
     uv run python scripts/object_desk.py list
 
 `create` makes the folders, the passport with the name and the code, the plan of the house
@@ -21,12 +22,13 @@ is its own. The portal runs as a transient unit: after a reboot of the server st
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -38,7 +40,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
 from karkas_ai.config import Settings  # noqa: E402
-from karkas_ai.services import object_setup  # noqa: E402
+from karkas_ai.services import object_setup, own_objects  # noqa: E402
 from scripts.dev_desk import CODE_LINKS, CONTAINER, _active, _node_bin, _run  # noqa: E402
 from scripts.run_dh_engine import resolve_freecad_python  # noqa: E402
 
@@ -46,18 +48,11 @@ DEFAULT_HOME = Path("/data/karkas_ai/objects")
 BACKUPS = Path("/data/backups/karkas_ai/objects")
 KEY = re.compile(r"^[a-z][a-z0-9_]{1,19}$")
 FIRST_HTTP, FIRST_HTTPS = 8201, 8601
+ROOT_COPIES = 14  # copies of an object's own folders kept
 
 
-def _registry(home: Path) -> dict[str, dict[str, Any]]:
-    path = home / "objects.json"
-    return dict(json.loads(path.read_text(encoding="utf-8"))) if path.is_file() else {}
-
-
-def _keep(home: Path, registry: dict[str, dict[str, Any]]) -> None:
-    home.mkdir(parents=True, exist_ok=True)
-    (home / "objects.json").write_text(
-        json.dumps(registry, ensure_ascii=False, indent=1), encoding="utf-8"
-    )
+_registry = own_objects.registry
+_keep = own_objects.keep
 
 
 def _known(home: Path, key: str) -> dict[str, Any]:
@@ -122,13 +117,13 @@ def create(home: Path, args: argparse.Namespace) -> None:
     if key in registry:
         sys.exit(f"Объект «{key}» уже есть: {registry[key]['name']}.")
     root = home / key / "root"
-    n = len(registry)
+    http, https = own_objects.free_ports(registry, FIRST_HTTP, FIRST_HTTPS)
     record = {
         "name": args.name,
         "code": args.code,
         "house": args.house or args.name,
-        "http": FIRST_HTTP + n,
-        "https": FIRST_HTTPS + n,
+        "http": http,
+        "https": https,
         "database": _database(cfg, key),
     }
     object_setup.folders(root)
@@ -232,14 +227,41 @@ def new_base(home: Path, key: str, ifc: Path) -> None:
 
 
 def backup(home: Path, key: str) -> None:
+    """The object's records, then its own folders: nothing of them is in this repository."""
     cfg = Settings()
     record = _known(home, key)
     env = {**os.environ, **_env(cfg, home, key, record, "127.0.0.1")}
+    dest = BACKUPS / key
     _run(
-        ["uv", "run", "python", "scripts/backup_issues.py", "--dest", str(BACKUPS / key)],
+        [sys.executable, "scripts/backup_issues.py", "--dest", str(dest), "--no-model"],
         cwd=ROOT,
         env=env,
     )
+    folders = dest / "root"
+    folders.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    root = home / key / "root"
+    part = folders / f".{stamp}.tar.gz.part"
+    with tarfile.open(part, "w:gz") as tar:
+        for path in sorted(root.iterdir()):
+            if path.is_dir() and not path.is_symlink():  # the code is linked, never copied
+                tar.add(path, arcname=path.name)
+    part.rename(folders / f"{stamp}.tar.gz")
+    for old in sorted(folders.glob("*.tar.gz"))[:-ROOT_COPIES]:
+        old.unlink()
+    print(f"папки объекта «{key}»: {folders / f'{stamp}.tar.gz'}")
+
+
+def backup_all(home: Path) -> int:
+    """Every object of the list; one that fails is named and the rest are still copied."""
+    failed = []
+    for key in _registry(home):
+        try:
+            backup(home, key)
+        except (subprocess.CalledProcessError, OSError, SystemExit) as exc:
+            failed.append(key)
+            print(f"объект «{key}» не скопирован: {exc}", file=sys.stderr)
+    return 1 if failed else 0
 
 
 def listing(home: Path) -> None:
@@ -273,6 +295,7 @@ def main() -> int:
     again.add_argument("key")
     again.add_argument("file", type=Path)
     sub.add_parser("list")
+    sub.add_parser("backup-all")
     args = parser.parse_args()
     if args.command == "create":
         create(args.home, args)
@@ -284,6 +307,8 @@ def main() -> int:
         new_base(args.home, args.key, args.file)
     elif args.command == "backup":
         backup(args.home, args.key)
+    elif args.command == "backup-all":
+        return backup_all(args.home)
     else:
         listing(args.home)
     return 0

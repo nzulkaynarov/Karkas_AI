@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { hasRole, useAuth } from "@/lib/auth";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { StandardLink } from "@/pages/StandardPage";
-import type { PlotObject, ReturnPart, WorkFile, WorkReturn, WorkSection } from "@/types/api";
+import type { OwnPortal, PlotObject, ReturnPart, WorkFile, WorkReturn, WorkSection } from "@/types/api";
 
 /** Lines of a part shown before «Показать все»: a tidied file brings hundreds. */
 const SHOWN = 12;
@@ -74,7 +74,7 @@ function useJob(id: string | undefined) {
 
 function FileLinks({ files }: { files: WorkFile[] }) {
   return (
-    <ul className="flex min-w-56 flex-1 flex-col gap-1">
+    <ul className="flex min-w-64 flex-[1.5] flex-col gap-1">
       {files.map((file) => (
         <li key={file.name}>
           <a
@@ -82,9 +82,14 @@ function FileLinks({ files }: { files: WorkFile[] }) {
             className="inline-flex items-center gap-2 text-label text-brand hover:underline"
             {...(file.view ? { target: "_blank", rel: "noreferrer" } : { download: file.name })}
           >
-            {file.view ? <Eye className="size-4" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
-            {file.name}
-            {file.view && <span className="text-body-sm text-ink-2">посмотреть</span>}
+            {file.view ? (
+              <Eye className="size-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Download className="size-4 shrink-0" aria-hidden="true" />
+            )}
+            {/* a long file name breaks inside its column, never runs under the button beside it */}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{file.name}</span>
+            {file.view && <span className="shrink-0 text-body-sm text-ink-2">посмотреть</span>}
           </a>
         </li>
       ))}
@@ -135,6 +140,12 @@ function PlotObjects({ canDecide }: { canDecide: boolean }) {
   );
 }
 
+/** The object's own portal stands on the server this page came from, on a port of its own. */
+function ownAddress(own: OwnPortal): string {
+  const secure = window.location.protocol === "https:";
+  return `${window.location.protocol}//${window.location.hostname}:${secure ? own.https : own.http}/`;
+}
+
 function ObjectRow({ object }: { object: PlotObject }) {
   const qc = useQueryClient();
   const { user } = useAuth();
@@ -157,8 +168,18 @@ function ObjectRow({ object }: { object: PlotObject }) {
         </div>
         <p className="text-body-sm text-ink-2">
           {object.note}
-          {stands && object.file_at && ` Файл автора от ${onDay(object.file_at)}.`}
+          {stands && object.file_at && ` Файл автора от ${onDay(object.file_at)}`}
         </p>
+        {object.own && (
+          <p className="mt-1 text-body-sm text-ink-2">
+            Разделы, пакеты и выпуски этого здания ведутся в его собственном портале:{" "}
+            <a className="text-brand hover:underline" href={ownAddress(object.own)}>
+              {object.own.name}
+              {object.own.code && ` (${object.own.code})`}
+            </a>
+            . Вход тем же ключом.
+          </p>
+        )}
         {waiting && (
           <p className="mt-1 text-body-sm text-ink-2">
             Вернул {waiting.by}: {formatDay(waiting.at, true)}

@@ -214,3 +214,15 @@ def test_a_new_house_does_not_buy_what_the_first_house_keeps_in_the_shared_rules
     )
     low = sections.by_key("low", new_object)
     assert [x.name for x in section_cost.lines(new_object, low, plan, [])] == ["Свой ряд объекта"]
+
+    # a section of code other than the electrics: the house's own rules add their rows too
+    water = sections.by_key("water", new_object)
+    assert "Свой ряд воды" not in [x.name for x in section_cost.lines(new_object, water, plan, [])]
+    (new_object / water.table.with_name("vk_rules.json")).write_text(
+        json.dumps({"purchase": [{"name": "Свой ряд воды", "quantity": 3, "price": 2}]}),
+        encoding="utf-8",
+    )
+    water = sections.by_key("water", new_object)
+    assert [
+        (x.name, x.quantity, x.price) for x in section_cost.lines(new_object, water, plan, [])
+    ] == [("Свой ряд воды", 3.0, 2.0)]

@@ -34,6 +34,10 @@ MODEL_CLASSES: tuple[ModelClass, ...] = ("reference", "work", "heavy", "fast")
 _THINK = re.compile(r"<think>.*?</think>", flags=re.DOTALL)
 
 
+#: what LiteLLM raises when a key is refused, by the gateway or by the model's provider
+_REFUSED = ("AuthenticationError", "PermissionDeniedError")
+
+
 class LlmUnavailable(RuntimeError):
     """The kind of instruction cannot run now; the message says why, for people."""
 
@@ -220,6 +224,13 @@ class LlmGateway:
                     }
             except Exception as exc:
                 error = f"{type(exc).__name__}: {exc}"[:500]
+                if type(exc).__name__ in _REFUSED:
+                    # a key the gateway or the model's provider no longer takes: asking again
+                    # changes nothing, so the person is told whose step it is
+                    raise LlmUnavailable(
+                        "Шлюз моделей отказал в доступе к этой модели: ключ недействителен. "
+                        "Повтор не поможет: ключ обновляет тот, кто ведёт сервер моделей."
+                    ) from exc
                 raise
             finally:
                 ended = time.time()

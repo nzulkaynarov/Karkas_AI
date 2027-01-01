@@ -154,3 +154,29 @@ def test_calls_are_traced_only_with_keys(monkeypatch: pytest.MonkeyPatch) -> Non
     assert sent == []
     asyncio.run(run(_cfg(LANGFUSE_PUBLIC_KEY="pk", LANGFUSE_SECRET_KEY="sk")))
     assert len(sent) == 1 and sent[0][1]["body"]["model"] == "luna-fast"
+
+
+def test_a_refused_key_is_said_plainly_and_nobody_is_told_to_ask_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import litellm
+
+    class AuthenticationError(Exception):
+        """Named as LiteLLM names the refusal of a key."""
+
+    async def refused(**_: Any) -> Any:
+        raise AuthenticationError("invalid x-api-key")
+
+    monkeypatch.setattr(litellm, "acompletion", refused)
+    gw = LlmGateway(_cfg())
+    with pytest.raises(LlmUnavailable, match="ключ недействителен") as caught:
+        asyncio.run(gw.complete("work", [{"role": "user", "content": "q"}], task="t"))
+    assert "Повтор не поможет" in str(caught.value)
+    assert gw.in_flight == 0 and gw.waiting == 0
+
+    async def broke(**_: Any) -> Any:
+        raise TimeoutError("slow")
+
+    monkeypatch.setattr(litellm, "acompletion", broke)
+    with pytest.raises(TimeoutError):  # any other failure stays what it is
+        asyncio.run(gw.complete("work", [{"role": "user", "content": "q"}], task="t"))

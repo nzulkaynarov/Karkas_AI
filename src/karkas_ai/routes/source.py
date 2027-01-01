@@ -275,6 +275,7 @@ def register(app: FastAPI, d: Deps) -> None:
             wall_polys=data.get("wall_polys", []),
             openings=data.get("openings", []),
             passages=data.get("passages", []),
+            captions=data.get("captions", []),
             rooms=data.get("rooms", []),
             opening_records=list_eh_openings(cfg.repo_root),
             status_summary=compute_eh_status_summary(cfg.repo_root),

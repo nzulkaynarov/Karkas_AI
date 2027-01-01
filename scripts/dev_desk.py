@@ -222,6 +222,17 @@ def start(home: Path, memory: str) -> None:
     # instance at a copy (KARKAS_OBJECT_TEMPLATE=<copy> dev_desk.py start), never edit the original.
     if os.environ.get("KARKAS_OBJECT_TEMPLATE"):
         env["KARKAS_OBJECT_TEMPLATE"] = os.environ["KARKAS_OBJECT_TEMPLATE"]
+    # Another model for a kind of instruction, on the check instance only:
+    # KARKAS_LLM_MODEL_WORK=luna-fast dev_desk.py start
+    for name in ("KARKAS_LLM_MODEL_WORK", "KARKAS_LLM_MODEL_HEAVY", "KARKAS_LLM_MODEL_FAST"):
+        if os.environ.get(name):
+            env[name] = os.environ[name]
+    # The bot is tried against a stand-in for Telegram's API, never against Telegram itself:
+    # KARKAS_DEV_TELEGRAM_API=http://127.0.0.1:<port> dev_desk.py start
+    if os.environ.get("KARKAS_DEV_TELEGRAM_API"):
+        env["KARKAS_TELEGRAM_BOT_TOKEN"] = "dev"  # noqa: S105 — the stand-in checks nothing
+        env["KARKAS_TELEGRAM_BOT_NAME"] = "karkas_dev_bot"
+        env["KARKAS_TELEGRAM_API"] = os.environ["KARKAS_DEV_TELEGRAM_API"]
     _run(["uv", "run", "alembic", "upgrade", "head"], cwd=ROOT, env={**os.environ, **env})
     _run(
         [

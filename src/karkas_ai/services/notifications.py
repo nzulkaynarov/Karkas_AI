@@ -584,38 +584,12 @@ def unlink_telegram(principal: Principal) -> None:
 
 
 async def _telegram(cfg: Settings, client: httpx.AsyncClient) -> None:
-    """Bind chats that sent their code, then send what has not gone out yet."""
+    """Send what has not gone out yet; the chats are bound by the bot's own reader."""
+    from karkas_ai.services import telegram_bot
+
     base = f"{cfg.telegram_api}/bot{cfg.telegram_bot_token}"
-    offset = _marks("telegram").get("offset", "0")
-    res = await client.get(f"{base}/getUpdates", params={"offset": offset, "timeout": 0})
-    updates = res.json().get("result", []) if res.status_code == 200 else []
-    for upd in updates:
-        message = upd.get("message") or {}
-        text = str(message.get("text") or "")
-        chat = (message.get("chat") or {}).get("id")
-        if text.startswith("/start ") and chat is not None:
-            code = text.split(" ", 1)[1].strip()
-            with transaction() as conn:
-                bound = conn.execute(
-                    update(notification_prefs)
-                    .where(
-                        notification_prefs.c.link_code == code,
-                        notification_prefs.c.link_code_at > _now() - LINK_CODE_TTL,
-                    )
-                    .values(telegram_chat=str(chat), link_code=None, channel="telegram")
-                    .returning(notification_prefs.c.person)
-                ).first()
-            await client.post(
-                f"{base}/sendMessage",
-                json={
-                    "chat_id": chat,
-                    "text": "Готово: уведомления объекта будут приходить сюда."
-                    if bound
-                    else "Ссылка устарела. Возьмите новую в портале: «Уведомления» → «Telegram».",
-                },
-            )
-        with transaction() as conn:
-            _set_mark(conn, "telegram", "offset", str(int(upd["update_id"]) + 1))
+    if not telegram_bot.listening():  # no loop reads the bot here: take what came, once
+        await telegram_bot.turn(cfg, client, None)
 
     with transaction() as conn:
         pending = list(

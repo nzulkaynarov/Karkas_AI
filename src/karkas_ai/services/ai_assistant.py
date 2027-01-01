@@ -41,6 +41,14 @@ logger = logging.getLogger(__name__)
 _TALK_S = 3 * 3600  # a talk keeps what was attached this long after its last question
 _TALKS = 40  # talks kept at once; the one silent longest gives way
 _NO_TALK = "karkas-desk"  # what a page sends that names no talk of its own
+# where an answer goes when it is not a page, and what the ИИ-ГИП is told of that place
+_CHANNELS = {
+    "telegram": (
+        "Ответ уйдёт человеку в Telegram, его читают с телефона на объекте: пиши коротко, "
+        "простым текстом, без таблиц и разметки, числа с единицами. Карточки правки там нет: "
+        "если правка сохранена, скажи её номер и что решение — в портале."
+    ),
+}
 
 
 def rooms_brief(repo_root: Path) -> str:
@@ -471,6 +479,11 @@ class AiAssistantService:
 
         return proposals
 
+    def forget_talk(self, principal: Principal, session_id: str) -> None:
+        """Drop what the talk holds: the person starts anew."""
+        with self._lock:
+            self._talks.pop((principal.name, session_id), None)
+
     def _in_talk(
         self, principal: Principal, session_id: str | None, files: attached.Attached | None
     ) -> attached.Attached | None:
@@ -514,6 +527,7 @@ class AiAssistantService:
         principal: Principal,
         files: attached.Attached | None,
         on_step: Callable[[str], None] | None,
+        channel: str = "",
     ) -> tuple[ai_worker.Work | None, str | None]:
         """The ИИ-ГИП's work on the question and, when it could not answer, the reason."""
         try:
@@ -527,10 +541,12 @@ class AiAssistantService:
                 files=files.texts if files else None,
                 pictures=files.pictures if files else None,
                 papers=files.papers if files else None,
-                task="assistant-chat",
+                task=f"assistant-{channel}" if channel else "assistant-chat",
                 session_id=request.session_id,
                 by=f"{section_draft.BY} (черновик по просьбе: {principal.name})",
                 on_step=on_step,
+                extra=_CHANNELS.get(channel, ""),
+                metadata={"channel": channel} if channel else None,
             )
             return work, None
         except LlmUnavailable as exc:
@@ -549,11 +565,16 @@ class AiAssistantService:
         principal: Principal | None = None,
         files: attached.Attached | None = None,
         on_step: Callable[[str], None] | None = None,
+        channel: str = "",
     ) -> AiChatResponse:
-        """Answer at once from the portal's data; a deterministic edit proposal comes first."""
+        """Answer at once from the portal's data; a deterministic edit proposal comes first.
+
+        `channel` names where the answer goes when it is not a page (`telegram`): no card of
+        a proposal can be shown there, and the answer is asked for in plain short lines.
+        """
         who = principal or Principal(name=user or "anonymous", role="foreman")
         files = self._in_talk(who, request.session_id, files)
-        proposals = self._detect_proposals(request.message) if not files else []
+        proposals = self._detect_proposals(request.message) if not files and not channel else []
         work: ai_worker.Work | None = None
         unavailable: str | None = None
         provider = "gateway" if self.llm.gateway_ready else "local_only"
@@ -561,7 +582,7 @@ class AiAssistantService:
 
         # Skip the model when a deterministic edit proposal was matched cleanly
         if not proposals:
-            work, unavailable = await self._try_llm_reply(request, who, files, on_step)
+            work, unavailable = await self._try_llm_reply(request, who, files, on_step, channel)
 
         if work is not None and (work.text or work.returns):
             reply = work.text or "Правка подготовлена: она ниже."

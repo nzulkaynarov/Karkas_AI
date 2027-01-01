@@ -209,7 +209,10 @@ function TelegramPanel({ data, onChanged }: { data: Notifications; onChanged: (v
         </p>
       ) : data.telegram.linked ? (
         <>
-          <p className="text-body-sm text-ink">Telegram подключён: уведомления приходят в ваш чат с ботом объекта.</p>
+          <p className="text-body-sm text-ink">
+            Telegram подключён: уведомления приходят в ваш чат с ботом объекта. В этом же чате можно спросить
+            ИИ-ГИП: текстом, голосом, с фото или файлом.
+          </p>
           <div>
             <Button variant="secondary" loading={unlinkM.isPending} onClick={() => unlinkM.mutate()}>
               Отключить
@@ -232,7 +235,9 @@ function TelegramPanel({ data, onChanged }: { data: Notifications; onChanged: (v
         </>
       ) : (
         <>
-          <p className="text-body-sm text-ink-2">Уведомления придут в Telegram, когда вы свяжете с ним свой чат.</p>
+          <p className="text-body-sm text-ink-2">
+            Уведомления придут в Telegram, когда вы свяжете с ним свой чат. Там же можно будет спросить ИИ-ГИП.
+          </p>
           <div>
             <Button variant="secondary" loading={linkM.isPending} onClick={() => linkM.mutate()}>
               <Send aria-hidden="true" />

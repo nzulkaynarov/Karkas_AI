@@ -17,9 +17,7 @@ from karkas_ai.routes.deps import (
     Deps,
     _principal,
 )
-from karkas_ai.services import (
-    notifications,
-)
+from karkas_ai.services import notifications, telegram_bot
 
 logger = logging.getLogger(__name__)
 
@@ -76,5 +74,11 @@ def register(app: FastAPI, d: Deps) -> None:
         notifications.unlink_telegram(principal)
         return notifications.view(cfg, principal)
 
+    async def _telegram_loop() -> None:
+        await telegram_bot.listen(cfg, d.ai_service)
+
     if cfg.notifications_interval_s > 0:
         d.background.append(_notifications_loop)
+        if notifications.telegram_ready(cfg):
+            # the bot answers a question at once: its updates are read by a loop of their own
+            d.background.append(_telegram_loop)

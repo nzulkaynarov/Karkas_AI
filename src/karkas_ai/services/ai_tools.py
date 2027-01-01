@@ -354,11 +354,24 @@ def _plan(ctx: Ctx, room: str, name: str) -> str:
         "«запад» и «восток» — от северного). На стене «север» запад слева, если смотреть "
         "на неё из комнаты с юга."
     ]
+    storeys = {int(s["number"]): s for s in plan.get("storeys") or []}
+    if storeys:
+        out.append(
+            "Этажей "
+            + str(len(storeys))
+            + ": на плане и чертежах они лежат рядом, каждый подписан; высоты точек — от пола "
+            "своего этажа. Полы: "
+            + ", ".join(f"{s['name']} +{int(s['rise'])} мм" for s in storeys.values())
+            + " от пола первого."
+        )
     for r in rooms:
         x0, y0, x1, y1 = map(float, r["rect"])
         height = base_plan.room_height(plan, r)
+        floor = storeys.get(int(r.get("storey", 0)))
         out.append(
-            f"\n### {r['name']} (помещение {r.get('number', '')}): {x1 - x0:.0f} × {y1 - y0:.0f} "
+            f"\n### {r['name']} (помещение {r.get('number', '')}"
+            + (f", {floor['name']}" if floor else "")
+            + f"): {x1 - x0:.0f} × {y1 - y0:.0f} "
             f"(запад–восток × север–юг), {_num(r['area_m2'])} м², потолок {height:.0f}, "
             f"пол на отметке {float(r.get('floor', 0)):.0f}"
         )

@@ -14,7 +14,17 @@ from typing import Any
 from karkas_ai.services import ceilings
 from karkas_ai.services.ceilings import Ceiling, Ceilings
 from karkas_ai.services.electrical_sheets import _e, _label
-from karkas_ai.services.plumbing_sheets import BAND, CSS, GLASS, WALL, _edges, _house, _n, _svg
+from karkas_ai.services.plumbing_sheets import (
+    BAND,
+    CSS,
+    GLASS,
+    WALL,
+    _edges,
+    _house,
+    _n,
+    _svg,
+    plan_scale,
+)
 from karkas_ai.services.plumbing_sheets import _table as table
 from karkas_ai.services.section_files import Row
 
@@ -220,7 +230,7 @@ def sheets_html(c: Ceilings, title: str, version: str | int | None) -> str:
     head = ["Помещение", "Тип", "Отметка, мм", "Площадь, м²", "Карниз", "Люки"]
     body = [
         sheet(
-            "План потолков, 1:50",
+            f"План потолков, 1:{plan_scale(c.plan)}",
             f'<div class="side"><div>{_plan(c)}</div><div class="small">'
             + table(head, rooms, {2, 3, 5})
             + "</div></div>",

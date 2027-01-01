@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from karkas_ai.services import site_freshness
+from karkas_ai.services import object_plan, site_freshness
 
 PLAN = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/base_plan.json")
 ENGINE = Path("02_WORK_IN_PROGRESS/D01_Architecture_Layout/dh_engine/scripts")
@@ -59,13 +59,13 @@ def from_file(repo_root: Path, ifc: Path, cad_python: Path, name: str) -> dict[s
     its author drew. The rooms, walls and openings are found on the bodies themselves, as for
     an object of the plot, and the plan names its building: the sheets are titled by it.
     """
-    from karkas_ai.services import object_plan, object_takeoff
+    from karkas_ai.services import object_takeoff
 
     try:
         data = object_takeoff.measure(repo_root, ifc, cad_python)
     except object_takeoff.TakeoffError as exc:
         raise BasePlanError(f"Файл основы не читается: {exc}") from exc
-    plan = object_plan.of(data, name, repo_root)
+    plan = object_plan.of(data, name, repo_root, storeys=True)
     if plan is None:
         raise BasePlanError(
             "В файле основы не нашлось помещений: нужны стены, которые замыкают комнаты, и пол."
@@ -138,6 +138,7 @@ def as_section(plan: dict[str, Any]) -> dict[str, Any]:
         ],
         "openings": openings,
         "passages": passages,
+        "captions": [{"text": t, "x": x, "y": y} for t, x, y in object_plan.captions(plan)],
         "rooms": [
             {
                 "num": int(room["number"]),

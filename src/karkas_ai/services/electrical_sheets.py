@@ -17,6 +17,24 @@ from karkas_ai.services import electrical, object_library
 from karkas_ai.services.electrical import CEILING, OUTSIDE, Electrics, House, Point
 
 SCALE = 20.0  # mm on paper per metre: 1:50
+PAPER = 398.0  # the width a whole plan may take on its sheet, mm
+SCALES = (50, 75, 100, 150, 200)
+
+
+def paper_scale(wide: float) -> int:
+    """The scale a plan `wide` mm across at 1:50 goes on its sheet in: 1:50 while it fits.
+
+    A house of several storeys is drawn with its storeys side by side and is wider than the
+    paper; the drawing is then made smaller as a whole, and its title says in which scale.
+    """
+    return next((n for n in SCALES if wide * 50 / n <= PAPER), SCALES[-1])
+
+
+def _wide(house: House) -> float:
+    xs = [v for w in house.walls for v in (w["start"][0], w["end"][0])]
+    return (max(xs) - min(xs) + 2 * PAD_X) * SCALE if xs else 0.0
+
+
 PAD = 1.0  # m of paper above and below the house: room for the points of the facades
 PAD_X = 1.6  # and at its sides
 ROWS = 33  # lines of the points table on one sheet
@@ -133,10 +151,15 @@ def _plan(house: House, shown: list[Point], tags: dict[str, str]) -> str:
     def at(x: float, z: float) -> tuple[float, float]:
         return (x - x0) * SCALE, (z - z0) * SCALE
 
+    fit = 50 / paper_scale(width)
     out = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.1f}mm" height="{height:.1f}mm" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width * fit:.1f}mm" '
+        f'height="{height * fit:.1f}mm" '
         f'viewBox="0 0 {width:.2f} {height:.2f}" font-family="DejaVu Sans">'
     ]
+    for text, x, y in house.captions:
+        cx, cy = at(x, y)
+        out.append(_label(cx, cy - 4.0, text, 3.4, "#1b1a17", bold=True))
     for w in house.walls:
         (ax, ay), (bx, by) = at(*w["start"]), at(*w["end"])
         t = float(w.get("thickness") or 0.1) * SCALE
@@ -690,7 +713,7 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
     body = [
         sheet(
             1,
-            "План розеток, выводов и щитов, 1:50",
+            f"План розеток, выводов и щитов, 1:{paper_scale(_wide(house))}",
             _plan(house, power, {})
             + _legend(
                 [
@@ -706,7 +729,7 @@ def sheets_html(eo: Electrics, title: str, version: str | int | None) -> str:
         ),
         sheet(
             2,
-            "План света и выключателей, 1:50",
+            f"План света и выключателей, 1:{paper_scale(_wide(house))}",
             _plan(house, light, tags)
             + _legend(
                 [

@@ -11,9 +11,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from karkas_ai.services import plumbing
+from karkas_ai.services import object_plan, plumbing
 from karkas_ai.services.electrical_sheets import CSS as BASE_CSS
-from karkas_ai.services.electrical_sheets import _e, _label, _spread
+from karkas_ai.services.electrical_sheets import _e, _label, _spread, paper_scale
 from karkas_ai.services.plumbing import Outlet, Plumbing
 from karkas_ai.services.section_files import FLAT, OUTSIDE, Row
 
@@ -77,12 +77,23 @@ def _house(plan: dict[str, Any], k: float, pad: float = 9.0) -> tuple[str, Any, 
                 f'<rect x="{ax:.2f}" y="{ay:.2f}" width="{bx - ax:.2f}" height="{by - ay:.2f}" '
                 f'fill="{fill}" stroke="{GLASS}" stroke-width=".2"/>'
             )
+    for text, x, y in object_plan.captions(plan):
+        cx, cy = at(x, y)
+        out.append(_label(cx, cy - 4.0, text, 3.4, "#1b1a17", bold=True))
     return "".join(out), at, wide, high
 
 
+def plan_scale(plan: dict[str, Any]) -> int:
+    """The scale the whole house goes on its sheet in: 1:50 while it fits the paper."""
+    return paper_scale(_house(plan, 0.02)[2])
+
+
 def _svg(body: str, wide: float, high: float) -> str:
+    """A drawing made 1:50; one wider than the paper is made smaller as a whole (`plan_scale`)."""
+    small = 50 / paper_scale(wide)
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{wide:.1f}mm" height="{high:.1f}mm" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{wide * small:.1f}mm" '
+        f'height="{high * small:.1f}mm" '
         f'viewBox="0 0 {wide:.2f} {high:.2f}" font-family="DejaVu Sans">{body}</svg>'
     )
 
@@ -306,7 +317,7 @@ def sheets_html(p: Plumbing, title: str, version: str | int | None) -> str:
     )
     body = [
         sheet(
-            "План приборов, 1:50",
+            f"План приборов, 1:{plan_scale(p.plan)}",
             f'<div class="side"><div>{_plan(p, list(p.rows))}{key}</div>'
             f'<div class="small">{fixtures}</div></div>',
             " · север вверху; номер прибора тот же, что в таблице и на чертеже DXF; "
@@ -375,7 +386,7 @@ def sheets_html(p: Plumbing, title: str, version: str | int | None) -> str:
         total = sum(x.length_m for x in laid)
         body.append(
             sheet(
-                "Тёплый пол: коллектор и контуры, 1:50",
+                f"Тёплый пол: коллектор и контуры, 1:{plan_scale(p.plan)}",
                 '<div class="side"><div>'
                 + _plan(p, p.of("ufh_manifold"), {k: ", ".join(v) for k, v in names.items()})
                 + f"</div><div>{table}<p>Всего трубы {_n(round(total))} м, выходов коллектора "

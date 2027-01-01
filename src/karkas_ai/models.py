@@ -802,6 +802,8 @@ class EhSectionResponse(BaseModel):
     openings: list[dict[str, Any]]
     # openings with no window or door (open passages): name, wall, bbox
     passages: list[dict[str, Any]] = Field(default_factory=list)
+    # a house of several storeys lies on the plan storey beside storey: text, x, y of each name
+    captions: list[dict[str, Any]] = Field(default_factory=list)
     rooms: list[dict[str, Any]]
     opening_records: list[EhOpeningItem]
     status_summary: dict[str, int] = Field(default_factory=dict)

@@ -244,3 +244,105 @@ def test_the_plan_of_the_house_read_from_its_bodies_is_the_plan_from_its_table(
         (o["kind"], round(o["width"] + 4, -1)) for w in plan["walls"] for o in w["openings"]
     )
     assert len(found) == len(known) and [k for k, _ in found] == [k for k, _ in known]
+
+
+def _upper() -> dict[str, Any]:
+    """What the worker hands over for the storey above the hut: one room over both."""
+    wall = {"name": "Стена 1", "kind": "стена", "axis": "x", "thickness": 200, "outer": True}
+    window = {"name": "Окно", "kind": "window", "rect": [1000, -200, 2200, 0]}
+    return {
+        "units": "mm", "floor_level": 2900, "outline": [-200, -200, 4200, 3200], "ceiling": 2500,
+        "walls": [
+            {**wall, "rect": [-200, -200, 4200, 0],
+             "openings": [{**window, "width": 1200, "sill": 900, "height": 1200}]}
+        ],
+        "wall_section": [{"outer": SQUARE, "holes": []}],
+        "rooms": [_room(1, [0, 0, 4000, 3000], ceiling=2500)],
+    }  # fmt: skip
+
+
+def test_the_storeys_of_a_file_lie_side_by_side_on_one_plan(tmp_path: Path) -> None:
+    from karkas_ai.services import electrical
+    from karkas_ai.services.electrical_sheets import paper_scale
+
+    data = {**_measures(), "storeys": [_upper()]}
+    table = tmp_path / object_plan.ROOMS
+    table.parent.mkdir(parents=True)
+    table.write_text(  # the point is where the room truly stands; the storey tells two apart
+        "объект;помещение;x;y;этаж\nДом;Кухня;1000;1500\nДом;Спальня;1000;1500;2\n", "utf-8"
+    )
+    # a building inside the plot of another object keeps the plan of its ground storey
+    assert [r["name"] for r in object_plan.of(data, "Дом", tmp_path)["rooms"]] == [  # type: ignore[index]
+        "Кухня", "Помещение 2",
+    ]  # fmt: skip
+    plan = object_plan.of(data, "Дом", tmp_path, storeys=True)
+    assert plan is not None
+    assert [(r["number"], r["name"], r["storey"]) for r in plan["rooms"]] == [
+        (1, "Кухня", 1), (2, "Помещение 2", 1), (3, "Спальня", 2),
+    ]  # fmt: skip
+    first, second = plan["storeys"]
+    assert (first["rise"], first["shift"]) == (0, 0)
+    # the second storey lies east of the first with the gap between them, its floor 2900 higher
+    assert (second["rise"], second["shift"]) == (2900, 4200 + object_plan.GAP + 200)
+    assert plan["rooms"][2]["rect"] == [7400, 0, 11400, 3000]
+    assert plan["outline"] == [-200, -200, 11600, 3200]
+    assert [w["name"] for w in plan["walls"]] == ["Стена 1", "Стена 2"]
+    assert plan["walls"][1]["openings"][0]["rect"] == [8400, -200, 9600, 0]
+    assert len(plan["wall_section"]) == 2
+    # a cable from a place to the place right over it is the rise alone, not the way east
+    assert object_plan.apart(plan, (1000, 1500), (8400, 1500)) == 2900
+    assert object_plan.apart(plan, (1000, 1500), (3000, 500)) == 3000  # one storey: two legs
+    assert electrical._house_of(plan).apart(1.0, -1.5, 8.4, -1.5) == pytest.approx(2.9)
+    assert object_plan.captions(plan) == [
+        ("1 этаж", 2000.0, 3200.0),
+        ("2 этаж, пол +2900 мм от пола 1 этажа", 9400.0, 3200.0),
+    ]
+    assert object_plan.captions(object_plan.of(data, "Дом")) == []  # type: ignore[arg-type]
+    # the drawing names each storey and the whole plan goes on the sheet smaller, not cut
+    drawing = section_files_of(plan)
+    assert drawing > 0
+    assert (paper_scale(300.0), paper_scale(420.0), paper_scale(900.0)) == (50, 75, 150)
+
+
+def section_files_of(plan: dict[str, Any]) -> int:
+    """How many outlines the plan's drawing keeps on the layer of the rooms."""
+    from karkas_ai.services import section_files
+
+    doc = section_files.plan_dxf(plan)
+    return len(doc.modelspace().query('*[layer=="АР_Помещения"]'))
+
+
+ABOVE = DRIVER.replace(
+    "print(json.dumps(plan.plan(bodies, 0.0, takeoff.cut, takeoff.shadow), ensure_ascii=False))",
+    "print(json.dumps(plan.above(bodies, 0.0, [0.0, 2900.0, 5700.0], takeoff.cut, "
+    "takeoff.shadow), ensure_ascii=False))",
+)
+
+
+@needs_cad
+def test_every_storey_with_rooms_is_read_and_a_flat_roof_is_not_one(tmp_path: Path) -> None:
+    w = ("IfcWall", "Стены")
+    boxes: list[list[Any]] = [["Пол", "IfcSlab", "Плиты", 0, 0, -200, 4400, 3400, 0]]
+    for z0, z1 in ((0, 2700), (2900, 5500)):  # two storeys of the same outer walls
+        boxes += [
+            ["Стена юг", *w, 0, 0, z0, 4400, 200, z1],
+            ["Стена север", *w, 0, 3200, z0, 4400, 3400, z1],
+            ["Стена запад", *w, 0, 200, z0, 200, 3200, z1],
+            ["Стена восток", *w, 4200, 200, z0, 4400, 3200, z1],
+        ]
+    boxes += [
+        ["Перегородка", *w, 2100, 200, 2900, 2200, 3200, 5500],  # upstairs only
+        ["Перекрытие", "IfcSlab", "Плиты", 0, 0, 2700, 4400, 3400, 2900],
+        ["Кровля", "IfcSlab", "Плиты", 0, 0, 5500, 4400, 3400, 5700],
+    ]
+    given = tmp_path / "boxes.json"
+    given.write_text(json.dumps(boxes, ensure_ascii=False), encoding="utf-8")
+    done = subprocess.run(
+        [str(FC_PYTHON), "-I", "-c", ABOVE, str(takeoff.WORKER.parent), str(given)],
+        capture_output=True, text=True, timeout=120, check=True,
+    )  # fmt: skip
+    found = json.loads(done.stdout)
+    assert [s["floor_level"] for s in found] == [2900]  # the roof's slab carries no rooms
+    assert sorted(r["rect"] for r in found[0]["rooms"]) == [
+        [200, 200, 2100, 3200], [2200, 200, 4200, 3200],
+    ]  # fmt: skip

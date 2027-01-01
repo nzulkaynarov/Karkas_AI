@@ -450,6 +450,8 @@ export interface EhSectionResponse {
   wall_polys: EhWallPoly[];
   openings: EhSectionOpening[];
   passages?: EhSectionPassage[];
+  /** A house of several storeys: the name written above each storey of the plan. */
+  captions?: { text: string; x: number; y: number }[];
   rooms: EhSectionRoom[];
   opening_records: EhOpeningItem[];
   status_summary: Record<string, number>;

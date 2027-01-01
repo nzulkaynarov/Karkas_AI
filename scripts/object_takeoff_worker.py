@@ -158,11 +158,13 @@ def read(path: str, level: float | None) -> dict:
             }
         )
     groups = [s.Name or "" for s in model.by_type("IfcBuildingStorey")]
+    upper = []
     try:  # the rooms and walls, where the file has walls; the measures stand without them
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # run with -I: no path
         import object_plan_worker
 
         rooms = object_plan_worker.plan(known, floor, cut, shadow)
+        upper = object_plan_worker.above(known, floor, wide, cut, shadow)
     except Exception as exc:  # noqa: BLE001 — whatever a strange body makes the geometry raise
         rooms = {"rooms": [], "walls": [], "wall_section": [], "note": f"План не прочитан: {exc}"}
     return {
@@ -171,6 +173,7 @@ def read(path: str, level: float | None) -> dict:
         "groups": groups,
         "elements": out,
         "plan": rooms,
+        "storeys": upper,
     }
 
 

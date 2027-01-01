@@ -20,6 +20,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from karkas_ai.services import object_plan
 from karkas_ai.services.section_files import FLAT, OUTSIDE, Row
 
 REFERENCE = Path(__file__).resolve().parents[3] / "templates" / "sections" / "water.json"
@@ -141,8 +142,9 @@ def outlets(p: Plumbing) -> list[Outlet]:
     return out
 
 
-def _way(ax: float, ay: float, bx: float, by: float) -> float:
-    return abs(ax - bx) + abs(ay - by)
+def _way(plan: dict[str, Any], ax: float, ay: float, bx: float, by: float) -> float:
+    """Along the two axes of the house; between storeys with the rise (`object_plan.apart`)."""
+    return object_plan.apart(plan, (ax, ay), (bx, by))
 
 
 @dataclass(frozen=True)
@@ -180,7 +182,7 @@ def runs(p: Plumbing) -> list[Run]:
         src = sources[systems[o.number]]
         if src is None:
             continue
-        mm = _way(o.x, o.y, src.x, src.y) + o.height + (src.height or 600)
+        mm = _way(p.plan, o.x, o.y, src.x, src.y) + o.height + (src.height or 600)
         out.append(Run(o.label, f"№ {src.number}", o.what, o.d, round(mm / 1000 * reserve, 1)))
     for name, a, b, count in (
         ("ввод воды → коллектор воды", "water_input", "water_manifold", 1),
@@ -192,7 +194,7 @@ def runs(p: Plumbing) -> list[Run]:
         ra, rb = _first(p, a), _first(p, b)
         if ra is None or rb is None:
             continue
-        mm = _way(ra.x, ra.y, rb.x, rb.y) + (ra.height or 600) + (rb.height or 600)
+        mm = _way(p.plan, ra.x, ra.y, rb.x, rb.y) + (ra.height or 600) + (rb.height or 600)
         for _ in range(count):
             out.append(Run(name, f"№ {ra.number}", "main", 20, round(mm / 1000 * reserve, 1)))
     return out
@@ -224,7 +226,7 @@ def sewer(p: Plumbing) -> list[Drain]:
     while left:
 
         def nearest(o: Outlet) -> tuple[str, float]:
-            return min(((n, _way(o.x, o.y, x, y)) for n, x, y in laid), key=lambda t: t[1])
+            return min(((n, _way(p.plan, o.x, o.y, x, y)) for n, x, y in laid), key=lambda t: t[1])
 
         o = min(left, key=lambda o: nearest(o)[1])
         name, mm = nearest(o)
@@ -291,7 +293,7 @@ def loops(p: Plumbing) -> list[Loop]:
     for room in _heated(p):
         x0, y0, x1, y1 = room["rect"]
         nearest = (min(max(manifold.x, x0), x1), min(max(manifold.y, y0), y1))
-        there = _way(manifold.x, manifold.y, *nearest) / 1000
+        there = _way(p.plan, manifold.x, manifold.y, *nearest) / 1000
         area = float(room["area_m2"])
         pipe = area / (pitch / 1000)
         room_for = longest - 2 * there

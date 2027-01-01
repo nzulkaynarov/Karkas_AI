@@ -23,7 +23,7 @@ from pypdf import PdfReader, PdfWriter
 
 from karkas_ai.services import release
 from karkas_ai.services.electrical_sheets import _e, _label
-from karkas_ai.services.plumbing_sheets import CSS, _house, _n, _svg
+from karkas_ai.services.plumbing_sheets import CSS, _house, _n, _svg, plan_scale
 from karkas_ai.services.plumbing_sheets import _table as table
 from karkas_ai.services.release import ReleaseError
 
@@ -169,7 +169,7 @@ def client_html(
             f'<div class="side"><div>{_plan(plan)}</div><div class="small">'
             + table(["№", "Помещение", "Площадь, м²", "Пол", "Стены", "Потолок"], listed, {0, 2})
             + f"<p>Всего в чистоте: {total} м².</p></div></div>",
-            " · север вверху, 1:50",
+            f" · север вверху, 1:{plan_scale(plan)}",
         )
     )
     packages = [

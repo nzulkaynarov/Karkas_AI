@@ -122,6 +122,10 @@ class House:
         self.rects = {name: clear_rect(z, self.walls) for name, z in self.zones.items()}
         #: A room's own floor against the floor of the house, m; none named: the same floor.
         self.floors: dict[str, float] = {}
+        #: The plan the house was read from, where it has storeys laid side by side.
+        self.storeyed: dict[str, Any] | None = None
+        #: What is written above each storey on a drawing: text, x, z (m).
+        self.captions: list[tuple[str, float, float]] = []
         xs, zs = [], []
         for w in self.walls:
             half = float(w.get("thickness") or 0) / 2
@@ -137,6 +141,16 @@ class House:
         if room not in self.rects:
             raise ElectricalError(f"Нет такой комнаты: «{room}».")
         return self.rects[room]
+
+    def apart(self, ax: float, az: float, bx: float, bz: float) -> float:
+        """Metres of cable between two places along the two axes of the house; between two
+        storeys the places are taken where they truly stand and the rise is added."""
+        if self.storeyed is None:
+            return abs(ax - bx) + abs(az - bz)
+        from karkas_ai.services import object_plan
+
+        a, b = (ax * 1000, -az * 1000), (bx * 1000, -bz * 1000)
+        return object_plan.apart(self.storeyed, a, b) / 1000
 
     def drop(self, p: Point, ceiling: float) -> float:
         """Metres of cable from the ceiling down to the point: its height is counted from
@@ -339,6 +353,11 @@ def _house_of(plan: dict[str, Any]) -> House:
             "ceilingHeight": float(plan.get("ceiling") or 2700) / 1000,
         }  # fmt: skip
     house = House({"nodes": nodes})
+    if plan.get("storeys"):
+        from karkas_ai.services import object_plan
+
+        house.storeyed = plan
+        house.captions = [(t, x / 1000, -y / 1000) for t, x, y in object_plan.captions(plan)]
     for room in rooms:
         x0, y0, x1, y1 = (v / 1000 for v in room["rect"])
         house.rects[str(room["name"])] = (x0, x1, -y1, -y0)  # the clear size, as surveyed
@@ -846,9 +865,9 @@ def _chain(eo: Electrics, feed: Point, points: list[Point]) -> int:
     house, ceiling = eo.house, _ceiling_m(eo.house)
     at, here, length, left = (feed.x, feed.z), house.drop(feed, ceiling), 0.0, list(points)
     while left:
-        nxt = min(left, key=lambda p: abs(p.x - at[0]) + abs(p.z - at[1]))
+        nxt = min(left, key=lambda p: house.apart(p.x, p.z, at[0], at[1]))
         drop = house.drop(nxt, ceiling)
-        length += here + abs(nxt.x - at[0]) + abs(nxt.z - at[1]) + drop
+        length += here + house.apart(nxt.x, nxt.z, at[0], at[1]) + drop
         at, here = (nxt.x, nxt.z), drop
         left.remove(nxt)
     return math.ceil(length * (1 + float(rules_of(eo)["cable_reserve"])))
@@ -1067,7 +1086,7 @@ def feeder_m(eo: Electrics) -> int | None:
     start = next((p for p in found if p.key == "panel_input"), None)
     if panel is None or start is None:
         return None
-    run = abs(panel.x - start.x) + abs(panel.z - start.z)
+    run = eo.house.apart(panel.x, panel.z, start.x, start.z)
     ceiling = _ceiling_m(eo.house)
     drops = eo.house.drop(panel, ceiling) + eo.house.drop(start, ceiling)
     return math.ceil((run + drops) * (1 + float(rules_of(eo)["cable_reserve"])))

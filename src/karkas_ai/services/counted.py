@@ -22,7 +22,7 @@ from typing import Any
 
 from ezdxf.document import Drawing
 
-from karkas_ai.services import section_files
+from karkas_ai.services import object_plan, section_files
 from karkas_ai.services.section_files import FLAT, OUTSIDE, Row, Standard
 
 PARTS = Path("templates/sections/parts")
@@ -184,7 +184,7 @@ def _reach(c: Counted, line: dict[str, Any], box: Row, row: Row) -> float:
     """Millimetres from the box to the point by the line's way: under the ceiling (the usual
     one), in the floor, or `straight` — through the wall, each at its own height."""
     route = str(line.get("route") or c.spec.get("route") or "ceiling")
-    flat = abs(box.x - row.x) + abs(box.y - row.y)
+    flat = object_plan.apart(c.plan, (box.x, box.y), (row.x, row.y))
     if route == "straight":
         return flat + abs(box.height - row.height)
     return _drop(c, box, route) + flat + _drop(c, row, route)
@@ -193,7 +193,9 @@ def _reach(c: Counted, line: dict[str, Any], box: Row, row: Row) -> float:
 def _box(c: Counted, line: dict[str, Any], row: Row) -> Row | None:
     """The box the line starts at: the nearest point of the device the line names."""
     boxes = [r for r in c.rows if r.key == line.get("from")]
-    return min(boxes, key=lambda b: abs(b.x - row.x) + abs(b.y - row.y), default=None)
+    return min(
+        boxes, key=lambda b: object_plan.apart(c.plan, (b.x, b.y), (row.x, row.y)), default=None
+    )
 
 
 def starts(c: Counted) -> set[int]:

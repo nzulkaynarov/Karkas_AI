@@ -167,6 +167,19 @@ export function PlanView({
       aria-label="План дома"
       onClick={handleClick}
     >
+      {(section.captions ?? []).map((c) => (
+        <text
+          key={c.text}
+          x={c.x}
+          y={-c.y - 260 * k}
+          textAnchor="middle"
+          fontSize={230 * k}
+          fontWeight="bold"
+          fill="var(--color-ink-2)"
+        >
+          {c.text}
+        </text>
+      ))}
       {section.rooms.map((rm) => {
         const [x0, y0, x1, y1] = rm.bounds;
         const active = selectedRoom === rm.num;

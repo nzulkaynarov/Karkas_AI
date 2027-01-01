@@ -33,6 +33,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from karkas_ai.services import object_plan
+
 CEILING = "потолок"
 FLOOR = "пол"
 #: Places tied by two distances, from the west and from the north wall of the room.
@@ -469,6 +471,8 @@ def _base_drawing(plan: dict[str, Any]) -> Drawing:
         _outlines(msp, str(room["name"]), (x, y + ROOM_MM * 0.8), ROOM_MM, "АР_Помещения")
         area = f"{room['area_m2']:.2f}".replace(".", ",") + " м²"
         _outlines(msp, area, (x, y - ROOM_MM * 0.8), ROOM_MM * 0.7, "АР_Помещения")
+    for text, x, y in object_plan.captions(plan):  # the storeys lie side by side: each is named
+        _outlines(msp, text, (x, y + ROOM_MM * 4), ROOM_MM * 1.4, "АР_Помещения")
     return doc
 
 

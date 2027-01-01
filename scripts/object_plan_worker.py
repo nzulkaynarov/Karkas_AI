@@ -44,6 +44,7 @@ OPENING = 350.0  # a smaller hole in a wall is not an opening
 HEAD = 2300.0  # what starts higher above the floor stands over the storey, not in it
 ABOVE_DOORS = 2100.0  # a gap that starts higher is the top of a lower wall
 THIN = 60.0  # a "wall" thinner than this is glass
+STOREY = 2000.0  # two floors closer than this are one storey with a step
 WALK = 1800  # a passage is at least this high from the floor; a lower hole is not a way
 
 
@@ -547,6 +548,26 @@ def plan(bodies: list[tuple], floor: float, cut, shadow) -> dict:
         ],
         "rooms": rooms,
     }
+
+
+def above(bodies: list[tuple], floor: float, tops: list[float], cut, shadow) -> list[dict]:
+    """The plans of the storeys over the first: `tops` are the tops of the wide slabs.
+
+    A slab a storey's height above the floor under it is the floor of a storey of its own
+    when walls stand on it and enclose rooms; the slab of a flat roof gives none.
+    """
+    out, under = [], floor
+    for top in sorted(z for z in tops if z > floor):
+        if top - under < STOREY:
+            continue
+        try:
+            storey = plan(bodies, top, cut, shadow)
+        except Exception:  # noqa: BLE001 — the storeys already read still stand
+            continue
+        if storey.get("rooms"):
+            out.append(storey)
+            under = top
+    return out
 
 
 if __name__ == "__main__":
